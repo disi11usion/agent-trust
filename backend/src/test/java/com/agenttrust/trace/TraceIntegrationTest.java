@@ -92,7 +92,11 @@ class TraceIntegrationTest {
         assertThat(before.parameterLineage()).anyMatch(p -> p.field().equals("amountMinor")
                 && p.sources().size()==3 && p.verification().equals("VERIFIED"));
         if (inputs==RETRY_A) assertThat(before.retryHistory()).hasSize(2);
-        if (inputs==OUT_OF_STOCK) assertThat(before.sideBranches()).isNotEmpty();
+        if (inputs==OUT_OF_STOCK) {
+            var trigger = before.retryHistory().getFirst();
+            assertThat(before.causalGraph()).anyMatch(edge -> edge.kind()==Evidence.Relation.DATA
+                    && edge.upstreamId().equals(trigger));
+        }
         assertThat(payments(result.taskId())).isZero();
         var first = service.execute(request,user);
         assertThat(first.receipt()).isNotNull();
@@ -231,6 +235,82 @@ class TraceIntegrationTest {
         var result = service.confirm(proposal.task().id(),user,proposal.version(),STANDARD);
         assertThat(result.assessment().reasonCode()).isEqualTo("BUDGET");
         assertThat(result.paymentRequestId()).isNull();
+    }
+
+    @Test
+    void malformedPayloadIsUnprocessable() {
+        var result = run(STANDARD);
+        jdbc.sql("UPDATE execution_events SET output_summary='{\"price\":123}' WHERE id=:id")
+                .param("id",result.eventId()).update();
+        assertThatThrownBy(() -> traces.history(result.taskId(),user))
+                .isInstanceOfSatisfying(ResponseStatusException.class,e -> assertThat(e.getStatusCode().value()).isEqualTo(422));
+        assertThat(payments(result.taskId())).isZero();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={true,false})
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void taskLockSerializesPaymentAndRevocation(boolean paymentFirst) throws Exception {
+        var result = run(STANDARD);
+        UUID task = result.taskId();
+        var pids = ConcurrentHashMap.<Integer>newKeySet();
+        var ready = new CountDownLatch(7);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            var leader = pool.submit(() -> transactions.execute(_ -> {
+                int pid = jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single();
+                pids.add(pid);
+                jdbc.sql("SELECT id FROM tasks WHERE id=:id FOR UPDATE").param("id",task).query(UUID.class).single();
+                release.countDown();
+                long end = System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
+                while (ready.getCount()!=0 || !jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                        WHERE datname=current_database() AND :pid=ANY(pg_blocking_pids(pid)))
+                        """).param("pid",pid).query(Boolean.class).single()) {
+                    if (System.nanoTime()>end) throw new AssertionError("No lock contention");
+                    java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
+                }
+                if (paymentFirst) return service.execute(result.paymentRequestId(),user).receipt();
+                service.revoke(task,user,1);
+                return null;
+            }));
+            assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();
+            var followers = new ArrayList<Future<String>>();
+            for (int i=0;i<7;i++) {
+                boolean revoke = paymentFirst && i==0;
+                followers.add(pool.submit(() -> {
+                    try {
+                        return transactions.execute(_ -> {
+                            pids.add(jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single());
+                            ready.countDown();
+                            if (revoke) {
+                                service.revoke(task,user,1);
+                                return "REVOKED";
+                            }
+                            var outcome = service.execute(result.paymentRequestId(),user);
+                            return outcome.replay() ? outcome.receipt().toString() : outcome.assessment().reasonCode();
+                        });
+                    } catch (ResponseStatusException conflict) {
+                        assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+                        return "CONFLICT";
+                    }
+                }));
+            }
+            var receipt = leader.get(20,TimeUnit.SECONDS);
+            var results = new ArrayList<String>();
+            for (var follower : followers) results.add(follower.get(20,TimeUnit.SECONDS));
+            assertThat(pids).hasSize(8);
+            if (paymentFirst) {
+                assertThat(results.getFirst()).isEqualTo("CONFLICT");
+                assertThat(results.subList(1,7)).containsOnly(receipt.toString());
+            } else {
+                assertThat(receipt).isNull();
+                assertThat(results).containsOnlyOnce("REVOKED").containsOnly("REVOKED","CONFLICT");
+            }
+            assertThat(payments(task)).isEqualTo(paymentFirst ? 1 : 0);
+            assertThat(jdbc.sql("SELECT count(*) FROM orders WHERE task_id=:task")
+                    .param("task",task).query(Integer.class).single()).isOne();
+        }
     }
 
     private int payments(UUID task) {

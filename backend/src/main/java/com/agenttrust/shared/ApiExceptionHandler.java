@@ -12,9 +12,22 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    @Override
+    protected org.springframework.http.ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, Object body, org.springframework.http.HttpHeaders headers,
+            org.springframework.http.HttpStatusCode status, org.springframework.web.context.request.WebRequest request) {
+        if (status.value()==422) {
+            log.error("security_audit code=MALFORMED_EVIDENCE status=422");
+            var problem = ProblemDetail.forStatusAndDetail(status,"证据格式异常，无法进行可信重建");
+            problem.setProperty("code","MALFORMED_EVIDENCE");
+            body = problem;
+        }
+        return super.handleExceptionInternal(ex,body,headers,status,request);
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpectedFailure(Exception failure) {
-        log.error("Unhandled request failure", failure);
+        log.error("security_audit code=REQUEST_FAILED type={}", failure.getClass().getSimpleName());
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "The request could not be completed.");
     }

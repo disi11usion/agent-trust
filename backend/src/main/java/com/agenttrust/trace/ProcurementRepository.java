@@ -163,17 +163,36 @@ class ProcurementRepository {
                 .param("hash",event.requestHash()).query(UUID.class).single();
     }
 
-    record Decision(UUID id, UUID eventId, String decision, String reasonCode, UUID firstDeviationEventId, String requestHash) {}
+    record Decision(UUID id, UUID eventId, String action, String decision, String reasonCode, UUID firstDeviationEventId, String requestHash) {}
 
     List<Decision> decisions(UUID task) {
         return jdbc.sql("""
-                SELECT id,event_id,decision,reason_code,first_deviation_event_id,request_hash
+                SELECT id,event_id,action,decision,reason_code,first_deviation_event_id,request_hash
                 FROM policy_decisions WHERE task_id=:task ORDER BY created_at
                 """).param("task",task).query(Decision.class).list();
     }
 
     record Command(UUID taskId, UUID eventId, int version, String productId, String merchantId,
                    long amountMinor, String currency, int quantity, String requestHash) {}
+
+    record OrderRow(UUID id, UUID eventId, int authorizationVersion, String productId,
+                    String merchantId, long amountMinor, String currency, int quantity) {}
+    record PaymentRow(UUID id, UUID orderId, UUID decisionId, String idempotencyKey,
+                      String merchantId, long amountMinor, String currency) {}
+
+    List<OrderRow> orders(UUID task) {
+        return jdbc.sql("""
+                SELECT id,event_id,authorization_version,product_id,merchant_id,amount_minor,currency,quantity
+                FROM orders WHERE task_id=:task ORDER BY authorization_version
+                """).param("task",task).query(OrderRow.class).list();
+    }
+
+    List<PaymentRow> payments(UUID task) {
+        return jdbc.sql("""
+                SELECT id,order_id,decision_id,idempotency_key,merchant_id,amount_minor,currency
+                FROM mock_payments WHERE task_id=:task
+                """).param("task",task).query(PaymentRow.class).list();
+    }
 
     UUID order(Command command) {
         return jdbc.sql("""

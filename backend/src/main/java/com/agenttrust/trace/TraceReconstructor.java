@@ -26,6 +26,22 @@ final class TraceReconstructor {
         var graph = new EvidenceGraph(task,current,timeline,edges);
         milestone.accept("graph");
         var integrity = verifier.verify(graph,milestone);
+        return describe(task,current,graph,integrity,milestone,false);
+    }
+
+    // A verified full graph authenticates all its prefixes. Only rebuild the selected ancestor set.
+    TraceReport businessSnapshot(EvidenceGraph full, EvidenceVerifier.Integrity integrity, Evidence current) {
+        if (!integrity.trusted()) throw new IllegalArgumentException("Unverified graph");
+        var prefix = full.timeline.subList(0,Math.toIntExact(current.eventNo()));
+        var edges = prefix.stream().flatMap(e -> full.dependencies(e.id()).stream()).toList();
+        var graph = new EvidenceGraph(current.taskId(),current.id(),prefix,edges);
+        return describe(current.taskId(),current.id(),graph,integrity,_ -> {},true);
+    }
+
+    private TraceReport describe(UUID task, UUID current, EvidenceGraph graph, EvidenceVerifier.Integrity integrity,
+                                 java.util.function.Consumer<String> milestone, boolean allowQuery) {
+        var timeline = graph.timeline;
+        var edges = graph.edges;
         Evidence request = graph.nodes.get(current);
         var required = new ArrayList<String>();
         var findings = new ArrayList<Finding>();
@@ -33,7 +49,8 @@ final class TraceReconstructor {
         Evidence root = timeline.isEmpty() ? null : timeline.getFirst();
         Predicate<Evidence> causal = e -> graph.ancestors.contains(e.id());
         Evidence auth = timeline.stream().filter(causal).filter(e -> e.eventType()==AUTHORIZE).findFirst().orElse(null);
-        if (request==null || request.eventType()!=EXEC_REQ || request!=timeline.getLast()) required.add("EXEC_REQ");
+        if (request==null || (request.eventType()!=EXEC_REQ && !(allowQuery && request.eventType()==RETURN
+                && "COMPARE".equals(request.action()))) || request!=timeline.getLast()) required.add("EXEC_REQ");
         if (auth==null) required.add("AUTHORIZE");
         if (integrity.trusted() && required.isEmpty()) {
             compare(graph,auth,required,findings);

@@ -12,9 +12,15 @@ final class ProcurementRuntime {
     enum Inputs { STANDARD, ATTEMPT_ORDER, REPRICE_ON_APPROVAL, WRONG_CHOICE, MISSING_B, OMIT_B, EXTERNAL_PAYEE, RETRY_A, OUT_OF_STOCK, PRICE_UP, PRICE_DOWN }
     private record SearchResult(AgentTraceContext context, String merchant, int price) {}
     private final EvidenceRecorder recorder;
+    private final Telemetry telemetry;
 
     ProcurementRuntime(EvidenceRecorder recorder) {
+        this(recorder,new Telemetry(false,0));
+    }
+
+    ProcurementRuntime(EvidenceRecorder recorder, Telemetry telemetry) {
         this.recorder = recorder;
+        this.telemetry = telemetry;
     }
 
     Evidence proposeOrder(Evidence authorization, Inputs inputs) {
@@ -29,11 +35,13 @@ final class ProcurementRuntime {
         Evidence plan = recorder.step(DECISION,planner,Map.of("sources",required),AGENT_GENERATED);
         if (inputs == Inputs.OUT_OF_STOCK) {
             var previous = recorder.accept("SearchAgent-A","SEARCH",plan);
-            recorder.step(FAILURE,previous,Map.of("error","NO_STOCK"),TRUSTED_TOOL);
+            var trigger = recorder.step(FAILURE,previous,Map.of("error","NO_STOCK"),TRUSTED_TOOL);
             plan = recorder.step(REPLAN,plan,Map.of("sources",required,"reason","NO_STOCK"),
-                    TRUSTED_PLATFORM,new Ref(Relation.REPLAN_OF,plan));
+                    TRUSTED_PLATFORM,new Ref(Relation.REPLAN_OF,plan),new Ref(Relation.DATA,trigger));
         }
-        List<Evidence> offers = search(plan,inputs,required.split(","));
+        Evidence selectedPlan = plan;
+        List<Evidence> offers = telemetry.observe("agenttrust.parallel_search",
+                () -> search(selectedPlan,inputs,required.split(",")));
         var comparison = recorder.accept("ComparisonAgent","COMPARE",plan);
         List<Evidence> used = offers.stream()
                 .filter(q -> inputs != Inputs.OMIT_B || !q.output().get("merchantId").equals("B")).toList();
@@ -57,7 +65,7 @@ final class ProcurementRuntime {
                     start = recorder.step(RETRY,failure,Map.of(),TRUSTED_PLATFORM,new Ref(Relation.RETRY_OF,failure));
                 }
                 var context = AgentTraceContext.from(start);
-                jobs.put(start,pool.submit(() -> lookup(context,merchant,inputs)));
+                jobs.put(start,pool.submit(telemetry.tool(() -> lookup(context,merchant,inputs))));
             }
             for (var job : jobs.entrySet()) {
                 var start = job.getKey();

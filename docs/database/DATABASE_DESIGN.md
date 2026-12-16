@@ -167,3 +167,7 @@ ORDER BY t.created_at DESC LIMIT 100;
 ```
 
 当时 68 项任务、27 笔付款，实际计划为 InitPlan 取主体（顺序扫描和 top-N heapsort），主查询顺序扫描 tasks、过滤 67 行、quicksort、Limit 返回 1 行，EXISTS 子计划顺序扫描 mock_payments 一次。共享缓冲命中 9，执行 0.113 ms，含选取样本用户。小表实测无需新增索引，不能推断大规模吞吐。
+
+## 只读诊断 · 2026-12-17
+
+未新增或修改迁移。ProcurementRepository.orders 按 task_id 过滤并按 authorization_version 排序，可复用 orders(task_id,authorization_version) 唯一索引。payments 按任务唯一键读取。两条简单查询在同一快照内与签名结果对账。参考任务复用同一组读取，无全库特征检索、逐事件查询或新复杂 SQL。审计日志不写入业务事件表。

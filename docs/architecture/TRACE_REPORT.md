@@ -26,3 +26,9 @@ Review.report 的时间线和 fullGraph 截止到所选请求。causalNodes 与 
 COMPLETE 表示能恢复必要事实，仍可因错误选择而 DENY。PARTIAL 表示必要业务证据缺失。INVALID 表示结构或密码学失败。无法解析的载荷返回 HTTP 422，数据库故障返回 5xx，尚未统一为 FAILED 报告。归属不符为 404，重复或非法状态转换为 409。
 
 historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位事件时给出。recordedDecision 为原始决策行，recordedDecisionStatus 独立核对后续已签 VERDICT 的 ID、命令摘要、结果和主因。authorizationActiveNow 是当前授权时间和撤销检查。paymentPreview 用同一组付款业务字段对照上游判断，不能作为付款凭证。发生撤销时历史判断可保持 ALLOW，实际网关仍然拒绝。
+
+## 任务级诊断
+
+GET /api/tasks/{id}/diagnostics 可带 ?reference={另一任务 UUID}。主任务和参考任务均按 Cookie 归属检查。响应包括 integrity、snapshot（完整历史尾摘要）、executability（含 recoveries）、sideEffects、hypotheses、missingEvidence 和 baselineComparison。无可用参考返回 BASELINE_UNAVAILABLE。签名、授权快照或协议边界不可核实时，分析字段为空并返回 INSUFFICIENT_EVIDENCE。无法解析的证据返回 422，错误码 MALFORMED_EVIDENCE。未授权访问其他主体的任务返回 404。
+
+对照 [ADR 0005](../adr/0005-read-only-diagnostics.md)。诊断不改变旧接口的历史边界。决策行新增 action 响应字段，并与已签申请、裁决动作核对。

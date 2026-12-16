@@ -19,9 +19,11 @@ class ProcurementService {
     private final EvidenceVerifier verifier;
     private final CriticalGateway gateway;
     private final TraceService traces;
+    private final Telemetry telemetry;
 
     ProcurementService(ProcurementRepository tasks, EvidenceRepository evidence, PlatformKeys keys,
-                       EvidenceVerifier verifier, CriticalGateway gateway, TraceService traces) {
+                       EvidenceVerifier verifier, CriticalGateway gateway, TraceService traces, Telemetry telemetry) {
+        this.telemetry = telemetry;
         this.tasks = tasks;
         this.evidence = evidence;
         this.keys = keys;
@@ -47,6 +49,10 @@ class ProcurementService {
 
     @Transactional
     CriticalGateway.Outcome confirm(UUID id, String user, int version, Inputs inputs) {
+        return telemetry.observe(Telemetry.WORKFLOW,() -> runConfirmation(id,user,version,inputs));
+    }
+
+    private CriticalGateway.Outcome runConfirmation(UUID id,String user,int version,Inputs inputs) {
         Task task = tasks.lock(id,user);
         require(task.status().equals("PENDING_CONFIRMATION") && version==1);
         List<Evidence> initial = evidence.events(id,Long.MAX_VALUE);
@@ -62,7 +68,7 @@ class ProcurementService {
         var grant = tasks.authorize(task,version,intent);
         var writer = new EvidenceRecorder(evidence,keys,id,initial);
         var authorization = writer.authorize(grant,intent,null);
-        var runtime = new ProcurementRuntime(writer);
+        var runtime = new ProcurementRuntime(writer,telemetry);
         if (query && inputs==Inputs.STANDARD) {
             var result = runtime.compare(authorization,inputs);
             tasks.transition(task,"COMPLETED");
@@ -74,6 +80,10 @@ class ProcurementService {
 
     @Transactional
     CriticalGateway.Outcome approve(UUID id, String user, int version, UUID eventId, String requestHash) {
+        return telemetry.observe(Telemetry.WORKFLOW,() -> runApproval(id,user,version,eventId,requestHash));
+    }
+
+    private CriticalGateway.Outcome runApproval(UUID id,String user,int version,UUID eventId,String requestHash) {
         var task = tasks.lock(id,user);
         require(task.status().equals("WAITING_APPROVAL") && version==2);
         var review = traces.review(eventId,user);
@@ -96,7 +106,7 @@ class ProcurementService {
         writer.gateway(REVOKE,verdict,Map.of("user",user,"reason","REPLACED"));
         tasks.appendIntent(id,version,intent);
         var grant = writer.authorize(tasks.authorize(task,version,intent),intent,candidate);
-        var request = new ProcurementRuntime(writer).proposeOrder(grant,inputs);
+        var request = new ProcurementRuntime(writer,telemetry).proposeOrder(grant,inputs);
         return gateway.enter(task,request.id(),inputs);
     }
 
@@ -104,7 +114,7 @@ class ProcurementService {
     CriticalGateway.Outcome execute(UUID event, String user) {
         var target = tasks.target(event,user);
         var task = tasks.lock(target.taskId(),user);
-        return gateway.enter(task,event,null);
+        return telemetry.observe("agenttrust.payment_request",() -> gateway.enter(task,event,null));
     }
 
     @Transactional

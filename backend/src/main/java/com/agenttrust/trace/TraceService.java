@@ -56,18 +56,29 @@ class TraceService {
         if (decision==null || verdict.isEmpty() || !report.integrity().trusted()) return "UNVERIFIED";
         var snapshot = new EvidenceGraph(report.taskId(),events.getLast().id(),events,
                 store.edges(report.taskId(),Long.MAX_VALUE));
-        var proof = verdict.get().output();
-        return verifier.verify(snapshot).trusted()
+        return matchesDecision(report.current(),decision,verdict.get(),verifier.verify(snapshot).trusted())
+                ? "VERIFIED" : "UNVERIFIED";
+    }
+
+    static boolean matchesDecision(Evidence request, Decision decision, Evidence verdict, boolean trusted) {
+        if (!trusted || request==null || verdict==null || decision==null) return false;
+        var proof = verdict.output();
+        return request.action().equals(decision.action()) && request.action().equals(verdict.action())
+                && request.id().equals(verdict.parentEventId()) && request.id().equals(decision.eventId())
                 && decision.id().toString().equals(proof.get("decisionId"))
-                && decision.requestHash()!=null && decision.requestHash().equals(report.requestHash())
+                && decision.requestHash()!=null && decision.requestHash().equals(request.requestHash())
                 && decision.requestHash().equals(proof.get("requestHash"))
                 && decision.decision().equals(proof.get("decision"))
-                && decision.reasonCode().equals(proof.get("reason")) ? "VERIFIED" : "UNVERIFIED";
+                && decision.reasonCode().equals(proof.get("reason"));
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     History history(UUID task, String user) {
-        var owned = tasks.owned(task,user);
+        return loadHistory(tasks.owned(task,user));
+    }
+
+    History loadHistory(Task owned) {
+        var task = owned.id();
         var proposal = owned.status().equals("PENDING_CONFIRMATION") ? ProcurementService.proposal(owned) : null;
         return new History(store.events(task,Long.MAX_VALUE),store.edges(task,Long.MAX_VALUE),tasks.decisions(task),proposal);
     }

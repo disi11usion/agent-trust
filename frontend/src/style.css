@@ -1081,3 +1081,52 @@ summary:focus-visible,
   font-size: 13px;
   line-height: 1.7;
 }
+
+.diagnostics {
+  font-size: 13px;
+  background: var(--surface-secondary);
+}
+.diagnostics header,
+.diagnostics dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.diagnostics header {
+  font-size: 15px;
+}
+.diagnostics dl {
+  margin-block: 12px;
+  line-height: 1.9;
+}
+.diagnostics dt {
+  color: var(--muted);
+}
+.diagnostics summary {
+  padding: 10px 0;
+  font-weight: 600;
+}
+.diagnostics details {
+  border-top: 1px solid var(--border);
+}
+.diagnostic-row {
+  padding: 8px 0 12px;
+  line-height: 1.7;
+}
+.diagnostics button:not(.select__trigger) {
+  color: var(--accent);
+  min-height: 28px;
+  margin-right: 6px;
+}
+.diagnostics button:hover {
+  text-decoration: underline;
+}
+.reference-picker .select__value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.diagnostics .reference-picker {
+  max-width: 100%;
+}

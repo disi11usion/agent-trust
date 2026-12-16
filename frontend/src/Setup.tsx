@@ -50,6 +50,7 @@ export function Choice({
   change,
   busy,
   compact = false,
+  className,
 }: {
   label: string;
   value: string;
@@ -57,10 +58,11 @@ export function Choice({
   change: (key: string) => void;
   busy: boolean;
   compact?: boolean;
+  className?: string;
 }) {
   return (
     <Select
-      className={compact ? "event-picker" : "scenario-picker"}
+      className={className ?? (compact ? "event-picker" : "scenario-picker")}
       value={value || null}
       onChange={(key) => {
         if (typeof key === "string") change(key);

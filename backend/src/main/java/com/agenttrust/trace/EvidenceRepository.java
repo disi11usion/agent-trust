@@ -77,6 +77,15 @@ class EvidenceRepository {
     }
 
     private Evidence event(ResultSet rs, int row) throws SQLException {
+        try {
+            return decode(rs);
+        } catch (IllegalArgumentException | NullPointerException | tools.jackson.core.JacksonException malformed) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,"Malformed evidence");
+        }
+    }
+
+    private Evidence decode(ResultSet rs) throws SQLException {
         return new Evidence(uuid(rs,"id"), uuid(rs,"task_id"), uuid(rs,"root_event_id"),
                 rs.getLong("event_no"), Kind.valueOf(rs.getString("event_type")), rs.getString("agent_id"),
                 uuid(rs,"parent_event_id"), uuid(rs,"attempt_id"), uuid(rs,"delegation_id"),

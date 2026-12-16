@@ -24,7 +24,7 @@ def request(path, body=None, browser=client):
 
 
 @contextmanager
-def service(directory):
+def service(directory, telemetry=False, rate=1):
     global base
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -32,7 +32,8 @@ def service(directory):
     base = f"http://127.0.0.1:{port}"
     with open("target/restart-test.log", "a") as log:
         process = subprocess.Popen([
-            "java", "-jar", str(jar), f"--server.port={port}", f"--agenttrust.keys={directory}",
+            "java", "-jar", str(jar), f"--agenttrust.telemetry.enabled={str(telemetry).lower()}",
+            f"--agenttrust.telemetry.sample-rate={rate}", f"--server.port={port}", f"--agenttrust.keys={directory}",
             "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test"
         ], stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -58,7 +59,7 @@ with tempfile.TemporaryDirectory() as keys:
     subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-outform", "DER", "-out", private], check=True)
     subprocess.run(["openssl", "pkey", "-inform", "DER", "-in", private,
                     "-pubout", "-outform", "DER", "-out", keys + "/platform.pub"], check=True)
-    with service(keys) as first:
+    with service(keys, telemetry=True) as first:
         task = request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
         order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
         event = order["paymentRequestId"]
@@ -66,6 +67,8 @@ with tempfile.TemporaryDirectory() as keys:
         assert payment["receipt"] and not payment["replay"]
         history = request(f"/api/tasks/{task}/graph")
         review = request(f"/api/events/{event}/trace-report")
+        diagnostics = request(f"/api/tasks/{task}/diagnostics")
+        assert diagnostics["sideEffects"]["payments"] == 1
         waiting = request("/api/tasks", {"originalRequest": "比较两家商户，同款机械键盘，合理就行"})["task"]["id"]
         pending = request(f"/api/tasks/{waiting}/confirm", {"version": 1, "inputs": "STANDARD"})
         old = pending["eventId"]
@@ -77,6 +80,7 @@ with tempfile.TemporaryDirectory() as keys:
         assert first != second
         rebuilt = request(f"/api/events/{event}/reconstruct", {})
         assert rebuilt == review
+        assert diagnostics == request(f"/api/tasks/{task}/diagnostics")
         assert rebuilt["report"]["reconstructionStatus"] == "COMPLETE"
         assert rebuilt["recordedDecision"]["decision"] == "ALLOW"
         assert history == request(f"/api/tasks/{task}/graph")
@@ -88,6 +92,12 @@ with tempfile.TemporaryDirectory() as keys:
             assert error.code == 404
         else:
             raise AssertionError("Cross-owner read succeeded")
+        try:
+            request(f"/api/tasks/{task}/diagnostics", browser=foreign)
+        except urllib.error.HTTPError as error:
+            assert error.code == 404
+        else:
+            raise AssertionError("Cross-owner diagnostics succeeded")
         assert request(f"/api/events/{old}/reconstruct", {}) == prior
         approved = request(f"/api/tasks/{waiting}/approve", confirmation)
         assert approved["assessment"]["decision"] == "ALLOW"
@@ -99,7 +109,7 @@ with tempfile.TemporaryDirectory() as keys:
         assert latest["report"]["authorization"]["output"]["approvedRequestHash"] == confirmation["requestHash"]
         print("Restart verified", first, second, "events", len(history["events"]), "edges", len(history["dependencies"]))
 
-    with service(keys) as third:
+    with service(keys, telemetry=True, rate=0) as third:
         assert third != second
         assert request(f"/api/events/{current}/reconstruct", {}) == latest
         assert request(f"/api/events/{old}/reconstruct", {}) == changed

@@ -4,14 +4,18 @@
 
 **多智能体可信调用链追溯与意图验证平台** · Trusted Multi-Agent Trace Reconstruction and Intent Verification Platform
 
-该项目属于个人学习项目，基于NeurIPS 2026 4篇论文的启发和OpenTelemetry GenAI规范开发。
+个人研究项目。以四篇论文和 OpenTelemetry GenAI 规范为参考，使用确定性本地采购验证可信重建、授权和异常归因。详见[研究与代码映射](docs/architecture/RESEARCH_MAPPING.md)。
+
+**从工作台开始**　按下方命令启动，先完成一笔正常模拟付款，再新建同类型的错选或遗漏报价任务。在右侧「任务轨迹诊断」展开业务步骤、异常归因、副作用审计和成功轨迹对照。选择刚才完成的付款作为参考。历史裁决仍按所选请求截断，诊断覆盖整个任务。
+
+[架构与时序图](docs/architecture/TRAJECTORY_ANALYSIS.md) · [遥测开关](docs/architecture/OPENTELEMETRY.md) · [3 分钟演示](docs/DEMO_GUIDE.md) · [离线评估与规模实测](docs/testing/TEST_STRATEGY.md)
 
 
 - Prefix Executability: Evaluating Tool-Using Agents Beyond Final Success (2026)
 <https://arxiv.org/abs/2610.40444>
 
 - Task Success Is Not Enough: Side-effect-Aware Evaluation of Tool-Using Language Model Agents (2026)
-<https://arxiv.org/abs/2610.34167·> 
+<https://arxiv.org/abs/2610.34167>
 
 - Tracing Agentic Failure from the Flow of Success (2026)
 <https://arxiv.org/abs/2607.12747>

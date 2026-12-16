@@ -2,11 +2,13 @@ import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import type { Graph, Review, Event } from "./model";
 export function Inspector({
   graph,
+  children,
   review,
   event,
   select,
 }: {
   graph: Graph;
+  children: React.ReactNode;
   review?: Review;
   event?: Event;
   select: (id: string) => void;
@@ -25,6 +27,7 @@ export function Inspector({
         <ShieldCheck />
         证据检查器
       </h2>
+      {children}
       {!review && (
         <p className="tip">
           {graph.events.some((e) => e.eventType === "EXEC_REQ")

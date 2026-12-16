@@ -1,5 +1,21 @@
 # 开发任务
 
+## 轨迹研究阶段 · 2026-12-17
+
+|阶段与编号|验收条件|状态|
+|---|---|---|
+|A · QA-001、QA-002|深度和规模边界、双向锁竞争、解析失败和严重异常审计|完成，日志审计|
+|B · TRAJ-001～003、SIDE-001、ATTR-001～002、REPORT-002、QA-003|业务步骤三维校验、显式恢复关系、签名与台账对账、假设和传播路径、只读隔离|完成，独立任务入口|
+|C · UI-005～008、QA-004|工作台诊断、归因、实际影响、证据联动和 Chrome 回归|完成，Chrome 10 项|
+|D · ANOMALY-001～002、OBS-001～004、EVAL-001、PERF-002|独立成功样本、遥测隔离、离线指标和五档实测|完成，单样本性能记录|
+|E · DOC-002|原文映射、时序图、学习资料与演示复验|完成，学习资料 08～13|
+
+本轮[测试记录](docs/testing/TEST_STRATEGY.md)、[设计与复杂度](docs/architecture/TRAJECTORY_ANALYSIS.md)、[架构决策](docs/adr/0005-read-only-diagnostics.md)。
+
+学习顺序为 [08 前缀](docs/learning/08-prefix-executability.md)、[09 副作用](docs/learning/09-side-effect-auditing.md)、[10 归因](docs/learning/10-failure-attribution.md)、[11 异常对照](docs/learning/11-trajectory-anomaly-detection.md)、[12 遥测](docs/learning/12-opentelemetry-genai.md)、[13 安全评审](docs/learning/13-security-architecture-review.md)。
+
+## 首期记录
+
 P0 为周六演示和核心交付，P1 为周日争取完成，P2 后置。学习资料以 docs/learning 为根，[01](docs/learning/01-foundation.md) 已编写，[02](docs/learning/02-evidence.md) 讲采集与签名，[03](docs/learning/03-reconstruction.md) 讲重建，[04](docs/learning/04-gateway.md) 讲网关与工作台，[07](docs/learning/07-authorization.md) 讲查询权限、人工确认和版本重验。完成表示当前采购范围内的实现与验收。
 
 |编号与名称|优先级|依赖|目标和范围|验收条件|测试要求|状态|学习|
@@ -33,11 +49,11 @@ P0 为周六演示和核心交付，P1 为周日争取完成，P2 后置。学�
 |UI-001 工作台|P0|REPORT-001|任务历史、授权、执行和重建|刷新后按事件读取|Playwright|完成|04|
 |UI-002 图与检查器|P0|UI-001|折叠、展开、视图、时间线|旁支可见且因果图排除|组件投影及浏览器|完成|04|
 |UI-003 血缘与结果|P0|UI-002|显示来源、摘要和首次偏移|点击定位来源|Chrome 联调|完成|04|
-|QA-001 证据专项|P0|REPORT-001|签名、结构、来源、归属、完备性|覆盖 A～J 采购主线|真库与跨 JVM|部分，跨版本反例已覆盖，待补深度|03、07|
-|QA-002 执行专项|P0|PAY-001|并发、撤销、重放和回滚|32 连接一笔付款|已测过期和并发审批，付款撤销双向栅栏待补|部分|04、07|
+|QA-001 证据专项|P0|REPORT-001|签名、结构、来源、归属、完备性|覆盖 A～J 采购主线|真库与跨 JVM|完成，含 64/65 层与规模哨兵|03、07|
+|QA-002 执行专项|P0|PAY-001|并发、撤销、重放和回滚|32 连接一笔付款|32 连接付款、8 连接双向竞争|完成|04、07|
 |PERF-001 规模|P1|RECON-003|合成图测量与计划|五种规模分阶段数据|10 到 1000 节点|单次基线完成，分位数待测|03|
 |DEMO-001 复现|P0|UI-003、QA-002|完整演示与干净环境复查|按指南复跑|重启和浏览器|主线及 S2、S9 完成，待干净环境复查|04、07|
-|OBS-001 诊断|P1|DEMO-001|可选遥测|关闭不丢证明|采样隔离|待办|后续|
+|OBS-001 诊断|P1|DEMO-001|可选遥测|关闭不丢证明|采样隔离|完成|12|
 |CI-001 自动化|P1|CORE-001、PAY-001、UI-004|GitHub Actions 空库迁移、前后端、重启和浏览器回归|PR 与 main 运行，失败中止|真实 PostgreSQL 和 Chrome|工作流已实现，远端结果见 Actions|[06](docs/learning/06-ci.md)|
 |AI-001 模型|P1|VERIFY-001|可选候选提取与风险解释|降级不影响核心|超时与无效输出|后置|后续|
 |ARCH-003 跨域|P2|ARCH-002|未来身份和外部证明|新边界 ADR|威胁建模|后置|后续|

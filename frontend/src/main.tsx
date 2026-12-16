@@ -23,6 +23,7 @@ import {
 } from "./model";
 import { Shell } from "./Shell";
 import { Setup, Choice } from "./Setup";
+import { DiagnosticsPanel, markers, type Diagnostics } from "./Diagnostics";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 import "@xyflow/react/dist/style.css";
@@ -71,6 +72,38 @@ function Workbench() {
     enabled: !!task,
     queryFn: () => api<Graph>("/tasks/" + task!.id + "/graph"),
   });
+  const [reference, setReference] = useState("none");
+  const snapshot = graph.data?.events.at(-1)?.historyHash;
+  const diagnostics = useQuery({
+    queryKey: [
+      "diagnostics",
+      task?.id,
+      snapshot,
+      reference,
+      graph.dataUpdatedAt,
+    ],
+    enabled: !!task && !!snapshot && !graph.data?.proposal && !creating,
+    placeholderData: (previous, oldQuery) =>
+      oldQuery?.queryKey[1] === task?.id &&
+      oldQuery?.queryKey[2] === snapshot &&
+      oldQuery?.queryKey[4] === graph.dataUpdatedAt
+        ? previous
+        : undefined,
+    queryFn: () =>
+      api<Diagnostics>(
+        "/tasks/" +
+          task!.id +
+          "/diagnostics" +
+          (reference === "none" ? "" : "?reference=" + reference),
+      ),
+  });
+  const analysis =
+    diagnostics.isPlaceholderData && diagnostics.data
+      ? {
+          ...diagnostics.data,
+          baselineComparison: { status: "LOADING", differences: [] },
+        }
+      : diagnostics.data;
   const requests =
     graph.data?.events.filter((e) => e.eventType === "EXEC_REQ") ?? [];
   const current = requests.find((e) => e.id === target) ?? requests.at(-1);
@@ -94,6 +127,7 @@ function Workbench() {
       : undefined;
   function reset(id?: string) {
     setReview(undefined);
+    setReference("none");
     expand(false);
     setTarget(id);
     select(id);
@@ -385,6 +419,7 @@ function Workbench() {
               </a>
             </div>
             <Timeline
+              labels={markers(analysis)}
               events={graph.data?.events ?? []}
               selected={focus?.id}
               select={inspect}
@@ -396,7 +431,33 @@ function Workbench() {
               review={review}
               event={focus}
               select={select}
-            />
+            >
+              {analysis &&
+              (!analysis.snapshot || analysis.snapshot === snapshot) ? (
+                <DiagnosticsPanel
+                  data={analysis}
+                  graph={graph.data}
+                  jump={(id) => {
+                    setView(views[0]);
+                    expand(true);
+                    select(id);
+                  }}
+                  tasks={(tasks.data ?? []).filter(
+                    (t) => t.id !== task.id && t.status === "COMPLETED",
+                  )}
+                  reference={reference}
+                  change={setReference}
+                />
+              ) : (
+                <p className="tip">
+                  {diagnostics.isError
+                    ? "诊断读取失败"
+                    : analysis
+                      ? "任务已更新，请刷新后再查看"
+                      : "正在核验证据…"}
+                </p>
+              )}
+            </Inspector>
           )}
         </>
       )}

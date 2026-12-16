@@ -17,9 +17,11 @@ class CriticalGateway {
     private final EvidenceRepository evidence;
     private final PlatformKeys keys;
     private final EvidenceVerifier verifier;
+    private final Telemetry telemetry;
 
     CriticalGateway(ProcurementRepository tasks, TraceService traces, EvidenceRepository evidence,
-                    PlatformKeys keys, EvidenceVerifier verifier) {
+                    PlatformKeys keys, EvidenceVerifier verifier, Telemetry telemetry) {
+        this.telemetry=telemetry;
         this.tasks = tasks;
         this.traces = traces;
         this.evidence = evidence;
@@ -36,12 +38,12 @@ class CriticalGateway {
         UUID id = task.id();
         var target = tasks.target(eventId,task.userId());
         require(target.taskId().equals(id));
-        var report = traces.load(task,eventId,target.eventNo());
+        var report = telemetry.observe("agenttrust.trace.reconstruct",() -> traces.load(task,eventId,target.eventNo()));
         var request = report.current();
         require(request!=null && request.eventType()==EXEC_REQ);
         boolean order = inputs!=null;
         require(request.action().equals(order ? "CREATE_ORDER" : "PAY"));
-        Assessment assessment = traces.assess(task,report);
+        Assessment assessment = telemetry.observe("agenttrust.gateway.evaluate",() -> traces.assess(task,report));
         var events = report.executionTimeline();
         boolean trusted = report.integrity().trusted();
         if (!order) {
@@ -63,7 +65,11 @@ class CriticalGateway {
             else if (!last.id().equals(eventId)) assessment = Assessment.deny("STALE_CHECKPOINT");
         }
 
-        if (!trusted) assessment = Assessment.deny("UNTRUSTED_EVIDENCE");
+        if (!trusted) {
+            org.slf4j.LoggerFactory.getLogger(CriticalGateway.class)
+                    .error("security_audit code=UNTRUSTED_EVIDENCE event={}",eventId);
+            assessment = Assessment.deny("UNTRUSTED_EVIDENCE");
+        }
         if (!assessment.decision().equals("DENY") && !tasks.live(id,request.authorizationVersion())) {
             assessment = Assessment.deny("INACTIVE_GRANT");
         }
