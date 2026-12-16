@@ -1,0 +1,113 @@
+"""Exercise two independent JVMs against only the project test database."""
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+
+os.chdir(Path(__file__).resolve().parents[1] / "backend")
+jar = next(Path("target").glob("agent-trust-*.jar"))
+client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def request(path, body=None, browser=client):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"})
+    with browser.open(req, timeout=8) as response:
+        return json.load(response)
+
+
+@contextmanager
+def service(directory):
+    global base
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    with open("target/restart-test.log", "a") as log:
+        process = subprocess.Popen([
+            "java", "-jar", str(jar), f"--server.port={port}", f"--agenttrust.keys={directory}",
+            "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test"
+        ], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(150):
+                if process.poll() is not None:
+                    raise RuntimeError("Startup failed. See target/restart-test.log")
+                try:
+                    if request("/actuator/health")["status"] == "UP":
+                        break
+                except urllib.error.URLError:
+                    time.sleep(.2)
+            else:
+                raise TimeoutError("Service unavailable")
+            yield process.pid
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=15)
+
+
+with tempfile.TemporaryDirectory() as keys:
+    private = keys + "/platform.pk8"
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-outform", "DER", "-out", private], check=True)
+    subprocess.run(["openssl", "pkey", "-inform", "DER", "-in", private,
+                    "-pubout", "-outform", "DER", "-out", keys + "/platform.pub"], check=True)
+    with service(keys) as first:
+        task = request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
+        order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
+        event = order["paymentRequestId"]
+        payment = request(f"/api/events/{event}/execute", {})
+        assert payment["receipt"] and not payment["replay"]
+        history = request(f"/api/tasks/{task}/graph")
+        review = request(f"/api/events/{event}/trace-report")
+        waiting = request("/api/tasks", {"originalRequest": "比较两家商户，同款机械键盘，合理就行"})["task"]["id"]
+        pending = request(f"/api/tasks/{waiting}/confirm", {"version": 1, "inputs": "STANDARD"})
+        old = pending["eventId"]
+        prior = request(f"/api/events/{old}/trace-report")
+        assert prior["historicalAssessment"]["decision"] == "REQUIRE_APPROVAL"
+        assert prior["recordedDecisionStatus"] == "VERIFIED" and not pending["paymentRequestId"]
+        confirmation = {"version": 2, "eventId": old, "requestHash": prior["report"]["requestHash"]}
+    with service(keys) as second:
+        assert first != second
+        rebuilt = request(f"/api/events/{event}/reconstruct", {})
+        assert rebuilt == review
+        assert rebuilt["report"]["reconstructionStatus"] == "COMPLETE"
+        assert rebuilt["recordedDecision"]["decision"] == "ALLOW"
+        assert history == request(f"/api/tasks/{task}/graph")
+        foreign = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"}, foreign)
+        try:
+            request(f"/api/events/{event}/trace-report", browser=foreign)
+        except urllib.error.HTTPError as error:
+            assert error.code == 404
+        else:
+            raise AssertionError("Cross-owner read succeeded")
+        assert request(f"/api/events/{old}/reconstruct", {}) == prior
+        approved = request(f"/api/tasks/{waiting}/approve", confirmation)
+        assert approved["assessment"]["decision"] == "ALLOW"
+        current = approved["paymentRequestId"]
+        changed = request(f"/api/events/{old}/trace-report")
+        assert changed == dict(prior, authorizationActiveNow=False)
+        latest = request(f"/api/events/{current}/trace-report")
+        assert latest["report"]["authorization"]["authorizationVersion"] == 2
+        assert latest["report"]["authorization"]["output"]["approvedRequestHash"] == confirmation["requestHash"]
+        print("Restart verified", first, second, "events", len(history["events"]), "edges", len(history["dependencies"]))
+
+    with service(keys) as third:
+        assert third != second
+        assert request(f"/api/events/{current}/reconstruct", {}) == latest
+        assert request(f"/api/events/{old}/reconstruct", {}) == changed
+        try:
+            request(f"/api/tasks/{waiting}/approve", confirmation)
+        except urllib.error.HTTPError as error:
+            assert error.code == 409
+        else:
+            raise AssertionError("Duplicate approval succeeded")
+        assert request(f"/api/events/{current}/execute", {})["receipt"]
+        print("Approval and revalidation verified across three JVMs")

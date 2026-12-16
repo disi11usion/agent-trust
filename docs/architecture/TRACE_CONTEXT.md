@@ -1,0 +1,28 @@
+# 业务上下文
+
+可信入口把匿名演示主体、任务、原始请求和已签 ROOT 关联。授权前没有委托。之后由 EvidenceRecorder 写 DELEGATE、ACCEPT，AgentTraceContext.from 从已记录事件生成不可变 Record，包含 taskId、rootEventId、currentEventId、attemptId、delegationId、authorizationId、authorizationVersion、agentId、chainHeadHash。链头指当前分支事件摘要。父引用与额外依赖在持久化边中，不要求把整张图传给 Agent。
+
+```mermaid
+sequenceDiagram
+    participant R as 可信运行时
+    participant W as 证据写入器
+    participant A as 搜索线程 A
+    participant B as 搜索线程 B
+    participant C as 比价
+    R->>W: 分別写入两组 DELEGATE / ACCEPT
+    par 显式传值
+      R->>A: 上下文 A
+      A-->>R: 上下文 A 和报价
+    and
+      R->>B: 上下文 B
+      B-->>R: 上下文 B 和报价
+    end
+    R->>R: 检查返回上下文，按派发顺序收集
+    R->>W: INGEST / RETURN
+    R->>C: 多个返回事件
+    C-->>W: DECISION 和选中来源
+```
+
+Java 25 虚拟线程不共享 JDBC 事务。工作线程只做本地目录查找，主线程写证据，未使用 ThreadLocal 承载授权。RETRY 分配新 attemptId，RETRY_OF 指向失败。重启后可从已提交的 EXEC_REQ 恢复和验证，无法从进程中断的未提交搜索栈继续。
+
+traceId、spanId 和 parentSpanId 仍可为空，技术遥测关闭不影响取证。未来可通过 HTTP、MCP 或 A2A 传递自定义提示 `Intent-Chain: root=T001,head=sha256:...,version=1`。它不是 W3C 标准。接收端仍要从可信存储解析归属、加载版本并验签。

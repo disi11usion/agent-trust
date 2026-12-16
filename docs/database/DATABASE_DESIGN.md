@@ -1,0 +1,169 @@
+# PostgreSQL 19 数据模型
+
+[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)为字段、约束和索引的唯一执行来源。本图只列关联主干。Flyway 自身的历史表另计。
+
+```mermaid
+erDiagram
+    tasks ||--o{ user_intents : versions
+    tasks ||--o{ authorizations : confirms
+    user_intents ||--o{ authorizations : binds
+    authorizations ||--o{ delegations : limits
+    delegations o|--o{ delegations : delegates
+    tasks ||--o{ execution_events : owns
+    authorizations o|--o{ execution_events : contextualizes
+    delegations o|--o{ execution_events : scopes
+    execution_events o|--o{ execution_events : precedes
+    execution_events ||--o{ orders : supports
+    execution_events ||--o{ policy_decisions : evaluated
+    execution_events o|--o{ policy_decisions : deviation
+    orders ||--o| mock_payments : settles
+    policy_decisions ||--o| mock_payments : permits
+    tasks ||--o| mock_payments : limits
+    tasks {
+        uuid id PK
+        text user_id
+        text original_request
+        text status
+    }
+    user_intents {
+        uuid task_id PK,FK
+        int version PK
+        text intent_type
+        text product_category
+        bigint max_budget_minor
+    }
+    authorizations {
+        uuid id PK
+        uuid task_id FK
+        int version
+        int intent_version FK
+        text[] allowed_actions
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    delegations {
+        uuid id PK
+        uuid parent_id FK
+        text agent_id
+        text[] effective_actions
+        text[] delegable_actions
+    }
+    execution_events {
+        uuid id PK
+        uuid task_id FK
+        bigint event_no
+        uuid parent_event_id FK
+        uuid delegation_id FK
+        uuid attempt_id
+        jsonb output_summary
+    }
+    orders {
+        uuid id PK
+        uuid event_id FK
+        bigint amount_minor
+        text merchant_id
+    }
+    policy_decisions {
+        uuid id PK
+        uuid event_id FK
+        uuid first_deviation_event_id FK
+        text decision
+        jsonb rule_results
+    }
+    mock_payments {
+        uuid id PK
+        uuid task_id UK,FK
+        uuid order_id FK
+        uuid decision_id FK
+        text idempotency_key UK
+    }
+```
+
+## 不变量与职责
+
+- taskId 表示业务生命周期，attemptId 区分重试，eventId 是证据主键，parentEventId 表示上游事实，eventNo 为任务内唯一顺序。traceId、spanId、parentSpanId 仅为可空的诊断引用。事件先于授权时允许没有授权上下文。
+- authorizationId 标识授权记录，任务内按 version 唯一，另引用 intentVersion。用户归属由组合外键保证。delegationId 绑定具体授权版本、Agent 身份和权限快照。平台身份表、审批表与 AI 分析表推迟到有独立生命周期时再加。
+- eventNo 分配需串行化写入方，建议锁任务后取最大序号加一。外键拒绝跨任务引用和部分跨版本引用。父序号更小、无环、链完整、权限不扩大、授权仍有效和合法状态迁移均需服务端校验。应用应只追加历史，当前数据库所有者仍可更新。
+- 订单关联同任务同授权版本的事件，每版本最多一张。台账必须关联本任务 PAY / ALLOW 决策，并与订单商户、金额、币种完全匹配。同任务最多一笔，幂等键全局唯一。**仍需网关绑定决策事件和具体命令**，仅凭外键不能证明规则正确、版本最新或请求相同。
+- 金额 BIGINT 正整数，以分表示 CNY。时刻使用 timestamptz，API 输出带偏移的 ISO 时间。updated_at 由后续更新语句维护。JSONB 只放脱敏摘要和有版本的规则明细，检索热字段用关系列。暂不建 JSONB 通用索引。
+
+## 查询与执行计划
+
+|查询|路径与索引|
+|---|---|
+|任务时间线|execution_events 按 task_id 等值、event_no 升序，复用唯一 B-tree|
+|指定事件的上游|用 task_id 和 id 或 event_no 定位，递归按同任务父键连接，要求序号递减和限制深度|
+|Agent 历史|agent_id 等值后按 occurred_at 降序，复合索引支持最近记录|
+|所有关键拒绝|decision = 'DENY' 按 created_at 倒序，局部索引只含拒绝|
+|首次偏移|按 task_id 查决策，关联 first_deviation_event_id 的同任务事件，按 event_no 取首项|
+|规则原因统计|过滤时间段后横向展开 jsonb_array_elements(rule_results)，按失败项 reasonCode 分组，区分主因次数和所有规则命中次数|
+|任务付款|按 mock_payments.task_id 唯一键读取，关联 order_id 和 decision_id 查锁价和决策|
+
+[可复现的递归查询](trace-plan.sql)仅允许在 agent_trust_test 运行。原生脚本默认端口下，从仓库根执行以下命令。
+
+```sh
+PGHOST="$PWD/.local" PGPORT=55432 psql -X -U agent_trust -d agent_trust_test -f docs/database/trace-plan.sql
+```
+
+2026-12-15 本地 PG 19.0，在事务内生成一个任务和 1,000 条合成事件，从序号 15 反查。实际计划通过 (task_id, event_no) Index Scan 定位，Recursive Union 和 Nested Loop 使用 (task_id, id, authorization_version) 左前缀查父节点 14 次，最后排序 15 行。ROLLBACK 后任务数 0。小样本执行计划仅说明本次访问路径，统计信息和数据分布变化后需要复查。正式验证发现父链截断、父序号倒置或超过上限必须拒绝，不能将查询停止当作到达合法根节点。
+
+## V2 · 签名事件与有类型的边
+
+[V2](../../backend/src/main/resources/db/migration/V2__signed_evidence_graph.sql) 采用增量扩展。旧数据保留，绝不补签。每个新事件即一个检查点，授权签名放在 AUTHORIZE。依据版本关联 authorizations.id。请求摘要落在决策行，非空时同任务同请求只允许一个执行决策。APPEND 由受信平台写入约定保证，数据库所有者可改动底表。
+
+```mermaid
+erDiagram
+    execution_events ||--o{ execution_event_dependencies : child
+    execution_events ||--o{ execution_event_dependencies : upstream
+    execution_events ||--o{ policy_decisions : binds
+    execution_events {
+        uuid task_id FK
+        uuid id PK
+        uuid root_event_id FK
+        text source_type
+        int schema_version
+        text event_hash
+        text history_hash
+        text key_id
+        text signature
+    }
+    execution_event_dependencies {
+        uuid task_id PK
+        uuid event_id PK
+        text kind PK
+        uuid upstream_id PK
+    }
+    policy_decisions {
+        uuid event_id FK
+        text request_hash
+    }
+```
+
+边主键按 task_id、event_id、kind、upstream_id 排列。反向索引按 task_id、upstream_id 支持下游影响分析。one_signed_root 局部唯一索引保证每任务至多一个协议根。task_owner_history_idx 支持按所有者查最近任务。血缘和报告随读取生成，避免历史副本与事实不一致。回放过去的规则需要保存旧版策略代码，当前只有 procurement-v1。
+
+### 实际计划
+
+在完成集成测试后，从根目录执行下列只读脚本。与前面的单父链实验分开。
+
+```sh
+PGHOST="$PWD/.local" PGPORT=55432 psql -X -U agent_trust -d agent_trust_test -f docs/database/dag-plan.sql
+```
+
+2026-12-16 本机 PG 19。事件表当时有 177 行，事件查询取 29 行，顺序扫描加 Nested Loop Left Join 和内存排序，执行 0.214 ms。边查询从同任务 49 条中过滤到请求前缀 46 条，顺序扫描加 Hash Join 和内存排序，执行 0.272 ms。小表优化器选择了顺序扫描，未强制使用索引。该结果只说明 SQL 端一次执行，未含网络、映射、验签或 API 开销。重建一次按任务前缀批量取节点和边，在 Java 中做 BFS，避免逐节点查询。
+
+## 授权补充与历史列表 · 2026-12-16
+
+复用 V1、V2。S9 的任务原文不变，user_intents 由 UNRESOLVED v1 追加为 PURCHASE_PRODUCT v2。authorizations 两行各自绑定同号意图，旧行只更新 revoked_at。初始预算为 NULL，v2 取已确认的到手价。无购买权时 OrderAgent 的 effective_actions 是空数组。任务锁串行化确认、撤销与网关操作，授权锁后按数据库实际时间再查最新版本。每个已签申请的决策仍由 one_decision_per_request 限制，第二次验证生成独立申请。
+
+历史列表用 EXISTS 区分已经付款的 COMPLETED 和只做完比价的 COMPLETED。原 task_owner_history_idx 支持按主体倒序读取，mock_payments 的 task_id 唯一索引支持单任务存在性检查。本机 PostgreSQL 19 测试库执行下列只读计划，以最近任务的主体代替应用绑定参数，不打印主体值。
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT t.id, t.original_request, t.status,
+       EXISTS (SELECT 1 FROM mock_payments p WHERE p.task_id=t.id) AS paid
+FROM tasks t
+WHERE t.user_id=(SELECT user_id FROM tasks ORDER BY created_at DESC LIMIT 1)
+ORDER BY t.created_at DESC LIMIT 100;
+```
+
+当时 68 项任务、27 笔付款，实际计划为 InitPlan 取主体（顺序扫描和 top-N heapsort），主查询顺序扫描 tasks、过滤 67 行、quicksort、Limit 返回 1 行，EXISTS 子计划顺序扫描 mock_payments 一次。共享缓冲命中 9，执行 0.113 ms，含选取样本用户。小表实测无需新增索引，不能推断大规模吞吐。

@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: agent-trust
+  config:
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust
+    username: agent_trust
+    password: ${AGENT_TRUST_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  flyway:
+    clean-disabled: true
+    validate-on-migrate: true
+  sql:
+    init:
+      mode: never
+server:
+  address: 127.0.0.1
+  port: ${AGENT_TRUST_HTTP_PORT:8080}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

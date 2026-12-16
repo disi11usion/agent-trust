@@ -1,0 +1,28 @@
+# AgentTrust 项目开发约定
+
+与用户中文沟通，技术文档、学习材料和界面用中文。代码、注释、命名和 Git 提交信息用英文。先读取 README、TASKS 和涉及的设计，检查 git status。对照实际代码更新进度，说明不合理设计及替代方案。
+
+## 工作顺序
+
+- 以 TASKS.md 中可验证的小任务为单位，不为未来模块预建空目录。
+- 优先保证确定性 Mock 采购链、真实 PostgreSQL、执行网关、交互展示和自动化测试。按需引入 Spring AI、追踪和虚拟线程。暂不拆微服务，不引入消息队列或跨组织签名。
+- 保留用户文件和未提交改动。不得读取其他项目的凭据、操作其他数据库、修改无关全局配置或提交密钥。每次 push 需有针对该次操作的明确授权，禁止强推。
+
+## 工程边界
+
+- Java 25、Spring Boot 4.2、Maven Wrapper、MVC、Validation、Actuator、PostgreSQL 19。按功能包组织模块化单体。Controller 只转换协议，Service 管事务，Repository 用 JdbcClient 命名参数、文本块和 Record 或 RowMapper。禁止拼接输入、JPA、Hibernate ORM、MyBatis 和 Spring Data JDBC Repository。
+- Flyway 版本迁移只追加，禁止修改已应用脚本。主键、组合外键、唯一约束和 CHECK 保护数据。金额以最小单位存 BIGINT，时间用 timestamptz。复杂查询给出索引理由和真实执行计划。
+- 前端开始前核对 HeroUI v3 官方文档，使用 React 19、TypeScript、Vite、Bun、Tailwind v4、@xyflow/react、TanStack Query、React Router 和 Lucide。中文桌面控制台必须展示后端真实结果。
+- LLM、工具和外部文本均不可信。默认本地 Mock。真实模型用结构化 DTO、超时、业务校验与降级，独立存储分析，不能授予权限或覆盖硬拒绝。严禁在数据库事务内等待模型。
+
+## 验收与交接
+
+在项目根运行 `./scripts/local-db.sh start`，再在 backend 执行 `./mvnw verify`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。
+
+主要任务完成后同步 TASKS、相关设计、ADR 和 docs/learning 中文资料，区分设计、实现、实测。汇报编号、文件、设计、命令与结果、复现方法、风险、学习点与路径、英文提交建议和下一步。
+
+## 可信重建约定
+
+- 关键请求的验收入口是后端从 PostgreSQL 独立重建的 TraceReport。调用、授权、数据与决策分开建边。先恢复事实、核验签名与必要业务输入，再由网关执行不可变命令。
+- 新事件在可信采集时生成版本化摘要和平台 Ed25519 检查点。只读重建禁止重新签发、修改授权或产生业务副作用。只能使用本地模拟执行。密钥、Cookie 和数据库目录禁止入库。
+- 先验收相同候选参数不同上游决策、签名合法但报价遗漏、跨进程重建。回归命令见 README 和 docs/testing/TEST_STRATEGY.md。技术资料区分实测与未来设计。

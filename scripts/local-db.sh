@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+root="$PWD/.local"
+data="$root/pgdata"
+case "${1:-}" in
+  stop|status) exec pg_ctl -D "$data" "$1" ;;
+  start) ;;
+  *) echo 'Usage: scripts/local-db.sh start|stop|status' >&2; exit 2 ;;
+esac
+
+mkdir -p "$root"
+chmod 700 "$root"
+if [ ! -f .env ]; then
+  if [ -f "$data/PG_VERSION" ]; then
+    echo 'Restore .env for the existing cluster first.' >&2
+    exit 1
+  fi
+  (set -C; printf 'AGENT_TRUST_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env)
+fi
+set -a
+. ./.env
+set +a
+: "${AGENT_TRUST_DB_PASSWORD:?Set AGENT_TRUST_DB_PASSWORD in .env}"
+port=${AGENT_TRUST_DB_PORT:-55432}
+case "$port" in *[!0-9]*) echo 'Invalid database port' >&2; exit 2 ;; esac
+
+if [ ! -f "$data/PG_VERSION" ]; then
+  initdb -D "$data" -U postgres -E UTF8 --locale=C --auth-local=trust --auth-host=scram-sha-256
+fi
+if ! pg_ctl -D "$data" status >/dev/null; then
+  pg_ctl -D "$data" -l "$root/postgres.log" -o "-h 127.0.0.1 -k '$root' -p $port" -w start
+fi
+PGHOST="$root" PGPORT="$port" ./scripts/init-db.sh
+PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" psql -X -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust -c 'SELECT current_database(), current_user, version()'

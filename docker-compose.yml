@@ -1,0 +1,19 @@
+name: agent-trust
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_PASSWORD: ${AGENT_TRUST_ADMIN_PASSWORD:?Set a separate local admin password}
+      AGENT_TRUST_DB_PASSWORD: ${AGENT_TRUST_DB_PASSWORD:?Set the application password}
+    ports:
+      - "127.0.0.1:${AGENT_TRUST_DB_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/10-agent-trust.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "agent_trust", "-d", "agent_trust"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:
