@@ -1,6 +1,6 @@
 # 业务上下文
 
-可信入口把匿名演示主体、任务、原始请求和已签 ROOT 关联。授权前没有委托。之后由 EvidenceRecorder 写 DELEGATE、ACCEPT，AgentTraceContext.from 从已记录事件生成不可变 Record，包含 taskId、rootEventId、currentEventId、attemptId、delegationId、authorizationId、authorizationVersion、agentId、chainHeadHash。链头指当前分支事件摘要。父引用与额外依赖在持久化边中，不要求把整张图传给 Agent。
+可信入口把匿名演示主体、任务、原始请求和已签 ROOT 关联。授权前没有委托。之后由 TracedInvocations 协调 EvidenceRecorder 写 DELEGATE、ACCEPT，AgentTraceContext.from 从已记录事件生成不可变 Record，包含 taskId、rootEventId、currentEventId、attemptId、delegationId、authorizationId、authorizationVersion、agentId、chainHeadHash。链头指当前分支事件摘要。父引用与额外依赖在持久化边中，不要求把整张图传给 Agent。
 
 ```mermaid
 sequenceDiagram
@@ -9,7 +9,7 @@ sequenceDiagram
     participant A as 搜索线程 A
     participant B as 搜索线程 B
     participant C as 比价
-    R->>W: 分別写入两组 DELEGATE / ACCEPT
+    R->>W: 分别写入两组 DELEGATE / ACCEPT
     par 显式传值
       R->>A: 上下文 A
       A-->>R: 上下文 A 和报价

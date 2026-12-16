@@ -96,7 +96,7 @@ class ProcurementRepository {
     Target target(UUID event, String user) {
         return jdbc.sql("""
                 SELECT e.task_id,e.event_no FROM execution_events e JOIN tasks t ON t.id=e.task_id
-                WHERE e.id=:event AND t.user_id=:user AND e.event_type='EXEC_REQ' AND e.schema_version=1
+                WHERE e.id=:event AND t.user_id=:user AND e.event_type='EXEC_REQ' AND e.schema_version IN (1,2)
                 """).param("event",event).param("user",user).query(Target.class).optional().orElseThrow(this::missing);
     }
 
@@ -223,9 +223,4 @@ class ProcurementRepository {
                 """).params(parameters(command,order)).param("decision",decision).query(UUID.class).single();
     }
 
-    Optional<UUID> receipt(UUID task, String hash) {
-        return jdbc.sql("""
-                SELECT id FROM mock_payments WHERE task_id=:task AND idempotency_key=:hash
-                """).param("task",task).param("hash",hash).query(UUID.class).optional();
-    }
 }

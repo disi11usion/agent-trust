@@ -1,46 +1,22 @@
-# AgentTrust
+# AgentTrust — Trusted Multi-Agent Trace Reconstruction
 
+**多智能体可信调用链采集与重建系统**
 
+在付款申请处，只给一个事件 ID、合法访问主体、持久化证据和受信公钥，能否独立恢复用户确认的范围、每次调用收到的输入、最后采用的数据和未被采用的旁支？AgentTrust 用本地确定性采购演示这个问题。
 
-**多智能体可信调用链追溯与意图验证平台** · Trusted Multi-Agent Trace Reconstruction and Intent Verification Platform
+**先看两笔 486 元的申请。** 用户要求在预算 500 元内购买最低价键盘。A 报价始终为 486 元。B 为 498 元时可以下单，B 为 459 元时仍选 A 就应拒绝。再让比价只看 A 和 C。签名全部有效，B 的报价却只留在完整前缀里。三个结果相同的候选，只有第一笔能进入付款。
 
-个人研究项目。以四篇论文和 OpenTelemetry GenAI 规范为参考，使用确定性本地采购验证可信重建、授权和异常归因。详见[研究与代码映射](docs/architecture/RESEARCH_MAPPING.md)。
+[三分钟演示](docs/DEMO_GUIDE.md) · [系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [报告契约](docs/architecture/TRACE_REPORT.md) · [源码学习路线](docs/learning/README.md) · [实测](docs/testing/TEST_STRATEGY.md)
 
-**从工作台开始**　按下方命令启动，先完成一笔正常模拟付款，再新建同类型的错选或遗漏报价任务。在右侧「任务轨迹诊断」展开业务步骤、异常归因、副作用审计和成功轨迹对照。选择刚才完成的付款作为参考。历史裁决仍按所选请求截断，诊断覆盖整个任务。
+## 从调用到可复验的报告
 
-[架构与时序图](docs/architecture/TRAJECTORY_ANALYSIS.md) · [遥测开关](docs/architecture/OPENTELEMETRY.md) · [3 分钟演示](docs/DEMO_GUIDE.md) · [离线评估与规模实测](docs/testing/TEST_STRATEGY.md)
+1. **采集**　确认原文和授权后，TracedInvocations 保存委托、受理参数和引用。虚拟线程携带不可变上下文并行查本地目录，编排线程核对返回并写入成功、失败或恢复事件。每条记录带任务内序号。
+2. **保护**　一个比价步骤有多个输入，父指针只能说明谁发起。Typed DAG 分开调用、授权、数据、决策、重试和重规划。事件摘要绑定内容和上游类型边。滚动摘要覆盖所有已记旁支。平台用 Ed25519 签发检查点。
+3. **反查**　选择历史下单或付款申请，点击「重建调用链」。只读服务从 PostgreSQL 一致快照批量读节点、边，验证结构、两个摘要和签名。图按申请截断，从目标反向 BFS 得到祖先集合，差集为旁支。必要报价由已确认授权给出，区分未取得与已取得未采用。
+4. **解释**　点击「金额 ¥486」，从原价 450、运费 40、优惠 4 沿事件 ID 核对每一跳。外部收款方演示同时展示锁定值、外部入口和实际变更申请。历史意图判断、当前授权、后续已签裁决与实际回执分列。执行仍重新加锁检查。
+5. **复验**　运行 `python3 scripts/restart-test.py`，最后一个 JVM 只提供公钥，使用只读连接。签名只能证明平台见证的字节。未观察到的调用、恶意同进程代码、外部身份、整库回滚和未提交的崩溃现场超出[信任边界](docs/architecture/TRUST_MODEL.md)。
 
-
-- Prefix Executability: Evaluating Tool-Using Agents Beyond Final Success (2026)
-<https://arxiv.org/abs/2610.40444>
-
-- Task Success Is Not Enough: Side-effect-Aware Evaluation of Tool-Using Language Model Agents (2026)
-<https://arxiv.org/abs/2610.34167>
-
-- Tracing Agentic Failure from the Flow of Success (2026)
-<https://arxiv.org/abs/2607.12747>
-
-- VerifyMAS: Hypothesis Verification for Failure Attribution in LLM-based Multi-Agent Systems (2026)
-<https://arxiv.org/abs/2605.17467>
-
-## 解决的问题
-
-- 如何从 Agent 调用日志中识别异常行为？
-- 如何区分正常错误恢复与真正的异常操作？
-- 如何发现技术上可执行但未经用户授权的操作？
-- 如何定位导致异常的关键调用步骤？
-
-### 举例
-
-两笔同款键盘的付款候选都要求向 A 支付 486 元。其中一条链上 B 的报价是 498 元，另一条只有 459 元。若用户要求购买最低价，第二条路径即使每个签名都合法，也必须在下单前被拦截。
-
-**当前可运行**　两家或三家本地目录并行查询、模拟选择、平台签名、完整图和因果子图、旁支扫描、字段血缘、下单和付款网关、重启回查与中文工作台。支持按预算购买、仅查询和待澄清三类模板。待澄清任务可人工确认具体报价，撤销 v1，签发 v2 并重新采价验证。未开放通用自然语言、多轮审批、多级委托或外部执行。仅供本机演示。
-
-[授权实验](docs/learning/07-authorization.md) 对照仅查询越权、等待确认、确认后降价与旧版回查。设计取舍见 [ADR 0003](docs/adr/0003-confirmed-replacement.md)。
-
-## 持续集成
-
-[GitHub Actions](.github/workflows/ci.yml) 在面向 main 的 PR 与 main 推送时执行，也支持手动触发。检查包括冻结依赖安装、格式、前端构建、Vitest、PostgreSQL 19 空库迁移、Maven 验证、跨 JVM 重建及 Chrome 交互测试。无需配置开发数据库密码或签名私钥。详见 [CI 说明](docs/learning/06-ci.md)。
+仅本机模拟，支持采购、仅查询和一次补充确认。无真实支付、模型或外部采集器依赖。旧版签名任务保持只读，新任务写 schema 2。V3 不补签旧历史。首次运行新版前保留原数据库、.env 和原始密钥。
 
 ## 本机启动
 
@@ -76,18 +52,15 @@ bun run dev
 
 与本机脚本二选一。在新检出中复制 .env.example 为 .env，权限设为 600，填写两组不同的随机十六进制密码。执行 `docker compose up -d --wait postgres` 后执行 ./scripts/init-keys.sh，再从上面 cd backend 继续。停止用 `docker compose down`。容器使用独立卷，初始化脚本只在空卷执行。本轮只校验了 Compose 配置。
 
-## 版本依据
+## 工程与验收
 
-按 [Spring Boot 系统要求](https://docs.spring.io/spring-boot/system-requirements.html)及实际构建选择 Boot 4.2.0、Framework 7.1.0、Java 25 和 [Wrapper](https://maven.apache.org/tools/wrapper/) 固定的 Maven 3.9.11。使用 Boot 管理的 HikariCP 7.1.0、pgJDBC 42.7.14、Flyway 12.11.0 及其 PostgreSQL 模块。[Flyway 支持列表](https://documentation.red-gate.com/flyway/getting-started-with-flyway/system-requirements/supported-databases-and-versions)和本机启动提示的已验证版本上限为 18。19.0 已在本机通过 V1、V2 与业务回归，升级前需重跑迁移与并发回归。
+Java 25、Spring Boot 4.2、MVC、JdbcClient、Flyway、PostgreSQL 19。React 19、HeroUI v3、React Flow、TanStack Query、Bun、Vite 和 Tailwind v4。遥测默认关闭，[开关与语义](docs/architecture/OPENTELEMETRY.md)。Flyway 对 PostgreSQL 19 仍有版本提示。
 
-工作台按 [HeroUI v3 快速开始](https://www.heroui.com/docs/react/getting-started/quick-start) 和 [React Flow](https://reactflow.dev/learn/getting-started/installation) 构建，具体依赖以 frontend/bun.lock 为准。
+完成上面的构建后，在根目录继续运行下列命令，自动化业务验证只连接 agent_trust_test。
 
-## 阅读顺序
+```sh
+python3 scripts/restart-test.py
+(cd frontend && bun run prettier --check src e2e && bun run test:e2e)
+```
 
-从 [ADR 0002](docs/adr/0002-signed-reconstruction.md)、[重建算法](docs/architecture/TRACE_RECONSTRUCTION.md)、[接口与报告](docs/architecture/TRACE_REPORT.md) 和[新学习指南](docs/learning/02-evidence.md) 开始。
-
-1. [学习指南](docs/learning/01-foundation.md) · [需求与验收](docs/requirements/REQUIREMENTS.md)
-2. [系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [信任模型](docs/architecture/TRUST_MODEL.md) · [意图验证](docs/architecture/INTENT_VERIFICATION.md)
-3. [数据库设计](docs/database/DATABASE_DESIGN.md) · [架构决策](docs/adr/0001-centralized-mvp.md)
-4. [测试策略和实测记录](docs/testing/TEST_STRATEGY.md) · [演示指南](docs/DEMO_GUIDE.md)
-5. [路线图](ROADMAP.md) · [任务表](TASKS.md) · [开发约定](AGENTS.md)
+[任务](TASKS.md) · [路线](ROADMAP.md) · [开发约定](AGENTS.md) · [审查矩阵](docs/architecture/REVIEW.md) · [架构决策](docs/adr/0006-trace-first.md) · [需求](docs/requirements/REQUIREMENTS.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [CI](.github/workflows/ci.yml) · [历史研究参考](docs/architecture/RESEARCH_MAPPING.md)

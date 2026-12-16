@@ -30,7 +30,7 @@ class EvidenceRepository {
                    attempt_id, delegation_id, authorization_version, action, input_summary, output_summary,
                    source_type, status, occurred_at, schema_version, event_hash, history_hash, key_id, signature)
                 VALUES (:id,:task,:root,:n,:type,:actor,:parent,:attempt,:delegation,:version,:action,
-                        CAST(:input AS jsonb), CAST(:output AS jsonb),:source,:status,:time,1,:hash,:history,:key,:proof)
+                        CAST(:input AS jsonb), CAST(:output AS jsonb),:source,:status,:time,:schema,:hash,:history,:key,:proof)
                 """).param("id", e.id()).param("task", e.taskId()).param("root", e.rootEventId())
                 .param("n", e.eventNo()).param("type", e.eventType().name()).param("actor", e.agentId())
                 .param("parent", e.parentEventId()).param("attempt", e.attemptId())
@@ -38,14 +38,15 @@ class EvidenceRepository {
                 .param("action", e.action()).param("input", json.writeValueAsString(e.input()))
                 .param("output", json.writeValueAsString(e.output())).param("source", e.sourceType().name())
                 .param("status", e.status()).param("time", e.occurredAt().atOffset(ZoneOffset.UTC))
-                .param("hash", e.eventHash()).param("history", e.historyHash())
+                .param("schema", e.schemaVersion()).param("hash", e.eventHash()).param("history", e.historyHash())
                 .param("key", e.keyId()).param("proof", e.signature()).update();
-        for (Edge edge : edges) {
+        if (!edges.isEmpty()) {
             jdbc.sql("""
                     INSERT INTO execution_event_dependencies(task_id,event_id,upstream_id,kind)
-                    VALUES (:task,:id,:upstream,:kind)
-                    """).param("task", e.taskId()).param("id", e.id()).param("upstream", edge.upstreamId())
-                    .param("kind", edge.kind().name()).update();
+                    SELECT :task,:id,upstream,kind FROM unnest(:sources,:kinds) AS refs(upstream,kind)
+                    """).param("task", e.taskId()).param("id", e.id())
+                    .param("sources",edges.stream().map(Edge::upstreamId).toArray(UUID[]::new))
+                    .param("kinds",edges.stream().map(edge -> edge.kind().name()).toArray(String[]::new)).update();
         }
     }
 

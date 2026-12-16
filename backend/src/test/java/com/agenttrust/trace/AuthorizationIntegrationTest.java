@@ -113,7 +113,7 @@ class AuthorizationIntegrationTest {
         assertThat(tasks.active(task,1)).isFalse();
         assertThat(tasks.active(task,2)).isTrue();
         assertThat(traces.review(pending.eventId(),user)).isEqualTo(new TraceService.Review(original.report(),
-                original.historicalAssessment(),original.recordedDecision(),false,original.paymentPreview(),"VERIFIED"));
+                original.historicalAssessment(),original.recordedDecision(),false,original.paymentPreview(),"VERIFIED",original.execution()));
         var history = traces.history(task,user);
         var report = traces.review(approved.eventId(),user).report();
         assertThat(report.authorization().output()).containsEntry("approvedRequestHash",original.report().requestHash());

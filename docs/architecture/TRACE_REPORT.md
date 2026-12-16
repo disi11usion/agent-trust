@@ -23,12 +23,13 @@
 
 Review.report 的时间线和 fullGraph 截止到所选请求。causalNodes 与 causalGraph 为因果子图，sideBranches 为差集。图按 kind 投影得到委托、调用、数据与决策视图。retryHistory、taskEvolution、participants 和 parameterLineage 通过 ID 引用事件。requestHash、evidenceSnapshot 绑定命令和顺序前缀。签名、内容、全序摘要、结构各有独立状态。businessCompleteness 与 missingEvidence 单独返回。
 
-COMPLETE 表示能恢复必要事实，仍可因错误选择而 DENY。PARTIAL 表示必要业务证据缺失。INVALID 表示结构或密码学失败。无法解析的载荷返回 HTTP 422，数据库故障返回 5xx，尚未统一为 FAILED 报告。归属不符为 404，重复或非法状态转换为 409。
+COMPLETE 表示能恢复必要事实，仍可因错误选择而 DENY。PARTIAL 表示必要业务证据缺失。INVALID 表示结构或密码学失败。无法解析的载荷返回 HTTP 422，数据库故障返回 5xx，调用中断返回 503，未形成申请的全部工具失败以任务 FAILED 表示。归属不符为 404，重复或非法状态转换为 409。
 
 historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位事件时给出。recordedDecision 为原始决策行，recordedDecisionStatus 独立核对后续已签 VERDICT 的 ID、命令摘要、结果和主因。authorizationActiveNow 是当前授权时间和撤销检查。paymentPreview 用同一组付款业务字段对照上游判断，不能作为付款凭证。发生撤销时历史判断可保持 ALLOW，实际网关仍然拒绝。
 
-## 任务级诊断
+## 历史与后续分界
 
-GET /api/tasks/{id}/diagnostics 可带 ?reference={另一任务 UUID}。主任务和参考任务均按 Cookie 归属检查。响应包括 integrity、snapshot（完整历史尾摘要）、executability（含 recoveries）、sideEffects、hypotheses、missingEvidence 和 baselineComparison。无可用参考返回 BASELINE_UNAVAILABLE。签名、授权快照或协议边界不可核实时，分析字段为空并返回 INSUFFICIENT_EVIDENCE。无法解析的证据返回 422，错误码 MALFORMED_EVIDENCE。未授权访问其他主体的任务返回 404。
-
-对照 [ADR 0005](../adr/0005-read-only-diagnostics.md)。诊断不改变旧接口的历史边界。决策行新增 action 响应字段，并与已签申请、裁决动作核对。
+- report.current 复用完整事件表达目标、角色、操作和序号。root、authorization 保存原文、匿名持有者、已确认范围和时效。evidenceSnapshot 是截止申请的历史摘要。会话持有者与真实个人身份不可等同。
+- parameterPaths 按字段提供从来源到申请的事件 ID。值、转换和验证见 parameterLineage，按 ID 与执行时间线关联。maximumBudget 是授权约束，不能伪造 DATA 边。
+- Review.execution 只报告所选请求后续的 PROPOSED、WAITING_APPROVAL、BLOCKED、COMMITTED 或 UNKNOWN。verdictId、resultId 和 resource 定位裁决、结果和匹配的订单或回执。fullHistoryVerified 表示全图结构和证明核验，gaps 还可列出台账不匹配或未配对记录。全图损坏不允许用前缀证明后续写入。当前授权状态独立查询，不能用作执行许可。
+- 原 /api/tasks/{id}/diagnostics 和 reference 已移除。客户端先通过 graph 选 EXEC_REQ，再查询 trace-report。当前没有关键申请的仅查询或全失败任务只提供未核验日志。schema 1 旧任务保留读取，普通写入无法恢复旧流程。公钥验证模式拒绝业务写入。

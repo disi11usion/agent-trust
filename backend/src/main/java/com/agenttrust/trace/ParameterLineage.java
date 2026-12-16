@@ -18,12 +18,18 @@ final class ParameterLineage {
             if (!graph.ancestors.contains(e.id()) || !Set.of(RETURN,DECISION,EXEC_REQ,EXEC_RESULT).contains(e.eventType())
                     || "PLAN".equals(e.action())) continue;
             List<Evidence> data = graph.sources(e,Relation.DATA);
+            if (e.eventType()==EXEC_REQ && "PAY".equals(e.action())) {
+                var locks = data.stream().filter(d -> d.eventType()==EXEC_RESULT).toList();
+                result.add(copy(e,"orderId",locks.size()==1 ? locks.getFirst() : null,"orderId",e.output().get("orderId")));
+            }
             for (String field : FIELDS) {
                 var applicable = data.stream().filter(d -> d.output().containsKey(field) ||
                         (d.eventType()==INGEST && d.sourceType()==Source.TRUSTED_TOOL)).toList();
                 Evidence upstream = applicable.size()==1 ? applicable.getFirst() : null;
                 if (field.equals("payee") && applicable.size()>1) {
                     upstream = applicable.stream().filter(d -> d.sourceType()==Source.EXTERNAL_UNTRUSTED)
+                            .filter(d -> e.schemaVersion()==1 || d.id().toString().equals(e.input().get("payeeSource")))
+                            .filter(d -> Objects.equals(d.parentEventId(),e.parentEventId()))
                             .findFirst().orElse(null);
                 }
                 String actual = e.output().get(field);
@@ -47,6 +53,31 @@ final class ParameterLineage {
         return List.copyOf(result);
     }
 
+    private record Key(UUID id,String field) {}
+
+    // Compact paths index the direct hops; a shared quote may supply multiple operands.
+    static Map<String,List<UUID>> paths(UUID target,List<Lineage> hops) {
+        var index = new HashMap<Key,Lineage>();
+        for (var hop : hops) index.put(new Key(hop.eventId(),hop.field()),hop);
+        var paths = new TreeMap<String,List<UUID>>();
+        for (var hop : hops) {
+            if (!target.equals(hop.eventId())) continue;
+            var seen = new LinkedHashSet<UUID>();
+            var visited = new HashSet<Key>();
+            var queue = new ArrayDeque<Key>();
+            queue.add(new Key(target,hop.field()));
+            while (!queue.isEmpty()) {
+                var key = queue.remove();
+                if (!visited.add(key)) continue;
+                seen.add(key.id());
+                var step = index.get(key);
+                if (step!=null) for (var origin : step.sources()) queue.add(new Key(origin.eventId(),origin.field()));
+            }
+            paths.put(hop.field(),List.copyOf(new ArrayList<>(seen).reversed()));
+        }
+        return Collections.unmodifiableMap(paths);
+    }
+
     static long total(Evidence quote) {
         var data = quote.output();
         return Math.subtractExact(Math.addExact(Long.parseLong(data.get("priceMinor")),
@@ -65,6 +96,7 @@ final class ParameterLineage {
             case EXTERNAL_UNTRUSTED, UNKNOWN -> "UNVERIFIED";
             default -> source.output().get(sourceField).equals(value) ? "VERIFIED" : "MISMATCH";
         };
-        return new Lineage(event.id(),field,value,List.of(origin(source,sourceField)),"COPY",state);
+        return new Lineage(event.id(),field,value,List.of(origin(source,sourceField)),
+                source.sourceType()==Source.EXTERNAL_UNTRUSTED ? "EXTERNAL_UNTRUSTED" : "COPY",state);
     }
 }

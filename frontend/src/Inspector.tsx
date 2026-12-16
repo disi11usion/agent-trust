@@ -1,14 +1,25 @@
+import { Button } from "@heroui/react";
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import type { Graph, Review, Event } from "./model";
+const fieldNames: Record<string, string> = {
+  currency: "币种",
+  maximumBudget: "最高预算",
+  merchantId: "商户",
+  productId: "商品",
+  quantity: "数量",
+  orderId: "订单号",
+};
 export function Inspector({
   graph,
-  children,
+  field,
+  trace,
   review,
   event,
   select,
 }: {
   graph: Graph;
-  children: React.ReactNode;
+  field?: string;
+  trace: (field: string) => void;
   review?: Review;
   event?: Event;
   select: (id: string) => void;
@@ -21,18 +32,52 @@ export function Inspector({
   );
   const lines =
     r?.parameterLineage.filter((l) => l.eventId === event?.id) ?? [];
+  const path = field && r?.parameterPaths[field];
+  const hops =
+    path && field
+      ? path.map((id) =>
+          r?.parameterLineage.find(
+            (h) => h.eventId === id && h.field === field,
+          ),
+        )
+      : [];
+  const total = hops.find(
+    (h) => h?.transformation === "PRICE_PLUS_SHIPPING_MINUS_DISCOUNT",
+  );
+  const locked = r?.executionTimeline.find(
+    (e) =>
+      e.eventType === "EXEC_RESULT" &&
+      e.action === "CREATE_ORDER" &&
+      e.authorizationVersion === r.current?.authorizationVersion,
+  );
+  const resultLabel: Record<string, string> = {
+    UNKNOWN: "无法核验",
+    COMMITTED: "已执行",
+    BLOCKED: "已拦截",
+    PROPOSED: "仅提出申请",
+    WAITING_APPROVAL: "待人工确认",
+  };
   return (
     <aside className="inspector" id="evidence" tabIndex={-1}>
       <h2>
         <ShieldCheck />
         证据检查器
       </h2>
-      {children}
+      <div className="tip">
+        {!r
+          ? "最新任务日志 · 尚未核验"
+          : r.reconstructionStatus === "INVALID"
+            ? "前缀核验失败 · 关系仅供排查"
+            : "历史前缀 · 截至 #" + r.current.eventNo + " " + r.current.agentId}
+        {r?.current?.schemaVersion === 1 && (
+          <p>旧版证据只读，输入仅保留调用者。</p>
+        )}
+      </div>
       {!review && (
         <p className="tip">
           {graph.events.some((e) => e.eventType === "EXEC_REQ")
             ? "点击「重建调用链」，核对历史签名、报价来源与授权状态。"
-            : "仅查询任务已完成，点击节点查看报价和比价结果。"}
+            : "无关键申请，点击节点查看原始输入、返回或失败。"}
         </p>
       )}
       {review && r && a && (
@@ -90,38 +135,40 @@ export function Inspector({
               授权 v{r.current?.authorizationVersion ?? "—"} 当前状态　
               {review.authorizationActiveNow ? "有效" : "已失效或无法验证"}
             </p>
-            {a.findings.map((finding, i) => {
-              const node = finding.eventId
-                ? byId.get(finding.eventId)
-                : undefined;
-              const source = finding.expected
-                ? byId.get(finding.expected)
-                : undefined;
-              return (
-                <div key={i} className="finding">
-                  {node ? (
-                    <button onClick={() => select(node.id)}>
-                      {node.id === a.firstDeviation ? "首次偏移" : "相关事件"} #
-                      {node.eventNo} · {finding.code}
-                    </button>
-                  ) : (
-                    finding.code
-                  )}
-                  {source ? (
-                    <button onClick={() => select(source.id)}>
-                      遗漏的报价 #{source.eventNo} · {source.agentId}
-                    </button>
-                  ) : (
-                    finding.expected && (
-                      <div>
-                        预期 {finding.expected}
-                        {finding.actual && " → 实际 " + finding.actual}
-                      </div>
-                    )
-                  )}
-                </div>
-              );
-            })}
+            {a.findings
+              .filter((f) => !f.code.startsWith("MISSING_") || !!f.eventId)
+              .map((finding, i) => {
+                const node = finding.eventId
+                  ? byId.get(finding.eventId)
+                  : undefined;
+                const source = finding.expected
+                  ? byId.get(finding.expected)
+                  : undefined;
+                return (
+                  <div key={i} className="finding">
+                    {node ? (
+                      <button onClick={() => select(node.id)}>
+                        {node.id === a.firstDeviation ? "首次偏移" : "相关事件"}{" "}
+                        #{node.eventNo} · {finding.code}
+                      </button>
+                    ) : (
+                      finding.code
+                    )}
+                    {source ? (
+                      <button onClick={() => select(source.id)}>
+                        遗漏的报价 #{source.eventNo} · {source.agentId}
+                      </button>
+                    ) : (
+                      finding.expected && (
+                        <div>
+                          预期 {finding.expected}
+                          {finding.actual && " → 实际 " + finding.actual}
+                        </div>
+                      )
+                    )}
+                  </div>
+                );
+              })}
             <div className="checks">
               {Object.entries({
                 平台签名: r.integrity.signatureValid,
@@ -148,11 +195,106 @@ export function Inspector({
                 </p>
               ),
             )}
+            <details>
+              <summary>原始请求、确认授权与参与者</summary>
+              <p>{r.root?.output.request}</p>
+              <p>{r.participants.join(" · ")}</p>
+              {r.authorization && (
+                <button
+                  className="link"
+                  onClick={() => select(r.authorization!.id)}
+                >
+                  授权 #{r.authorization.eventNo} ·{" "}
+                  {r.authorization.output.actions} · 有效至{" "}
+                  {r.authorization.output.expires}
+                </button>
+              )}
+              <p>前缀摘要 {r.evidenceSnapshot}</p>
+              <p>申请摘要 {r.requestHash}</p>
+            </details>
+            <p>
+              后续执行核对 · {resultLabel[review.execution.status]}{" "}
+              {review.execution.resource}
+            </p>
+            {!review.execution.fullHistoryVerified && (
+              <p className="bad">完整任务未通过核验</p>
+            )}
+            {review.execution.gaps.map((gap) => (
+              <p key={gap} className="bad">
+                {gap}
+              </p>
+            ))}
+            <details>
+              <summary>网关记录</summary>
+              <p>裁决事件 {review.execution.verdictId ?? "—"}</p>
+              <p>结果事件 {review.execution.resultId ?? "—"}</p>
+            </details>
             <p>
               因果节点 {r.causalNodes.length}　旁支 {r.sideBranches.length}
             </p>
           </section>
         </>
+      )}
+      {r?.current && r.parameterPaths.amountMinor && (
+        <section className="paths">
+          <h3>申请参数来源</h3>
+          <div className="flex gap-2 flex-wrap">
+            {Object.keys(r.parameterPaths).map((name) => (
+              <Button
+                key={name}
+                size="sm"
+                variant={field === name ? "primary" : "outline"}
+                onPress={() => trace(name)}
+              >
+                {name === "amountMinor"
+                  ? "金额 ¥" + Number(r.current.output.amountMinor) / 100
+                  : name === "payee"
+                    ? "收款方 " + r.current.output.payee
+                    : (fieldNames[name] ?? name)}
+              </Button>
+            ))}
+          </div>
+          {path && (
+            <div className="path-list">
+              {total && (
+                <p>
+                  原价 {Number(total.sources[0].value) / 100} + 运费{" "}
+                  {Number(total.sources[1].value) / 100} − 优惠{" "}
+                  {Number(total.sources[2].value) / 100} ={" "}
+                  {Number(total.value) / 100} 元
+                </p>
+              )}
+              {locked && (
+                <button className="link" onClick={() => select(locked.id)}>
+                  锁定订单 {locked.output.orderId} · 收款方{" "}
+                  {locked.output.payee}
+                </button>
+              )}
+              {path.map((id, i) => {
+                const node = byId.get(id)!;
+                const hop = hops[i];
+                return (
+                  <button key={id} className="link" onClick={() => select(id)}>
+                    #{node.eventNo} {node.agentId} · {node.sourceType}
+                    <small>
+                      {hop
+                        ? hop.sources
+                            .map((s) => s.field + " " + s.value)
+                            .join(" / ") +
+                          " → " +
+                          hop.value +
+                          " · " +
+                          hop.transformation +
+                          " · " +
+                          hop.verification
+                        : (node.output[field!] ?? node.output.merchantId)}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
       {event && (
         <section className="event-detail" key={event.id}>
@@ -171,7 +313,18 @@ export function Inspector({
               <span>
                 商户 {event.output.merchantId} · {event.output.currency}
               </span>
-              <b>¥{(Number(event.output.amountMinor) / 100).toFixed(2)}</b>
+              {event.id === r?.currentEventId &&
+              r?.parameterPaths.amountMinor ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => trace("amountMinor")}
+                >
+                  ¥{(Number(event.output.amountMinor) / 100).toFixed(2)}
+                </Button>
+              ) : (
+                <b>¥{(Number(event.output.amountMinor) / 100).toFixed(2)}</b>
+              )}
             </div>
           )}
           <details>
@@ -230,6 +383,9 @@ export function Inspector({
             {(
               [
                 "id",
+                "schemaVersion",
+                "parentEventId",
+                "authorizationId",
                 "attemptId",
                 "delegationId",
                 "eventHash",

@@ -20,8 +20,8 @@ class CryptographyTest {
 
     @Test
     void unknownKeysWrongDomainsAndModifiedProofsFail() throws Exception {
-        var keys = new PlatformKeys("ephemeral-test");
-        var other = new PlatformKeys("ephemeral-test");
+        var keys = new PlatformKeys("ephemeral-test",false);
+        var other = new PlatformKeys("ephemeral-test",false);
         String digest = Canonical.hash("authorization","data");
         String proof = keys.sign(digest);
         assertThat(keys.verify(keys.keyId,digest,proof)).isTrue();

@@ -14,6 +14,8 @@ record Evidence(UUID id, UUID taskId, UUID rootEventId, long eventNo, Kind event
         output = Map.copyOf(output);
     }
 
+    static final int SCHEMA = 2;
+
     enum Kind { ROOT, AUTHORIZE, DELEGATE, ACCEPT, INGEST, DECISION, RETURN, EXEC_REQ,
                 VERDICT, EXEC_RESULT, FAILURE, RETRY, REPLAN, REVOKE, CANCEL }
     enum Source { USER_CONFIRMED, TRUSTED_PLATFORM, TRUSTED_TOOL, EXTERNAL_UNTRUSTED,

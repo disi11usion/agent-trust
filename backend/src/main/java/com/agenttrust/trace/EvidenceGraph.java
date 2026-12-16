@@ -40,13 +40,33 @@ final class EvidenceGraph {
             errors.add("MISSING_CURRENT");
             return;
         }
+        validate();
+    }
+
+    // A verified graph is topologically ordered. The prefix shares only immutable records.
+    private EvidenceGraph(EvidenceGraph full, int count) {
+        timeline = List.copyOf(full.timeline.subList(0,count));
+        for (var e : timeline) {
+            nodes.put(e.id(),e);
+            incoming.put(e.id(),List.copyOf(full.dependencies(e.id())));
+        }
+        edges = full.edges.stream().filter(edge -> nodes.containsKey(edge.eventId())).toList();
+    }
+
+    EvidenceGraph prefix(Evidence target) {
+        int count = Math.toIntExact(target.eventNo());
+        return count==timeline.size() ? this : new EvidenceGraph(this,count);
+    }
+
+    void trace(UUID current) {
+        ancestors.clear();
+        if (!nodes.containsKey(current)) return;
         var queue = new ArrayDeque<UUID>();
         queue.add(current);
         while (!queue.isEmpty()) {
             UUID next = queue.remove();
             if (ancestors.add(next)) dependencies(next).forEach(edge -> queue.add(edge.upstreamId()));
         }
-        validate();
     }
 
     List<Edge> dependencies(UUID id) {
@@ -60,8 +80,11 @@ final class EvidenceGraph {
 
     private void validate() {
         Evidence root = timeline.getFirst();
-        if (root.eventType() != ROOT || !ancestors.contains(root.id())) errors.add("WRONG_ROOT");
+        if (root.eventType() != ROOT) errors.add("WRONG_ROOT");
         Map<UUID,Integer> depths = new HashMap<>();
+        var attempts = new HashSet<UUID>();
+        var delegates = new HashSet<UUID>();
+        var triggers = new HashSet<UUID>();
         Evidence grant = null;
         Evidence previous = null;
         for (Evidence event : timeline) {
@@ -78,7 +101,9 @@ final class EvidenceGraph {
             }
             previous = event;
             if (!root.id().equals(event.rootEventId()) || event.eventNo() != depths.size()+1L ||
-                    event.schemaVersion() != 1 || !(event.eventType()==FAILURE ? "FAILED" : "SUCCESS").equals(event.status())) {
+                    (event.schemaVersion()!=1 && event.schemaVersion()!=SCHEMA)
+                    || event.schemaVersion()!=root.schemaVersion()
+                    || !(event.eventType()==FAILURE ? "FAILED" : "SUCCESS").equals(event.status())) {
                 errors.add("INVALID_SEQUENCE:" + event.id());
             }
             int depth = 1;
@@ -103,7 +128,26 @@ final class EvidenceGraph {
                 errors.add("MISSING_CALLER:" + event.id());
                 continue;
             }
-            if (!legal(event,callers.getFirst())) errors.add("ILLEGAL_TRANSITION:" + event.id());
+            var parent = callers.getFirst();
+            if (event.schemaVersion()==SCHEMA && (!parent.agentId().equals(event.input().get("caller"))
+                    || !parent.id().toString().equals(event.input().get("from"))))
+                errors.add("INVALID_CONTEXT:" + event.id());
+            if (event.eventType()==DELEGATE && !delegates.add(event.delegationId())
+                    || (event.eventType()==DELEGATE || event.eventType()==RETRY) && !attempts.add(event.attemptId())
+                    || event.eventType()==RETRY && !triggers.add(parent.id()))
+                errors.add("REUSED_CALL:" + event.id());
+            for (var edge : dependencies(event.id())) {
+                boolean valid = switch (edge.kind()) {
+                    case AUTHORIZATION -> event.eventType()==DELEGATE;
+                    case RETRY_OF -> event.eventType()==RETRY;
+                    case REPLAN_OF -> event.eventType()==REPLAN;
+                    case DECISION -> event.eventType()==DECISION;
+                    case DATA -> Set.of(RETURN,DECISION,EXEC_REQ,EXEC_RESULT,REPLAN).contains(event.eventType());
+                    case INVOCATION -> true;
+                };
+                if (!valid) errors.add("ILLEGAL_RELATION:" + event.id());
+            }
+            if (!legal(event,parent)) errors.add("ILLEGAL_TRANSITION:" + event.id());
         }
     }
 
@@ -125,8 +169,14 @@ final class EvidenceGraph {
             case DECISION -> sameAttempt && parent.eventType()==ACCEPT;
             case RETURN -> sameAttempt && Set.of(INGEST,DECISION).contains(parent.eventType());
             case EXEC_REQ -> sameAttempt && parent.eventType()==ACCEPT;
-            case VERDICT -> "Gateway".equals(e.agentId()) && parent.eventType()==EXEC_REQ && e.action().equals(parent.action());
-            case EXEC_RESULT -> "Gateway".equals(e.agentId()) && parent.eventType()==VERDICT
+            case VERDICT -> e.attemptId().equals(parent.attemptId()) && "Gateway".equals(e.agentId())
+                    && parent.eventType()==EXEC_REQ && e.action().equals(parent.action())
+                    && parent.requestHash().equals(e.output().get("requestHash"))
+                    && (e.schemaVersion()==1 || parent.requestHash().equals(e.input().get("requestHash")));
+            case EXEC_RESULT -> e.attemptId().equals(parent.attemptId()) && "Gateway".equals(e.agentId()) && parent.eventType()==VERDICT
+                    && (e.schemaVersion()==1 || Objects.equals(parent.output().get("decisionId"),e.input().get("decisionId")))
+                    && sources(e,Relation.DATA).size()==1
+                    && sources(e,Relation.DATA).getFirst().id().equals(parent.parentEventId())
                     && "ALLOW".equals(parent.output().get("decision")) && e.action().equals(parent.action());
             case RETRY -> same && !sameAttempt && parent.eventType()==FAILURE && sources(e,RETRY_OF).equals(List.of(parent));
             case REPLAN -> sameAttempt && parent.eventType()==DECISION && sources(e,REPLAN_OF).equals(List.of(parent));

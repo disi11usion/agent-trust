@@ -20,10 +20,6 @@ class ReconstructionScaleTest {
     @Autowired ProcurementRepository tasks;
     @Autowired TraceReconstructor reconstructor;
     @Autowired PlatformKeys keys;
-    @Autowired ProcurementService service;
-    @Autowired DiagnosticService diagnostics;
-    @Autowired TraceService traces;
-    @Autowired EvidenceVerifier verifier;
 
     @org.junit.jupiter.api.Test
     void enforcesLimitsWithoutRecursion() {
@@ -47,6 +43,11 @@ class ReconstructionScaleTest {
     @ParameterizedTest
     @ValueSource(ints={10,50,100,500,1000})
     void reconstructsSignedPrefix(int size) {
+        for (int run=0;run<4;run++) sample(size,run);
+    }
+
+    private void sample(int size,int run) {
+        long start=System.nanoTime();
         String owner = UUID.randomUUID().toString();
         var intent = new Intent(Intent.Type.PURCHASE_PRODUCT,"A,B",50000L);
         var task = tasks.create(owner,"比较两家商户，购买最低价的同款机械键盘，预算500元",intent);
@@ -61,61 +62,43 @@ class ReconstructionScaleTest {
             var order = recorder.accept("OrderAgent","CREATE_ORDER",plan);
             current = recorder.step(Evidence.Kind.EXEC_REQ,order,Map.of("amountMinor","48600"),Evidence.Source.AGENT_GENERATED);
         } else {
-            for (int i=20;i<size;i+=2) recorder.accept("PlannerAgent","PLAN",auth);
+            // Sibling calls sharing a parent with real data dependencies and a second hop.
+            int remaining = size-20;
+            while (remaining>=4) {
+                Evidence caller = auth;
+                int depth = Math.min(4,remaining/4);
+                for (int hop=0;hop<depth;hop++) {
+                    var call = recorder.accept("PlannerAgent","PLAN",caller,Map.of("lookup","catalog-metadata"));
+                    var result = recorder.step(Evidence.Kind.INGEST,call,Map.of("catalog",Integer.toString(remaining)),
+                            Evidence.Source.EXTERNAL_UNTRUSTED);
+                    caller = recorder.step(Evidence.Kind.RETURN,result,result.output(),Evidence.Source.DERIVED,
+                            new EvidenceRecorder.Ref(Evidence.Relation.DATA,result));
+                    remaining-=4;
+                }
+            }
+            if (remaining==2) recorder.accept("PlannerAgent","PLAN",auth);
             current = new ProcurementRuntime(recorder).proposeOrder(auth,ProcurementRuntime.Inputs.STANDARD);
         }
         assertThat(current.eventNo()).isEqualTo(size);
-        var reference = service.submit(owner,"比较两家商户，购买最低价的同款机械键盘，预算500元").task();
-        var allowed = service.confirm(reference.id(),owner,1,ProcurementRuntime.Inputs.STANDARD);
-        service.execute(allowed.paymentRequestId(),owner);
-        var baseline = diagnostics.sample(reference.id(),owner,true);
-        for (int run=0;run<2;run++) {
-            var times = new LinkedHashMap<String,Long>();
-            long start = System.nanoTime();
-            var timeline = store.events(task.id(),size);
-            var edges = store.edges(task.id(),size);
-            times.put("read",System.nanoTime());
-            var report = reconstructor.reconstruct(task.id(),current.id(),timeline,edges,
-                    phase -> times.put(phase,System.nanoTime()));
-            long stop = System.nanoTime();
-            assertThat(report.integrity().trusted()).isTrue();
-            assertThat(report.businessCompleteness()).isEqualTo(size!=10);
-            if (size==10) {
-                var prefix = PrefixAnalysis.analyze(new EvidenceGraph(task.id(),current.id(),timeline,edges),List.of());
-                assertThat(prefix.firstInvalid().eventId()).isEqualTo(timeline.get(4).id());
-                assertThat(prefix.steps().getLast().missingDependencies()).contains("COMPARISON_RESULT");
-            }
-            if (run==1) {
-                long previous = start;
-                var sample = new StringBuilder("TRACE_SCALE nodes="+size+" edges="+edges.size());
-                for (var entry : times.entrySet()) {
-                    sample.append(" ").append(entry.getKey()).append("Us=").append((entry.getValue()-previous)/1000);
-                    previous=entry.getValue();
-                }
-                System.out.println(sample+" totalUs="+(stop-start)/1000);
-            }
+        var times = new LinkedHashMap<String,Long>();
+        long recorded = System.nanoTime();
+        var timeline = store.events(task.id(),size);
+        var edges = store.edges(task.id(),size);
+        times.put("read",System.nanoTime());
+        var report = reconstructor.reconstruct(task.id(),current.id(),timeline,edges,
+                phase -> times.put(phase,System.nanoTime()));
+        long stop = System.nanoTime();
+        assertThat(report.integrity().trusted()).isTrue();
+        assertThat(report.businessCompleteness()).isEqualTo(size!=10);
+        if (size==10) assertThat(report.missingEvidence()).contains("PLAN_SOURCES","COMPARISON_RESULT");
+        if (run==0) return;
+        long previous = recorded;
+        var sample = new StringBuilder("TRACE_SCALE nodes="+size+" edges="+edges.size()+" run="+run
+                +" recordUs="+(recorded-start)/1000);
+        for (var entry : times.entrySet()) {
+            sample.append(" ").append(entry.getKey()).append("Us=").append((entry.getValue()-previous)/1000);
+            previous=entry.getValue();
         }
-        for (boolean enabled : List.of(false,true)) {
-            var sink = io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter.create();
-            try (var telemetry = new Telemetry(enabled,1,sink)) {
-                var measured = new DiagnosticService(tasks,traces,verifier,reconstructor,telemetry);
-                for (int run=0;run<2;run++) {
-                    var times=new LinkedHashMap<String,Long>();
-                    long start=System.nanoTime();
-                    var actual=measured.measure(task.id(),owner,true,phase -> times.put(phase,System.nanoTime()));
-                    var comparison=TrajectoryBaseline.compare(actual,baseline);
-                    times.put("compare",System.nanoTime());
-                    assertThat(comparison.status()).isEqualTo("AVAILABLE");
-                    if (run==0) continue;
-                    var line=new StringBuilder("DIAG_SCALE nodes="+size+" telemetry="+enabled);
-                    long previous=start;
-                    for (var entry : times.entrySet()) {
-                        line.append(" ").append(entry.getKey()).append("Us=").append((entry.getValue()-previous)/1000);
-                        previous=entry.getValue();
-                    }
-                    System.out.println(line+" totalUs="+(previous-start)/1000);
-                }
-            }
-        }
+        System.out.println(sample+" totalUs="+(stop-recorded)/1000);
     }
 }

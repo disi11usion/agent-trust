@@ -16,25 +16,32 @@ final class PlatformKeys {
     private final Map<String, PublicKey> trusted;
     final String keyId;
 
-    PlatformKeys(@Value("${agenttrust.keys:../.local/evidence-keys}") String directory)
+    PlatformKeys(@Value("${agenttrust.keys:../.local/evidence-keys}") String directory,
+                 @Value("${agenttrust.verify-only:false}") boolean verifyOnly)
             throws GeneralSecurityException, IOException {
         PublicKey publicKey;
         if (directory.equals("ephemeral-test")) {
             var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-            privateKey = pair.getPrivate();
+            privateKey = verifyOnly ? null : pair.getPrivate();
             publicKey = pair.getPublic();
         } else {
             var path = Path.of(directory);
             var factory = KeyFactory.getInstance("Ed25519");
-            privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(path.resolve("platform.pk8"))));
+            privateKey = verifyOnly ? null : factory.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(path.resolve("platform.pk8"))));
             publicKey = factory.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(path.resolve("platform.pub"))));
         }
         keyId = Canonical.sha256(publicKey.getEncoded());
         trusted = Map.of(keyId, publicKey);
-        if (!verify(keyId, "startup", sign("startup"))) throw new InvalidKeyException("Key pair mismatch");
+        if (privateKey!=null && !verify(keyId, "startup", sign("startup"))) throw new InvalidKeyException("Key pair mismatch");
+    }
+
+    void requireSigner() {
+        if (privateKey==null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN,"Verification only");
     }
 
     String sign(String digest) {
+        requireSigner();
         try {
             var signer = Signature.getInstance("Ed25519");
             signer.initSign(privateKey);

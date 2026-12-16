@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -67,7 +67,7 @@ jobs:
         working-directory: backend
         run: ./mvnw --batch-mode --no-transfer-progress verify
 
-      - name: Reconstruct a historical request across two JVMs
+      - name: Verify signed history and public-key-only reconstruction across four JVMs
         run: python3 scripts/restart-test.py
 
       - name: Run desktop, touch and keyboard journeys

@@ -16,17 +16,15 @@ class CriticalGateway {
     private final TraceService traces;
     private final EvidenceRepository evidence;
     private final PlatformKeys keys;
-    private final EvidenceVerifier verifier;
     private final Telemetry telemetry;
 
     CriticalGateway(ProcurementRepository tasks, TraceService traces, EvidenceRepository evidence,
-                    PlatformKeys keys, EvidenceVerifier verifier, Telemetry telemetry) {
+                    PlatformKeys keys, Telemetry telemetry) {
         this.telemetry=telemetry;
         this.tasks = tasks;
         this.traces = traces;
         this.evidence = evidence;
         this.keys = keys;
-        this.verifier = verifier;
     }
 
     record Outcome(UUID taskId, UUID eventId, Assessment assessment, UUID paymentRequestId,
@@ -38,25 +36,27 @@ class CriticalGateway {
         UUID id = task.id();
         var target = tasks.target(eventId,task.userId());
         require(target.taskId().equals(id));
-        var report = telemetry.observe("agenttrust.trace.reconstruct",() -> traces.load(task,eventId,target.eventNo()));
+        var snapshot = telemetry.observe("agenttrust.trace.reconstruct",() -> traces.snapshot(task,eventId,target.eventNo()));
+        var report = snapshot.report();
         var request = report.current();
         require(request!=null && request.eventType()==EXEC_REQ);
         boolean order = inputs!=null;
         require(request.action().equals(order ? "CREATE_ORDER" : "PAY"));
         Assessment assessment = telemetry.observe("agenttrust.gateway.evaluate",() -> traces.assess(task,report));
         var events = report.executionTimeline();
-        boolean trusted = report.integrity().trusted();
+        boolean trusted = snapshot.trusted();
+        if (trusted) {
+            events = snapshot.full().timeline;
+            if (order) require(events.getLast().id().equals(eventId));
+        }
         if (!order) {
-            var all = evidence.events(id,Long.MAX_VALUE);
-            var last = all.getLast();
-            if (last.eventNo()!=target.eventNo()) {
-                trusted &= verifier.verify(new EvidenceGraph(id,last.id(),all,evidence.edges(id,Long.MAX_VALUE))).trusted();
-                events = all;
-            }
+            var last = events.getLast();
             if (task.status().equals("COMPLETED")) {
                 require(trusted && assessment.decision().equals("ALLOW") && last.eventType()==EXEC_RESULT
                         && last.action().equals("PAY"));
-                UUID receipt = tasks.receipt(id,report.requestHash()).orElseThrow();
+                var check = ExecutionCheck.verify(snapshot.full(),eventId,tasks.decisions(id),tasks.orders(id),tasks.payments(id));
+                require(check.status().equals("COMMITTED"));
+                UUID receipt = UUID.fromString(check.resource());
                 require(receipt.toString().equals(last.output().get("receipt")));
                 return new Outcome(id,eventId,assessment,null,receipt,true);
             }
@@ -65,6 +65,7 @@ class CriticalGateway {
             else if (!last.id().equals(eventId)) assessment = Assessment.deny("STALE_CHECKPOINT");
         }
 
+        require(request.schemaVersion()==Evidence.SCHEMA);
         if (!trusted) {
             org.slf4j.LoggerFactory.getLogger(CriticalGateway.class)
                     .error("security_audit code=UNTRUSTED_EVIDENCE event={}",eventId);
@@ -83,6 +84,10 @@ class CriticalGateway {
             if (!order) {
                 locked = UUID.fromString(values.get("orderId"));
                 if (!tasks.matchesOrder(command,locked)) assessment = Assessment.deny("LOCK_MISMATCH");
+                else {
+                    var check = ExecutionCheck.verify(snapshot.full(),eventId,tasks.decisions(id),tasks.orders(id),tasks.payments(id));
+                    if (!"PROPOSED".equals(check.status())) assessment = Assessment.deny("UNVERIFIED_ORDER");
+                }
             }
         }
         UUID decision = tasks.decide(request,assessment);

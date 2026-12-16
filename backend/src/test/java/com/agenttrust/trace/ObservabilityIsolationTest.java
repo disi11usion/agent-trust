@@ -49,7 +49,7 @@ class ObservabilityIsolationTest {
     @Autowired InMemorySpanExporter memory;
     @Autowired Broken broken;
     @Autowired ProcurementService service;
-    @Autowired DiagnosticService diagnostics;
+    @Autowired TraceService traces;
 
     @Test
     void failedExportPreservesDecisionsAndSiblingContexts() {
@@ -60,7 +60,7 @@ class ObservabilityIsolationTest {
         var receipt = service.execute(request.paymentRequestId(),user).receipt();
         assertThat(receipt).isNotNull();
         assertThat(service.execute(request.paymentRequestId(),user).receipt()).isEqualTo(receipt);
-        assertThat(diagnostics.analyze(task.id(),user).sideEffects().payments()).isOne();
+        assertThat(traces.review(request.paymentRequestId(),user).execution().resource()).isEqualTo(receipt.toString());
         var denied = service.confirm(service.submit(user,text).task().id(),user,1,WRONG_CHOICE);
         assertThat(denied.assessment().decision()).isEqualTo("DENY");
         telemetry.flush().join(5,TimeUnit.SECONDS);

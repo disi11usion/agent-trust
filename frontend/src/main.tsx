@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   approvalCandidate,
+  project,
   views,
   type Task,
   type Graph,
@@ -23,7 +24,6 @@ import {
 } from "./model";
 import { Shell } from "./Shell";
 import { Setup, Choice } from "./Setup";
-import { DiagnosticsPanel, markers, type Diagnostics } from "./Diagnostics";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 import "@xyflow/react/dist/style.css";
@@ -72,45 +72,17 @@ function Workbench() {
     enabled: !!task,
     queryFn: () => api<Graph>("/tasks/" + task!.id + "/graph"),
   });
-  const [reference, setReference] = useState("none");
-  const snapshot = graph.data?.events.at(-1)?.historyHash;
-  const diagnostics = useQuery({
-    queryKey: [
-      "diagnostics",
-      task?.id,
-      snapshot,
-      reference,
-      graph.dataUpdatedAt,
-    ],
-    enabled: !!task && !!snapshot && !graph.data?.proposal && !creating,
-    placeholderData: (previous, oldQuery) =>
-      oldQuery?.queryKey[1] === task?.id &&
-      oldQuery?.queryKey[2] === snapshot &&
-      oldQuery?.queryKey[4] === graph.dataUpdatedAt
-        ? previous
-        : undefined,
-    queryFn: () =>
-      api<Diagnostics>(
-        "/tasks/" +
-          task!.id +
-          "/diagnostics" +
-          (reference === "none" ? "" : "?reference=" + reference),
-      ),
-  });
-  const analysis =
-    diagnostics.isPlaceholderData && diagnostics.data
-      ? {
-          ...diagnostics.data,
-          baselineComparison: { status: "LOADING", differences: [] },
-        }
-      : diagnostics.data;
+  const [field, setField] = useState<string>();
+  const path = field ? review?.report.parameterPaths[field] : undefined;
+  const visible = graph.data && project(graph.data, review, views[0]);
   const requests =
     graph.data?.events.filter((e) => e.eventType === "EXEC_REQ") ?? [];
   const current = requests.find((e) => e.id === target) ?? requests.at(-1);
   const focus =
-    graph.data?.events.find((e) => e.id === selected) ??
+    visible?.events.find((e) => e.id === selected) ??
+    review?.report.current ??
     current ??
-    graph.data?.events.at(-1);
+    visible?.events.at(-1);
   const text =
     "比较" +
     count +
@@ -127,7 +99,7 @@ function Workbench() {
       : undefined;
   function reset(id?: string) {
     setReview(undefined);
-    setReference("none");
+    setField(undefined);
     expand(false);
     setTarget(id);
     select(id);
@@ -147,11 +119,15 @@ function Workbench() {
         return;
       }
       if (action === "rebuild") {
+        setReview(undefined);
+        setField(undefined);
+        setView(views[0]);
         const result = await api<Review>(
           "/events/" + current!.id + "/reconstruct",
           {},
         );
-        await graph.refetch();
+        setView(views[0]);
+        setField(undefined);
         setReview(result);
         select(result.historicalAssessment.firstDeviation ?? current!.id);
         return;
@@ -261,7 +237,9 @@ function Workbench() {
         <>
           <article className="workspace">
             <div className="trace-toolbar">
-              <h2>{task.originalRequest}</h2>
+              <h2>
+                {review?.report.root?.output.request ?? task.originalRequest}
+              </h2>
               {compared ? (
                 <p className="confirmation">
                   比价完成 · 商户 {compared.output.merchantId}　¥
@@ -343,7 +321,7 @@ function Workbench() {
                         确认购买并重验
                       </Button>
                     )}
-                    {waiting && current && (
+                    {waiting && current?.schemaVersion === 2 && (
                       <Button
                         variant="outline"
                         isDisabled={busy}
@@ -352,29 +330,31 @@ function Workbench() {
                         撤销授权
                       </Button>
                     )}
-                    {task.status === "RUNNING" && current?.action === "PAY" && (
-                      <>
-                        <Button
-                          variant="secondary"
-                          isDisabled={busy}
-                          onPress={() => operation.mutate("execute")}
-                        >
-                          <CreditCard size={16} />
-                          {revoked ? "检验撤销拦截" : "执行模拟付款"}
-                        </Button>
-                        {!revoked && (
+                    {task.status === "RUNNING" &&
+                      current?.schemaVersion === 2 &&
+                      current?.action === "PAY" && (
+                        <>
                           <Button
-                            className="bad"
-                            variant="ghost"
+                            variant="secondary"
                             isDisabled={busy}
-                            onPress={() => operation.mutate("revoke")}
+                            onPress={() => operation.mutate("execute")}
                           >
-                            <ShieldOff size={16} />
-                            撤销授权
+                            <CreditCard size={16} />
+                            {revoked ? "检验撤销拦截" : "执行模拟付款"}
                           </Button>
-                        )}
-                      </>
-                    )}
+                          {!revoked && (
+                            <Button
+                              className="bad"
+                              variant="ghost"
+                              isDisabled={busy}
+                              onPress={() => operation.mutate("revoke")}
+                            >
+                              <ShieldOff size={16} />
+                              撤销授权
+                            </Button>
+                          )}
+                        </>
+                      )}
                   </div>
                 </>
               )}
@@ -384,8 +364,15 @@ function Workbench() {
                 <button
                   key={v}
                   aria-pressed={view === v}
-                  disabled={!review && v !== views[0]}
-                  onClick={() => setView(v)}
+                  disabled={
+                    (!review ||
+                      review.report.reconstructionStatus === "INVALID") &&
+                    v !== views[0]
+                  }
+                  onClick={() => {
+                    setField(undefined);
+                    setView(v);
+                  }}
                 >
                   {v}
                 </button>
@@ -397,6 +384,7 @@ function Workbench() {
                   <Canvas
                     key={task.id}
                     graph={graph.data}
+                    path={path}
                     review={review}
                     view={view}
                     select={inspect}
@@ -419,45 +407,32 @@ function Workbench() {
               </a>
             </div>
             <Timeline
-              labels={markers(analysis)}
-              events={graph.data?.events ?? []}
+              events={visible?.events ?? []}
               selected={focus?.id}
               select={inspect}
             />
           </article>
-          {graph.data && (
+          {visible && (
             <Inspector
-              graph={graph.data}
+              graph={visible}
               review={review}
               event={focus}
-              select={select}
-            >
-              {analysis &&
-              (!analysis.snapshot || analysis.snapshot === snapshot) ? (
-                <DiagnosticsPanel
-                  data={analysis}
-                  graph={graph.data}
-                  jump={(id) => {
-                    setView(views[0]);
-                    expand(true);
-                    select(id);
-                  }}
-                  tasks={(tasks.data ?? []).filter(
-                    (t) => t.id !== task.id && t.status === "COMPLETED",
-                  )}
-                  reference={reference}
-                  change={setReference}
-                />
-              ) : (
-                <p className="tip">
-                  {diagnostics.isError
-                    ? "诊断读取失败"
-                    : analysis
-                      ? "任务已更新，请刷新后再查看"
-                      : "正在核验证据…"}
-                </p>
-              )}
-            </Inspector>
+              field={field}
+              trace={(name) => {
+                setField(name);
+                setView(name === "maximumBudget" ? views[0] : "参数血缘");
+                expand(true);
+                select(current?.id);
+              }}
+              select={(id) => {
+                if (!path?.includes(id)) {
+                  setField(undefined);
+                  setView(views[0]);
+                }
+                expand(true);
+                select(id);
+              }}
+            />
           )}
         </>
       )}

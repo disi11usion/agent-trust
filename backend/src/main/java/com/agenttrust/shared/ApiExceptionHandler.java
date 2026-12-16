@@ -25,6 +25,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return super.handleExceptionInternal(ex,body,headers,status,request);
     }
 
+    @ExceptionHandler(java.util.concurrent.CancellationException.class)
+    ProblemDetail cancelled() {
+        log.warn("security_audit code=REQUEST_INTERRUPTED status=503");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,"调用中断，未完成本次操作");
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpectedFailure(Exception failure) {
         log.error("security_audit code=REQUEST_FAILED type={}", failure.getClass().getSimpleName());

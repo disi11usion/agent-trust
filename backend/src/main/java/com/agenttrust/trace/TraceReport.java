@@ -10,7 +10,7 @@ record TraceReport(UUID taskId, UUID currentEventId, String reconstructionStatus
                    List<Edge> causalGraph, List<UUID> sideBranches, List<UUID> retryHistory,
                    List<UUID> taskEvolution, Set<String> participants, List<Lineage> parameterLineage,
                    EvidenceVerifier.Integrity integrity, boolean businessCompleteness, List<String> missingEvidence,
-                   List<Finding> anomalies, String requestHash, String evidenceSnapshot) {
+                   List<Finding> anomalies, String requestHash, String evidenceSnapshot, Map<String,List<UUID>> parameterPaths) {
     record Finding(String code, UUID eventId, String expected, String actual) {}
     record Origin(UUID eventId, String field, String value, Source sourceType) {}
     record Lineage(UUID eventId, String field, String value, List<Origin> sources,

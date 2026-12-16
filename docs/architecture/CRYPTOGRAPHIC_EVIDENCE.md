@@ -30,3 +30,22 @@ proof = Ed25519.sign(ASCII(H(domain, schema, task, root, id, no, type,
 运行 scripts/init-keys.sh 用 OpenSSL 生成独立 Ed25519 密钥，文件位于根目录 .local/evidence-keys，目录限当前用户，私钥 PKCS#8、公钥 X.509 DER。keyId 是受信公钥 DER 的 SHA-256。Java [JCA 标准算法](https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html)和 [Signature API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/Signature.html) 完成运行时签验。采用 [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html) 定义的 Ed25519，消息为上述摘要文本。
 
 注册表目前固定一个本地公钥，不读取数据库提供的公钥。未知 keyId、错签和密钥缺失均不能放行。脚本不会补齐残缺密钥对。若目录丢失，先恢复原备份，新生成的键无法核验旧数据。ephemeral-test 仅用于自动化测试。没有轮换服务、KMS、独立时间戳或跨域证明。
+
+## 双摘要与版本
+
+```mermaid
+flowchart LR
+    A[上游事件摘要与边类型] --> B[逐项编码散列并排序]
+    B --> C[事件摘要]
+    D[含 schema 的事件正文] --> C
+    C --> E[历史摘要]
+    F[上一历史摘要] --> E
+    E --> G[分域检查点]
+    C --> G
+    H[授权基准和命令摘要] --> G
+    G --> I[平台 Ed25519 签名]
+```
+
+单父指针不能保存多输入，单链只承诺顺序，单独验证祖先又无法覆盖已采集却被忽略的 B。两类摘要合用时仍须独立检查业务覆盖。schema 1 与 2 共用 Canonical 二进制格式和原域，版本本身参与散列。解码按原始键值，无补字段、回填或历史重签。
+
+在数据库已完成迁移时，可对同一 JAR 使用 `--agenttrust.verify-only=true --agenttrust.keys=/path/to/public-directory --spring.flyway.enabled=false --spring.datasource.hikari.read-only=true`。目录只需可信 platform.pub，写接口返回 403。verify-only 是应用层开关，实际部署还应配合只读数据库角色。脚本在临时目录验证此流程。

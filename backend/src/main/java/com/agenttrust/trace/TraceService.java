@@ -17,7 +17,10 @@ class TraceService {
     private final TraceReconstructor reconstructor;
     private final EvidenceVerifier verifier;
 
-    TraceService(ProcurementRepository tasks, EvidenceRepository store, TraceReconstructor reconstructor, EvidenceVerifier verifier) {
+    private final Telemetry telemetry;
+
+    TraceService(ProcurementRepository tasks, EvidenceRepository store, TraceReconstructor reconstructor, EvidenceVerifier verifier, Telemetry telemetry) {
+        this.telemetry=telemetry;
         this.tasks = tasks;
         this.store = store;
         this.reconstructor = reconstructor;
@@ -27,15 +30,28 @@ class TraceService {
     record PaymentPreview(String productId, String merchantId, String currency, String quantity,
                           String amountMinor, String payee, String upstreamDecision) {}
     record Review(TraceReport report, Assessment historicalAssessment, Decision recordedDecision,
-                  boolean authorizationActiveNow, PaymentPreview paymentPreview, String recordedDecisionStatus) {}
+                  boolean authorizationActiveNow, PaymentPreview paymentPreview, String recordedDecisionStatus, ExecutionCheck execution) {}
     record History(List<Evidence> events, List<Evidence.Edge> dependencies, List<Decision> decisions, ProcurementService.Proposal proposal) {}
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     Review review(UUID id, String user) {
         var target = tasks.target(id,user);
         var task = tasks.owned(target.taskId(),user);
-        var report = load(task,id,target.eventNo());
-        var decision = tasks.decisions(task.id()).stream().filter(d -> d.eventId().equals(id)).findFirst().orElse(null);
+        return review(task,snapshot(task,id,target.eventNo()));
+    }
+
+    Review review(Task task, Snapshot snapshot) {
+        var report = snapshot.report();
+        var id = report.currentEventId();
+        var decisions = tasks.decisions(task.id());
+        var decision = decisions.stream().filter(d -> d.eventId().equals(id)).findFirst().orElse(null);
+        var execution = snapshot.trusted() ? ExecutionCheck.verify(snapshot.full(),id,decisions,
+                tasks.orders(task.id()),tasks.payments(task.id())) : ExecutionCheck.unknown(snapshot.issue());
+        var verdict = snapshot.trusted() ? snapshot.full().nodes.get(execution.verdictId()) : null;
+        var status = snapshot.trusted() && verdict==null && decision==null ? "ABSENT" :
+                matchesDecision(report.current(),decision,verdict) &&
+                !execution.gaps().contains("AMBIGUOUS_OUTCOME") && !execution.gaps().contains("AMBIGUOUS_DECISION")
+                        ? "VERIFIED" : "UNVERIFIED";
         var auth = report.authorization();
         boolean live = auth!=null && report.integrity().trusted() && tasks.active(task.id(),auth.authorizationVersion());
         var assessment = assess(task,report);
@@ -45,23 +61,11 @@ class TraceService {
             preview = new PaymentPreview(values.get("productId"),values.get("merchantId"),values.get("currency"),
                     values.get("quantity"),values.get("amountMinor"),values.get("payee"),assessment.decision());
         }
-        return new Review(report,assessment,decision,live,preview,decisionStatus(report,decision));
+        return new Review(report,assessment,decision,live,preview,status,execution);
     }
 
-    private String decisionStatus(TraceReport report, Decision decision) {
-        var events = store.events(report.taskId(),Long.MAX_VALUE);
-        var verdict = events.stream().filter(e -> e.eventType()==Evidence.Kind.VERDICT
-                && report.currentEventId().equals(e.parentEventId())).findFirst();
-        if (decision==null && verdict.isEmpty()) return "ABSENT";
-        if (decision==null || verdict.isEmpty() || !report.integrity().trusted()) return "UNVERIFIED";
-        var snapshot = new EvidenceGraph(report.taskId(),events.getLast().id(),events,
-                store.edges(report.taskId(),Long.MAX_VALUE));
-        return matchesDecision(report.current(),decision,verdict.get(),verifier.verify(snapshot).trusted())
-                ? "VERIFIED" : "UNVERIFIED";
-    }
-
-    static boolean matchesDecision(Evidence request, Decision decision, Evidence verdict, boolean trusted) {
-        if (!trusted || request==null || verdict==null || decision==null) return false;
+    static boolean matchesDecision(Evidence request, Decision decision, Evidence verdict) {
+        if (request==null || verdict==null || decision==null) return false;
         var proof = verdict.output();
         return request.action().equals(decision.action()) && request.action().equals(verdict.action())
                 && request.id().equals(verdict.parentEventId()) && request.id().equals(decision.eventId())
@@ -77,18 +81,43 @@ class TraceService {
         return loadHistory(tasks.owned(task,user));
     }
 
-    History loadHistory(Task owned) {
+    private History loadHistory(Task owned) {
         var task = owned.id();
         var proposal = owned.status().equals("PENDING_CONFIRMATION") ? ProcurementService.proposal(owned) : null;
         return new History(store.events(task,Long.MAX_VALUE),store.edges(task,Long.MAX_VALUE),tasks.decisions(task),proposal);
     }
 
-    TraceReport load(Task task, UUID id, long boundary) {
+    record Snapshot(TraceReport report, EvidenceGraph full, String issue) {
+        boolean trusted() { return issue==null; }
+    }
+
+    // Fast path: two bulk reads, one verification pass and one traversal.
+    // Retry only a bounded historical read if the later suffix cannot be trusted.
+    Snapshot snapshot(Task task, UUID id, long boundary) {
         try {
-            return reconstructor.reconstruct(task.id(),id,store.events(task.id(),boundary),store.edges(task.id(),boundary));
+            EvidenceGraph full;
+            try {
+                full = new EvidenceGraph(task.id(),id,store.events(task.id(),Long.MAX_VALUE),
+                        store.edges(task.id(),Long.MAX_VALUE));
+            } catch (ResponseStatusException malformed) {
+                if (malformed.getStatusCode().value()!=422) throw malformed;
+                return fallback(task,id,boundary,null,"MALFORMED_HISTORY");
+            }
+            var integrity = telemetry.observe("agenttrust.evidence.verify",() -> verifier.verify(full));
+            if (!integrity.trusted() && (full.errors.contains("GRAPH_LIMIT") ||
+                    !full.timeline.isEmpty() && full.timeline.getLast().eventNo()>boundary))
+                return fallback(task,id,boundary,full,"UNVERIFIED_HISTORY");
+            var graph = integrity.trusted() ? full.prefix(full.nodes.get(id)) : full;
+            var report = reconstructor.describe(task.id(),id,graph,integrity,_ -> {});
+            return new Snapshot(report,full,integrity.trusted() ? null : "UNVERIFIED_HISTORY");
         } catch (IllegalArgumentException | NullPointerException | ArithmeticException malformed) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"Malformed evidence");
         }
+    }
+
+    private Snapshot fallback(Task task, UUID id, long boundary, EvidenceGraph full, String issue) {
+        var report = reconstructor.reconstruct(task.id(),id,store.events(task.id(),boundary),store.edges(task.id(),boundary));
+        return new Snapshot(report,full,issue);
     }
 
     Assessment assess(Task task, TraceReport report) {

@@ -7,9 +7,13 @@ BEGIN
     RAISE EXCEPTION 'Expected agent_trust_test';
   END IF;
 END $$;
-SELECT task_id AS task, event_no AS boundary FROM execution_events
-WHERE event_type='EXEC_REQ' AND action='PAY' AND schema_version=1
+SELECT id AS target, task_id AS task, 9223372036854775807 AS boundary FROM execution_events
+WHERE event_type='EXEC_REQ' AND action='PAY' AND schema_version=2
 ORDER BY occurred_at DESC LIMIT 1 \gset
+EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, COSTS OFF)
+SELECT e.task_id,e.event_no FROM execution_events e JOIN tasks t ON t.id=e.task_id
+WHERE e.id=:'target' AND t.user_id=(SELECT user_id FROM tasks WHERE id=:'task')
+    AND e.event_type='EXEC_REQ' AND e.schema_version IN (1,2);
 EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, COSTS OFF)
 SELECT e.*,a.id FROM execution_events e
 LEFT JOIN authorizations a ON a.task_id=e.task_id AND a.version=e.authorization_version

@@ -39,11 +39,13 @@ test("siblings have distinct positions and matching ranks", () => {
 test("only an active verified approval binds the reviewed event and hash", () => {
   const waiting = {
     ...review,
+    execution: { ...review.execution, status: "WAITING_APPROVAL" },
     report: {
       ...review.report,
       current: {
         ...events[0],
         id: "first",
+        schemaVersion: 2,
         action: "CREATE_ORDER",
         authorizationVersion: 1,
         output: { merchantId: "A" },
@@ -83,4 +85,22 @@ test("only an active verified approval binds the reviewed event and hash", () =>
       },
     }),
   ).toBeUndefined();
+});
+
+test("full historical graph excludes later versions and decisions", () => {
+  const latest = {
+    ...graph,
+    events: [...events, { id: "future" } as Event],
+    decisions: [{ eventId: "future", decision: "ALLOW", reasonCode: "OK" }],
+  };
+  expect(project(latest, review, "完整执行")).toEqual(graph);
+});
+test("lineage never invents a DATA edge for a budget", () => {
+  const snapshot = {
+    report: {
+      ...review.report,
+      parameterLineage: [{ eventId: "join", sources: [{ eventId: "root" }] }],
+    },
+  } as Review;
+  expect(project(graph, snapshot, "参数血缘").dependencies).toEqual([]);
 });

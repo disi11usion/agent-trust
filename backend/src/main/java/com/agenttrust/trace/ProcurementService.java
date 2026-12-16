@@ -41,6 +41,7 @@ class ProcurementService {
 
     @Transactional
     Proposal submit(String user, String request) {
+        keys.requireSigner();
         Intent intent = Intent.parse(request);
         var task = tasks.create(user,request,intent);
         new EvidenceRecorder(evidence,keys,task.id(),List.of()).root(user,request);
@@ -49,6 +50,7 @@ class ProcurementService {
 
     @Transactional
     CriticalGateway.Outcome confirm(UUID id, String user, int version, Inputs inputs) {
+        keys.requireSigner();
         return telemetry.observe(Telemetry.WORKFLOW,() -> runConfirmation(id,user,version,inputs));
     }
 
@@ -71,29 +73,41 @@ class ProcurementService {
         var runtime = new ProcurementRuntime(writer,telemetry);
         if (query && inputs==Inputs.STANDARD) {
             var result = runtime.compare(authorization,inputs);
+            if (result.eventType()==FAILURE) return failed(task,result);
             tasks.transition(task,"COMPLETED");
             return new CriticalGateway.Outcome(id,result.id(),null,null,null,false);
         }
         var request = runtime.proposeOrder(authorization,inputs);
-        return gateway.enter(task,request.id(),inputs);
+        return request.eventType()==FAILURE ? failed(task,request) : gateway.enter(task,request.id(),inputs);
+    }
+
+    private CriticalGateway.Outcome failed(Task task, Evidence failure) {
+        tasks.transition(task,"FAILED");
+        return new CriticalGateway.Outcome(task.id(),failure.id(),null,null,null,false);
     }
 
     @Transactional
     CriticalGateway.Outcome approve(UUID id, String user, int version, UUID eventId, String requestHash) {
+        keys.requireSigner();
         return telemetry.observe(Telemetry.WORKFLOW,() -> runApproval(id,user,version,eventId,requestHash));
     }
 
     private CriticalGateway.Outcome runApproval(UUID id,String user,int version,UUID eventId,String requestHash) {
         var task = tasks.lock(id,user);
         require(task.status().equals("WAITING_APPROVAL") && version==2);
-        var review = traces.review(eventId,user);
+        var target = tasks.target(eventId,user);
+        require(target.taskId().equals(id));
+        var snapshot = traces.snapshot(task,eventId,target.eventNo());
+        require(snapshot.trusted());
+        var review = traces.review(task,snapshot);
         var report = review.report();
         require(id.equals(report.taskId()) && review.authorizationActiveNow()
                 && report.current().authorizationVersion()==version-1 && report.requestHash().equals(requestHash)
                 && review.historicalAssessment().decision().equals("REQUIRE_APPROVAL")
                 && review.recordedDecisionStatus().equals("VERIFIED")
+                && review.execution().status().equals("WAITING_APPROVAL")
                 && review.recordedDecision().decision().equals("REQUIRE_APPROVAL"));
-        var events = evidence.events(id,Long.MAX_VALUE);
+        var events = snapshot.full().timeline;
         var verdict = events.getLast();
         require(verdict.eventType()==VERDICT && eventId.equals(verdict.parentEventId())
                 && review.recordedDecision().id().toString().equals(verdict.output().get("decisionId")));
@@ -107,11 +121,12 @@ class ProcurementService {
         tasks.appendIntent(id,version,intent);
         var grant = writer.authorize(tasks.authorize(task,version,intent),intent,candidate);
         var request = new ProcurementRuntime(writer,telemetry).proposeOrder(grant,inputs);
-        return gateway.enter(task,request.id(),inputs);
+        return request.eventType()==FAILURE ? failed(task,request) : gateway.enter(task,request.id(),inputs);
     }
 
     @Transactional
     CriticalGateway.Outcome execute(UUID event, String user) {
+        keys.requireSigner();
         var target = tasks.target(event,user);
         var task = tasks.lock(target.taskId(),user);
         return telemetry.observe("agenttrust.payment_request",() -> gateway.enter(task,event,null));
@@ -119,6 +134,7 @@ class ProcurementService {
 
     @Transactional
     void revoke(UUID id, String user, int version) {
+        keys.requireSigner();
         var task = tasks.lock(id,user);
         boolean waiting = task.status().equals("WAITING_APPROVAL");
         require(waiting || task.status().equals("RUNNING"));

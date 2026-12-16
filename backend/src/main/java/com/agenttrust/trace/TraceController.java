@@ -20,13 +20,11 @@ class TraceController {
     private final ProcurementService purchases;
     private final ProcurementRepository tasks;
     private final TraceService traces;
-    private final DiagnosticService diagnostics;
 
-    TraceController(ProcurementService purchases, ProcurementRepository tasks, TraceService traces, DiagnosticService diagnostics) {
+    TraceController(ProcurementService purchases, ProcurementRepository tasks, TraceService traces) {
         this.purchases = purchases;
         this.tasks = tasks;
         this.traces = traces;
-        this.diagnostics = diagnostics;
     }
 
     private String owner(String token) {
@@ -78,12 +76,6 @@ class TraceController {
     @PostMapping("/events/{id}/execute")
     CriticalGateway.Outcome pay(@CookieValue(COOKIE) String token, @PathVariable UUID id) {
         return purchases.execute(id,owner(token));
-    }
-
-    @GetMapping("/tasks/{id}/diagnostics")
-    DiagnosticService.Diagnostics diagnostics(@CookieValue(COOKIE) String token, @PathVariable UUID id,
-                                              @RequestParam(required=false) UUID reference) {
-        return diagnostics.analyze(id,owner(token),reference);
     }
 
     @GetMapping("/tasks/{id}/graph")

@@ -18,6 +18,7 @@ const status: Record<string, string> = {
   CANCELLED: "已取消",
   RUNNING: "待执行",
   DENIED: "已拦截",
+  FAILED: "调用失败",
   PENDING_CONFIRMATION: "待授权",
 };
 

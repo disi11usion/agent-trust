@@ -16,3 +16,7 @@ flowchart LR
 本地目录一次 INGEST 内含三个字段。RETURN 用 Math.addExact 和 subtractExact 验证单价加运费减优惠。productId、merchantId、currency、quantity 按字段复制，payee 来自 merchantId。比较节点实际采用的 DATA 返回和每一跳 COPY 都要核对。maximumBudget 直接回到已确认授权。锁定订单 EXEC_RESULT 通过 DATA 指向下单申请，付款申请引用锁定结果。外部收款方另有明确的外部 INGEST 边。
 
 每项包括 eventId、field、value、sources、transformation、verification。来源内保留事件、字段、原值和 sourceType。未知来源标为 UNVERIFIED，确定不一致为 MISMATCH。任意一跳失败即阻止执行。当前为采购字段白名单，尚无任意表达式解释器。来源事件及转换结果随报告重新生成，未另建血缘表。
+
+ParameterLineage.paths 从目标字段出发，按 (eventId, field) 找上游，遇到多个操作数分别入队，再按事件去重展示。按报告中的 parameterLineage 查看完整字段边，路径 ID 列表只用于定位。付款金额的七个节点依次为 INGEST、搜索 RETURN、比价 DECISION、比价 RETURN、下单 EXEC_REQ、锁单 EXEC_RESULT、付款 EXEC_REQ。orderId 始于锁单结果，maximumBudget 是授权约束，不在申请上虚构一个金额来源边。COPY 表示预期复制，PRICE_PLUS_SHIPPING_MINUS_DISCOUNT 表示确定性派生，EXTERNAL_UNTRUSTED 表示已观测但不可信的外部输入。
+
+外部 B 在独立 INGEST 被接收，在 PaymentAgent 的 EXEC_REQ 才改写收款方。路径只表示有证据支持的传递，不能证明外部身份、唯一因果关系或恶意。检查器同时显示原始锁定订单 A。没有来源时仅显示 UNKNOWN 和 UNVERIFIED。

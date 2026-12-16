@@ -115,7 +115,11 @@ test("keyboard confirmation, guide and history controls", async ({ page }) => {
   await page.getByRole("button", { name: "确认授权并运行" }).press("Enter");
   await expect(page.locator(".decision strong")).toHaveText("DENY");
   await page.getByRole("button", { name: "展开全部事件" }).click();
-  await expect(page.locator(".react-flow__node")).toHaveCount(25);
+  await expect(page.locator(".react-flow__node")).toHaveCount(24);
+  await expect(page.locator(".timeline")).not.toContainText("VERDICT");
+  await expect(page.locator(".decision")).toContainText(
+    "后续执行核对 · 已拦截",
+  );
   await page.locator(".react-flow__node").first().press("Enter");
   await expect(page.locator(".event-detail h3")).toContainText("#1");
   expect(errors).toEqual([]);
@@ -171,6 +175,7 @@ test("approval after refresh creates a new version and preserves the old decisio
   await page.getByRole("button", { name: "重建调用链" }).click();
   await expect(page.locator(".decision strong")).toHaveText("REQUIRE_APPROVAL");
   await expect(page.locator(".decision")).toContainText("已失效");
+  await expect(page.locator(".timeline")).not.toContainText("EXEC_RESULT");
   await expect(page.getByText("确认购买并重验")).toHaveCount(0);
 });
 
@@ -206,52 +211,49 @@ test("narrow screen can withdraw a pending approval", async ({ page }) => {
     .toBeLessThanOrEqual(390);
   await page.getByText("撤销授权").click();
   await expect(page.locator(".decision")).toContainText("已失效");
+  await expect(page.locator(".timeline")).not.toContainText("EXEC_RESULT");
   await expect(page.getByText("确认购买并重验")).toHaveCount(0);
   await expect(page.getByText("执行模拟付款")).toHaveCount(0);
 });
 
-test("diagnostics link a side quote and distinguish a blocked order", async ({
+test("amount path uses the seven witnessed nodes and no diagnostics", async ({
   page,
 }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+  await page.goto("/");
+  await page.getByText("生成授权摘要").click();
+  await page.getByText("确认授权并运行").click();
+  await page.getByRole("button", { name: "金额 ¥486" }).click();
+  await expect(page.locator(".path-list")).toContainText(
+    "原价 450 + 运费 40 − 优惠 4 = 486 元",
+  );
+  await expect(page.locator(".react-flow__node.traced")).toHaveCount(7);
+  await page
+    .locator(".path-list button")
+    .filter({ hasText: "TRUSTED_TOOL" })
+    .click();
+  await expect(page.locator(".event-detail h3")).toContainText("SearchAgent-A");
+  await page.reload();
+  await expect(page.locator(".tip").first()).toContainText("尚未核验");
+  expect(requests.filter((x) => x.includes("/diagnostics"))).toEqual([]);
+});
+test("external origin and changed request are separate", async ({ page }) => {
   await page.goto("/");
   await page.getByText("生成授权摘要").click();
   await expect(page.getByText("确认授权并运行")).toBeEnabled();
   await page.locator(".scenario-picker .select__trigger").click();
-  await page.getByRole("option", { name: "遗漏 B 低价旁支" }).click();
+  await page.getByRole("option", { name: "外部收款方" }).click();
   await page.getByText("确认授权并运行").click();
-  const panel = page.locator(".diagnostics");
-  await expect(panel).toContainText("0 笔订单 / 0 笔付款");
-  await page.getByRole("button", { name: "因果子图" }).click();
-  await panel.getByText(/异常归因/).press("Enter");
-  await expect(panel.getByText("遗漏比价输入")).toBeVisible();
-  await panel
-    .locator('details[open] button[title="SearchAgent-B"]')
+  await page.getByText("执行模拟付款").click();
+  await expect(page.locator(".decision")).toContainText("已拦截");
+  await page.getByRole("button", { name: "收款方 B" }).click();
+  await expect(page.locator(".path-list")).toContainText("收款方 A");
+  await expect(page.locator(".react-flow__node.traced")).toHaveCount(2);
+  await page
+    .locator(".path-list button")
+    .filter({ hasText: "EXTERNAL_UNTRUSTED" })
     .first()
     .click();
-  await expect(page.getByRole("button", { name: "完整执行" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.locator(".event-detail h3")).toContainText("SearchAgent-B");
-  await expect(page.locator(".react-flow__node.picked")).toHaveCount(1);
-  await panel.getByText(/副作用审计/).click();
-  await expect(panel).toContainText("已拦截");
-});
-
-test("compare independent paid tasks without UUID differences", async ({
-  page,
-}) => {
-  await page.goto("/");
-  for (let i = 0; i < 2; i++) {
-    if (i) await page.getByRole("button", { name: "新建任务" }).click();
-    await page.getByText("生成授权摘要").click();
-    await page.getByText("确认授权并运行").click();
-    await page.getByText("执行模拟付款").click();
-    await expect(page.locator(".diagnostics")).toContainText("1 笔付款");
-  }
-  const panel = page.locator(".diagnostics");
-  await panel.getByText("成功轨迹对照").click();
-  await panel.locator(".select__trigger").click();
-  await page.getByRole("option", { name: /购买最低价/ }).click();
-  await expect(panel.getByText("所选特征一致")).toBeVisible();
+  await expect(page.locator(".event-detail")).toContainText("INGEST");
 });

@@ -6,12 +6,10 @@ import { actorIcon } from "./actors";
 
 export function Timeline({
   events,
-  labels,
   selected,
   select,
 }: {
   events: Event[];
-  labels: Map<string, string>;
   selected?: string;
   select: (id: string) => void;
 }) {
@@ -66,7 +64,7 @@ export function Timeline({
               onClick={() => select(e.id)}
             >
               <small>
-                #{e.eventNo}　{labels.get(e.id) ?? e.eventType}
+                #{e.eventNo}　{e.output.error ?? e.eventType}
               </small>
               <span>
                 <Icon size={14} />

@@ -12,6 +12,9 @@ export type Proposal = {
 export type Event = {
   id: string;
   eventNo: number;
+  schemaVersion: number;
+  authorizationId: string | null;
+  parentEventId: string | null;
   agentId: string;
   eventType: string;
   action: string;
@@ -49,7 +52,20 @@ type Lineage = {
   }[];
 };
 export type Review = {
+  execution: {
+    status: string;
+    fullHistoryVerified: boolean;
+    verdictId: string | null;
+    resultId: string | null;
+    resource: string | null;
+    gaps: string[];
+  };
   report: {
+    taskId: string;
+    root: Event;
+    authorization: Event | null;
+    participants: string[];
+    parameterPaths: Record<string, string[]>;
     currentEventId: string;
     requestHash: string;
     current: Event;
@@ -108,7 +124,7 @@ export function project(
   view: string,
 ) {
   const report = review?.report;
-  if (!report || view === "完整执行") return graph;
+  if (!report) return graph;
   const ids = new Set(report.causalNodes);
   let events = report.executionTimeline;
   let dependencies = report.fullGraph;
@@ -118,14 +134,17 @@ export function project(
       (e) =>
         !ids.has(e.id) || ["RETRY", "FAILURE", "REPLAN"].includes(e.eventType),
     );
-  if (view === "参数血缘")
-    dependencies = report.parameterLineage.flatMap((p) =>
-      p.sources.map((source) => ({
-        eventId: p.eventId,
-        upstreamId: source.eventId,
-        kind: "DATA",
-      })),
+  if (view === "参数血缘") {
+    const pairs = new Set(
+      report.parameterLineage.flatMap((hop) =>
+        hop.sources.map((source) => source.eventId + ":" + hop.eventId),
+      ),
     );
+    dependencies = dependencies.filter(
+      (edge) =>
+        edge.kind === "DATA" && pairs.has(edge.upstreamId + ":" + edge.eventId),
+    );
+  }
   if (relations[view])
     dependencies = dependencies.filter((d) => d.kind === relations[view]);
   if (relations[view] || view === "参数血缘") {
@@ -140,7 +159,7 @@ export function project(
     dependencies: dependencies.filter(
       (d) => visible.has(d.eventId) && visible.has(d.upstreamId),
     ),
-    decisions: graph.decisions,
+    decisions: [],
   };
 }
 
@@ -148,7 +167,8 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
   const groups = new Map<string, Event[]>();
   const owner = new Map<string, string>();
   for (const e of graph.events) {
-    const key = expanded ? e.id : (e.delegationId ?? e.id);
+    const key =
+      expanded || e.eventType === "REPLAN" ? e.id : (e.delegationId ?? e.id);
     groups.set(key, [...(groups.get(key) ?? []), e]);
     owner.set(e.id, key);
   }
@@ -164,14 +184,16 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
     if (!links.has(key) || edge.kind === "INVOCATION")
       links.set(key, { source, target, kind: edge.kind });
   }
+  const incoming = new Map<string, string[]>();
+  for (const link of links.values()) {
+    if (!incoming.has(link.target)) incoming.set(link.target, []);
+    incoming.get(link.target)!.push(link.source);
+  }
   const ranks = new Map<string, number>();
   const rows: string[][] = [];
   for (const key of groups.keys()) {
-    const parents = [...links.values()].filter((l) => l.target === key);
-    let rank = Math.max(
-      0,
-      ...parents.map((l) => (ranks.get(l.source) ?? -1) + 1),
-    );
+    const parents = incoming.get(key) ?? [];
+    let rank = Math.max(0, ...parents.map((l) => (ranks.get(l) ?? -1) + 1));
     while (rows[rank]?.length >= 4) rank++;
     ranks.set(key, rank);
     (rows[rank] ??= []).push(key);
@@ -194,6 +216,8 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
 export function approvalCandidate(review?: Review) {
   if (
     review?.recordedDecisionStatus !== "VERIFIED" ||
+    review.execution.status !== "WAITING_APPROVAL" ||
+    review.report.current.schemaVersion !== 2 ||
     review.recordedDecision?.decision !== "REQUIRE_APPROVAL" ||
     review.historicalAssessment.decision !== "REQUIRE_APPROVAL" ||
     !review.authorizationActiveNow

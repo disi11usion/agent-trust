@@ -6,6 +6,8 @@ import {
   Controls,
   MarkerType,
   ReactFlow,
+  useReactFlow,
+  useNodesInitialized,
   Position,
 } from "@xyflow/react";
 import { AlertTriangle, GitBranch, ShieldX } from "lucide-react";
@@ -35,6 +37,20 @@ const shortNames: Record<string, string> = {
   PaymentAgent: "付款",
   Gateway: "网关",
 };
+function Center({ id }: { id?: string }) {
+  const { getNode, setCenter } = useReactFlow();
+  const ready = useNodesInitialized();
+  useEffect(() => {
+    const node = id && ready && getNode(id);
+    if (node)
+      void setCenter(
+        node.position.x + (node.measured?.width ?? 0) / 2,
+        node.position.y + 32,
+        { zoom: 1, duration: 200 },
+      );
+  }, [id, ready, getNode, setCenter]);
+  return null;
+}
 export default function Canvas({
   graph,
   review,
@@ -42,6 +58,7 @@ export default function Canvas({
   select,
   selected,
   expanded,
+  path,
 }: {
   graph: Graph;
   review?: Review;
@@ -49,6 +66,7 @@ export default function Canvas({
   select: (id: string) => void;
   selected?: string;
   expanded: boolean;
+  path?: string[];
 }) {
   const [compact, setCompact] = useState(mobile.matches);
   useEffect(() => {
@@ -99,6 +117,7 @@ export default function Canvas({
       sourcePosition: Position.Bottom,
       className: [
         denied ? "denied" : side ? "side" : failed ? "failed" : "",
+        events.some((e) => path?.includes(e.id)) ? "traced" : "",
         events.some((e) => e.id === selected) ? "picked" : "",
       ].join(" "),
       data: {
@@ -131,6 +150,8 @@ export default function Canvas({
   const left = Math.min(...plotted.nodes.map((n) => n.x)) - 18;
   const right =
     Math.max(...plotted.nodes.map((n) => n.x)) + (compact ? 119 : 234);
+  const highlighted = (l: { source: string; target: string; kind: string }) =>
+    l.kind === "DATA" && path?.includes(l.source) && path.includes(l.target);
   const edges = plotted.links.map((l, i) => ({
     id: String(i),
     source: l.source,
@@ -141,7 +162,12 @@ export default function Canvas({
         : "smoothstep",
     data: { outside: l.kind === "AUTHORIZATION" ? left : right },
     style: {
-      stroke: l.kind === "AUTHORIZATION" ? "#9286d9" : "#8299b4",
+      strokeWidth: highlighted(l) ? 3 : 1,
+      stroke: highlighted(l)
+        ? "var(--accent)"
+        : l.kind === "AUTHORIZATION"
+          ? "#9286d9"
+          : "#8299b4",
       strokeDasharray: l.kind === "AUTHORIZATION" ? "4 5" : "",
     },
     markerEnd: { type: MarkerType.ArrowClosed, color: "#8299b4" },
@@ -174,6 +200,7 @@ export default function Canvas({
       nodesConnectable={false}
       onNodeClick={(_, node) => select(node.data.id)}
     >
+      <Center id={expanded ? selected : undefined} />
       <Background gap={18} color="#c6d2e1" />
       <Controls orientation="horizontal" showInteractive={false} />
     </ReactFlow>
