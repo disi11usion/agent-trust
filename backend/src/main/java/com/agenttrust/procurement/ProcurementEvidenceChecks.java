@@ -6,7 +6,6 @@ import static com.agenttrust.trace.TraceReport.*;
 
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
-import com.agenttrust.trace.ParameterLineage;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -113,7 +112,7 @@ public final class ProcurementEvidenceChecks {
                                 && (!source.id()
                                                 .toString()
                                                 .equals(parent.input().get("sourceId"))
-                                        || ParameterLineage.FIELDS.stream()
+                                        || ProcurementDomain.REQUEST_FIELDS.stream()
                                                 .anyMatch(k -> !Objects.equals(
                                                         source.output().get(k),
                                                         parent.input().get(k)))
@@ -128,7 +127,7 @@ public final class ProcurementEvidenceChecks {
                                     && d.sourceType() == Source.EXTERNAL_UNTRUSTED
                                     && d.eventType() == INGEST
                                     && e.parentEventId().equals(d.parentEventId()))) missing.add("PAYEE_SOURCE");
-            if (ParameterLineage.FIELDS.stream()
+            if (ProcurementDomain.REQUEST_FIELDS.stream()
                             .anyMatch(k -> e.output().getOrDefault(k, "").isBlank())
                     || pay && !validId(e.output().get("orderId"))) missing.add("REQUEST_FIELDS");
         }
@@ -196,7 +195,7 @@ public final class ProcurementEvidenceChecks {
                     missing.add("DECISION_INPUT:" + merchant);
                     findings.add(new Finding(
                             "OMITTED_QUOTE", comparison.id(), quote.id().toString(), null));
-                } else minimum = Math.min(minimum, ParameterLineage.total(quote));
+                } else minimum = Math.min(minimum, ProcurementLineage.total(quote));
             }
         }
         if (minimum != Long.MAX_VALUE

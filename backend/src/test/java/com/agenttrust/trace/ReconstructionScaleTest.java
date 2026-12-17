@@ -6,10 +6,12 @@ import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.authorization.Intent;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceProfile;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.PlatformKeys;
-import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.demo.Scenario;
+import com.agenttrust.procurement.demo.ScenarioRuntime;
 import com.agenttrust.task.TaskRepository;
 import java.util.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +34,9 @@ class ReconstructionScaleTest {
     TaskRepository tasks;
 
     @Autowired
+    EvidenceProfile profile;
+
+    @Autowired
     AuthorizationRepository authorizations;
 
     @Autowired
@@ -45,9 +50,10 @@ class ReconstructionScaleTest {
         var intent = new Intent(Intent.Type.PURCHASE_PRODUCT, "A,B", 50000L);
         var task = tasks.create(UUID.randomUUID().toString(), "Depth");
         authorizations.appendIntent(task.id(), 1, intent);
-        var writer = new EvidenceRecorder(store, keys, task.id(), List.of());
+        var writer = new EvidenceRecorder(store, keys, profile, task.id(), List.of());
         writer.root(task.userId(), task.originalRequest());
-        var parent = writer.authorize(authorizations.authorize(task, 1, intent), intent, null);
+        var grant = authorizations.authorize(task, 1, intent);
+        var parent = writer.authorize(grant.id(), grant.version(), grant.snapshot(intent, null));
         for (int i = 0; i < 21; i++) {
             var call = writer.accept("PlannerAgent", "PLAN", parent);
             parent = writer.step(Evidence.Kind.DECISION, call, Map.of(), Evidence.Source.AGENT_GENERATED);
@@ -78,9 +84,10 @@ class ReconstructionScaleTest {
         var intent = new Intent(Intent.Type.PURCHASE_PRODUCT, "A,B", 50000L);
         var task = tasks.create(owner, "比较两家商户，购买最低价的同款机械键盘，预算500元");
         authorizations.appendIntent(task.id(), 1, intent);
-        var recorder = new EvidenceRecorder(store, keys, task.id(), List.of());
+        var recorder = new EvidenceRecorder(store, keys, profile, task.id(), List.of());
         recorder.root(owner, task.originalRequest());
-        var auth = recorder.authorize(authorizations.authorize(task, 1, intent), intent, null);
+        var grant = authorizations.authorize(task, 1, intent);
+        var auth = recorder.authorize(grant.id(), grant.version(), grant.snapshot(intent, null));
         Evidence current;
         if (size == 10) {
             var planner = recorder.accept("PlannerAgent", "PLAN", auth);
@@ -112,7 +119,7 @@ class ReconstructionScaleTest {
                 }
             }
             if (remaining == 2) recorder.accept("PlannerAgent", "PLAN", auth);
-            current = new ProcurementRuntime(recorder).proposeOrder(auth, ProcurementRuntime.Inputs.STANDARD);
+            current = new ScenarioRuntime(recorder).proposeOrder(auth, Scenario.STANDARD);
         }
         assertThat(current.eventNo()).isEqualTo(size);
         var times = new LinkedHashMap<String, Long>();

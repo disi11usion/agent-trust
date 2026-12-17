@@ -5,12 +5,14 @@ import static com.agenttrust.procurement.LedgerRepository.*;
 import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.PlatformKeys;
 import com.agenttrust.procurement.LedgerRepository;
-import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.demo.Scenario;
+import com.agenttrust.procurement.demo.ScenarioRuntime;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.Task;
 import com.agenttrust.task.TaskRepository;
@@ -33,6 +35,7 @@ public class CriticalGateway {
     private final LedgerRepository ledger;
     private final TraceService traces;
     private final EvidenceRepository evidence;
+    private final ActionDomain domain;
     private final PlatformKeys keys;
     private final Telemetry telemetry;
 
@@ -43,6 +46,7 @@ public class CriticalGateway {
             LedgerRepository ledger,
             TraceService traces,
             EvidenceRepository evidence,
+            ActionDomain domain,
             PlatformKeys keys,
             Telemetry telemetry) {
         this.telemetry = telemetry;
@@ -53,6 +57,7 @@ public class CriticalGateway {
         this.traces = traces;
         this.evidence = evidence;
         this.keys = keys;
+        this.domain = domain;
     }
 
     public record Outcome(
@@ -61,7 +66,7 @@ public class CriticalGateway {
     // The caller holds the task row lock. No mutable client parameters enter the command.
     // A non-null scenario selects the CREATE_ORDER path; null selects PAY.
     @Transactional(propagation = Propagation.MANDATORY)
-    public Outcome enter(Task task, UUID eventId, ProcurementRuntime.Inputs inputs) {
+    public Outcome enter(Task task, UUID eventId, Scenario inputs) {
         boolean order = inputs != null;
         var target = tasks.target(eventId, task.userId());
         require(target.taskId().equals(task.id()));
@@ -99,7 +104,9 @@ public class CriticalGateway {
         }
 
         UUID decision = decisionStore.decide(request, assessment);
-        var writer = snapshot.trusted() ? new EvidenceRecorder(evidence, keys, task.id(), events) : null;
+        var writer = snapshot.trusted()
+                ? new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), task.id(), events)
+                : null;
         var verdict = snapshot.trusted()
                 ? writer.gateway(VERDICT, request, proof(assessment, decision, report.requestHash(), inputs))
                 : null;
@@ -149,11 +156,11 @@ public class CriticalGateway {
             Evidence request,
             EvidenceRecorder writer,
             Evidence verdict,
-            ProcurementRuntime.Inputs inputs) {
+            Scenario inputs) {
         var values = new HashMap<>(request.output());
         values.put("orderId", ledger.order(command).toString());
         var result = writer.gateway(EXEC_RESULT, verdict, values);
-        var payment = new ProcurementRuntime(writer).proposePayment(result, inputs);
+        var payment = new ScenarioRuntime(writer).proposePayment(result, inputs);
         tasks.transition(task, TaskStatus.RUNNING);
         return new Outcome(task.id(), eventId, assessment, payment.id(), null, false);
     }
@@ -175,12 +182,7 @@ public class CriticalGateway {
     }
 
     private ExecutionCheck executionCheck(UUID taskId, UUID eventId, TraceService.Snapshot snapshot) {
-        return ExecutionCheck.verify(
-                snapshot.full(),
-                eventId,
-                decisionStore.decisions(taskId),
-                ledger.orders(taskId),
-                ledger.payments(taskId));
+        return ExecutionCheck.verify(snapshot.full(), eventId, decisionStore.decisions(taskId), domain.ledger(taskId));
     }
 
     private static Command command(UUID taskId, UUID eventId, Evidence request, String requestHash) {
@@ -198,7 +200,7 @@ public class CriticalGateway {
     }
 
     private static Map<String, String> proof(
-            Assessment assessment, UUID decision, String requestHash, ProcurementRuntime.Inputs inputs) {
+            Assessment assessment, UUID decision, String requestHash, Scenario inputs) {
         var proof = new HashMap<>(Map.of(
                 "decision", assessment.decision().name(),
                 "reason", assessment.reasonCode(),

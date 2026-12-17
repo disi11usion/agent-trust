@@ -4,8 +4,8 @@ import static com.agenttrust.web.OwnerCookie.owner;
 
 import com.agenttrust.authorization.Proposal;
 import com.agenttrust.gateway.CriticalGateway;
-import com.agenttrust.procurement.ProcurementRuntime;
 import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.task.TaskRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -30,7 +30,7 @@ class TaskController {
 
     record Submit(@NotBlank String originalRequest) {}
 
-    record Confirmation(int version, @NotNull ProcurementRuntime.Inputs inputs) {}
+    record Confirmation(int version, @NotNull Scenario inputs) {}
 
     record Approval(
             int version, @NotNull UUID eventId, @NotBlank String requestHash) {}
