@@ -12,10 +12,12 @@ import {
 } from "@heroui/react";
 import {
   ArrowRight,
+  CalendarClock,
   Check,
   FileText,
   Fingerprint,
   ShieldCheck,
+  ShoppingCart,
   Store,
 } from "lucide-react";
 import type { Task, Proposal } from "../../lib/model";
@@ -30,7 +32,39 @@ const permissions: Record<string, string> = {
   COMPARE: "比价",
   CREATE_ORDER: "创建订单",
   PAY: "模拟付款",
+  LOOKUP: "查询日程",
+  SCHEDULE: "选择时段",
+  BOOK_MEETING: "预订会议",
 };
+export const PROCUREMENT = "procurement-v1";
+export const SCHEDULING = "scheduling-v1";
+const domains = {
+  [PROCUREMENT]: {
+    title: "采购比价",
+    hint: "比较商户报价后下单付款",
+    Icon: ShoppingCart,
+  },
+  [SCHEDULING]: {
+    title: "会议排期",
+    hint: "查询日程后预订最早共同空闲时段",
+    Icon: CalendarClock,
+  },
+};
+const groups: Record<string, string> = {
+  "ann,bob": "ann、bob",
+  "ann,bob,cai": "ann、bob、cai",
+  "bob,cai,dan": "bob、cai、dan",
+};
+const durations: Record<string, string> = { "30": "30 分钟", "60": "60 分钟" };
+const meetingScenarios: Record<string, string> = {
+  STANDARD: "正常排期",
+  OMIT_LAST_ATTENDEE: "遗漏最后一位参会人的日程",
+  LATE_SLOT: "选了更晚的时段",
+};
+/** The meeting request text the backend template accepts. */
+export function meetingRequest(attendees: string, duration: string) {
+  return "为" + attendees + "预约一个" + duration + "分钟会议";
+}
 const scenarios: Record<string, string> = {
   STANDARD: "正常比价",
   WRONG_CHOICE: "错选较贵报价",
@@ -219,7 +253,19 @@ export function Setup({
   scenario,
   setScenario,
   text,
+  domain,
+  setDomain,
+  attendees,
+  setAttendees,
+  duration,
+  setDuration,
 }: {
+  domain: string;
+  setDomain: (s: string) => void;
+  attendees: string;
+  setAttendees: (s: string) => void;
+  duration: string;
+  setDuration: (s: string) => void;
   task?: Task;
   proposal?: Proposal | null;
   mode: string;
@@ -234,7 +280,10 @@ export function Setup({
   setScenario: (s: string) => void;
   text: string;
 }) {
-  const valid = mode !== "PURCHASE_PRODUCT" || /^[1-9][0-9]{0,6}$/.test(budget);
+  const kind = task?.domainId ?? domain;
+  const meeting = kind === SCHEDULING;
+  const valid =
+    meeting || mode !== "PURCHASE_PRODUCT" || /^[1-9][0-9]{0,6}$/.test(budget);
   const query = proposal?.intent.type === "SEARCH_PRODUCT";
   return (
     <article className="setup">
@@ -254,14 +303,22 @@ export function Setup({
         <Card className="setup-card">
           <Card.Header className="setup-heading">
             <Card.Title aria-level={2}>
-              {task ? "确认任务授权" : "新建比价任务"}
+              {task
+                ? "确认任务授权"
+                : meeting
+                  ? "新建排期任务"
+                  : "新建比价任务"}
             </Card.Title>
             <Card.Description>
               {task
-                ? "核对采购条件，选择本次模拟输入。"
-                : "选择报价来源和授权范围，比较机械键盘的到手价。"}
+                ? meeting
+                  ? "核对参会人和时长，选择本次模拟输入。"
+                  : "核对采购条件，选择本次模拟输入。"
+                : meeting
+                  ? "选择参会人和时长，在 09:00～18:00 内预订最早的共同空闲时段。"
+                  : "选择报价来源和授权范围，比较机械键盘的到手价。"}
             </Card.Description>
-            <KeyboardArt />
+            {!meeting && <KeyboardArt />}
           </Card.Header>
           <Card.Content>
             <form
@@ -272,6 +329,51 @@ export function Setup({
               }}
             >
               {!task && (
+                <RadioGroup
+                  aria-label="任务类型"
+                  className="shops"
+                  value={domain}
+                  onChange={setDomain}
+                  isDisabled={busy}
+                >
+                  <Label>任务类型</Label>
+                  <div className="shop-options">
+                    {Object.entries(domains).map(([id, d]) => (
+                      <Radio key={id} value={id} className="shop">
+                        <Radio.Content>
+                          <d.Icon size={20} />
+                          <span>
+                            {d.title}
+                            <small>{d.hint}</small>
+                          </span>
+                          <Radio.Control>
+                            <Radio.Indicator />
+                          </Radio.Control>
+                        </Radio.Content>
+                      </Radio>
+                    ))}
+                  </div>
+                </RadioGroup>
+              )}
+              {!task && meeting && (
+                <>
+                  <Choice
+                    label="参会人"
+                    value={attendees}
+                    change={setAttendees}
+                    options={groups}
+                    busy={busy}
+                  />
+                  <Choice
+                    label="会议时长"
+                    value={duration}
+                    change={setDuration}
+                    options={durations}
+                    busy={busy}
+                  />
+                </>
+              )}
+              {!task && !meeting && (
                 <>
                   <RadioGroup
                     aria-label="必要报价来源"
@@ -350,11 +452,13 @@ export function Setup({
                     </h3>
                     <p>
                       v{proposal?.version} · 授权有效期 1 小时。
-                      {query
-                        ? "仅查询和比价。越权下单将被拒绝。"
-                        : proposal?.intent.type === "UNRESOLVED"
-                          ? "先查价和比价。确认具体报价后才可下单。"
-                          : "1 把机械键盘，限 1 次模拟付款。"}
+                      {meeting
+                        ? "查询每位参会人的日程，预订一次会议。"
+                        : query
+                          ? "仅查询和比价。越权下单将被拒绝。"
+                          : proposal?.intent.type === "UNRESOLVED"
+                            ? "先查价和比价。确认具体报价后才可下单。"
+                            : "1 把机械键盘，限 1 次模拟付款。"}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {proposal?.actions.map((action) => (
@@ -375,17 +479,19 @@ export function Setup({
                     change={setScenario}
                     busy={busy}
                     options={
-                      query
-                        ? {
-                            STANDARD: "正常比价",
-                            ATTEMPT_ORDER: "尝试越权下单",
-                          }
-                        : proposal?.intent.type === "UNRESOLVED"
+                      meeting
+                        ? meetingScenarios
+                        : query
                           ? {
-                              ...scenarios,
-                              REPRICE_ON_APPROVAL: "确认后 B 降价",
+                              STANDARD: "正常比价",
+                              ATTEMPT_ORDER: "尝试越权下单",
                             }
-                          : scenarios
+                          : proposal?.intent.type === "UNRESOLVED"
+                            ? {
+                                ...scenarios,
+                                REPRICE_ON_APPROVAL: "确认后 B 降价",
+                              }
+                            : scenarios
                     }
                   />
                 </>
@@ -406,7 +512,9 @@ export function Setup({
         <p className="privacy">
           <Fingerprint size={16} />
           {task
-            ? "仅模拟执行，不会产生真实扣款。"
+            ? meeting
+              ? "仅模拟执行，不会写入真实日历。"
+              : "仅模拟执行，不会产生真实扣款。"
             : "确认授权后才会运行 Agent，所有操作均在本地模拟。"}
         </p>
       </div>

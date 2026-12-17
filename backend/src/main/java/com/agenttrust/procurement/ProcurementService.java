@@ -17,6 +17,7 @@ import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
 import com.agenttrust.trace.TraceService;
+import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The procurement workflow: confirm, run the simulated agents, and approve a held order into a new grant. */
 @Service
-public class ProcurementService {
+public class ProcurementService implements DomainService {
     private final TaskWorkflow workflow;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
@@ -54,6 +55,17 @@ public class ProcurementService {
         this.domain = domain;
         this.gateway = gateway;
         this.traces = traces;
+    }
+
+    @Override
+    public String domainId() {
+        return ProcurementDomain.ID;
+    }
+
+    @Override
+    @Transactional
+    public CriticalGateway.Outcome confirm(UUID id, String user, int version, String inputs) {
+        return confirm(id, user, version, DomainService.scenario(Scenario.class, inputs));
     }
 
     public Proposal submit(String user, String request) {
@@ -89,6 +101,7 @@ public class ProcurementService {
                 : gateway.enter(task, request.id(), inputs.name());
     }
 
+    @Override
     @Transactional
     public CriticalGateway.Outcome approve(UUID id, String user, int version, UUID eventId, String requestHash) {
         keys.requireSigner();

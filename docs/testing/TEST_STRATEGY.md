@@ -71,3 +71,13 @@ python3 scripts/restart-test.py
 SchedulingIntegrationTest 覆盖：标准预订 ALLOW 且台账配对为 COMMITTED；省略一位参会人的日程得到 OMITTED_ATTENDEE 与 SLOT_CONFLICT，签名全部有效但拒绝；晚于最早空闲时段得到 NOT_EARLIEST；同一份证据用另一领域标识验签失败、改任务领域被外键拒绝；排期授权不能带 PAY；不支持的原文和跨领域确认被拒绝。
 
 未覆盖：会议排期没有前端和 HTTP 接口、没有并发与重启测试；没有在 PostgreSQL 19 上实测 V4、V5（CI 会跑）。
+
+### 会议排期接入 HTTP 与工作台
+
+同一容器环境（PostgreSQL 16）。合入阶段 3 后 dev 上的 CI（PostgreSQL 19）已通过。
+
+|命令|结果|
+|---|---|
+|`./mvnw verify`|105 项通过（新增按领域路由提交的 HTTP 测试）|
+|`python3 scripts/restart-test.py`|通过；新增经 HTTP 创建并预订会议，第四个仅公钥只读 JVM 重建结果一致|
+|`bun run build`、`bun run test`、`bun run test:e2e`|构建通过，Vitest 5/5，Chrome 11/11（新增排期旅程：遗漏参会人被拒绝并能跳到遗漏日程，正常排期预订成功并能查看 start 的来源）|

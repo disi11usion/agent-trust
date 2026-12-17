@@ -42,17 +42,17 @@ flowchart TD
 | evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceRepository, EvidenceGraph, EvidenceVerifier, AgentTraceContext |
 | trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, TraceReconstructor, ParameterLineage, TraceReport |
 | gateway | 历史判断、执行网关、裁决落库、领域执行器接口与通用执行核对 | CriticalGateway, Executor, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
-| workflow | 各领域共用的提交、首次确认、执行与撤销 | TaskWorkflow |
+| workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, DomainService |
 | domain | 领域插件接口与按任务选择 | ActionDomain, DomainRegistry |
 | runtime | 通用的受追踪并行调用：超时、异常、重试 | TracedInvocations |
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
 | procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, LedgerRepository |
 | procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
-| scheduling | 第二个示例领域：会议排期，仅后端与集成测试 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
+| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
 | shared | 异常映射、冲突守卫与可选遥测 | ApiExceptionHandler, Preconditions, Telemetry |
 
-执行路径与授权表已在 [ADR 0008](../adr/0008-domain-neutral-gateway.md) 中领域中立化。仍偏向采购的地方：工作台只展示采购，Outcome 的字段名和历史列表的“已付款”标记沿用采购含义。
+执行路径与授权表已在 [ADR 0008](../adr/0008-domain-neutral-gateway.md) 中领域中立化。仍偏向采购的地方：Outcome 的字段名和历史列表的“已付款”标记沿用采购含义。
 
 前端同样按功能组织：app 为外壳与工作台编排，lib 为 API 客户端与视图模型，features/setup 为任务配置表单，features/trace 为调用图、时间线和检查器。

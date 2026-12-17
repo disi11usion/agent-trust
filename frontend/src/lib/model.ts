@@ -2,6 +2,7 @@ export type Task = {
   id: string;
   originalRequest: string;
   status: string;
+  domainId?: string;
   paid?: boolean;
 };
 export type Proposal = {

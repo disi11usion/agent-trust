@@ -97,6 +97,13 @@ with tempfile.TemporaryDirectory() as keys:
         assert prior["historicalAssessment"]["decision"] == "REQUIRE_APPROVAL"
         assert prior["recordedDecisionStatus"] == "VERIFIED" and not pending["paymentRequestId"]
         confirmation = {"version": 2, "eventId": old, "requestHash": prior["report"]["requestHash"]}
+        meeting = request("/api/tasks", {"originalRequest": "为ann,bob预约一个30分钟会议", "domain": "scheduling-v1"})
+        assert meeting["task"]["domainId"] == "scheduling-v1"
+        booked = request(f"/api/tasks/{meeting['task']['id']}/confirm", {"version": 1, "inputs": "STANDARD"})
+        assert booked["assessment"]["decision"] == "ALLOW" and booked["receipt"]
+        booking = request(f"/api/events/{booked['eventId']}/trace-report")
+        assert booking["execution"]["status"] == "COMMITTED" and booking["execution"]["resource"] == booked["receipt"]
+        assert booking["requestPreview"]["start"] == "11:00"
     with service(keys) as second:
         assert first != second
         rebuilt = request(f"/api/events/{event}/reconstruct", {})
@@ -145,6 +152,7 @@ with tempfile.TemporaryDirectory() as keys:
         assert request(f"/api/events/{event}/reconstruct", {}) == review
         assert request(f"/api/tasks/{task}/graph") == history
         assert len(review["report"]["parameterPaths"]["amountMinor"]) == 7
+        assert request(f"/api/events/{booked['eventId']}/reconstruct", {}) == booking
         try:
             request(f"/api/events/{event}/execute", {})
         except urllib.error.HTTPError as error:

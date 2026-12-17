@@ -35,6 +35,8 @@ const shortNames: Record<string, string> = {
   ComparisonAgent: "比价",
   OrderAgent: "下单",
   PaymentAgent: "付款",
+  SchedulerAgent: "排期",
+  BookingAgent: "预订",
   Gateway: "网关",
 };
 function Center({ id }: { id?: string }) {
@@ -129,7 +131,9 @@ export default function Canvas({
               <b>
                 {compact
                   ? (shortNames[focus.agentId] ??
-                    focus.agentId.replace("SearchAgent-", "搜索 "))
+                    focus.agentId
+                      .replace("SearchAgent-", "搜索 ")
+                      .replace("CalendarAgent-", "日程 "))
                   : focus.agentId}
               </b>
               <span>
