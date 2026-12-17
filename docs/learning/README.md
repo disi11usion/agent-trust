@@ -1,0 +1,15 @@
+# 从付款申请逆向读源码
+
+先按[演示指南](../DEMO_GUIDE.md)创建一次正常任务和一次 OMIT_B。固定观察同一申请的事件号、签名、决策输入与后续结果，再切换场景。类按功能分包，见[包结构](../architecture/SYSTEM_ARCHITECTURE.md#包结构)，[测试](../../backend/src/test/java/com/agenttrust/trace)提供反例。
+
+|顺序|核心问题与源码入口|可复验的观察|
+|---|---|---|
+|1|[为何追溯](01-foundation.md)与[采集时序](../architecture/EVENT_MODEL.md)，ProcurementService.confirm → TracedInvocations.search|看 execution_events 中 ACCEPT 的参数，和 execution_event_dependencies 的授权与决策边对照|
+|2|[上下文](../architecture/TRACE_CONTEXT.md)与[遥测](12-opentelemetry-genai.md)，AgentTraceContext.from、Telemetry.tool|concurrentTasksKeepTheirOwnVirtualThreadContexts 和 ObservabilityIsolationTest 表明分支身份独立于 Span|
+|3|[采集与签名](02-evidence.md)及[签名过程](../architecture/CRYPTOGRAPHIC_EVIDENCE.md)，Evidence.digest、checkpoint、EvidenceVerifier.verify|CryptographyTest 验域与错键，篡改旁支时区分签名和内容摘要|
+|4|[多父图与反向 BFS](03-reconstruction.md)，EvidenceGraph.validate、trace、TraceService.snapshot|TraceIntegrationTest 的遗漏与未取得报价，ReconstructionScaleTest 的边界与耗时|
+|5|[字段与恢复](14-lineage-recovery.md)，ParameterLineage.recover、ProcurementEvidenceChecks.check|同价异源、跨计划数据、重试尝试和污染入口|
+|6|[事务与结果](04-gateway.md)、[授权替换](07-authorization.md)，CriticalGateway.enter、ExecutionCheck.verify|对照 authorizations、orders、policy_decisions、mock_payments，验证锁顺序与重放|
+|7|[工作台](05-workbench.md)、[重启](06-ci.md)、[信任边界](13-security-architecture-review.md)|只读公钥复验、历史图隔离、说明无法证明的事实|
+
+08～11 是 5fa9218 的研究档案，保留当时实验思路，当前编译和演示入口以上表为准。

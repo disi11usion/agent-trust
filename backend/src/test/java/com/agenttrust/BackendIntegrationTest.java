@@ -1,5 +1,8 @@
 package com.agenttrust;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -7,7 +10,6 @@ import java.net.http.HttpResponse;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.UUID;
-
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,14 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
-        "agenttrust.keys=ephemeral-test",
-        "logging.level.com.agenttrust.shared.ApiExceptionHandler=OFF"
-})
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
+            "agenttrust.keys=ephemeral-test",
+            "logging.level.com.agenttrust.shared.ApiExceptionHandler=OFF"
+        })
 @Import(BackendIntegrationTest.FailureEndpoint.class)
 class BackendIntegrationTest {
     @LocalServerPort
@@ -50,11 +51,20 @@ class BackendIntegrationTest {
         flyway.validate();
         assertThat(jdbc.sql("""
                 SELECT success FROM flyway_schema_history WHERE version = :version
-                """).param("version", "1").query(Boolean.class).single()).isTrue();
+                """).param("version", "1").query(Boolean.class).single())
+                .isTrue();
         assertThat(jdbc.sql("""
                 SELECT tablename FROM pg_tables WHERE schemaname = 'public'
-                """).query(String.class).list()).contains("tasks", "user_intents", "authorizations",
-                "delegations", "execution_events", "orders", "policy_decisions", "mock_payments");
+                """).query(String.class).list())
+                .contains(
+                        "tasks",
+                        "user_intents",
+                        "authorizations",
+                        "delegations",
+                        "execution_events",
+                        "orders",
+                        "policy_decisions",
+                        "mock_payments");
     }
 
     @Test
@@ -69,7 +79,8 @@ class BackendIntegrationTest {
         var response = get("/test/failure");
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
-        assertThat(response.body()).contains("The request could not be completed.")
+        assertThat(response.body())
+                .contains("The request could not be completed.")
                 .doesNotContain("internal test detail", "IllegalStateException");
     }
 
@@ -85,7 +96,9 @@ class BackendIntegrationTest {
         UUID otherTask = addTask();
         assertThatThrownBy(() -> addEvent(otherTask, parent))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .rootCause().isInstanceOfSatisfying(SQLException.class,
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class,
                         cause -> assertThat(cause.getSQLState()).isEqualTo("23503"));
     }
 
@@ -109,7 +122,8 @@ class BackendIntegrationTest {
                 INSERT INTO authorizations (task_id, user_id, version, intent_version, allowed_actions,
                                             currency, max_quantity, expires_at)
                 VALUES (:task, 'buyer', 1, 1, ARRAY['CREATE_ORDER','PAY'], 'CNY', 1, now() + interval '1 hour')
-                """).param("task", task).update()).isInstanceOf(DataIntegrityViolationException.class);
+                """).param("task", task).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @ParameterizedTest
@@ -119,7 +133,9 @@ class BackendIntegrationTest {
     void ledgerRejectsMismatchOrDeniedDecision(String decision, long amount, String merchant) {
         assertThatThrownBy(() -> insertPayment(decision, amount, merchant))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .rootCause().isInstanceOfSatisfying(SQLException.class,
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class,
                         cause -> assertThat(cause.getSQLState()).isEqualTo("23503"));
     }
 
@@ -128,8 +144,7 @@ class BackendIntegrationTest {
     @Sql("/order.sql")
     void ledgerRejectsSecondPaymentEvenWithNewKey() {
         assertThat(insertPayment("ALLOW", 48600, "A")).isOne();
-        assertThatThrownBy(() -> insertPayment("ALLOW", 48600, "A"))
-                .isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> insertPayment("ALLOW", 48600, "A")).isInstanceOf(DuplicateKeyException.class);
     }
 
     private int insertPayment(String decision, long amount, String merchant) {
@@ -139,7 +154,11 @@ class BackendIntegrationTest {
                 SELECT o.task_id, o.id, d.id, gen_random_uuid()::text, :merchant, :amount, 'CNY'
                 FROM orders o JOIN policy_decisions d USING (task_id)
                 WHERE o.task_id = '00000000-0000-0000-0000-000000000001' AND d.decision = :decision
-                """).param("decision", decision).param("merchant", merchant).param("amount", amount).update();
+                """)
+                .param("decision", decision)
+                .param("merchant", merchant)
+                .param("amount", amount)
+                .update();
     }
 
     private UUID addTask() {
@@ -154,12 +173,17 @@ class BackendIntegrationTest {
                                               agent_id, event_type, action, status)
                 VALUES (:task, 1, :parent, gen_random_uuid(), 'runtime', 'TASK_CREATED', 'CREATE', 'SUCCESS')
                 RETURNING id
-                """).param("task", task).param("parent", parent).query(UUID.class).single();
+                """)
+                .param("task", task)
+                .param("parent", parent)
+                .query(UUID.class)
+                .single();
     }
 
     private HttpResponse<String> get(String path) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(Duration.ofSeconds(5)).build();
+                .timeout(Duration.ofSeconds(5))
+                .build();
         try (var client = HttpClient.newHttpClient()) {
             return client.send(request, HttpResponse.BodyHandlers.ofString());
         }

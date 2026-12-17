@@ -17,7 +17,7 @@
 
 ## 验收与交接
 
-在项目根运行 `./scripts/local-db.sh start`，再在 backend 执行 `./mvnw verify`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。
+在项目根运行 `./scripts/local-db.sh start`，再在 backend 执行 `./mvnw verify`。verify 包含 Spotless 格式检查，提交前在 backend 执行 `./mvnw spotless:apply`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。
 
 主要任务完成后同步 TASKS、相关设计、ADR 和 docs/learning 中文资料，区分设计、实现、实测。汇报编号、文件、设计、命令与结果、复现方法、风险、学习点与路径、英文提交建议和下一步。
 

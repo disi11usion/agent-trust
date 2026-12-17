@@ -1,6 +1,6 @@
 # PostgreSQL 19 数据模型
 
-[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)为字段、约束和索引的唯一执行来源。本图只列关联主干。Flyway 自身的历史表另计。
+[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2、V3 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
 
 ```mermaid
 erDiagram
@@ -167,3 +167,17 @@ ORDER BY t.created_at DESC LIMIT 100;
 ```
 
 当时 68 项任务、27 笔付款，实际计划为 InitPlan 取主体（顺序扫描和 top-N heapsort），主查询顺序扫描 tasks、过滤 67 行、quicksort、Limit 返回 1 行，EXISTS 子计划顺序扫描 mock_payments 一次。共享缓冲命中 9，执行 0.113 ms，含选取样本用户。小表实测无需新增索引，不能推断大规模吞吐。
+
+## V3 · 结构化输入与读取计划
+
+[追加迁移](../../backend/src/main/resources/db/migration/V3__structured_inputs.sql) 扩展 signed_envelope 和 one_signed_root 以覆盖 schema 1、2。无新增列，input_summary 沿用 JSONB。未签行不能通过签名反查，旧签名内容不变。迁移会锁表、验证约束和重建部分唯一索引，已有开发实例升级前保留备份。delegations 行约束归属，可信权限以签名 DELEGATE 与 AUTHORIZE 核对。JdbcClient 用两个等长绑定数组和 unnest 一次写入同一事件的所有边，保留逐边触发器和外键。
+
+在项目 agent_trust_test 运行 [dag-plan.sql](dag-plan.sql) 的 EXPLAIN ANALYZE。以最新付款请求为样本，主体通过测试子查询取得。三次查询都命中缓冲。下表为一次真实计划，含 48 节点、75 条边，与 HTTP 总耗时无直接对应关系。
+
+|读取|执行路径|结果行|命中块|执行毫秒|
+|---|---|---:|---:|---:|
+|定位|execution_events_pkey Index Scan，Nested Loop 连接 task_owner_history_idx|1|10|0.033|
+|事件|execution_events_task_id_event_no_key Bitmap Index Scan，Nested Loop Left Join 授权版本索引，quicksort 74 kB|48|18|0.063|
+|边|execution_event_dependencies_pkey Index Only Scan，Heap Fetches 75，Merge Join 事件，排序 27 kB|75|42|0.077|
+
+正常读取用最大边界，回退用目标序号。已有 task_id 与 event_no 唯一键支持两者。订单由任务和授权版本唯一索引支持，模拟付款使用任务唯一键，裁决按任务和创建时间读取。没有按节点逐次加载授权、委托、报价或回执。没有新建重复索引。

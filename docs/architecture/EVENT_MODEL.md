@@ -1,4 +1,4 @@
-# 通用事件协议 v1
+# 通用事件协议与采集边界
 
 事件以一次可观察事实为粒度。id 是事件实例，eventNo 是任务内持久化序号，attemptId 区分尝试，delegationId 标识同一份委托，rootEventId 锚定原始请求。一次调用可有多条事实。agentId 在 DELEGATE 表示接收角色，output.issuer 为 Runtime。用户主体在 ROOT 和 AUTHORIZE 里保存不透明的 Cookie 摘要。不开启隐藏推理采集。
 
@@ -6,9 +6,36 @@
 |---|---|
 |ROOT、AUTHORIZE|服务端保存原文与确认后的授权快照，授权绑定版本、主体、商户、最低总价、币种、商品、数量、期限与次数|
 |DELEGATE、ACCEPT|运行时派权及受理，业务角色最多得到当步动作。无购买授权时 OrderAgent 仅能提出申请，有效动作为空。不能继续委托|
-|INGEST、DECISION、RETURN|适配层取得数据，Agent 选择候选，返回经记录的输出。输入摘要含调用者，实际依赖见边|
+|INGEST、DECISION、RETURN|适配层取得数据，Agent 选择候选，返回经记录的输出。输入通过受理参数和上游引用恢复，实际依赖见边|
 |EXEC_REQ、VERDICT、EXEC_RESULT|关键请求、网关判定、已执行结果。VERDICT 的事件记录成功不等于业务允许|
 |FAILURE、RETRY、REPLAN|工具失败、重试和换计划。冷启动演示使用确定性输入模拟失败|
 |REVOKE、CANCEL|REVOKE 用于付款前撤销、待确认撤销及换版，换版标记 REPLACED。CANCEL 事件预留|
 
 来源取 USER_CONFIRMED、TRUSTED_PLATFORM、TRUSTED_TOOL、EXTERNAL_UNTRUSTED、AGENT_GENERATED、DERIVED 或 UNKNOWN。TRUSTED_TOOL 在示例里只指平台控制的本地目录。事件摘要使用白名单扁平字符串对象，金额为规范整数字符串，数据库订单与台账为 BIGINT。V1 中未签记录不能升级为可信证据。
+
+## schema 2 的一次调用
+
+```mermaid
+sequenceDiagram
+    participant R as 采购编排
+    participant I as TracedInvocations
+    participant W as EvidenceRecorder
+    participant T as 虚拟线程目录
+    participant D as PostgreSQL
+    R->>I: search 已签计划和商品
+    I->>W: accept 商户、商品、计划、工具
+    W->>D: 委托行、DELEGATE、ACCEPT 与边
+    I->>T: Query 和不可变上下文
+    T-->>I: Quote 或异常
+    alt 原调用匹配且价格有效
+        I->>W: INGEST 及 RETURN
+    else 异常或无有效报价
+        I->>W: FAILURE 脱敏错误码
+    end
+    W->>D: 逐事件签名，同一事件的边一次写入
+    I-->>R: 已记录结果
+```
+
+schema 1 多数 input 只有 caller。schema 2 的 from 定位直接前驱，DELEGATE 的父节点才是跨角色调用者，issuer 是运行时。ACCEPT 绑定业务参数。搜索使用 planId、merchantId、productId、tool。比价使用按派发顺序的 quoteIds，DECISION 边只连实际参与者，选中者另连 DATA。下单及付款带 sourceId 和六项字段，付款另带 orderId。外部覆盖另在申请中绑定 payeeSource。VERDICT 输入含请求摘要，结果引用决定 ID。授权范围在 AUTHORIZE、DELEGATE，避免重复抄写。ROOT 与确认事实的原始内容保存在 output。
+
+只采集受控模板和结构化字段。工具异常正文、Cookie、私钥、模型私有推理和线程 ID 均不写入。包装器约束当前可信实现，不能检测同进程绕过。RETRY_A 与缺货由编排模拟，真实 Future 超时也会记录 TIMEOUT，TOOL_EXCEPTION 不包含原异常消息。返回错配或负价为 INVALID_TOOL_RESULT，无报价为 NO_QUOTE。可用报价不足时由网关拒绝，全部不可用则任务 FAILED，不构造申请。编排线程中断以携带原异常的 CancellationException 传播，先回滚再返回 503。回滚前重新设置中断位会让虚拟线程关闭 JDBC 套接字，数据库故障、签发失败和编排异常回滚整个未提交事务。独立保存的 ROOT 仍可读取。未完成调用不推断成功。

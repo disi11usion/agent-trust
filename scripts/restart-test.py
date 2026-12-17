@@ -1,4 +1,4 @@
-"""Exercise two independent JVMs against only the project test database."""
+"""Exercise independent JVMs against only the project test database."""
 import http.cookiejar
 import json
 import os
@@ -24,7 +24,7 @@ def request(path, body=None, browser=client):
 
 
 @contextmanager
-def service(directory):
+def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False):
     global base
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -32,7 +32,11 @@ def service(directory):
     base = f"http://127.0.0.1:{port}"
     with open("target/restart-test.log", "a") as log:
         process = subprocess.Popen([
-            "java", "-jar", str(jar), f"--server.port={port}", f"--agenttrust.keys={directory}",
+            "java", "-jar", str(artifact), f"--agenttrust.telemetry.enabled={str(telemetry).lower()}",
+            f"--agenttrust.telemetry.sample-rate={rate}", f"--server.port={port}", f"--agenttrust.keys={directory}",
+            f"--agenttrust.verify-only={str(verify_only).lower()}",
+            f"--spring.flyway.enabled={str(not verify_only).lower()}",
+            f"--spring.datasource.hikari.read-only={str(verify_only).lower()}",
             "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test"
         ], stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -58,7 +62,26 @@ with tempfile.TemporaryDirectory() as keys:
     subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-outform", "DER", "-out", private], check=True)
     subprocess.run(["openssl", "pkey", "-inform", "DER", "-in", private,
                     "-pubout", "-outform", "DER", "-out", keys + "/platform.pub"], check=True)
-    with service(keys) as first:
+    legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
+    if legacy:
+        with service(keys, artifact=legacy):
+            previous = request("/api/tasks", {"originalRequest": "比较三家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
+            event_v1 = request(f"/api/tasks/{previous}/confirm", {"version": 1, "inputs": "RETRY_A"})["paymentRequestId"]
+            old_graph = request(f"/api/tasks/{previous}/graph")
+            assert all(e["schemaVersion"] == 1 for e in old_graph["events"])
+    with service(keys, telemetry=True) as first:
+        if legacy:
+            old_report = request(f"/api/events/{event_v1}/trace-report")["report"]
+            assert old_report["reconstructionStatus"] == "COMPLETE"
+            try:
+                request(f"/api/events/{event_v1}/execute", {})
+            except urllib.error.HTTPError as error:
+                assert error.code == 409
+            else:
+                raise AssertionError("Legacy request resumed")
+            assert old_graph == request(f"/api/tasks/{previous}/graph")
+            print("Legacy signed history verified unchanged", len(old_graph["events"]))
+
         task = request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
         order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
         event = order["paymentRequestId"]
@@ -66,6 +89,7 @@ with tempfile.TemporaryDirectory() as keys:
         assert payment["receipt"] and not payment["replay"]
         history = request(f"/api/tasks/{task}/graph")
         review = request(f"/api/events/{event}/trace-report")
+        assert review["execution"]["resource"] == payment["receipt"]
         waiting = request("/api/tasks", {"originalRequest": "比较两家商户，同款机械键盘，合理就行"})["task"]["id"]
         pending = request(f"/api/tasks/{waiting}/confirm", {"version": 1, "inputs": "STANDARD"})
         old = pending["eventId"]
@@ -77,6 +101,7 @@ with tempfile.TemporaryDirectory() as keys:
         assert first != second
         rebuilt = request(f"/api/events/{event}/reconstruct", {})
         assert rebuilt == review
+        assert rebuilt["execution"]["status"] == "COMMITTED"
         assert rebuilt["report"]["reconstructionStatus"] == "COMPLETE"
         assert rebuilt["recordedDecision"]["decision"] == "ALLOW"
         assert history == request(f"/api/tasks/{task}/graph")
@@ -99,7 +124,7 @@ with tempfile.TemporaryDirectory() as keys:
         assert latest["report"]["authorization"]["output"]["approvedRequestHash"] == confirmation["requestHash"]
         print("Restart verified", first, second, "events", len(history["events"]), "edges", len(history["dependencies"]))
 
-    with service(keys) as third:
+    with service(keys, telemetry=True, rate=0) as third:
         assert third != second
         assert request(f"/api/events/{current}/reconstruct", {}) == latest
         assert request(f"/api/events/{old}/reconstruct", {}) == changed
@@ -111,3 +136,19 @@ with tempfile.TemporaryDirectory() as keys:
             raise AssertionError("Duplicate approval succeeded")
         assert request(f"/api/events/{current}/execute", {})["receipt"]
         print("Approval and revalidation verified across three JVMs")
+
+    public = Path(keys) / "verify"
+    public.mkdir()
+    (public / "platform.pub").write_bytes((Path(keys) / "platform.pub").read_bytes())
+    with service(public, verify_only=True) as fourth:
+        assert fourth != third
+        assert request(f"/api/events/{event}/reconstruct", {}) == review
+        assert request(f"/api/tasks/{task}/graph") == history
+        assert len(review["report"]["parameterPaths"]["amountMinor"]) == 7
+        try:
+            request(f"/api/events/{event}/execute", {})
+        except urllib.error.HTTPError as error:
+            assert error.code == 403
+        else:
+            raise AssertionError("Read-only verification server accepted execution")
+        print("Public-key-only reconstruction verified with read-only connections")

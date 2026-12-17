@@ -1081,3 +1081,25 @@ summary:focus-visible,
   font-size: 13px;
   line-height: 1.7;
 }
+
+.plot .react-flow__node-default.traced {
+  border: 2px solid var(--accent);
+  background: var(--tint);
+}
+.paths h3 {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.paths button {
+  max-width: 100%;
+}
+.path-list .link {
+  overflow-wrap: anywhere;
+}
+.path-list .link:hover {
+  text-decoration: underline;
+}
+.decision summary {
+  font-size: 13px;
+  margin-top: 8px;
+}

@@ -1,26 +1,27 @@
 # 关键点重建
 
-入口为 TraceService.review，执行时由 CriticalGateway 调用同一 load 和 assess。前端仅给 EXEC_REQ 标识。请求中的 action、主体和参数都从平台绑定的证据解析。授权身份通过所有者令牌查找任务，原文和授权快照在验证后复核。
+TraceService.review 与 CriticalGateway.enter 共享 snapshot 和 assess。一次只对一个关键申请作历史判断。
 
-```text
-target = findOwnedRequest(eventId, owner)
-nodes, edges = readPrefix(target.taskId, target.eventNo)
-index nodes by id and incoming links by child
-queue = [eventId]
-while queue not empty:
-    v = pop()
-    if addToVisited(v):
-        enqueue all typed upstream references of v
-validate root, edge direction, transition, delegation, version and bounds
-verify every node digest, rolling history and Ed25519 proof
-side = ids(nodes) minus visited
-check each required merchant against all ingests and direct decision inputs
-resolve lineage using recorded references and trusted transformations
-return report with independent integrity, completeness and anomaly fields
+```mermaid
+flowchart TD
+    E[申请 ID 与持有者] --> T[反查任务和边界]
+    T --> G[两次批量读取与结构检查]
+    G --> V{全历史摘要与验签通过}
+    V -->|通过| P[选取有序前缀与其边]
+    V -->|有后缀损坏或超限| B[按边界单独重读并验签]
+    B --> P
+    V -->|通过| X[后续裁决与台账核对]
+    B --> Y[标记完整历史未核实]
+    P --> R[反向 BFS 与差集]
+    R --> C[可信时检查必要输入与来源]
+    C --> H[TraceReport]
+    H --> A[历史意图判断]
 ```
 
+正常路径先验证全图。严格递减的上游序号保证任何前缀对上游封闭，因此切片时可复用节点、入边和证明验证结果。截断后只做一次目标 BFS。全图不可用时，前缀本身仍须通过独立验证。前缀不可解码返回 422。可解码的非法图仍能提供原始排查信息，禁止用于业务推断或重新签发。新的付款请求、审批以及重放不复用上次 HTTP 的结果。
+
 1. **请求绑定**　任务、当前事件、授权、主体、动作及参数进入摘要。当前实现没有接受独立付款参数的 API。校验未完成前，任何图节点均为待验证数据。
-2. **快照**　只读端点使用 PostgreSQL [REPEATABLE READ](https://www.postgresql.org/docs/19/transaction-iso.html)。两条批量 SQL 取事件和边。另有按主键查归属、决策、授权和后续检查点的固定查询。网关事务内先锁任务，其他合法写方共享该顺序。
+2. **快照**　只读端点使用 PostgreSQL [REPEATABLE READ](https://www.postgresql.org/docs/19/transaction-iso.html)。两条批量 SQL 取事件和边。另有归属、任务、授权、意图、决策、订单和台账的固定读取。网关事务内先锁任务，其他合法写方共享该顺序。
 3. **反向遍历**　BFS 使用 UUID 去重。最多 1024 节点、4096 边、64 层。SQL 多取一条做超限哨兵。全图按 eventNo 校验严格递减的反向边和层数，不依据线程完成时间或时钟排序。
 4. **可信度**　校验主父指针、角色、委托、接受、返回、重试、重规划与关键状态，再用独立受信公钥验证签名和内容。未签旧事件不参与正常签名流程。
 5. **业务完备性**　按签名授权的 required 集合查全图。不存在合格 INGEST 报 QUOTE，存在却未进比较输入报 DECISION_INPUT。失败或无关旁支本身不会导致拒绝。
@@ -32,3 +33,9 @@ return report with independent integrity, completeness and anomaly fields
 ## 单次替换的历史边界
 
 验证时间线时，首个授权必须为 v1，后续授权必须紧随旧版 REVOKE 递增，普通事件须匹配当时授权的 ID 和版本。v2 的下单、付款仍按自己的祖先恢复权限与数据，完整前缀同时核验 v1。比价按授权 ID 过滤已采集报价。新授权的 approvedRequestHash 绑定 v1 下单申请，TraceService 按连续的 EXEC_REQ、VERDICT、REVOKE、AUTHORIZE 恢复确认关系，核对原申请摘要和新版执行字段。跨版本关系由已签历史与摘要表达，不跨版建业务依赖边。重建 v1 时不引入之后的 v2 事件，当前有效性单独查最新授权。
+
+## 复杂度与测量
+
+令 V、E 为读取规模，B 为载荷字节量。建邻接表和结构检查平均 O(V+E)，最长路径按 eventNo 动态规划。ArrayDeque 出队后按事件 UUID 去重，公共父节点最多展开一次，反向遍历 O(Va+Ea)，差集扫描 O(V)。同名 Agent 的不同尝试有不同事件 ID。字段路径按事件 ID 与字段名索引，字段集合固定。商户最多三家，认证后才解释采购数据。参与者用 TreeSet，O(V log A)，A 为角色数。额外开销有依赖和字段键排序、报价 ID 排序、SHA-256 随编码长度增长、V 次签名验证，以及 SQL、JSON 解码。总空间 O(V+E+B)。失败回退可多验一次前缀。
+
+普通成功 review 按源码计 10 条应用 SELECT，含归属、任务、事件、边、决策、订单、付款、当前有效性、授权行、意图匹配。EvidenceIntegrationTest.historicalReviewLoadsAndVerifiesEachRecordOnce 对真实库读取方法和验签次数做断言，没有在驱动层抓全部 SQL。旧有裁决路径读取两遍事件与边，验证前缀和全历史，打开任务还另有诊断。现在无自动诊断，读取图日志和按需重建是两个独立请求。

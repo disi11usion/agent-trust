@@ -2,7 +2,7 @@
 
 ## 当前实现
 
-Assessment.evaluate 消费已验证的 TraceReport，读取每条实际祖先委托的角色边界，检查用户要求的报价集合、最低总价、来源、预算与收款方。TraceService.assess 先对照原文与 Grant，网关在行锁内检查时效、撤销、已提交回执和锁价。原始决策写 policy_decisions，成功副作用与 VERDICT、EXEC_RESULT 同事务提交。拒绝正常提交。证据不可信时仅写拒绝行，禁止将损坏历史重新签成合法前缀。历史报告由只读接口获取，所有执行重新读取证据。
+Assessment.evaluate 消费已验证的 TraceReport，读取每条实际祖先委托的角色边界，检查用户要求的报价集合、最低总价、来源、预算与收款方。TraceService.assess 先对照原文与 Grant，网关在行锁内检查时效、撤销、已提交回执、签名裁决与锁价。原始决策写 policy_decisions，成功副作用与 VERDICT、EXEC_RESULT 同事务提交。拒绝正常提交。证据不可信时仅写拒绝行，禁止将损坏历史重新签成合法前缀。历史报告由只读接口获取，所有执行重新读取证据。
 
 当前支持 ALLOW、DENY 和 REQUIRE_APPROVAL。仅查询越权拒绝，歧义模板只在无硬拒绝的下单请求上等待人工确认。确认具体商户与金额后以 v2 重新采价，检查六个候选字段，降价换商户也拒绝。见 [ADR 0003](../adr/0003-confirmed-replacement.md)。以下完整规则版本目录及技术失败独立审计仍属目标。首偏按可信事件序号选取首个有定位依据的违规，同时保留所有 findings。不会把单纯缺失记录归咎给推测主体。
 

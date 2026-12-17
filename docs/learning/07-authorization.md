@@ -11,17 +11,17 @@
 |合理就行|正常比价|REQUIRE_APPROVAL|等待确认 A、486 元，确认后重验，可手动模拟付款|
 |合理就行|确认后 B 降价|REQUIRE_APPROVAL|确认时是 A、486 元，重验时是 B、459 元，拒绝下单|
 
-看 [Intent.java](../../backend/src/main/java/com/agenttrust/trace/Intent.java)。仅查询与待澄清分别对应 SEARCH_PRODUCT 和 UNRESOLVED，两者 都只授予搜索、比价，预算缺失。前者明确排除购买，后者允许平台询问是否购买。金额缺失也不代表无限预算。检查授权节点的 intentType，再看 OrderAgent 的 DELEGATE.effective，空字符串对应表里的空数组。记录提案不授予执行权。
+看 [Intent.java](../../backend/src/main/java/com/agenttrust/authorization/Intent.java)。仅查询与待澄清分别对应 SEARCH_PRODUCT 和 UNRESOLVED，两者 都只授予搜索、比价，预算缺失。前者明确排除购买，后者允许平台询问是否购买。金额缺失也不代表无限预算。检查授权节点的 intentType，再看 OrderAgent 的 DELEGATE.effective，空字符串对应表里的空数组。记录提案不授予执行权。
 
-读 [Assessment.evaluate](../../backend/src/main/java/com/agenttrust/trace/Assessment.java)。先收集完整性、选择、委托、字段来源等问题。只有歧义意图的当前下单申请可以暂缓判定缺失的购买权限。把模拟输入改成“遗漏 B 低价旁支”，观察签名通过且有 DECISION_INPUT:B，结果仍是 DENY。正常待确认没有违规事件，firstDeviation 为空。
+读 [Assessment.evaluate](../../backend/src/main/java/com/agenttrust/gateway/Assessment.java)。先收集完整性、选择、委托、字段来源等问题。只有歧义意图的当前下单申请可以暂缓判定缺失的购买权限。把模拟输入改成“遗漏 B 低价旁支”，观察签名通过且有 DECISION_INPUT:B，结果仍是 DENY。正常待确认没有违规事件，firstDeviation 为空。
 
 ## 2. 人在读报价时，数据库在做什么
 
-[CriticalGateway.enter](../../backend/src/main/java/com/agenttrust/trace/CriticalGateway.java) 把待确认决策、带原模拟输入的 VERDICT 和任务状态一起提交。此时没有订单、付款请求或台账。用户可以关掉浏览器再回来，保留 Cookie 即可。数据库没有事务在等待人工操作。
+[CriticalGateway.enter](../../backend/src/main/java/com/agenttrust/gateway/CriticalGateway.java) 把待确认决策、带原模拟输入的 VERDICT 和任务状态一起提交。此时没有订单、付款请求或台账。用户可以关掉浏览器再回来，保留 Cookie 即可。数据库没有事务在等待人工操作。
 
 第二次点击提交的是目标版本 2、v1 的 eventId 和 requestHash。摘要包含任务、事件、主体角色、授权标识与版本、动作、输出。两次看起来相同的报价也不能交换摘要。身份来自 Cookie，对应任务归属还要独立检查。摘要本身不能代替用户确认。
 
-在 [ProcurementService.approve](../../backend/src/main/java/com/agenttrust/trace/ProcurementService.java) 设置断点，沿调用栈观察下列步骤。
+在 [ProcurementService.approve](../../backend/src/main/java/com/agenttrust/procurement/ProcurementService.java) 设置断点，沿调用栈观察下列步骤。
 
 1. 锁定任务，核对 WAITING_APPROVAL。并发的第二次确认获得锁时状态已改变，返回 409。
 2. 从数据库重建 v1，检查签名、历史判断和原始裁决。确认所选事件正是末尾裁决的父事件。锁授权后再读取数据库时钟，要求当前版本、未撤销且尚未到期。
