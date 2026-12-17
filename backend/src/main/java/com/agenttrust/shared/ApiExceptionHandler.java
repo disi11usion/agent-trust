@@ -14,27 +14,31 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @Override
     protected org.springframework.http.ResponseEntity<Object> handleExceptionInternal(
-            Exception ex, Object body, org.springframework.http.HttpHeaders headers,
-            org.springframework.http.HttpStatusCode status, org.springframework.web.context.request.WebRequest request) {
-        if (status.value()==422) {
+            Exception ex,
+            Object body,
+            org.springframework.http.HttpHeaders headers,
+            org.springframework.http.HttpStatusCode status,
+            org.springframework.web.context.request.WebRequest request) {
+        if (status.value() == 422) {
             log.error("security_audit code=MALFORMED_EVIDENCE status=422");
-            var problem = ProblemDetail.forStatusAndDetail(status,"证据格式异常，无法进行可信重建");
-            problem.setProperty("code","MALFORMED_EVIDENCE");
+            var problem = ProblemDetail.forStatusAndDetail(status, "证据格式异常，无法进行可信重建");
+            problem.setProperty("code", "MALFORMED_EVIDENCE");
             body = problem;
         }
-        return super.handleExceptionInternal(ex,body,headers,status,request);
+        return super.handleExceptionInternal(ex, body, headers, status, request);
     }
 
     @ExceptionHandler(java.util.concurrent.CancellationException.class)
     ProblemDetail cancelled() {
         log.warn("security_audit code=REQUEST_INTERRUPTED status=503");
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,"调用中断，未完成本次操作");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "调用中断，未完成本次操作");
     }
 
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpectedFailure(Exception failure) {
-        log.error("security_audit code=REQUEST_FAILED type={}", failure.getClass().getSimpleName());
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
-                "The request could not be completed.");
+        log.error(
+                "security_audit code=REQUEST_FAILED type={}", failure.getClass().getSimpleName());
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR, "The request could not be completed.");
     }
 }

@@ -1,10 +1,9 @@
 package com.agenttrust.trace;
 
-import java.util.*;
-
-import org.springframework.stereotype.Component;
-
 import static com.agenttrust.trace.Evidence.Kind.*;
+
+import java.util.*;
+import org.springframework.stereotype.Component;
 
 @Component
 final class EvidenceVerifier {
@@ -14,32 +13,38 @@ final class EvidenceVerifier {
         this.keys = keys;
     }
 
-    record Integrity(boolean signatureValid, boolean hashDagValid, boolean historyValid,
-                     boolean structuralIntegrity, List<String> unverifiedSegments) {
+    record Integrity(
+            boolean signatureValid,
+            boolean hashDagValid,
+            boolean historyValid,
+            boolean structuralIntegrity,
+            List<String> unverifiedSegments) {
         boolean trusted() {
             return signatureValid && hashDagValid && historyValid && structuralIntegrity;
         }
     }
 
     Integrity verify(EvidenceGraph graph) {
-        return verify(graph,_ -> {});
+        return verify(graph, _ -> {});
     }
 
     Integrity verify(EvidenceGraph graph, java.util.function.Consumer<String> milestone) {
         var issues = new ArrayList<>(graph.errors);
         boolean signatures = !graph.nodes.isEmpty();
-        boolean hashes = signatures && graph.edges.size()==graph.incoming.values().stream().mapToInt(List::size).sum();
+        boolean hashes = signatures
+                && graph.edges.size()
+                        == graph.incoming.values().stream().mapToInt(List::size).sum();
         boolean history = signatures;
         String previous = null;
 
         for (var e : graph.nodes.values()) {
 
-            String hash = e.digest(graph.dependencies(e.id()),graph.nodes);
+            String hash = e.digest(graph.dependencies(e.id()), graph.nodes);
             if (!hash.equals(e.eventHash())) {
                 hashes = false;
                 issues.add("HASH:" + e.id());
             }
-            String prefix = Canonical.hash("history",previous,e.eventHash());
+            String prefix = Canonical.hash("history", previous, e.eventHash());
             if (!prefix.equals(e.historyHash())) {
                 history = false;
                 issues.add("HISTORY:" + e.id());
@@ -49,14 +54,14 @@ final class EvidenceVerifier {
         milestone.accept("hash");
         String authorization = null;
         for (var e : graph.nodes.values()) {
-            if (e.eventType()==AUTHORIZE) authorization = e.eventHash();
-            String signed = e.checkpoint(e.eventHash(),e.historyHash(),authorization,e.keyId());
-            if (!keys.verify(e.keyId(),signed,e.signature())) {
+            if (e.eventType() == AUTHORIZE) authorization = e.eventHash();
+            String signed = e.checkpoint(e.eventHash(), e.historyHash(), authorization, e.keyId());
+            if (!keys.verify(e.keyId(), signed, e.signature())) {
                 signatures = false;
                 issues.add("SIGNATURE:" + e.id());
             }
         }
         milestone.accept("signature");
-        return new Integrity(signatures,hashes,history,graph.errors.isEmpty(),List.copyOf(issues));
+        return new Integrity(signatures, hashes, history, graph.errors.isEmpty(), List.copyOf(issues));
     }
 }

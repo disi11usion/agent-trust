@@ -1,18 +1,41 @@
 package com.agenttrust.trace;
 
-import java.util.*;
-
 import static com.agenttrust.trace.Evidence.*;
 
-record TraceReport(UUID taskId, UUID currentEventId, String reconstructionStatus,
-                   Evidence root, Evidence authorization, Evidence current,
-                   List<Evidence> executionTimeline, List<Edge> fullGraph, Set<UUID> causalNodes,
-                   List<Edge> causalGraph, List<UUID> sideBranches, List<UUID> retryHistory,
-                   List<UUID> taskEvolution, Set<String> participants, List<Lineage> parameterLineage,
-                   EvidenceVerifier.Integrity integrity, boolean businessCompleteness, List<String> missingEvidence,
-                   List<Finding> anomalies, String requestHash, String evidenceSnapshot, Map<String,List<UUID>> parameterPaths) {
+import java.util.*;
+
+record TraceReport(
+        UUID taskId,
+        UUID currentEventId,
+        String reconstructionStatus,
+        Evidence root,
+        Evidence authorization,
+        Evidence current,
+        List<Evidence> executionTimeline,
+        List<Edge> fullGraph,
+        Set<UUID> causalNodes,
+        List<Edge> causalGraph,
+        List<UUID> sideBranches,
+        List<UUID> retryHistory,
+        List<UUID> taskEvolution,
+        Set<String> participants,
+        List<Lineage> parameterLineage,
+        EvidenceVerifier.Integrity integrity,
+        boolean businessCompleteness,
+        List<String> missingEvidence,
+        List<Finding> anomalies,
+        String requestHash,
+        String evidenceSnapshot,
+        Map<String, List<UUID>> parameterPaths) {
     record Finding(String code, UUID eventId, String expected, String actual) {}
+
     record Origin(UUID eventId, String field, String value, Source sourceType) {}
-    record Lineage(UUID eventId, String field, String value, List<Origin> sources,
-                   String transformation, String verification) {}
+
+    record Lineage(
+            UUID eventId,
+            String field,
+            String value,
+            List<Origin> sources,
+            String transformation,
+            String verification) {}
 }

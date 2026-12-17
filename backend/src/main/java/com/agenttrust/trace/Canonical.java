@@ -46,15 +46,24 @@ final class Canonical {
                 out.writeLong(id.getMostSignificantBits());
                 out.writeLong(id.getLeastSignificantBits());
             }
-            case Long number -> { out.writeByte(3); out.writeLong(number); }
-            case Integer number -> { out.writeByte(4); out.writeInt(number); }
+            case Long number -> {
+                out.writeByte(3);
+                out.writeLong(number);
+            }
+            case Integer number -> {
+                out.writeByte(4);
+                out.writeInt(number);
+            }
             case Instant time -> {
                 if (time.getNano() % 1000 != 0) throw new IllegalArgumentException("Microseconds required");
                 out.writeByte(5);
                 out.writeLong(time.getEpochSecond());
                 out.writeInt(time.getNano() / 1000);
             }
-            case Enum<?> value -> { out.writeByte(6); write(out, value.name()); }
+            case Enum<?> value -> {
+                out.writeByte(6);
+                write(out, value.name());
+            }
             case Map<?, ?> map -> {
                 out.writeByte(7);
                 out.writeInt(map.size());
