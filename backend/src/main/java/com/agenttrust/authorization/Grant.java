@@ -1,9 +1,10 @@
-package com.agenttrust.trace;
+package com.agenttrust.authorization;
 
+import com.agenttrust.evidence.Evidence;
 import java.time.Instant;
 import java.util.*;
 
-record Grant(
+public record Grant(
         UUID id,
         UUID taskId,
         String userId,
@@ -17,7 +18,7 @@ record Grant(
         Instant confirmed,
         Instant expires,
         Instant revoked) {
-    Map<String, String> snapshot(Intent intent, Evidence candidate) {
+    public Map<String, String> snapshot(Intent intent, Evidence candidate) {
         var values = new HashMap<>(Map.ofEntries(
                 Map.entry("user", userId),
                 Map.entry("actions", actions),

@@ -2,6 +2,8 @@ package com.agenttrust.trace;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.agenttrust.evidence.Canonical;
+import com.agenttrust.evidence.PlatformKeys;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 

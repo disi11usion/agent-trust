@@ -1,9 +1,19 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
 import static org.assertj.core.api.Assertions.*;
 
+import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.gateway.DecisionRepository;
+import com.agenttrust.gateway.Verdict;
+import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.task.TaskRepository;
+import com.agenttrust.task.TaskStatus;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;

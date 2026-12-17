@@ -1,8 +1,11 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
 import static org.assertj.core.api.Assertions.*;
 
+import com.agenttrust.gateway.Verdict;
+import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.shared.Telemetry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;

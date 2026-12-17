@@ -1,14 +1,17 @@
-package com.agenttrust.trace;
+package com.agenttrust.procurement;
 
-import static com.agenttrust.trace.Evidence.*;
-import static com.agenttrust.trace.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.trace.ParameterLineage;
 import java.util.*;
 import java.util.stream.Collectors;
 
-final class ProcurementEvidenceChecks {
-    static void check(EvidenceGraph graph, Evidence auth, List<String> missing, List<Finding> findings) {
+public final class ProcurementEvidenceChecks {
+    public static void check(EvidenceGraph graph, Evidence auth, List<String> missing, List<Finding> findings) {
         var plans = new HashMap<UUID, UUID>();
         var consumed = new HashSet<UUID>();
         var paid = new HashSet<String>();

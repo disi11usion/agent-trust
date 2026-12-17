@@ -1,16 +1,17 @@
-package com.agenttrust.trace;
+package com.agenttrust.gateway;
 
-import static com.agenttrust.trace.Evidence.*;
+import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.trace.TraceReport.Finding;
 
+import com.agenttrust.trace.TraceReport;
 import java.util.*;
 
-record Assessment(Verdict decision, String reasonCode, UUID firstDeviation, List<Finding> findings) {
-    static Assessment deny(String code) {
+public record Assessment(Verdict decision, String reasonCode, UUID firstDeviation, List<Finding> findings) {
+    public static Assessment deny(String code) {
         return new Assessment(Verdict.DENY, code, null, List.of(new Finding(code, null, null, null)));
     }
 
-    static Assessment evaluate(TraceReport report) {
+    public static Assessment evaluate(TraceReport report) {
         if (!report.integrity().trusted()) return deny("UNTRUSTED_EVIDENCE");
         if (report.authorization() == null || report.current() == null) return deny("INCOMPLETE");
         var findings = new ArrayList<>(report.anomalies());

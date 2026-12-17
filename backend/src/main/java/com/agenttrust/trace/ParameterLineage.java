@@ -1,16 +1,18 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.Evidence.*;
-import static com.agenttrust.trace.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
 import java.util.*;
 
-final class ParameterLineage {
-    static final List<String> FIELDS =
+public final class ParameterLineage {
+    public static final List<String> FIELDS =
             List.of("productId", "merchantId", "amountMinor", "currency", "quantity", "payee");
 
-    static List<Lineage> recover(EvidenceGraph graph, Evidence authorization, Evidence request) {
+    public static List<Lineage> recover(EvidenceGraph graph, Evidence authorization, Evidence request) {
         var result = new ArrayList<Lineage>();
         if (authorization.output().containsKey("maximumBudget")) {
             result.add(copy(
@@ -83,7 +85,7 @@ final class ParameterLineage {
     private record Key(UUID id, String field) {}
 
     // Compact paths index the direct hops; a shared quote may supply multiple operands.
-    static Map<String, List<UUID>> paths(UUID target, List<Lineage> hops) {
+    public static Map<String, List<UUID>> paths(UUID target, List<Lineage> hops) {
         var index = new HashMap<Key, Lineage>();
         for (var hop : hops) index.put(new Key(hop.eventId(), hop.field()), hop);
         var paths = new TreeMap<String, List<UUID>>();
@@ -106,7 +108,7 @@ final class ParameterLineage {
         return Collections.unmodifiableMap(paths);
     }
 
-    static long total(Evidence quote) {
+    public static long total(Evidence quote) {
         var data = quote.output();
         return Math.subtractExact(
                 Math.addExact(Long.parseLong(data.get("priceMinor")), Long.parseLong(data.get("shippingMinor"))),

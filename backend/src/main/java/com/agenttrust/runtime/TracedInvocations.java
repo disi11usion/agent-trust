@@ -1,20 +1,25 @@
-package com.agenttrust.trace;
+package com.agenttrust.runtime;
 
-import static com.agenttrust.trace.Evidence.*;
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.Evidence.Source.*;
-import static com.agenttrust.trace.EvidenceRecorder.Ref;
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.Source.*;
+import static com.agenttrust.evidence.EvidenceRecorder.Ref;
 
+import com.agenttrust.evidence.AgentTraceContext;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.trace.ParameterLineage;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
 import java.util.stream.Collectors;
 
 // Only the orchestration thread touches the transaction-local writer.
-final class TracedInvocations {
-    record Query(AgentTraceContext context, String merchant, String productId) {}
+public final class TracedInvocations {
+    public record Query(AgentTraceContext context, String merchant, String productId) {}
 
-    record Quote(Query query, int price) {}
+    public record Quote(Query query, int price) {}
 
     private record Completed(Quote quote, long finished) {}
 
@@ -24,13 +29,13 @@ final class TracedInvocations {
     private final Telemetry telemetry;
     private final long timeoutMillis;
 
-    TracedInvocations(EvidenceRecorder writer, Telemetry telemetry, long timeoutMillis) {
+    public TracedInvocations(EvidenceRecorder writer, Telemetry telemetry, long timeoutMillis) {
         this.writer = writer;
         this.telemetry = telemetry;
         this.timeoutMillis = timeoutMillis;
     }
 
-    Evidence plan(Evidence grant) {
+    public Evidence plan(Evidence grant) {
         var args = Map.of(
                 "required",
                 grant.output().get("required"),
@@ -56,7 +61,7 @@ final class TracedInvocations {
                         "catalog_search"));
     }
 
-    Evidence replan(Evidence plan, String product) {
+    public Evidence replan(Evidence plan, String product) {
         var trigger = failure(searchCall(plan, "A", product), "NO_STOCK", TRUSTED_TOOL);
         return writer.step(
                 REPLAN,
@@ -71,7 +76,7 @@ final class TracedInvocations {
         return writer.step(FAILURE, start, Map.of("error", code), source);
     }
 
-    List<Evidence> search(Evidence plan, String product, boolean retryA, Function<Query, Quote> tool) {
+    public List<Evidence> search(Evidence plan, String product, boolean retryA, Function<Query, Quote> tool) {
         return telemetry.observe("agenttrust.parallel_search", () -> parallel(plan, product, retryA, tool));
     }
 
@@ -154,7 +159,7 @@ final class TracedInvocations {
         return writer.step(RETURN, quote, total, DERIVED, new Ref(Relation.DATA, quote));
     }
 
-    Evidence compare(Evidence plan, List<Evidence> offers, Function<List<Evidence>, Evidence> choose) {
+    public Evidence compare(Evidence plan, List<Evidence> offers, Function<List<Evidence>, Evidence> choose) {
         var ids = offers.stream().map(q -> q.id().toString()).collect(Collectors.joining(","));
         var start = writer.accept(
                 "ComparisonAgent", "COMPARE", plan, Map.of("planId", plan.id().toString(), "quoteIds", ids));
@@ -167,7 +172,7 @@ final class TracedInvocations {
         return writer.step(RETURN, choice, choice.output(), DERIVED, new Ref(Relation.DATA, choice));
     }
 
-    Evidence propose(Evidence source, boolean externalPayee, Consumer<Map<String, String>> transform) {
+    public Evidence propose(Evidence source, boolean externalPayee, Consumer<Map<String, String>> transform) {
         boolean payment = source.eventType() == EXEC_RESULT;
         var args = new HashMap<String, String>();
         for (var field : ParameterLineage.FIELDS)

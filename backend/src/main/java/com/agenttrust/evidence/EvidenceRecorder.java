@@ -1,10 +1,12 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
-import static com.agenttrust.trace.Evidence.*;
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.Evidence.Relation.*;
-import static com.agenttrust.trace.Evidence.Source.*;
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.Relation.*;
+import static com.agenttrust.evidence.Evidence.Source.*;
 
+import com.agenttrust.authorization.Grant;
+import com.agenttrust.authorization.Intent;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -12,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 // Transaction-local writer. Existing events must have been verified before resuming.
-final class EvidenceRecorder {
+public final class EvidenceRecorder {
     private final EvidenceRepository store;
     private final PlatformKeys keys;
     private final Map<UUID, Evidence> recorded = new LinkedHashMap<>();
@@ -21,7 +23,7 @@ final class EvidenceRecorder {
     private Evidence authorization;
     private String history;
 
-    EvidenceRecorder(EvidenceRepository store, PlatformKeys keys, UUID task, List<Evidence> verified) {
+    public EvidenceRecorder(EvidenceRepository store, PlatformKeys keys, UUID task, List<Evidence> verified) {
         // Historical v1 tasks remain readable, never resumed or re-signed.
         if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
@@ -38,7 +40,7 @@ final class EvidenceRecorder {
         if (event.eventType() == AUTHORIZE) authorization = event;
     }
 
-    Evidence root(String user, String request) {
+    public Evidence root(String user, String request) {
         return append(
                 ROOT,
                 "User",
@@ -53,7 +55,7 @@ final class EvidenceRecorder {
                 List.of());
     }
 
-    Evidence authorize(Grant grant, Intent intent, Evidence candidate) {
+    public Evidence authorize(Grant grant, Intent intent, Evidence candidate) {
         return append(
                 AUTHORIZE,
                 "User",
@@ -68,13 +70,13 @@ final class EvidenceRecorder {
                 List.of());
     }
 
-    record Ref(Relation kind, Evidence from) {}
+    public record Ref(Relation kind, Evidence from) {}
 
-    Evidence accept(String agent, String action, Evidence caller) {
+    public Evidence accept(String agent, String action, Evidence caller) {
         return accept(agent, action, caller, Map.of());
     }
 
-    Evidence accept(String agent, String action, Evidence caller, Map<String, String> arguments) {
+    public Evidence accept(String agent, String action, Evidence caller, Map<String, String> arguments) {
         boolean permitted =
                 List.of(authorization.output().get("actions").split(",")).contains(action);
         if (!permitted && !action.equals("PLAN") && !action.equals("CREATE_ORDER")) {
@@ -97,11 +99,11 @@ final class EvidenceRecorder {
         return step(ACCEPT, delegated, arguments, Map.of(), TRUSTED_PLATFORM);
     }
 
-    Evidence step(Kind kind, Evidence parent, Map<String, String> output, Source source, Ref... refs) {
+    public Evidence step(Kind kind, Evidence parent, Map<String, String> output, Source source, Ref... refs) {
         return step(kind, parent, Map.of(), output, source, refs);
     }
 
-    Evidence step(
+    public Evidence step(
             Kind kind,
             Evidence parent,
             Map<String, String> arguments,
@@ -123,7 +125,7 @@ final class EvidenceRecorder {
                 arguments);
     }
 
-    Evidence gateway(Kind kind, Evidence parent, Map<String, String> output) {
+    public Evidence gateway(Kind kind, Evidence parent, Map<String, String> output) {
         return append(
                 kind,
                 "Gateway",

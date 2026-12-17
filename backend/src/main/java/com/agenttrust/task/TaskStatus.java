@@ -1,7 +1,7 @@
-package com.agenttrust.trace;
+package com.agenttrust.task;
 
 /** Lifecycle of a task row; values mirror the {@code tasks.status} CHECK constraint. */
-enum TaskStatus {
+public enum TaskStatus {
     CREATED,
     PENDING_CONFIRMATION,
     AUTHORIZED,

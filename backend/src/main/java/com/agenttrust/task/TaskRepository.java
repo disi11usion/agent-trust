@@ -1,4 +1,4 @@
-package com.agenttrust.trace;
+package com.agenttrust.task;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -9,16 +9,16 @@ import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
 
 @Repository
-class TaskRepository {
+public class TaskRepository {
     private final JdbcClient jdbc;
 
-    TaskRepository(JdbcClient jdbc) {
+    public TaskRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    record Target(UUID taskId, long eventNo) {}
+    public record Target(UUID taskId, long eventNo) {}
 
-    Task create(String user, String request) {
+    public Task create(String user, String request) {
         return jdbc.sql("""
                 INSERT INTO tasks(user_id, original_request, status)
                 VALUES (:user,:request,'PENDING_CONFIRMATION') RETURNING id,user_id,original_request,status
@@ -29,16 +29,16 @@ class TaskRepository {
                 .single();
     }
 
-    boolean fresh(Instant submitted) {
+    public boolean fresh(Instant submitted) {
         return jdbc.sql("SELECT clock_timestamp() < :submitted + interval '1 hour'")
                 .param("submitted", submitted.atOffset(ZoneOffset.UTC))
                 .query(Boolean.class)
                 .single();
     }
 
-    record TaskSummary(UUID id, String originalRequest, TaskStatus status, boolean paid) {}
+    public record TaskSummary(UUID id, String originalRequest, TaskStatus status, boolean paid) {}
 
-    List<TaskSummary> history(String user) {
+    public List<TaskSummary> history(String user) {
         return jdbc.sql("""
                 SELECT t.id,t.original_request,t.status,EXISTS (
                     SELECT 1 FROM mock_payments p WHERE p.task_id=t.id
@@ -47,7 +47,7 @@ class TaskRepository {
                 """).param("user", user).query(TaskSummary.class).list();
     }
 
-    Task owned(UUID task, String user) {
+    public Task owned(UUID task, String user) {
         return jdbc.sql("""
                 SELECT id,user_id,original_request,status FROM tasks WHERE id=:task AND user_id=:user
                 """)
@@ -58,7 +58,7 @@ class TaskRepository {
                 .orElseThrow(this::missing);
     }
 
-    Task lock(UUID task, String user) {
+    public Task lock(UUID task, String user) {
         return jdbc.sql("""
                 SELECT id,user_id,original_request,status FROM tasks WHERE id=:task AND user_id=:user FOR UPDATE
                 """)
@@ -69,7 +69,7 @@ class TaskRepository {
                 .orElseThrow(this::missing);
     }
 
-    Target target(UUID event, String user) {
+    public Target target(UUID event, String user) {
         return jdbc.sql("""
                 SELECT e.task_id,e.event_no FROM execution_events e JOIN tasks t ON t.id=e.task_id
                 WHERE e.id=:event AND t.user_id=:user AND e.event_type='EXEC_REQ' AND e.schema_version IN (1,2)
@@ -85,7 +85,7 @@ class TaskRepository {
         return new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
-    void transition(Task task, TaskStatus status) {
+    public void transition(Task task, TaskStatus status) {
         int changed = jdbc.sql("""
                 UPDATE tasks SET status=:status, updated_at=clock_timestamp() WHERE id=:task AND status=:old
                 """)

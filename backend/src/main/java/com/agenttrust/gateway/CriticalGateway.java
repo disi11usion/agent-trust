@@ -1,9 +1,21 @@
-package com.agenttrust.trace;
+package com.agenttrust.gateway;
 
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.procurement.LedgerRepository.*;
 import static com.agenttrust.shared.Preconditions.require;
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.LedgerRepository.*;
 
+import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.evidence.EvidenceRepository;
+import com.agenttrust.evidence.PlatformKeys;
+import com.agenttrust.procurement.LedgerRepository;
+import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.task.Task;
+import com.agenttrust.task.TaskRepository;
+import com.agenttrust.task.TaskStatus;
+import com.agenttrust.trace.TraceService;
 import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,7 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-class CriticalGateway {
+public class CriticalGateway {
     private static final Logger log = LoggerFactory.getLogger(CriticalGateway.class);
 
     private final TaskRepository tasks;
@@ -24,7 +36,7 @@ class CriticalGateway {
     private final PlatformKeys keys;
     private final Telemetry telemetry;
 
-    CriticalGateway(
+    public CriticalGateway(
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             DecisionRepository decisionStore,
@@ -43,13 +55,13 @@ class CriticalGateway {
         this.keys = keys;
     }
 
-    record Outcome(
+    public record Outcome(
             UUID taskId, UUID eventId, Assessment assessment, UUID paymentRequestId, UUID receipt, boolean replay) {}
 
     // The caller holds the task row lock. No mutable client parameters enter the command.
     // A non-null scenario selects the CREATE_ORDER path; null selects PAY.
     @Transactional(propagation = Propagation.MANDATORY)
-    Outcome enter(Task task, UUID eventId, ProcurementRuntime.Inputs inputs) {
+    public Outcome enter(Task task, UUID eventId, ProcurementRuntime.Inputs inputs) {
         boolean order = inputs != null;
         var target = tasks.target(eventId, task.userId());
         require(target.taskId().equals(task.id()));

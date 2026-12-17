@@ -1,23 +1,23 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
-import static com.agenttrust.trace.Evidence.*;
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.Evidence.Relation.AUTHORIZATION;
-import static com.agenttrust.trace.Evidence.Relation.INVOCATION;
-import static com.agenttrust.trace.Evidence.Relation.REPLAN_OF;
-import static com.agenttrust.trace.Evidence.Relation.RETRY_OF;
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.Relation.AUTHORIZATION;
+import static com.agenttrust.evidence.Evidence.Relation.INVOCATION;
+import static com.agenttrust.evidence.Evidence.Relation.REPLAN_OF;
+import static com.agenttrust.evidence.Evidence.Relation.RETRY_OF;
 
 import java.util.*;
 
-final class EvidenceGraph {
-    final List<Evidence> timeline;
-    final List<Edge> edges;
-    final Map<UUID, Evidence> nodes = new LinkedHashMap<>();
-    final Map<UUID, List<Edge>> incoming = new HashMap<>();
-    final Set<UUID> ancestors = new LinkedHashSet<>();
-    final Set<String> errors = new LinkedHashSet<>();
+public final class EvidenceGraph {
+    public final List<Evidence> timeline;
+    public final List<Edge> edges;
+    public final Map<UUID, Evidence> nodes = new LinkedHashMap<>();
+    public final Map<UUID, List<Edge>> incoming = new HashMap<>();
+    public final Set<UUID> ancestors = new LinkedHashSet<>();
+    public final Set<String> errors = new LinkedHashSet<>();
 
-    EvidenceGraph(UUID task, UUID current, List<Evidence> events, List<Edge> links) {
+    public EvidenceGraph(UUID task, UUID current, List<Evidence> events, List<Edge> links) {
         timeline = List.copyOf(events);
         edges = List.copyOf(links);
         if (events.size() > 1024 || links.size() > 4096) {
@@ -55,12 +55,12 @@ final class EvidenceGraph {
                 .toList();
     }
 
-    EvidenceGraph prefix(Evidence target) {
+    public EvidenceGraph prefix(Evidence target) {
         int count = Math.toIntExact(target.eventNo());
         return count == timeline.size() ? this : new EvidenceGraph(this, count);
     }
 
-    void trace(UUID current) {
+    public void trace(UUID current) {
         ancestors.clear();
         if (!nodes.containsKey(current)) return;
         var queue = new ArrayDeque<UUID>();
@@ -71,11 +71,11 @@ final class EvidenceGraph {
         }
     }
 
-    List<Edge> dependencies(UUID id) {
+    public List<Edge> dependencies(UUID id) {
         return incoming.getOrDefault(id, List.of());
     }
 
-    List<Evidence> sources(Evidence node, Relation relation) {
+    public List<Evidence> sources(Evidence node, Relation relation) {
         return dependencies(node.id()).stream()
                 .filter(edge -> edge.kind() == relation)
                 .map(edge -> nodes.get(edge.upstreamId()))

@@ -1,14 +1,16 @@
-package com.agenttrust.trace;
+package com.agenttrust.gateway;
 
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.LedgerRepository.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.procurement.LedgerRepository.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
 import java.util.*;
 
 // Later observations are never inputs to the historical assessment.
-record ExecutionCheck(
+public record ExecutionCheck(
         Phase status, UUID verdictId, UUID resultId, String resource, boolean fullHistoryVerified, List<String> gaps) {
-    enum Phase {
+    public enum Phase {
         UNKNOWN,
         PROPOSED,
         BLOCKED,
@@ -16,11 +18,11 @@ record ExecutionCheck(
         COMMITTED
     }
 
-    static ExecutionCheck unknown(String reason) {
+    public static ExecutionCheck unknown(String reason) {
         return new ExecutionCheck(Phase.UNKNOWN, null, null, null, false, List.of(reason));
     }
 
-    static ExecutionCheck verify(
+    public static ExecutionCheck verify(
             EvidenceGraph graph,
             UUID target,
             List<Decision> decisions,
@@ -53,7 +55,7 @@ record ExecutionCheck(
             Phase phase = Phase.UNKNOWN;
             String value = null;
             if (decision == null && verdict == null) phase = Phase.PROPOSED;
-            else if (!TraceService.matchesDecision(request, decision, verdict)) gaps.add("UNVERIFIED_VERDICT");
+            else if (!Decision.matches(request, decision, verdict)) gaps.add("UNVERIFIED_VERDICT");
             else if (decision.decision() == Verdict.DENY) phase = Phase.BLOCKED;
             else if (decision.decision() == Verdict.REQUIRE_APPROVAL) phase = Phase.WAITING_APPROVAL;
             else if (result != null

@@ -1,10 +1,12 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.Evidence.*;
+import static com.agenttrust.evidence.Evidence.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceVerifier;
 import java.util.*;
 
-record TraceReport(
+public record TraceReport(
         UUID taskId,
         UUID currentEventId,
         Status reconstructionStatus,
@@ -27,11 +29,11 @@ record TraceReport(
         String requestHash,
         String evidenceSnapshot,
         Map<String, List<UUID>> parameterPaths) {
-    record Finding(String code, UUID eventId, String expected, String actual) {}
+    public record Finding(String code, UUID eventId, String expected, String actual) {}
 
-    record Origin(UUID eventId, String field, String value, Source sourceType) {}
+    public record Origin(UUID eventId, String field, String value, Source sourceType) {}
 
-    record Lineage(
+    public record Lineage(
             UUID eventId,
             String field,
             String value,
@@ -39,13 +41,13 @@ record TraceReport(
             String transformation,
             Verification verification) {}
 
-    enum Status {
+    public enum Status {
         COMPLETE,
         PARTIAL,
         INVALID
     }
 
-    enum Verification {
+    public enum Verification {
         VERIFIED,
         MISMATCH,
         UNVERIFIED

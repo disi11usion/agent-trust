@@ -1,8 +1,28 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
 import static org.assertj.core.api.Assertions.*;
 
+import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.authorization.Intent;
+import com.agenttrust.evidence.Canonical;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.evidence.EvidenceRepository;
+import com.agenttrust.evidence.EvidenceVerifier;
+import com.agenttrust.evidence.PlatformKeys;
+import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.gateway.DecisionRepository;
+import com.agenttrust.gateway.ExecutionCheck;
+import com.agenttrust.gateway.Verdict;
+import com.agenttrust.procurement.LedgerRepository;
+import com.agenttrust.procurement.ProcurementEvidenceChecks;
+import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.runtime.TracedInvocations;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.task.TaskRepository;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -1,8 +1,8 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
 import java.util.UUID;
 
-record AgentTraceContext(
+public record AgentTraceContext(
         UUID taskId,
         UUID rootEventId,
         UUID currentEventId,
@@ -12,11 +12,11 @@ record AgentTraceContext(
         int authorizationVersion,
         String agentId,
         String chainHeadHash) {
-    void requireMatch(Evidence start) {
+    public void requireMatch(Evidence start) {
         if (!equals(from(start))) throw new IllegalStateException("Mismatched invocation context");
     }
 
-    static AgentTraceContext from(Evidence event) {
+    public static AgentTraceContext from(Evidence event) {
         return new AgentTraceContext(
                 event.taskId(),
                 event.rootEventId(),

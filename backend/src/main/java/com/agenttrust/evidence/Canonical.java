@@ -1,4 +1,4 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -6,10 +6,10 @@ import java.security.*;
 import java.time.Instant;
 import java.util.*;
 
-final class Canonical {
+public final class Canonical {
     private Canonical() {}
 
-    static String hash(String domain, Object... fields) {
+    public static String hash(String domain, Object... fields) {
         try {
             var buffer = new ByteArrayOutputStream();
             var out = new DataOutputStream(buffer);
@@ -21,7 +21,7 @@ final class Canonical {
         }
     }
 
-    static String sha256(byte[] bytes) {
+    public static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException impossible) {

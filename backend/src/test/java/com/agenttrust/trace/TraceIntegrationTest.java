@@ -1,8 +1,16 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
 import static org.assertj.core.api.Assertions.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceRepository;
+import com.agenttrust.evidence.EvidenceVerifier;
+import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.gateway.Verdict;
+import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.ProcurementService;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;

@@ -1,9 +1,9 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
 import java.time.Instant;
 import java.util.*;
 
-record Evidence(
+public record Evidence(
         UUID id,
         UUID taskId,
         UUID rootEventId,
@@ -26,14 +26,14 @@ record Evidence(
         String historyHash,
         String keyId,
         String signature) {
-    Evidence {
+    public Evidence {
         input = Map.copyOf(input);
         output = Map.copyOf(output);
     }
 
-    static final int SCHEMA = 2;
+    public static final int SCHEMA = 2;
 
-    enum Kind {
+    public enum Kind {
         ROOT,
         AUTHORIZE,
         DELEGATE,
@@ -51,7 +51,7 @@ record Evidence(
         CANCEL
     }
 
-    enum Source {
+    public enum Source {
         USER_CONFIRMED,
         TRUSTED_PLATFORM,
         TRUSTED_TOOL,
@@ -61,7 +61,7 @@ record Evidence(
         UNKNOWN
     }
 
-    enum Relation {
+    public enum Relation {
         INVOCATION,
         AUTHORIZATION,
         DATA,
@@ -70,9 +70,9 @@ record Evidence(
         REPLAN_OF
     }
 
-    record Edge(UUID eventId, UUID upstreamId, Relation kind) {}
+    public record Edge(UUID eventId, UUID upstreamId, Relation kind) {}
 
-    String domain() {
+    public String domain() {
         return switch (eventType) {
             case AUTHORIZE -> "authorization";
             case EXEC_REQ -> "request";
@@ -80,11 +80,11 @@ record Evidence(
         };
     }
 
-    String requestHash() {
+    public String requestHash() {
         return Canonical.hash("command", taskId, id, agentId, authorizationId, authorizationVersion, action, output);
     }
 
-    String digest(List<Edge> edges, Map<UUID, Evidence> upstream) {
+    public String digest(List<Edge> edges, Map<UUID, Evidence> upstream) {
         var inputs = edges.stream()
                 .map(edge -> Canonical.hash(
                         "dependency",
@@ -116,7 +116,7 @@ record Evidence(
                 inputs);
     }
 
-    String checkpoint(String hash, String history, String authHash, String signer) {
+    public String checkpoint(String hash, String history, String authHash, String signer) {
         return Canonical.hash(
                 domain(),
                 schemaVersion,
@@ -137,7 +137,7 @@ record Evidence(
                 occurredAt);
     }
 
-    Evidence sealed(String hash, String history, String signer, String proof) {
+    public Evidence sealed(String hash, String history, String signer, String proof) {
         return new Evidence(
                 id,
                 taskId,

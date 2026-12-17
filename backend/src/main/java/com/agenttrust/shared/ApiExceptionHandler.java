@@ -30,13 +30,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(CancellationException.class)
-    ProblemDetail cancelled() {
+    public ProblemDetail cancelled() {
         log.warn("security_audit code=REQUEST_INTERRUPTED status=503");
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "调用中断，未完成本次操作");
     }
 
     @ExceptionHandler(Exception.class)
-    ProblemDetail unexpectedFailure(Exception failure) {
+    public ProblemDetail unexpectedFailure(Exception failure) {
         log.error(
                 "security_audit code=REQUEST_FAILED type={}", failure.getClass().getSimpleName());
         return ProblemDetail.forStatusAndDetail(

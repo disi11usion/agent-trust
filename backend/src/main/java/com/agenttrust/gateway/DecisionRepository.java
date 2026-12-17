@@ -1,21 +1,22 @@
-package com.agenttrust.trace;
+package com.agenttrust.gateway;
 
+import com.agenttrust.evidence.Evidence;
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
-class DecisionRepository {
+public class DecisionRepository {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
 
-    DecisionRepository(JdbcClient jdbc, ObjectMapper json) {
+    public DecisionRepository(JdbcClient jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
         this.json = json;
     }
 
-    UUID decide(Evidence event, Assessment result) {
+    public UUID decide(Evidence event, Assessment result) {
         return jdbc.sql("""
                 INSERT INTO policy_decisions(task_id,event_id,action,decision,reason_code,
                                              first_deviation_event_id,rule_results,request_hash)
@@ -33,7 +34,7 @@ class DecisionRepository {
                 .single();
     }
 
-    List<Decision> decisions(UUID task) {
+    public List<Decision> decisions(UUID task) {
         return jdbc.sql("""
                 SELECT id,event_id,action,decision,reason_code,first_deviation_event_id,request_hash
                 FROM policy_decisions WHERE task_id=:task ORDER BY created_at

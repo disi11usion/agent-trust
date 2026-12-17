@@ -1,18 +1,18 @@
-package com.agenttrust.trace;
+package com.agenttrust.procurement;
 
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class LedgerRepository {
+public class LedgerRepository {
     private final JdbcClient jdbc;
 
-    LedgerRepository(JdbcClient jdbc) {
+    public LedgerRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    record Command(
+    public record Command(
             UUID taskId,
             UUID eventId,
             int version,
@@ -23,7 +23,7 @@ class LedgerRepository {
             int quantity,
             String requestHash) {}
 
-    record OrderRow(
+    public record OrderRow(
             UUID id,
             UUID eventId,
             int authorizationVersion,
@@ -33,7 +33,7 @@ class LedgerRepository {
             String currency,
             int quantity) {}
 
-    record PaymentRow(
+    public record PaymentRow(
             UUID id,
             UUID orderId,
             UUID decisionId,
@@ -42,21 +42,21 @@ class LedgerRepository {
             long amountMinor,
             String currency) {}
 
-    List<OrderRow> orders(UUID task) {
+    public List<OrderRow> orders(UUID task) {
         return jdbc.sql("""
                 SELECT id,event_id,authorization_version,product_id,merchant_id,amount_minor,currency,quantity
                 FROM orders WHERE task_id=:task ORDER BY authorization_version
                 """).param("task", task).query(OrderRow.class).list();
     }
 
-    List<PaymentRow> payments(UUID task) {
+    public List<PaymentRow> payments(UUID task) {
         return jdbc.sql("""
                 SELECT id,order_id,decision_id,idempotency_key,merchant_id,amount_minor,currency
                 FROM mock_payments WHERE task_id=:task
                 """).param("task", task).query(PaymentRow.class).list();
     }
 
-    UUID order(Command command) {
+    public UUID order(Command command) {
         return jdbc.sql("""
                 INSERT INTO orders(task_id,authorization_version,event_id,product_id,merchant_id,amount_minor,currency,quantity)
                 VALUES (:taskId,:version,:eventId,:productId,:merchantId,:amountMinor,:currency,:quantity) RETURNING id
@@ -85,7 +85,7 @@ class LedgerRepository {
                 command.requestHash());
     }
 
-    boolean matchesOrder(Command command, UUID order) {
+    public boolean matchesOrder(Command command, UUID order) {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM orders WHERE id=:order AND task_id=:taskId AND
                     authorization_version=:version AND product_id=:productId AND merchant_id=:merchantId
@@ -96,7 +96,7 @@ class LedgerRepository {
                 .single();
     }
 
-    UUID pay(Command command, UUID order, UUID decision) {
+    public UUID pay(Command command, UUID order, UUID decision) {
         return jdbc.sql("""
                 INSERT INTO mock_payments(task_id,order_id,decision_id,idempotency_key,merchant_id,amount_minor,currency)
                 VALUES (:taskId,:order,:decision,:requestHash,:merchantId,:amountMinor,:currency) RETURNING id

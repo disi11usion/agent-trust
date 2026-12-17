@@ -1,4 +1,4 @@
-package com.agenttrust.trace;
+package com.agenttrust.shared;
 
 import io.opentelemetry.api.trace.*;
 import io.opentelemetry.context.Context;
@@ -19,20 +19,20 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
-final class Telemetry implements AutoCloseable {
-    static final String WORKFLOW = "invoke_workflow procurement";
-    static final String SEARCH = "execute_tool catalog_search";
+public final class Telemetry implements AutoCloseable {
+    public static final String WORKFLOW = "invoke_workflow procurement";
+    public static final String SEARCH = "execute_tool catalog_search";
     private final SdkTracerProvider provider;
     private final Tracer tracer;
 
     @Autowired
-    Telemetry(
+    public Telemetry(
             @Value("${agenttrust.telemetry.enabled:false}") boolean enabled,
             @Value("${agenttrust.telemetry.sample-rate:1}") double rate) {
         this(enabled, rate, new LocalExporter());
     }
 
-    Telemetry(boolean enabled, double rate, SpanExporter exporter) {
+    public Telemetry(boolean enabled, double rate, SpanExporter exporter) {
         provider = enabled
                 ? SdkTracerProvider.builder()
                         .setSampler(Sampler.parentBased(Sampler.traceIdRatioBased(rate)))
@@ -44,7 +44,7 @@ final class Telemetry implements AutoCloseable {
         tracer = enabled ? provider.get("com.agenttrust.procurement") : null;
     }
 
-    <T> T observe(String name, Supplier<T> operation) {
+    public <T> T observe(String name, Supplier<T> operation) {
         if (tracer == null) return operation.get();
         Span span;
         try {
@@ -75,7 +75,7 @@ final class Telemetry implements AutoCloseable {
         }
     }
 
-    <T> Callable<T> tool(Supplier<T> lookup) {
+    public <T> Callable<T> tool(Supplier<T> lookup) {
         if (tracer == null) return lookup::get;
         Context parent;
         try {
@@ -86,7 +86,7 @@ final class Telemetry implements AutoCloseable {
         return () -> scoped(parent::makeCurrent, () -> observe(SEARCH, lookup));
     }
 
-    static <T> T scoped(Supplier<Scope> open, Supplier<T> operation) {
+    public static <T> T scoped(Supplier<Scope> open, Supplier<T> operation) {
         Scope scope;
         try {
             scope = open.get();
@@ -108,7 +108,7 @@ final class Telemetry implements AutoCloseable {
         }
     }
 
-    CompletableResultCode flush() {
+    public CompletableResultCode flush() {
         return provider == null ? CompletableResultCode.ofSuccess() : provider.forceFlush();
     }
 

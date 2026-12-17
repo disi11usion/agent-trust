@@ -1,5 +1,22 @@
 package com.agenttrust.trace;
 
+import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.authorization.Intent;
+import com.agenttrust.authorization.Proposal;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceRepository;
+import com.agenttrust.evidence.EvidenceVerifier;
+import com.agenttrust.gateway.Assessment;
+import com.agenttrust.gateway.Decision;
+import com.agenttrust.gateway.DecisionRepository;
+import com.agenttrust.gateway.ExecutionCheck;
+import com.agenttrust.gateway.Verdict;
+import com.agenttrust.procurement.LedgerRepository;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.task.Task;
+import com.agenttrust.task.TaskRepository;
+import com.agenttrust.task.TaskStatus;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -8,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class TraceService {
+public class TraceService {
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final DecisionRepository decisionStore;
@@ -19,7 +36,7 @@ class TraceService {
 
     private final Telemetry telemetry;
 
-    TraceService(
+    public TraceService(
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             DecisionRepository decisionStore,
@@ -38,7 +55,7 @@ class TraceService {
         this.verifier = verifier;
     }
 
-    record PaymentPreview(
+    public record PaymentPreview(
             String productId,
             String merchantId,
             String currency,
@@ -47,7 +64,7 @@ class TraceService {
             String payee,
             Verdict upstreamDecision) {}
 
-    record Review(
+    public record Review(
             TraceReport report,
             Assessment historicalAssessment,
             Decision recordedDecision,
@@ -56,20 +73,17 @@ class TraceService {
             String recordedDecisionStatus,
             ExecutionCheck execution) {}
 
-    record History(
-            List<Evidence> events,
-            List<Evidence.Edge> dependencies,
-            List<Decision> decisions,
-            ProcurementService.Proposal proposal) {}
+    public record History(
+            List<Evidence> events, List<Evidence.Edge> dependencies, List<Decision> decisions, Proposal proposal) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    Review review(UUID id, String user) {
+    public Review review(UUID id, String user) {
         var target = tasks.target(id, user);
         var task = tasks.owned(target.taskId(), user);
         return review(task, snapshot(task, id, target.eventNo()));
     }
 
-    Review review(Task task, Snapshot snapshot) {
+    public Review review(Task task, Snapshot snapshot) {
         var report = snapshot.report();
         var id = report.currentEventId();
         var decisions = decisionStore.decisions(task.id());
@@ -84,7 +98,7 @@ class TraceService {
         var verdict = snapshot.trusted() ? snapshot.full().nodes.get(execution.verdictId()) : null;
         var status = snapshot.trusted() && verdict == null && decision == null
                 ? "ABSENT"
-                : matchesDecision(report.current(), decision, verdict)
+                : Decision.matches(report.current(), decision, verdict)
                                 && !execution.gaps().contains("AMBIGUOUS_OUTCOME")
                                 && !execution.gaps().contains("AMBIGUOUS_DECISION")
                         ? "VERIFIED"
@@ -109,29 +123,14 @@ class TraceService {
         return new Review(report, assessment, decision, live, preview, status, execution);
     }
 
-    static boolean matchesDecision(Evidence request, Decision decision, Evidence verdict) {
-        if (request == null || verdict == null || decision == null) return false;
-        var proof = verdict.output();
-        return request.action().equals(decision.action())
-                && request.action().equals(verdict.action())
-                && request.id().equals(verdict.parentEventId())
-                && request.id().equals(decision.eventId())
-                && decision.id().toString().equals(proof.get("decisionId"))
-                && decision.requestHash() != null
-                && decision.requestHash().equals(request.requestHash())
-                && decision.requestHash().equals(proof.get("requestHash"))
-                && decision.decision().name().equals(proof.get("decision"))
-                && decision.reasonCode().equals(proof.get("reason"));
-    }
-
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    History history(UUID task, String user) {
+    public History history(UUID task, String user) {
         return loadHistory(tasks.owned(task, user));
     }
 
     private History loadHistory(Task owned) {
         var task = owned.id();
-        var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION ? ProcurementService.proposal(owned) : null;
+        var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION ? Proposal.of(owned) : null;
         return new History(
                 store.events(task, Long.MAX_VALUE),
                 store.edges(task, Long.MAX_VALUE),
@@ -139,15 +138,15 @@ class TraceService {
                 proposal);
     }
 
-    record Snapshot(TraceReport report, EvidenceGraph full, String issue) {
-        boolean trusted() {
+    public record Snapshot(TraceReport report, EvidenceGraph full, String issue) {
+        public boolean trusted() {
             return issue == null;
         }
     }
 
     // Fast path: two bulk reads, one verification pass and one traversal.
     // Retry only a bounded historical read if the later suffix cannot be trusted.
-    Snapshot snapshot(Task task, UUID id, long boundary) {
+    public Snapshot snapshot(Task task, UUID id, long boundary) {
         try {
             EvidenceGraph full;
             try {
@@ -177,7 +176,7 @@ class TraceService {
         return new Snapshot(report, full, issue);
     }
 
-    Assessment assess(Task task, TraceReport report) {
+    public Assessment assess(Task task, TraceReport report) {
         if (!report.integrity().trusted() || report.authorization() == null)
             return Assessment.deny("UNTRUSTED_EVIDENCE");
         var auth = report.authorization();

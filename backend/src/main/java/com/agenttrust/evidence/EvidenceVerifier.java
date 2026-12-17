@@ -1,35 +1,35 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
-import static com.agenttrust.trace.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
 
 import java.util.*;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 
 @Component
-final class EvidenceVerifier {
+public final class EvidenceVerifier {
     private final PlatformKeys keys;
 
-    EvidenceVerifier(PlatformKeys keys) {
+    public EvidenceVerifier(PlatformKeys keys) {
         this.keys = keys;
     }
 
-    record Integrity(
+    public record Integrity(
             boolean signatureValid,
             boolean hashDagValid,
             boolean historyValid,
             boolean structuralIntegrity,
             List<String> unverifiedSegments) {
-        boolean trusted() {
+        public boolean trusted() {
             return signatureValid && hashDagValid && historyValid && structuralIntegrity;
         }
     }
 
-    Integrity verify(EvidenceGraph graph) {
+    public Integrity verify(EvidenceGraph graph) {
         return verify(graph, _ -> {});
     }
 
-    Integrity verify(EvidenceGraph graph, Consumer<String> milestone) {
+    public Integrity verify(EvidenceGraph graph, Consumer<String> milestone) {
         var issues = new ArrayList<>(graph.errors);
         boolean signatures = !graph.nodes.isEmpty();
         boolean hashes = signatures

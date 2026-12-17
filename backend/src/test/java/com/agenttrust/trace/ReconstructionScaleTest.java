@@ -2,6 +2,15 @@ package com.agenttrust.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.authorization.Intent;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.evidence.EvidenceRepository;
+import com.agenttrust.evidence.PlatformKeys;
+import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.task.TaskRepository;
 import java.util.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

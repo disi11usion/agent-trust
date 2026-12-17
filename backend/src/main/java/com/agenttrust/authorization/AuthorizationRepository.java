@@ -1,18 +1,19 @@
-package com.agenttrust.trace;
+package com.agenttrust.authorization;
 
+import com.agenttrust.task.Task;
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class AuthorizationRepository {
+public class AuthorizationRepository {
     private final JdbcClient jdbc;
 
-    AuthorizationRepository(JdbcClient jdbc) {
+    public AuthorizationRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    void appendIntent(UUID task, int version, Intent intent) {
+    public void appendIntent(UUID task, int version, Intent intent) {
         jdbc.sql("""
                 INSERT INTO user_intents(task_id,version,intent_type,product_category,max_budget_minor,currency,max_quantity)
                 VALUES (:task,:version,:type,'MECHANICAL_KEYBOARD',:budget,'CNY',1)
@@ -24,7 +25,7 @@ class AuthorizationRepository {
                 .update();
     }
 
-    boolean matchesIntent(UUID task, int version, Intent intent) {
+    public boolean matchesIntent(UUID task, int version, Intent intent) {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM user_intents WHERE task_id=:task AND version=:version
                     AND intent_type=:type AND product_category='MECHANICAL_KEYBOARD' AND currency='CNY'
@@ -38,7 +39,7 @@ class AuthorizationRepository {
                 .single();
     }
 
-    Grant authorize(Task task, int version, Intent intent) {
+    public Grant authorize(Task task, int version, Intent intent) {
         jdbc.sql("""
                 INSERT INTO authorizations(task_id,user_id,version,intent_version,allowed_actions,
                                            max_budget_minor,currency,max_quantity,confirmed_at,expires_at)
@@ -54,7 +55,7 @@ class AuthorizationRepository {
         return grant(task.id(), version);
     }
 
-    Grant grant(UUID task, int version) {
+    public Grant grant(UUID task, int version) {
         return jdbc.sql("""
                 SELECT id,task_id,user_id,version,intent_version,array_to_string(allowed_actions,',') AS actions,
                        max_budget_minor AS maximum_budget,currency,max_quantity AS quantity,max_executions AS executions,
@@ -67,7 +68,7 @@ class AuthorizationRepository {
                 .single();
     }
 
-    boolean active(UUID task, int version) {
+    public boolean active(UUID task, int version) {
         return jdbc.sql("""
                 SELECT revoked_at IS NULL AND expires_at>clock_timestamp() AND version=:version
                 FROM authorizations WHERE task_id=:task ORDER BY version DESC LIMIT 1
@@ -78,7 +79,7 @@ class AuthorizationRepository {
                 .single();
     }
 
-    boolean live(UUID task, int version) {
+    public boolean live(UUID task, int version) {
         // Evaluate expiry only after acquiring the authorization lock.
         int latest = jdbc.sql("""
                 SELECT version FROM authorizations WHERE task_id=:task ORDER BY version DESC LIMIT 1 FOR UPDATE
@@ -86,7 +87,7 @@ class AuthorizationRepository {
         return latest == version && active(task, version);
     }
 
-    boolean revoke(UUID task, int version) {
+    public boolean revoke(UUID task, int version) {
         return jdbc.sql("""
                 UPDATE authorizations SET revoked_at=clock_timestamp() WHERE task_id=:task AND version=:version AND revoked_at IS NULL
                 """).param("task", task).param("version", version).update() == 1;

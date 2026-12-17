@@ -1,6 +1,6 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
-import static com.agenttrust.trace.Evidence.*;
+import static com.agenttrust.evidence.Evidence.*;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -15,16 +15,16 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
-class EvidenceRepository {
+public class EvidenceRepository {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
 
-    EvidenceRepository(JdbcClient jdbc, ObjectMapper json) {
+    public EvidenceRepository(JdbcClient jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
         this.json = json;
     }
 
-    void append(Evidence e, List<Edge> edges) {
+    public void append(Evidence e, List<Edge> edges) {
         jdbc.sql("""
                 INSERT INTO execution_events
                   (id, task_id, root_event_id, event_no, event_type, agent_id, parent_event_id,
@@ -70,7 +70,7 @@ class EvidenceRepository {
         }
     }
 
-    UUID delegate(UUID task, int version, String actor, String permission) {
+    public UUID delegate(UUID task, int version, String actor, String permission) {
         return jdbc.sql("""
                 INSERT INTO delegations (task_id,authorization_version,agent_id,effective_actions,delegable_actions)
                 VALUES (:task,:version,:actor,string_to_array(:permission,','),'{}') RETURNING id
@@ -83,7 +83,7 @@ class EvidenceRepository {
                 .single();
     }
 
-    List<Evidence> events(UUID task, long boundary) {
+    public List<Evidence> events(UUID task, long boundary) {
         return jdbc.sql("""
                 SELECT e.*, a.id AS authorization_id FROM execution_events e
                 LEFT JOIN authorizations a ON a.task_id=e.task_id AND a.version=e.authorization_version
@@ -95,7 +95,7 @@ class EvidenceRepository {
                 .list();
     }
 
-    List<Edge> edges(UUID task, long boundary) {
+    public List<Edge> edges(UUID task, long boundary) {
         return jdbc.sql("""
                 SELECT d.event_id,d.upstream_id,d.kind FROM execution_event_dependencies d
                 JOIN execution_events e ON e.task_id=d.task_id AND e.id=d.event_id

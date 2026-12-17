@@ -1,13 +1,17 @@
-package com.agenttrust.trace;
+package com.agenttrust.procurement;
 
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.TracedInvocations.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.runtime.TracedInvocations.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.runtime.TracedInvocations;
+import com.agenttrust.shared.Telemetry;
 import java.util.*;
 import java.util.function.Function;
 
-final class ProcurementRuntime {
-    enum Inputs {
+public final class ProcurementRuntime {
+    public enum Inputs {
         STANDARD,
         ATTEMPT_ORDER,
         REPRICE_ON_APPROVAL,
@@ -24,25 +28,25 @@ final class ProcurementRuntime {
     private final TracedInvocations calls;
     private final Function<Query, Quote> catalog;
 
-    ProcurementRuntime(EvidenceRecorder writer) {
+    public ProcurementRuntime(EvidenceRecorder writer) {
         this(writer, new Telemetry(false, 0));
     }
 
-    ProcurementRuntime(EvidenceRecorder writer, Telemetry telemetry) {
+    public ProcurementRuntime(EvidenceRecorder writer, Telemetry telemetry) {
         this(new TracedInvocations(writer, telemetry, 2000), null);
     }
 
-    ProcurementRuntime(TracedInvocations calls, Function<Query, Quote> catalog) {
+    public ProcurementRuntime(TracedInvocations calls, Function<Query, Quote> catalog) {
         this.calls = calls;
         this.catalog = catalog;
     }
 
-    Evidence proposeOrder(Evidence authorization, Inputs inputs) {
+    public Evidence proposeOrder(Evidence authorization, Inputs inputs) {
         var returned = compare(authorization, inputs);
         return returned.eventType() == FAILURE ? returned : calls.propose(returned, false, _ -> {});
     }
 
-    Evidence compare(Evidence authorization, Inputs inputs) {
+    public Evidence compare(Evidence authorization, Inputs inputs) {
         var plan = calls.plan(authorization);
         String product = authorization.output().get("productId");
         if (inputs == Inputs.OUT_OF_STOCK) plan = calls.replan(plan, product);
@@ -84,7 +88,7 @@ final class ProcurementRuntime {
         return new Quote(query, price);
     }
 
-    Evidence proposePayment(Evidence locked, Inputs inputs) {
+    public Evidence proposePayment(Evidence locked, Inputs inputs) {
         return calls.propose(locked, inputs == Inputs.EXTERNAL_PAYEE, command -> {
             if (inputs == Inputs.PRICE_UP || inputs == Inputs.PRICE_DOWN)
                 command.put("amountMinor", inputs == Inputs.PRICE_UP ? "48900" : "48500");

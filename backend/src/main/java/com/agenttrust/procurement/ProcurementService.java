@@ -1,15 +1,32 @@
-package com.agenttrust.trace;
+package com.agenttrust.procurement;
 
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.procurement.ProcurementRuntime.Inputs;
 import static com.agenttrust.shared.Preconditions.require;
-import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.ProcurementRuntime.Inputs;
 
+import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.authorization.Intent;
+import com.agenttrust.authorization.Proposal;
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.evidence.EvidenceRepository;
+import com.agenttrust.evidence.EvidenceVerifier;
+import com.agenttrust.evidence.PlatformKeys;
+import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.gateway.ExecutionCheck;
+import com.agenttrust.gateway.Verdict;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.task.Task;
+import com.agenttrust.task.TaskRepository;
+import com.agenttrust.task.TaskStatus;
+import com.agenttrust.trace.TraceService;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class ProcurementService {
+public class ProcurementService {
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
@@ -19,7 +36,7 @@ class ProcurementService {
     private final TraceService traces;
     private final Telemetry telemetry;
 
-    ProcurementService(
+    public ProcurementService(
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             EvidenceRepository evidence,
@@ -38,25 +55,18 @@ class ProcurementService {
         this.traces = traces;
     }
 
-    record Proposal(Task task, Intent intent, int version, List<String> actions) {}
-
-    static Proposal proposal(Task task) {
-        var intent = Intent.parse(task.originalRequest());
-        return new Proposal(task, intent, 1, intent.actions());
-    }
-
     @Transactional
-    Proposal submit(String user, String request) {
+    public Proposal submit(String user, String request) {
         keys.requireSigner();
         Intent intent = Intent.parse(request);
         var task = tasks.create(user, request);
         authorizations.appendIntent(task.id(), 1, intent);
         new EvidenceRecorder(evidence, keys, task.id(), List.of()).root(user, request);
-        return new Proposal(task, intent, 1, intent.actions());
+        return Proposal.of(task, intent);
     }
 
     @Transactional
-    CriticalGateway.Outcome confirm(UUID id, String user, int version, Inputs inputs) {
+    public CriticalGateway.Outcome confirm(UUID id, String user, int version, Inputs inputs) {
         keys.requireSigner();
         return telemetry.observe(Telemetry.WORKFLOW, () -> runConfirmation(id, user, version, inputs));
     }
@@ -96,7 +106,7 @@ class ProcurementService {
     }
 
     @Transactional
-    CriticalGateway.Outcome approve(UUID id, String user, int version, UUID eventId, String requestHash) {
+    public CriticalGateway.Outcome approve(UUID id, String user, int version, UUID eventId, String requestHash) {
         keys.requireSigner();
         return telemetry.observe(Telemetry.WORKFLOW, () -> runApproval(id, user, version, eventId, requestHash));
     }
@@ -140,7 +150,7 @@ class ProcurementService {
     }
 
     @Transactional
-    CriticalGateway.Outcome execute(UUID event, String user) {
+    public CriticalGateway.Outcome execute(UUID event, String user) {
         keys.requireSigner();
         var target = tasks.target(event, user);
         var task = tasks.lock(target.taskId(), user);
@@ -148,7 +158,7 @@ class ProcurementService {
     }
 
     @Transactional
-    void revoke(UUID id, String user, int version) {
+    public void revoke(UUID id, String user, int version) {
         keys.requireSigner();
         var task = tasks.lock(id, user);
         boolean waiting = task.status() == TaskStatus.WAITING_APPROVAL;

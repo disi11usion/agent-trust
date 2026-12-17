@@ -1,7 +1,7 @@
-package com.agenttrust.trace;
+package com.agenttrust.gateway;
 
 /** Gateway decision for a critical request. */
-enum Verdict {
+public enum Verdict {
     ALLOW,
     DENY,
     REQUIRE_APPROVAL

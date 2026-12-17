@@ -1,27 +1,31 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.Evidence.*;
-import static com.agenttrust.trace.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.evidence.EvidenceVerifier;
+import com.agenttrust.procurement.ProcurementEvidenceChecks;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.springframework.stereotype.Component;
 
 @Component
-final class TraceReconstructor {
+public final class TraceReconstructor {
     private final EvidenceVerifier verifier;
 
-    TraceReconstructor(EvidenceVerifier verifier) {
+    public TraceReconstructor(EvidenceVerifier verifier) {
         this.verifier = verifier;
     }
 
-    TraceReport reconstruct(UUID task, UUID current, List<Evidence> timeline, List<Edge> edges) {
+    public TraceReport reconstruct(UUID task, UUID current, List<Evidence> timeline, List<Edge> edges) {
         return reconstruct(task, current, timeline, edges, _ -> {});
     }
 
-    TraceReport reconstruct(
+    public TraceReport reconstruct(
             UUID task, UUID current, List<Evidence> timeline, List<Edge> edges, Consumer<String> milestone) {
         var graph = new EvidenceGraph(task, current, timeline, edges);
         milestone.accept("graph");
@@ -29,7 +33,7 @@ final class TraceReconstructor {
         return describe(task, current, graph, integrity, milestone);
     }
 
-    TraceReport describe(
+    public TraceReport describe(
             UUID task,
             UUID current,
             EvidenceGraph graph,

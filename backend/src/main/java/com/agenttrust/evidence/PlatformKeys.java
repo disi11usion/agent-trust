@@ -1,4 +1,4 @@
-package com.agenttrust.trace;
+package com.agenttrust.evidence;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,12 +13,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
-final class PlatformKeys {
+public final class PlatformKeys {
     private final PrivateKey privateKey;
     private final Map<String, PublicKey> trusted;
-    final String keyId;
+    public final String keyId;
 
-    PlatformKeys(
+    public PlatformKeys(
             @Value("${agenttrust.keys:../.local/evidence-keys}") String directory,
             @Value("${agenttrust.verify-only:false}") boolean verifyOnly)
             throws GeneralSecurityException, IOException {
@@ -43,11 +43,11 @@ final class PlatformKeys {
             throw new InvalidKeyException("Key pair mismatch");
     }
 
-    void requireSigner() {
+    public void requireSigner() {
         if (privateKey == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verification only");
     }
 
-    String sign(String digest) {
+    public String sign(String digest) {
         requireSigner();
         try {
             var signer = Signature.getInstance("Ed25519");
@@ -59,7 +59,7 @@ final class PlatformKeys {
         }
     }
 
-    boolean verify(String id, String digest, String signature) {
+    public boolean verify(String id, String digest, String signature) {
         if (id == null || signature == null || !trusted.containsKey(id)) return false;
         try {
             var verifier = Signature.getInstance("Ed25519");
