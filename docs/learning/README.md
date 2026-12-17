@@ -1,6 +1,6 @@
 # 从付款申请逆向读源码
 
-先按[演示指南](../DEMO_GUIDE.md)创建一次正常任务和一次 OMIT_B。固定观察同一申请的事件号、签名、决策输入与后续结果，再切换场景。类均在 [trace 功能包](../../backend/src/main/java/com/agenttrust/trace)，同包[测试](../../backend/src/test/java/com/agenttrust/trace)提供反例。
+先按[演示指南](../DEMO_GUIDE.md)创建一次正常任务和一次 OMIT_B。固定观察同一申请的事件号、签名、决策输入与后续结果，再切换场景。类按功能分包，见[包结构](../architecture/SYSTEM_ARCHITECTURE.md#包结构)，[测试](../../backend/src/test/java/com/agenttrust/trace)提供反例。
 
 |顺序|核心问题与源码入口|可复验的观察|
 |---|---|---|
