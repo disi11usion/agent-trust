@@ -37,11 +37,11 @@ public class TaskRepository {
                 .single();
     }
 
-    public record TaskSummary(UUID id, String originalRequest, TaskStatus status, boolean paid) {}
+    public record TaskSummary(UUID id, String originalRequest, TaskStatus status, String domainId, boolean paid) {}
 
     public List<TaskSummary> history(String user) {
         return jdbc.sql("""
-                SELECT t.id,t.original_request,t.status,EXISTS (
+                SELECT t.id,t.original_request,t.status,t.domain_id,EXISTS (
                     SELECT 1 FROM mock_payments p WHERE p.task_id=t.id
                 ) AS paid
                 FROM tasks t WHERE t.user_id=:user ORDER BY t.created_at DESC LIMIT 100

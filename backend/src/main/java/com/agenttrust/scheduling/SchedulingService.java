@@ -6,6 +6,7 @@ import com.agenttrust.authorization.Proposal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.shared.Telemetry;
+import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
 import java.util.function.Function;
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Runs the simulated scheduling agents between confirmation and the gateway. */
 @Service
-public class SchedulingService {
+public class SchedulingService implements DomainService {
     /** Fixed demo faults, like procurement's scenarios. */
     public enum Scenario {
         STANDARD,
@@ -36,6 +37,17 @@ public class SchedulingService {
         this.workflow = workflow;
         this.gateway = gateway;
         this.telemetry = telemetry;
+    }
+
+    @Override
+    public String domainId() {
+        return SchedulingDomain.ID;
+    }
+
+    @Override
+    @Transactional
+    public CriticalGateway.Outcome confirm(UUID id, String user, int version, String inputs) {
+        return confirm(id, user, version, DomainService.scenario(Scenario.class, inputs));
     }
 
     public Proposal submit(String user, String request) {
