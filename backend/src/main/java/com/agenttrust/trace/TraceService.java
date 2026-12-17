@@ -38,7 +38,7 @@ class TraceService {
             String quantity,
             String amountMinor,
             String payee,
-            String upstreamDecision) {}
+            Verdict upstreamDecision) {}
 
     record Review(
             TraceReport report,
@@ -112,7 +112,7 @@ class TraceService {
                 && decision.requestHash() != null
                 && decision.requestHash().equals(request.requestHash())
                 && decision.requestHash().equals(proof.get("requestHash"))
-                && decision.decision().equals(proof.get("decision"))
+                && decision.decision().name().equals(proof.get("decision"))
                 && decision.reasonCode().equals(proof.get("reason"));
     }
 
@@ -123,7 +123,7 @@ class TraceService {
 
     private History loadHistory(Task owned) {
         var task = owned.id();
-        var proposal = owned.status().equals("PENDING_CONFIRMATION") ? ProcurementService.proposal(owned) : null;
+        var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION ? ProcurementService.proposal(owned) : null;
         return new History(
                 store.events(task, Long.MAX_VALUE), store.edges(task, Long.MAX_VALUE), tasks.decisions(task), proposal);
     }
@@ -190,7 +190,7 @@ class TraceService {
                     || !"CREATE_ORDER".equals(candidate.action())
                     || verdict.eventType() != Evidence.Kind.VERDICT
                     || !candidate.id().equals(verdict.parentEventId())
-                    || !"REQUIRE_APPROVAL".equals(verdict.output().get("decision"))
+                    || !Verdict.REQUIRE_APPROVAL.name().equals(verdict.output().get("decision"))
                     || !candidate.requestHash().equals(verdict.output().get("requestHash"))
                     || revoked.eventType() != Evidence.Kind.REVOKE
                     || !verdict.id().equals(revoked.parentEventId())) {
@@ -208,7 +208,7 @@ class TraceService {
             return Assessment.deny("SNAPSHOT_MISMATCH");
         }
         var assessment = Assessment.evaluate(report);
-        if (candidate != null && assessment.decision().equals("ALLOW")) {
+        if (candidate != null && assessment.decision() == Verdict.ALLOW) {
             var values = report.current().output();
             for (String field : ParameterLineage.FIELDS) {
                 if (!Objects.equals(candidate.output().get(field), values.get(field))) {
@@ -218,7 +218,7 @@ class TraceService {
                             report.currentEventId(),
                             field + "=" + candidate.output().get(field),
                             field + "=" + values.get(field));
-                    return new Assessment("DENY", reason, report.currentEventId(), List.of(finding));
+                    return new Assessment(Verdict.DENY, reason, report.currentEventId(), List.of(finding));
                 }
             }
         }

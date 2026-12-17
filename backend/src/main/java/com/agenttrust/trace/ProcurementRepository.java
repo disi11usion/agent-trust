@@ -19,7 +19,7 @@ class ProcurementRepository {
         this.json = json;
     }
 
-    record Task(UUID id, String userId, String originalRequest, String status) {}
+    record Task(UUID id, String userId, String originalRequest, TaskStatus status) {}
 
     record Target(UUID taskId, long eventNo) {}
 
@@ -104,7 +104,7 @@ class ProcurementRepository {
                 .single();
     }
 
-    record TaskSummary(UUID id, String originalRequest, String status, boolean paid) {}
+    record TaskSummary(UUID id, String originalRequest, TaskStatus status, boolean paid) {}
 
     List<TaskSummary> history(String user) {
         return jdbc.sql("""
@@ -207,13 +207,13 @@ class ProcurementRepository {
                 """).param("task", task).param("version", version).update() == 1;
     }
 
-    void transition(Task task, String status) {
+    void transition(Task task, TaskStatus status) {
         int changed = jdbc.sql("""
                 UPDATE tasks SET status=:status, updated_at=clock_timestamp() WHERE id=:task AND status=:old
                 """)
                 .param("task", task.id())
-                .param("status", status)
-                .param("old", task.status())
+                .param("status", status.name())
+                .param("old", task.status().name())
                 .update();
         if (changed != 1) throw new IllegalStateException("Concurrent transition");
     }
@@ -227,7 +227,7 @@ class ProcurementRepository {
                 .param("task", event.taskId())
                 .param("event", event.id())
                 .param("action", event.action())
-                .param("decision", result.decision())
+                .param("decision", result.decision().name())
                 .param("reason", result.reasonCode())
                 .param("deviation", result.firstDeviation())
                 .param("rules", json.writeValueAsString(result.findings()))
@@ -240,7 +240,7 @@ class ProcurementRepository {
             UUID id,
             UUID eventId,
             String action,
-            String decision,
+            Verdict decision,
             String reasonCode,
             UUID firstDeviationEventId,
             String requestHash) {}

@@ -59,13 +59,13 @@ class TraceIntegrationTest {
                 .usingRecursiveComparison()
                 .ignoringFields("upstreamDecision")
                 .isEqualTo(previewB);
-        assertThat(previewA.upstreamDecision()).isEqualTo("ALLOW");
-        assertThat(previewB.upstreamDecision()).isEqualTo("DENY");
+        assertThat(previewA.upstreamDecision()).isEqualTo(Verdict.ALLOW);
+        assertThat(previewB.upstreamDecision()).isEqualTo(Verdict.DENY);
         var good = traces.review(allowed.eventId(), user).report();
         var bad = traces.review(denied.eventId(), user).report();
         assertThat(good.current().output()).isEqualTo(bad.current().output());
         assertThat(good.current().output().get("amountMinor")).isEqualTo("48600");
-        assertThat(allowed.assessment().decision()).isEqualTo("ALLOW");
+        assertThat(allowed.assessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(denied.assessment().reasonCode()).isEqualTo("NOT_LOWEST");
         assertThat(bad.integrity().trusted()).isTrue();
         assertThat(bad.businessCompleteness()).isTrue();
@@ -92,7 +92,7 @@ class TraceIntegrationTest {
                 .anyMatch(e -> report.sideBranches().contains(e.id())
                         && e.agentId().equals("SearchAgent-B")
                         && "45900".equals(e.output().get("amountMinor")));
-        assertThat(outcome.assessment().decision()).isEqualTo("DENY");
+        assertThat(outcome.assessment().decision()).isEqualTo(Verdict.DENY);
     }
 
     @Test
@@ -100,7 +100,7 @@ class TraceIntegrationTest {
         var result = run(MISSING_B);
         assertThat(traces.review(result.eventId(), user).report().missingEvidence())
                 .containsExactly("QUOTE:B");
-        assertThat(result.assessment().decision()).isEqualTo("DENY");
+        assertThat(result.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThat(result.assessment().firstDeviation()).isNull();
     }
 
@@ -112,11 +112,11 @@ class TraceIntegrationTest {
         var result = run(inputs);
         var request = result.paymentRequestId();
         var before = traces.review(request, user).report();
-        assertThat(before.reconstructionStatus()).isEqualTo("COMPLETE");
+        assertThat(before.reconstructionStatus()).isEqualTo(TraceReport.Status.COMPLETE);
         assertThat(before.parameterLineage())
                 .anyMatch(p -> p.field().equals("amountMinor")
                         && p.sources().size() == 3
-                        && p.verification().equals("VERIFIED"));
+                        && p.verification() == TraceReport.Verification.VERIFIED);
         if (inputs == RETRY_A) assertThat(before.retryHistory()).hasSize(2);
         if (inputs == OUT_OF_STOCK) {
             var trigger = before.retryHistory().getFirst();
@@ -130,7 +130,7 @@ class TraceIntegrationTest {
         assertThat(service.execute(request, user).receipt()).isEqualTo(first.receipt());
         var after = traces.review(request, user);
         assertThat(after.report()).isEqualTo(before);
-        assertThat(after.recordedDecision().decision()).isEqualTo("ALLOW");
+        assertThat(after.recordedDecision().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(payments(result.taskId())).isOne();
     }
 
@@ -141,7 +141,7 @@ class TraceIntegrationTest {
     void unverifiedOrChangedPaymentIsBlocked(ProcurementRuntime.Inputs inputs) {
         var result = run(inputs);
         var payment = service.execute(result.paymentRequestId(), user);
-        assertThat(payment.assessment().decision()).isEqualTo("DENY");
+        assertThat(payment.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThat(payment.assessment().firstDeviation()).isEqualTo(result.paymentRequestId());
         assertThat(payments(result.taskId())).isZero();
     }
@@ -152,11 +152,11 @@ class TraceIntegrationTest {
         service.revoke(outcome.taskId(), user, 1);
         var review = traces.review(outcome.paymentRequestId(), user);
         assertThat(review.authorizationActiveNow()).isFalse();
-        assertThat(review.historicalAssessment().decision()).isEqualTo("ALLOW");
+        assertThat(review.historicalAssessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(service.execute(outcome.paymentRequestId(), user)
                         .assessment()
                         .decision())
-                .isEqualTo("DENY");
+                .isEqualTo(Verdict.DENY);
         assertThat(payments(outcome.taskId())).isZero();
     }
 
@@ -169,7 +169,7 @@ class TraceIntegrationTest {
                 """).param("task", result.taskId()).update();
         var review = traces.review(result.eventId(), user);
         assertThat(review.report().integrity().hashDagValid()).isFalse();
-        assertThat(review.historicalAssessment().decision()).isEqualTo("DENY");
+        assertThat(review.historicalAssessment().decision()).isEqualTo(Verdict.DENY);
     }
 
     @Test
@@ -179,7 +179,7 @@ class TraceIntegrationTest {
                 DELETE FROM execution_event_dependencies WHERE task_id=:task AND kind='DECISION'
                 """).param("task", result.taskId()).update();
         assertThat(service.execute(result.paymentRequestId(), user).assessment().decision())
-                .isEqualTo("DENY");
+                .isEqualTo(Verdict.DENY);
         assertThat(payments(result.taskId())).isZero();
     }
 
@@ -219,7 +219,7 @@ class TraceIntegrationTest {
         var review = traces.review(result.paymentRequestId(), user);
         assertThat(review.report().integrity().signatureValid()).isFalse();
         assertThat(service.execute(result.paymentRequestId(), user).assessment().decision())
-                .isEqualTo("DENY");
+                .isEqualTo(Verdict.DENY);
     }
 
     @Test
@@ -265,7 +265,7 @@ class TraceIntegrationTest {
         assertThat(traces.review(result.paymentRequestId(), user)
                         .recordedDecision()
                         .decision())
-                .isEqualTo("DENY");
+                .isEqualTo(Verdict.DENY);
     }
 
     @Test

@@ -7,8 +7,10 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -111,8 +113,7 @@ class EvidenceRepository {
         try {
             return decode(rs);
         } catch (IllegalArgumentException | NullPointerException | tools.jackson.core.JacksonException malformed) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT, "Malformed evidence");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Malformed evidence");
         }
     }
 

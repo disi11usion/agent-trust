@@ -5,6 +5,7 @@ import static com.agenttrust.trace.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.springframework.stereotype.Component;
 
@@ -21,11 +22,7 @@ final class TraceReconstructor {
     }
 
     TraceReport reconstruct(
-            UUID task,
-            UUID current,
-            List<Evidence> timeline,
-            List<Edge> edges,
-            java.util.function.Consumer<String> milestone) {
+            UUID task, UUID current, List<Evidence> timeline, List<Edge> edges, Consumer<String> milestone) {
         var graph = new EvidenceGraph(task, current, timeline, edges);
         milestone.accept("graph");
         var integrity = verifier.verify(graph, milestone);
@@ -37,7 +34,7 @@ final class TraceReconstructor {
             UUID current,
             EvidenceGraph graph,
             EvidenceVerifier.Integrity integrity,
-            java.util.function.Consumer<String> milestone) {
+            Consumer<String> milestone) {
         graph.trace(current);
         milestone.accept("traversal");
         var timeline = graph.timeline;
@@ -63,7 +60,7 @@ final class TraceReconstructor {
             lineage = ParameterLineage.recover(graph, auth, request);
             for (var item : lineage) {
                 if (item.sources().isEmpty()) required.add("SOURCE:" + item.field());
-                if (!item.verification().equals("VERIFIED")) {
+                if (item.verification() != Verification.VERIFIED) {
                     String expected = item.sources().size() == 1
                             ? item.sources().getFirst().value()
                             : "VERIFIED";
@@ -78,7 +75,7 @@ final class TraceReconstructor {
         return new TraceReport(
                 task,
                 current,
-                !integrity.trusted() ? "INVALID" : complete ? "COMPLETE" : "PARTIAL",
+                !integrity.trusted() ? Status.INVALID : complete ? Status.COMPLETE : Status.PARTIAL,
                 root,
                 auth,
                 request,

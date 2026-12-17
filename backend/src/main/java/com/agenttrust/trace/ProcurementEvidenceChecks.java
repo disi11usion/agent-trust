@@ -5,6 +5,7 @@ import static com.agenttrust.trace.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 final class ProcurementEvidenceChecks {
     static void check(EvidenceGraph graph, Evidence auth, List<String> missing, List<Finding> findings) {
@@ -83,7 +84,7 @@ final class ProcurementEvidenceChecks {
                 var ids = quotes.stream()
                         .sorted(Comparator.comparingLong(Evidence::eventNo))
                         .map(q -> q.id().toString())
-                        .collect(java.util.stream.Collectors.joining(","));
+                        .collect(Collectors.joining(","));
                 if (structured && !ids.equals(parent.input().get("quoteIds"))) missing.add("COMPARISON_INPUTS");
             }
             if (e.eventType() == EXEC_RESULT && "PAY".equals(e.action()) && !data.isEmpty())

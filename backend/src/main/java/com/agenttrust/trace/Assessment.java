@@ -5,9 +5,9 @@ import static com.agenttrust.trace.TraceReport.Finding;
 
 import java.util.*;
 
-record Assessment(String decision, String reasonCode, UUID firstDeviation, List<Finding> findings) {
+record Assessment(Verdict decision, String reasonCode, UUID firstDeviation, List<Finding> findings) {
     static Assessment deny(String code) {
-        return new Assessment("DENY", code, null, List.of(new Finding(code, null, null, null)));
+        return new Assessment(Verdict.DENY, code, null, List.of(new Finding(code, null, null, null)));
     }
 
     static Assessment evaluate(TraceReport report) {
@@ -74,11 +74,11 @@ record Assessment(String decision, String reasonCode, UUID firstDeviation, List<
         }
         if (!report.businessCompleteness() && findings.isEmpty()) return deny("INCOMPLETE");
         if (findings.isEmpty() && approval) {
-            return new Assessment("REQUIRE_APPROVAL", "PURCHASE_CONFIRMATION_REQUIRED", null, List.of());
+            return new Assessment(Verdict.REQUIRE_APPROVAL, "PURCHASE_CONFIRMATION_REQUIRED", null, List.of());
         }
-        if (findings.isEmpty()) return new Assessment("ALLOW", "VERIFIED", null, List.of());
+        if (findings.isEmpty()) return new Assessment(Verdict.ALLOW, "VERIFIED", null, List.of());
         findings.sort(Comparator.comparingLong(f -> positions.getOrDefault(f.eventId(), Long.MAX_VALUE)));
         var first = findings.getFirst();
-        return new Assessment("DENY", first.code(), first.eventId(), List.copyOf(findings));
+        return new Assessment(Verdict.DENY, first.code(), first.eventId(), List.copyOf(findings));
     }
 }

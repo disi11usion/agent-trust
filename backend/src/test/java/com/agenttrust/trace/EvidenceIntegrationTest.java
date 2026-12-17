@@ -97,7 +97,7 @@ class EvidenceIntegrationTest {
                 .update();
         assertThat(traces.review(order.eventId(), user).recordedDecisionStatus())
                 .isEqualTo("UNVERIFIED");
-        assertThat(traces.review(order.eventId(), user).execution().status()).isEqualTo("UNKNOWN");
+        assertThat(traces.review(order.eventId(), user).execution().status()).isEqualTo(ExecutionCheck.Phase.UNKNOWN);
     }
 
     private CriticalGateway.Outcome run(String text, ProcurementRuntime.Inputs inputs) {
@@ -113,14 +113,14 @@ class EvidenceIntegrationTest {
         var id = outcome.taskId();
         var request = outcome.paymentRequestId();
         var original = traces.review(request, user);
-        assertThat(original.execution().status()).isEqualTo("PROPOSED");
+        assertThat(original.execution().status()).isEqualTo(ExecutionCheck.Phase.PROPOSED);
         assertThat(tasks.payments(id)).isEmpty();
         var receipt = service.execute(request, user).receipt();
         assertThat(service.execute(request, user).replay()).isTrue();
         var before = traces.history(id, user);
         var review = traces.review(request, user);
         assertThat(review.report()).isEqualTo(original.report());
-        assertThat(review.execution().status()).isEqualTo("COMMITTED");
+        assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.COMMITTED);
         assertThat(review.execution().resource()).isEqualTo(receipt.toString());
         assertThat(tasks.payments(id))
                 .singleElement()
@@ -168,7 +168,7 @@ class EvidenceIntegrationTest {
         var result = run(PURCHASE, input);
         var review = traces.review(result.eventId(), user);
         assertThat(review.execution().verdictId()).isNotNull();
-        assertThat(review.execution().status()).isEqualTo("BLOCKED");
+        assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.BLOCKED);
         var cause = review.historicalAssessment();
         assertThat(cause.reasonCode())
                 .isEqualTo(input == OMIT_B ? "OMITTED_QUOTE" : input == MISSING_B ? "MISSING_QUOTE:B" : "NOT_LOWEST");
@@ -199,7 +199,7 @@ class EvidenceIntegrationTest {
         var review = traces.review(id, user);
         assertThat(tasks.orders(result.taskId())).hasSize(1);
         assertThat(tasks.payments(result.taskId())).isEmpty();
-        assertThat(review.execution().status()).isEqualTo("BLOCKED");
+        assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.BLOCKED);
         assertThat(review.execution().verdictId()).isNotNull();
         assertThat(review.historicalAssessment().firstDeviation()).isEqualTo(id);
         if (input == EXTERNAL_PAYEE) {
@@ -218,7 +218,7 @@ class EvidenceIntegrationTest {
         var query = run(QUERY, STANDARD);
         assertThat(tasks.orders(query.taskId())).isEmpty();
         var result = run(QUERY, ATTEMPT_ORDER);
-        assertThat(traces.review(result.eventId(), user).execution().status()).isEqualTo("BLOCKED");
+        assertThat(traces.review(result.eventId(), user).execution().status()).isEqualTo(ExecutionCheck.Phase.BLOCKED);
         jdbc.sql("""
                 INSERT INTO orders(task_id,authorization_version,event_id,product_id,merchant_id,amount_minor,currency,quantity)
                 VALUES (:task,1,:id,'KB-1','A',48600,'CNY',1)
@@ -228,14 +228,14 @@ class EvidenceIntegrationTest {
                 .update();
         var damaged = traces.review(result.eventId(), user).execution();
         assertThat(damaged.gaps()).contains("UNPAIRED_ORDER");
-        assertThat(damaged.status()).isEqualTo("UNKNOWN");
+        assertThat(damaged.status()).isEqualTo(ExecutionCheck.Phase.UNKNOWN);
     }
 
     @Test
     void reapprovalAndRevocationDoNotRewriteSnapshots() {
         var prior = run("比较三家商户，同款机械键盘，合理就行", REPRICE_ON_APPROVAL);
         var review = traces.review(prior.eventId(), user);
-        assertThat(review.execution().status()).isEqualTo("WAITING_APPROVAL");
+        assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.WAITING_APPROVAL);
         var next = service.approve(
                 prior.taskId(), user, 2, prior.eventId(), review.report().requestHash());
         assertThat(traces.review(next.eventId(), user).historicalAssessment().reasonCode())
@@ -312,7 +312,7 @@ class EvidenceIntegrationTest {
                             ResponseStatusException.class,
                             error -> assertThat(error.getStatusCode().value()).isEqualTo(422));
         } else
-            assertThat(traces.review(id, user).report().reconstructionStatus()).isEqualTo("INVALID");
+            assertThat(traces.review(id, user).report().reconstructionStatus()).isEqualTo(TraceReport.Status.INVALID);
     }
 
     @ParameterizedTest
@@ -337,7 +337,7 @@ class EvidenceIntegrationTest {
             });
             var order = runtime.proposeOrder(auth, STANDARD);
             assertThat(gateway.enter(task, order.id(), STANDARD).assessment().decision())
-                    .isEqualTo("DENY");
+                    .isEqualTo(Verdict.DENY);
             return order;
         });
         var task = submitted;
@@ -361,7 +361,7 @@ class EvidenceIntegrationTest {
         var reader =
                 new TraceService(tasks, store, new TraceReconstructor(validator), validator, new Telemetry(false, 0));
         var review = reader.review(result.eventId(), user);
-        assertThat(review.execution().status()).isEqualTo("COMMITTED");
+        assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.COMMITTED);
         org.mockito.Mockito.verify(store).events(result.taskId(), Long.MAX_VALUE);
         org.mockito.Mockito.verify(store).edges(result.taskId(), Long.MAX_VALUE);
         org.mockito.Mockito.verifyNoMoreInteractions(store);
@@ -427,7 +427,7 @@ class EvidenceIntegrationTest {
                         var outcome = service.confirm(task.id(), owner, 1, RETRY_A);
                         var report =
                                 traces.review(outcome.paymentRequestId(), owner).report();
-                        assertThat(report.reconstructionStatus()).isEqualTo("COMPLETE");
+                        assertThat(report.reconstructionStatus()).isEqualTo(TraceReport.Status.COMPLETE);
                         assertThat(report.executionTimeline())
                                 .allMatch(e -> task.id().equals(e.taskId())
                                         && e.rootEventId().equals(report.root().id()));
@@ -478,7 +478,7 @@ class EvidenceIntegrationTest {
         assertThat(incomplete.parameterLineage())
                 .anyMatch(h -> h.eventId().equals(orphan.id())
                         && h.field().equals("amountMinor")
-                        && h.verification().equals("UNVERIFIED")
+                        && h.verification() == TraceReport.Verification.UNVERIFIED
                         && h.sources().isEmpty());
     }
 

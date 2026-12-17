@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 @Component
 final class Telemetry implements AutoCloseable {
@@ -64,7 +65,7 @@ final class Telemetry implements AutoCloseable {
         try {
             return scoped(span::makeCurrent, operation);
         } catch (RuntimeException failure) {
-            if (!(failure instanceof org.springframework.web.server.ResponseStatusException response
+            if (!(failure instanceof ResponseStatusException response
                     && response.getStatusCode().is4xxClientError()))
                 quietly(() -> span.setAttribute("error.type", failure.getClass().getName())
                         .setStatus(StatusCode.ERROR));

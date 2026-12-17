@@ -91,7 +91,7 @@ class ObservabilityIsolationTest {
         assertThat(traces.review(request.paymentRequestId(), user).execution().resource())
                 .isEqualTo(receipt.toString());
         var denied = service.confirm(service.submit(user, text).task().id(), user, 1, WRONG_CHOICE);
-        assertThat(denied.assessment().decision()).isEqualTo("DENY");
+        assertThat(denied.assessment().decision()).isEqualTo(Verdict.DENY);
         telemetry.flush().join(5, TimeUnit.SECONDS);
         assertThat(broken.calls.get()).isPositive();
         var spans = memory.getFinishedSpanItems();

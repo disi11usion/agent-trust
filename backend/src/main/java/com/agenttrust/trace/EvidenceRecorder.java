@@ -8,6 +8,8 @@ import static com.agenttrust.trace.Evidence.Source.*;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 // Transaction-local writer. Existing events must have been verified before resuming.
 final class EvidenceRecorder {
@@ -22,8 +24,7 @@ final class EvidenceRecorder {
     EvidenceRecorder(EvidenceRepository store, PlatformKeys keys, UUID task, List<Evidence> verified) {
         // Historical v1 tasks remain readable, never resumed or re-signed.
         if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT, "Cannot resume evidence history");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
         this.store = store;
         this.keys = keys;
         this.task = task;

@@ -7,9 +7,17 @@ import java.util.*;
 
 // Later observations are never inputs to the historical assessment.
 record ExecutionCheck(
-        String status, UUID verdictId, UUID resultId, String resource, boolean fullHistoryVerified, List<String> gaps) {
+        Phase status, UUID verdictId, UUID resultId, String resource, boolean fullHistoryVerified, List<String> gaps) {
+    enum Phase {
+        UNKNOWN,
+        PROPOSED,
+        BLOCKED,
+        WAITING_APPROVAL,
+        COMMITTED
+    }
+
     static ExecutionCheck unknown(String reason) {
-        return new ExecutionCheck("UNKNOWN", null, null, null, false, List.of(reason));
+        return new ExecutionCheck(Phase.UNKNOWN, null, null, null, false, List.of(reason));
     }
 
     static ExecutionCheck verify(
@@ -33,7 +41,8 @@ record ExecutionCheck(
                 gaps.add("AMBIGUOUS_OUTCOME");
         }
         var matched = new HashSet<UUID>();
-        String status = "UNKNOWN", resource = null;
+        Phase status = Phase.UNKNOWN;
+        String resource = null;
         UUID verdictId = null, resultId = null;
         for (var request : graph.timeline) {
             if (request.eventType() != EXEC_REQ) continue;
@@ -41,11 +50,12 @@ record ExecutionCheck(
             var decision = records.remove(id);
             var verdict = verdicts.get(id);
             var result = verdict == null ? null : results.get(verdict.id());
-            String phase = "UNKNOWN", value = null;
-            if (decision == null && verdict == null) phase = "PROPOSED";
+            Phase phase = Phase.UNKNOWN;
+            String value = null;
+            if (decision == null && verdict == null) phase = Phase.PROPOSED;
             else if (!TraceService.matchesDecision(request, decision, verdict)) gaps.add("UNVERIFIED_VERDICT");
-            else if ("DENY".equals(decision.decision())) phase = "BLOCKED";
-            else if ("REQUIRE_APPROVAL".equals(decision.decision())) phase = "WAITING_APPROVAL";
+            else if (decision.decision() == Verdict.DENY) phase = Phase.BLOCKED;
+            else if (decision.decision() == Verdict.REQUIRE_APPROVAL) phase = Phase.WAITING_APPROVAL;
             else if (result != null
                     && graph.sources(result, Evidence.Relation.DATA).equals(List.of(request))) {
                 var fields = request.output();
@@ -74,9 +84,9 @@ record ExecutionCheck(
                         writes.remove(id);
                     }
                 }
-                if (value != null) phase = "COMMITTED";
+                if (value != null) phase = Phase.COMMITTED;
             }
-            if ("UNKNOWN".equals(phase)) gaps.add("UNVERIFIED_OUTCOME");
+            if (phase == Phase.UNKNOWN) gaps.add("UNVERIFIED_OUTCOME");
             if (id.equals(target)) {
                 status = phase;
                 resource = value;
@@ -88,7 +98,7 @@ record ExecutionCheck(
         if (!writes.isEmpty() || matched.size() > 1) gaps.add("UNPAIRED_ORDER");
         if (!receipts.isEmpty()) gaps.add("UNPAIRED_PAYMENT");
         return new ExecutionCheck(
-                gaps.isEmpty() ? status : "UNKNOWN",
+                gaps.isEmpty() ? status : Phase.UNKNOWN,
                 verdictId,
                 resultId,
                 gaps.isEmpty() ? resource : null,

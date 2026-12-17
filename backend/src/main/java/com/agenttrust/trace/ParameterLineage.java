@@ -66,7 +66,7 @@ final class ParameterLineage {
                                 actual,
                                 inputs,
                                 "PRICE_PLUS_SHIPPING_MINUS_DISCOUNT",
-                                matches ? "VERIFIED" : "MISMATCH"));
+                                matches ? Verification.VERIFIED : Verification.MISMATCH));
                         continue;
                     }
                     if (field.equals("payee")) {
@@ -119,11 +119,11 @@ final class ParameterLineage {
 
     private static Lineage copy(Evidence event, String field, Evidence source, String sourceField, String value) {
         if (source == null || source.output().get(sourceField) == null) {
-            return new Lineage(event.id(), field, value, List.of(), "UNKNOWN", "UNVERIFIED");
+            return new Lineage(event.id(), field, value, List.of(), "UNKNOWN", Verification.UNVERIFIED);
         }
-        String state = switch (source.sourceType()) {
-            case EXTERNAL_UNTRUSTED, UNKNOWN -> "UNVERIFIED";
-            default -> source.output().get(sourceField).equals(value) ? "VERIFIED" : "MISMATCH";
+        Verification state = switch (source.sourceType()) {
+            case EXTERNAL_UNTRUSTED, UNKNOWN -> Verification.UNVERIFIED;
+            default -> source.output().get(sourceField).equals(value) ? Verification.VERIFIED : Verification.MISMATCH;
         };
         return new Lineage(
                 event.id(),

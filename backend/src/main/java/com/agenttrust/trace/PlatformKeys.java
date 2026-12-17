@@ -5,9 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
 import java.security.spec.*;
+import java.util.Base64;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 @Component
 final class PlatformKeys {
@@ -41,9 +44,7 @@ final class PlatformKeys {
     }
 
     void requireSigner() {
-        if (privateKey == null)
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN, "Verification only");
+        if (privateKey == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verification only");
     }
 
     String sign(String digest) {
@@ -52,7 +53,7 @@ final class PlatformKeys {
             var signer = Signature.getInstance("Ed25519");
             signer.initSign(privateKey);
             signer.update(digest.getBytes(StandardCharsets.US_ASCII));
-            return java.util.Base64.getEncoder().encodeToString(signer.sign());
+            return Base64.getEncoder().encodeToString(signer.sign());
         } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Evidence signing failed", failure);
         }
@@ -64,7 +65,7 @@ final class PlatformKeys {
             var verifier = Signature.getInstance("Ed25519");
             verifier.initVerify(trusted.get(id));
             verifier.update(digest.getBytes(StandardCharsets.US_ASCII));
-            return verifier.verify(java.util.Base64.getDecoder().decode(signature));
+            return verifier.verify(Base64.getDecoder().decode(signature));
         } catch (GeneralSecurityException | IllegalArgumentException invalid) {
             return false;
         }

@@ -7,7 +7,7 @@ import java.util.*;
 record TraceReport(
         UUID taskId,
         UUID currentEventId,
-        String reconstructionStatus,
+        Status reconstructionStatus,
         Evidence root,
         Evidence authorization,
         Evidence current,
@@ -37,5 +37,17 @@ record TraceReport(
             String value,
             List<Origin> sources,
             String transformation,
-            String verification) {}
+            Verification verification) {}
+
+    enum Status {
+        COMPLETE,
+        PARTIAL,
+        INVALID
+    }
+
+    enum Verification {
+        VERIFIED,
+        MISMATCH,
+        UNVERIFIED
+    }
 }

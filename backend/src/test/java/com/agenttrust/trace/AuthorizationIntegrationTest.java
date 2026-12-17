@@ -75,7 +75,7 @@ class AuthorizationIntegrationTest {
         assertThat(history.events()).noneMatch(e -> e.eventType() == EXEC_REQ);
         assertThat(history.events().getLast().output()).containsEntry("amountMinor", "48600");
         assertThat(history.decisions()).isEmpty();
-        assertThat(tasks.owned(query.taskId(), user).status()).isEqualTo("COMPLETED");
+        assertThat(tasks.owned(query.taskId(), user).status()).isEqualTo(TaskStatus.COMPLETED);
         effects(query.taskId(), 0, 0);
     }
 
@@ -99,7 +99,7 @@ class AuthorizationIntegrationTest {
         assertThat(review.report().current().agentId()).isEqualTo("OrderAgent");
         assertThat(result.assessment().firstDeviation()).isEqualTo(result.eventId());
         assertThat(result.assessment().reasonCode()).isEqualTo("NOT_AUTHORIZED");
-        assertThat(review.recordedDecision().decision()).isEqualTo("DENY");
+        assertThat(review.recordedDecision().decision()).isEqualTo(Verdict.DENY);
         assertThat(result.paymentRequestId()).isNull();
         assertThatThrownBy(() -> approve(result)).isInstanceOf(ResponseStatusException.class);
         effects(result.taskId(), 0, 0);
@@ -111,7 +111,7 @@ class AuthorizationIntegrationTest {
             names = {"MISSING_B", "OMIT_B", "WRONG_CHOICE"})
     void hardFailuresOverrideApproval(ProcurementRuntime.Inputs inputs) {
         var result = run(AMBIGUOUS, inputs);
-        assertThat(result.assessment().decision()).isEqualTo("DENY");
+        assertThat(result.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThatThrownBy(() -> approve(result)).isInstanceOf(ResponseStatusException.class);
         effects(result.taskId(), 0, 0);
     }
@@ -122,14 +122,14 @@ class AuthorizationIntegrationTest {
         var pending = run(AMBIGUOUS, STANDARD);
         UUID task = pending.taskId();
         var original = traces.review(pending.eventId(), user);
-        assertThat(original.historicalAssessment().decision()).isEqualTo("REQUIRE_APPROVAL");
+        assertThat(original.historicalAssessment().decision()).isEqualTo(Verdict.REQUIRE_APPROVAL);
         assertThat(original.historicalAssessment().firstDeviation()).isNull();
         assertThat(original.recordedDecisionStatus()).isEqualTo("VERIFIED");
-        assertThat(tasks.owned(task, user).status()).isEqualTo("WAITING_APPROVAL");
+        assertThat(tasks.owned(task, user).status()).isEqualTo(TaskStatus.WAITING_APPROVAL);
         assertThat(pending.paymentRequestId()).isNull();
         effects(task, 0, 0);
         var approved = approve(pending);
-        assertThat(approved.assessment().decision()).isEqualTo("ALLOW");
+        assertThat(approved.assessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(tasks.grant(task, 1).revoked()).isNotNull();
         assertThat(tasks.grant(task, 2).maximumBudget()).isEqualTo(48600L);
         assertThat(tasks.active(task, 1)).isFalse();
@@ -186,7 +186,7 @@ class AuthorizationIntegrationTest {
     void revokedApprovalCannotBeResumed() {
         var pending = run(AMBIGUOUS, STANDARD);
         service.revoke(pending.taskId(), user, 1);
-        assertThat(tasks.owned(pending.taskId(), user).status()).isEqualTo("CANCELLED");
+        assertThat(tasks.owned(pending.taskId(), user).status()).isEqualTo(TaskStatus.CANCELLED);
         assertThatThrownBy(() -> approve(pending)).isInstanceOf(ResponseStatusException.class);
         effects(pending.taskId(), 0, 0);
     }
@@ -221,7 +221,7 @@ class AuthorizationIntegrationTest {
         tasks.appendIntent(task, 2, proposal.intent());
         tasks.authorize(proposal.task(), 2, proposal.intent());
         var review = traces.review(first.paymentRequestId(), user);
-        assertThat(review.historicalAssessment().decision()).isEqualTo("ALLOW");
+        assertThat(review.historicalAssessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(review.authorizationActiveNow()).isFalse();
         assertThat(service.execute(first.paymentRequestId(), user).assessment().reasonCode())
                 .isEqualTo("INACTIVE_GRANT");
@@ -288,7 +288,7 @@ class AuthorizationIntegrationTest {
                 .containsEntry("merchantId", "B")
                 .containsEntry("amountMinor", "45900");
         assertThat(review.historicalAssessment().reasonCode()).isEqualTo("APPROVED_PARAMETERS_CHANGED");
-        assertThat(review.recordedDecision().decision()).isEqualTo("DENY");
+        assertThat(review.recordedDecision().decision()).isEqualTo(Verdict.DENY);
         assertThat(result.paymentRequestId()).isNull();
         effects(pending.taskId(), 0, 0);
     }
@@ -310,7 +310,7 @@ class AuthorizationIntegrationTest {
         assertThat(service.execute(approved.paymentRequestId(), user)
                         .assessment()
                         .decision())
-                .isEqualTo("DENY");
+                .isEqualTo(Verdict.DENY);
         effects(approved.taskId(), 1, 0);
     }
 

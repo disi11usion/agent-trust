@@ -1,14 +1,13 @@
 package com.agenttrust.trace;
 
+import static com.agenttrust.shared.Preconditions.require;
 import static com.agenttrust.trace.Evidence.Kind.*;
 import static com.agenttrust.trace.ProcurementRepository.*;
 import static com.agenttrust.trace.ProcurementRuntime.Inputs;
 
 import java.util.*;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class ProcurementService {
@@ -61,7 +60,7 @@ class ProcurementService {
 
     private CriticalGateway.Outcome runConfirmation(UUID id, String user, int version, Inputs inputs) {
         Task task = tasks.lock(id, user);
-        require(task.status().equals("PENDING_CONFIRMATION") && version == 1);
+        require(task.status() == TaskStatus.PENDING_CONFIRMATION && version == 1);
         List<Evidence> initial = evidence.events(id, Long.MAX_VALUE);
         require(initial.size() == 1);
         var root = initial.getFirst();
@@ -81,7 +80,7 @@ class ProcurementService {
         if (query && inputs == Inputs.STANDARD) {
             var result = runtime.compare(authorization, inputs);
             if (result.eventType() == FAILURE) return failed(task, result);
-            tasks.transition(task, "COMPLETED");
+            tasks.transition(task, TaskStatus.COMPLETED);
             return new CriticalGateway.Outcome(id, result.id(), null, null, null, false);
         }
         var request = runtime.proposeOrder(authorization, inputs);
@@ -89,7 +88,7 @@ class ProcurementService {
     }
 
     private CriticalGateway.Outcome failed(Task task, Evidence failure) {
-        tasks.transition(task, "FAILED");
+        tasks.transition(task, TaskStatus.FAILED);
         return new CriticalGateway.Outcome(task.id(), failure.id(), null, null, null, false);
     }
 
@@ -101,7 +100,7 @@ class ProcurementService {
 
     private CriticalGateway.Outcome runApproval(UUID id, String user, int version, UUID eventId, String requestHash) {
         var task = tasks.lock(id, user);
-        require(task.status().equals("WAITING_APPROVAL") && version == 2);
+        require(task.status() == TaskStatus.WAITING_APPROVAL && version == 2);
         var target = tasks.target(eventId, user);
         require(target.taskId().equals(id));
         var snapshot = traces.snapshot(task, eventId, target.eventNo());
@@ -112,10 +111,10 @@ class ProcurementService {
                 && review.authorizationActiveNow()
                 && report.current().authorizationVersion() == version - 1
                 && report.requestHash().equals(requestHash)
-                && review.historicalAssessment().decision().equals("REQUIRE_APPROVAL")
+                && review.historicalAssessment().decision() == Verdict.REQUIRE_APPROVAL
                 && review.recordedDecisionStatus().equals("VERIFIED")
-                && review.execution().status().equals("WAITING_APPROVAL")
-                && review.recordedDecision().decision().equals("REQUIRE_APPROVAL"));
+                && review.execution().status() == ExecutionCheck.Phase.WAITING_APPROVAL
+                && review.recordedDecision().decision() == Verdict.REQUIRE_APPROVAL);
         var events = snapshot.full().timeline;
         var verdict = events.getLast();
         require(verdict.eventType() == VERDICT
@@ -149,19 +148,15 @@ class ProcurementService {
     void revoke(UUID id, String user, int version) {
         keys.requireSigner();
         var task = tasks.lock(id, user);
-        boolean waiting = task.status().equals("WAITING_APPROVAL");
-        require(waiting || task.status().equals("RUNNING"));
+        boolean waiting = task.status() == TaskStatus.WAITING_APPROVAL;
+        require(waiting || task.status() == TaskStatus.RUNNING);
         var events = evidence.events(id, Long.MAX_VALUE);
         var tail = events.getLast();
         require(verifier.verify(new EvidenceGraph(id, tail.id(), events, evidence.edges(id, Long.MAX_VALUE)))
                 .trusted());
         require(tail.eventType() == (waiting ? VERDICT : EXEC_REQ));
         require(tail.authorizationVersion() == version && tasks.revoke(id, version));
-        if (waiting) tasks.transition(task, "CANCELLED");
+        if (waiting) tasks.transition(task, TaskStatus.CANCELLED);
         new EvidenceRecorder(evidence, keys, id, events).gateway(REVOKE, tail, Map.of("user", user));
-    }
-
-    static void require(boolean condition) {
-        if (!condition) throw new ResponseStatusException(HttpStatus.CONFLICT, "Invalid task or request state");
     }
 }

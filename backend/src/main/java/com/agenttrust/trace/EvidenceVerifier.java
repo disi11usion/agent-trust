@@ -3,6 +3,7 @@ package com.agenttrust.trace;
 import static com.agenttrust.trace.Evidence.Kind.*;
 
 import java.util.*;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,7 +29,7 @@ final class EvidenceVerifier {
         return verify(graph, _ -> {});
     }
 
-    Integrity verify(EvidenceGraph graph, java.util.function.Consumer<String> milestone) {
+    Integrity verify(EvidenceGraph graph, Consumer<String> milestone) {
         var issues = new ArrayList<>(graph.errors);
         boolean signatures = !graph.nodes.isEmpty();
         boolean hashes = signatures
