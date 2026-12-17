@@ -25,7 +25,7 @@ Review.report 的时间线和 fullGraph 截止到所选请求。causalNodes 与 
 
 COMPLETE 表示能恢复必要事实，仍可因错误选择而 DENY。PARTIAL 表示必要业务证据缺失。INVALID 表示结构或密码学失败。无法解析的载荷返回 HTTP 422，数据库故障返回 5xx，调用中断返回 503，未形成申请的全部工具失败以任务 FAILED 表示。归属不符为 404，重复或非法状态转换为 409。
 
-historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位事件时给出。recordedDecision 为原始决策行，recordedDecisionStatus 独立核对后续已签 VERDICT 的 ID、命令摘要、结果和主因。authorizationActiveNow 是当前授权时间和撤销检查。paymentPreview 用同一组付款业务字段对照上游判断，不能作为付款凭证。发生撤销时历史判断可保持 ALLOW，实际网关仍然拒绝。
+historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位事件时给出。recordedDecision 为原始决策行，recordedDecisionStatus 独立核对后续已签 VERDICT 的 ID、命令摘要、结果和主因。authorizationActiveNow 是当前授权时间和撤销检查。requestPreview 用领域声明的请求字段（采购为六项付款字段）对照上游判断，不能作为付款凭证。发生撤销时历史判断可保持 ALLOW，实际网关仍然拒绝。
 
 ## 历史与后续分界
 

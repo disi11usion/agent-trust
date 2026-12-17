@@ -11,7 +11,7 @@
 |合理就行|正常比价|REQUIRE_APPROVAL|等待确认 A、486 元，确认后重验，可手动模拟付款|
 |合理就行|确认后 B 降价|REQUIRE_APPROVAL|确认时是 A、486 元，重验时是 B、459 元，拒绝下单|
 
-看 [Intent.java](../../backend/src/main/java/com/agenttrust/authorization/Intent.java)。仅查询与待澄清分别对应 SEARCH_PRODUCT 和 UNRESOLVED，两者 都只授予搜索、比价，预算缺失。前者明确排除购买，后者允许平台询问是否购买。金额缺失也不代表无限预算。检查授权节点的 intentType，再看 OrderAgent 的 DELEGATE.effective，空字符串对应表里的空数组。记录提案不授予执行权。
+看 [PurchaseIntent.java](../../backend/src/main/java/com/agenttrust/procurement/PurchaseIntent.java)（V4 起存为通用 Intent 的 limits）。仅查询与待澄清分别对应 SEARCH_PRODUCT 和 UNRESOLVED，两者 都只授予搜索、比价，预算缺失。前者明确排除购买，后者允许平台询问是否购买。金额缺失也不代表无限预算。检查授权节点的 intentType，再看 OrderAgent 的 DELEGATE.effective，空字符串对应表里的空数组。记录提案不授予执行权。
 
 读 [Assessment.evaluate](../../backend/src/main/java/com/agenttrust/gateway/Assessment.java)。先收集完整性、选择、委托、字段来源等问题。只有歧义意图的当前下单申请可以暂缓判定缺失的购买权限。把模拟输入改成“遗漏 B 低价旁支”，观察签名通过且有 DECISION_INPUT:B，结果仍是 DENY。正常待确认没有违规事件，firstDeviation 为空。
 

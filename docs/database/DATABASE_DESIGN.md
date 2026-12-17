@@ -1,6 +1,6 @@
 # PostgreSQL 19 数据模型
 
-[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2、V3 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
+[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2～V5 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
 
 ```mermaid
 erDiagram
@@ -24,20 +24,23 @@ erDiagram
         text user_id
         text original_request
         text status
+        text domain_id
     }
     user_intents {
         uuid task_id PK,FK
         int version PK
+        text domain_id FK
         text intent_type
-        text product_category
-        bigint max_budget_minor
+        jsonb limits
     }
     authorizations {
         uuid id PK
         uuid task_id FK
         int version
         int intent_version FK
+        text domain_id FK
         text[] allowed_actions
+        jsonb limits
         timestamptz expires_at
         timestamptz revoked_at
     }
@@ -181,3 +184,19 @@ ORDER BY t.created_at DESC LIMIT 100;
 |边|execution_event_dependencies_pkey Index Only Scan，Heap Fetches 75，Merge Join 事件，排序 27 kB|75|42|0.077|
 
 正常读取用最大边界，回退用目标序号。已有 task_id 与 event_no 唯一键支持两者。订单由任务和授权版本唯一索引支持，模拟付款使用任务唯一键，裁决按任务和创建时间读取。没有按节点逐次加载授权、委托、报价或回执。没有新建重复索引。
+
+## V4 · 领域中立的意图与授权 · 2026-12-17
+
+[V4](../../backend/src/main/resources/db/migration/V4__domain_neutral_scope.sql) 把意图和授权表里的采购列（商品类别、预算、币种、数量）折叠进 `limits` JSONB，并在 tasks 上记录 `domain_id`。
+
+- **按任务选领域。** tasks.domain_id 是签名所用的领域标识。user_intents 与 authorizations 通过组合外键 `(task_id, domain_id)`、`(task_id, intent_version, domain_id)` 继承它，改任务的领域会被外键拒绝。即使绕过外键，验签也按任务上的标识进行，已签检查点会失效，而不会换一套规则解释。
+- **值统一为字符串。** `limits` 只接受值全为字符串的对象（`jsonb_path_exists` 检查）。Java 侧是 `Map<String,String>`，存取前后可直接用 jsonb 相等比较。
+- **采购约束改为按领域生效。** 原先的列级 CHECK 变成 `procurement_intent`、`procurement_authorization` 两条只对 `procurement-v1` 行生效的约束：动作集合、币种格式、数量与预算为规范十进制、PAY 必须有预算并同时授予 CREATE_ORDER，键集合不能多也不能少。
+- **裁决表。** policy_decisions.action 的枚举改为通用格式检查。各领域的台账表仍用自己的外键锁定 `(action, decision)`，例如 mock_payments 只接受 PAY / ALLOW。
+- **回填。** 现有行按原列值回填，授权的商品类别取自其绑定的意图版本。回填结果与 V1～V3 时期的写入一致，所以重建时由表重新计算的授权快照仍与已签 AUTHORIZE 事件逐字段相等。
+
+实测：用合入 V4 之前的 dev 版 JAR 在空库写入已付款、已拒绝、等待确认后补充授权、待付款四类任务，再由新 JAR 迁移同一库。六个目标请求的 trace-report 除改名的 `requestPreview` 外完全一致，迁移前留下的两笔待付款在迁移后仍能执行。脚本未入库，步骤见 [测试策略](../testing/TEST_STRATEGY.md)。
+
+## V5 · 第二个示例领域
+
+[V5](../../backend/src/main/resources/db/migration/V5__scheduling_domain.sql) 为 `scheduling-v1` 增加两条按领域生效的 CHECK 和自己的台账 meeting_bookings。台账行绑定同任务同授权版本的请求事件和 BOOK_MEETING / ALLOW 决策，每任务一行，幂等键为 64 位十六进制请求摘要，结束时刻必须等于开始加时长。核心表没有为新领域改动。
