@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Button } from "@heroui/react";
 import { ChevronLeft, ChevronRight, Activity } from "lucide-react";
-import type { Event } from "./model";
+import type { Event } from "../../lib/model";
 import { actorIcon } from "./actors";
 
 export function Timeline({

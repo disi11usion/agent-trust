@@ -1,6 +1,6 @@
 import { Button } from "@heroui/react";
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
-import type { Graph, Review, Event } from "./model";
+import type { Graph, Review, Event } from "../../lib/model";
 const fieldNames: Record<string, string> = {
   currency: "币种",
   maximumBudget: "最高预算",

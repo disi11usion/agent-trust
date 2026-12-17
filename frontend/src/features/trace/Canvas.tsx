@@ -11,7 +11,7 @@ import {
   Position,
 } from "@xyflow/react";
 import { AlertTriangle, GitBranch, ShieldX } from "lucide-react";
-import { layout, project, type Graph, type Review } from "./model";
+import { layout, project, type Graph, type Review } from "../../lib/model";
 import { actorIcon } from "./actors";
 function RoutedEdge({
   sourceX,

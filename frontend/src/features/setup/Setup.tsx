@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Store,
 } from "lucide-react";
-import type { Task, Proposal } from "./model";
+import type { Task, Proposal } from "../../lib/model";
 
 const intentions = {
   PURCHASE_PRODUCT: "按预算购买最低价商品",

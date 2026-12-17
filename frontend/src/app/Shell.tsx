@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { Task } from "./model";
+import type { Task } from "../lib/model";
 
 const status: Record<string, string> = {
   COMPLETED: "已比价",
