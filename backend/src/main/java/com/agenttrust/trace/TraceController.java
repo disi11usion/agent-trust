@@ -16,10 +16,10 @@ import org.springframework.web.server.ResponseStatusException;
 class TraceController {
     private static final String COOKIE = "agent_trust_owner";
     private final ProcurementService purchases;
-    private final ProcurementRepository tasks;
+    private final TaskRepository tasks;
     private final TraceService traces;
 
-    TraceController(ProcurementService purchases, ProcurementRepository tasks, TraceService traces) {
+    TraceController(ProcurementService purchases, TaskRepository tasks, TraceService traces) {
         this.purchases = purchases;
         this.tasks = tasks;
         this.traces = traces;
@@ -55,7 +55,7 @@ class TraceController {
     }
 
     @GetMapping("/tasks")
-    List<ProcurementRepository.TaskSummary> history(@CookieValue(name = COOKIE, required = false) String token) {
+    List<TaskRepository.TaskSummary> history(@CookieValue(name = COOKIE, required = false) String token) {
         return token == null ? List.of() : tasks.history(owner(token));
     }
 
@@ -101,7 +101,7 @@ class TraceController {
     }
 
     @GetMapping("/tasks/{id}/decisions")
-    List<ProcurementRepository.Decision> decisions(@CookieValue(COOKIE) String token, @PathVariable UUID id) {
+    List<Decision> decisions(@CookieValue(COOKIE) String token, @PathVariable UUID id) {
         return graph(token, id).decisions();
     }
 

@@ -53,7 +53,7 @@ final class EvidenceRecorder {
                 List.of());
     }
 
-    Evidence authorize(ProcurementRepository.Grant grant, Intent intent, Evidence candidate) {
+    Evidence authorize(Grant grant, Intent intent, Evidence candidate) {
         return append(
                 AUTHORIZE,
                 "User",

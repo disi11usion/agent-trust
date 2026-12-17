@@ -1,7 +1,5 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.trace.ProcurementRepository.*;
-
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -11,7 +9,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class TraceService {
-    private final ProcurementRepository tasks;
+    private final TaskRepository tasks;
+    private final AuthorizationRepository authorizations;
+    private final DecisionRepository decisionStore;
+    private final LedgerRepository ledger;
     private final EvidenceRepository store;
     private final TraceReconstructor reconstructor;
     private final EvidenceVerifier verifier;
@@ -19,13 +20,19 @@ class TraceService {
     private final Telemetry telemetry;
 
     TraceService(
-            ProcurementRepository tasks,
+            TaskRepository tasks,
+            AuthorizationRepository authorizations,
+            DecisionRepository decisionStore,
+            LedgerRepository ledger,
             EvidenceRepository store,
             TraceReconstructor reconstructor,
             EvidenceVerifier verifier,
             Telemetry telemetry) {
         this.telemetry = telemetry;
         this.tasks = tasks;
+        this.authorizations = authorizations;
+        this.decisionStore = decisionStore;
+        this.ledger = ledger;
         this.store = store;
         this.reconstructor = reconstructor;
         this.verifier = verifier;
@@ -65,14 +72,14 @@ class TraceService {
     Review review(Task task, Snapshot snapshot) {
         var report = snapshot.report();
         var id = report.currentEventId();
-        var decisions = tasks.decisions(task.id());
+        var decisions = decisionStore.decisions(task.id());
         var decision = decisions.stream()
                 .filter(d -> d.eventId().equals(id))
                 .findFirst()
                 .orElse(null);
         var execution = snapshot.trusted()
                 ? ExecutionCheck.verify(
-                        snapshot.full(), id, decisions, tasks.orders(task.id()), tasks.payments(task.id()))
+                        snapshot.full(), id, decisions, ledger.orders(task.id()), ledger.payments(task.id()))
                 : ExecutionCheck.unknown(snapshot.issue());
         var verdict = snapshot.trusted() ? snapshot.full().nodes.get(execution.verdictId()) : null;
         var status = snapshot.trusted() && verdict == null && decision == null
@@ -83,8 +90,9 @@ class TraceService {
                         ? "VERIFIED"
                         : "UNVERIFIED";
         var auth = report.authorization();
-        boolean live =
-                auth != null && report.integrity().trusted() && tasks.active(task.id(), auth.authorizationVersion());
+        boolean live = auth != null
+                && report.integrity().trusted()
+                && authorizations.active(task.id(), auth.authorizationVersion());
         var assessment = assess(task, report);
         PaymentPreview preview = null;
         if (report.integrity().trusted() && report.current() != null) {
@@ -125,7 +133,10 @@ class TraceService {
         var task = owned.id();
         var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION ? ProcurementService.proposal(owned) : null;
         return new History(
-                store.events(task, Long.MAX_VALUE), store.edges(task, Long.MAX_VALUE), tasks.decisions(task), proposal);
+                store.events(task, Long.MAX_VALUE),
+                store.edges(task, Long.MAX_VALUE),
+                decisionStore.decisions(task),
+                proposal);
     }
 
     record Snapshot(TraceReport report, EvidenceGraph full, String issue) {
@@ -198,10 +209,10 @@ class TraceService {
             }
             intent = original.approved(candidate);
         }
-        var grant = tasks.grant(task.id(), auth.authorizationVersion());
+        var grant = authorizations.grant(task.id(), auth.authorizationVersion());
         if (!grant.id().equals(auth.authorizationId())
                 || grant.intentVersion() != grant.version()
-                || !tasks.matchesIntent(task.id(), grant.intentVersion(), intent)
+                || !authorizations.matchesIntent(task.id(), grant.intentVersion(), intent)
                 || !Objects.equals(intent.maximumBudget(), grant.maximumBudget())
                 || !String.join(",", intent.actions()).equals(grant.actions())
                 || !grant.snapshot(intent, candidate).equals(auth.output())) {

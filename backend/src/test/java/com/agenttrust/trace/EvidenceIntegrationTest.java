@@ -45,7 +45,16 @@ class EvidenceIntegrationTest {
     EvidenceRepository evidence;
 
     @Autowired
-    ProcurementRepository tasks;
+    TaskRepository tasks;
+
+    @Autowired
+    AuthorizationRepository authorizations;
+
+    @Autowired
+    LedgerRepository ledger;
+
+    @Autowired
+    DecisionRepository decisionStore;
 
     @Autowired
     PlatformKeys keys;
@@ -56,7 +65,7 @@ class EvidenceIntegrationTest {
     @Test
     void legacyReplanDoesNotInferTriggerFromAdjacency() {
         var task = service.submit(user, PURCHASE).task();
-        var grant = tasks.authorize(task, 1, Intent.parse(PURCHASE));
+        var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
         var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
         var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
         var plan = writer.step(
@@ -114,7 +123,7 @@ class EvidenceIntegrationTest {
         var request = outcome.paymentRequestId();
         var original = traces.review(request, user);
         assertThat(original.execution().status()).isEqualTo(ExecutionCheck.Phase.PROPOSED);
-        assertThat(tasks.payments(id)).isEmpty();
+        assertThat(ledger.payments(id)).isEmpty();
         var receipt = service.execute(request, user).receipt();
         assertThat(service.execute(request, user).replay()).isTrue();
         var before = traces.history(id, user);
@@ -122,7 +131,7 @@ class EvidenceIntegrationTest {
         assertThat(review.report()).isEqualTo(original.report());
         assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.COMMITTED);
         assertThat(review.execution().resource()).isEqualTo(receipt.toString());
-        assertThat(tasks.payments(id))
+        assertThat(ledger.payments(id))
                 .singleElement()
                 .satisfies(row -> assertThat(row.amountMinor()).isEqualTo(48600));
         var report = review.report();
@@ -185,7 +194,7 @@ class EvidenceIntegrationTest {
                 assertThat(review.report().sideBranches())
                         .contains(UUID.fromString(cause.findings().getFirst().expected()));
         }
-        assertThat(tasks.orders(result.taskId())).isEmpty();
+        assertThat(ledger.orders(result.taskId())).isEmpty();
     }
 
     @ParameterizedTest
@@ -197,8 +206,8 @@ class EvidenceIntegrationTest {
         var id = result.paymentRequestId();
         service.execute(id, user);
         var review = traces.review(id, user);
-        assertThat(tasks.orders(result.taskId())).hasSize(1);
-        assertThat(tasks.payments(result.taskId())).isEmpty();
+        assertThat(ledger.orders(result.taskId())).hasSize(1);
+        assertThat(ledger.payments(result.taskId())).isEmpty();
         assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.BLOCKED);
         assertThat(review.execution().verdictId()).isNotNull();
         assertThat(review.historicalAssessment().firstDeviation()).isEqualTo(id);
@@ -216,7 +225,7 @@ class EvidenceIntegrationTest {
     @Test
     void detectsUnpairedWriteAfterDenial() {
         var query = run(QUERY, STANDARD);
-        assertThat(tasks.orders(query.taskId())).isEmpty();
+        assertThat(ledger.orders(query.taskId())).isEmpty();
         var result = run(QUERY, ATTEMPT_ORDER);
         assertThat(traces.review(result.eventId(), user).execution().status()).isEqualTo(ExecutionCheck.Phase.BLOCKED);
         jdbc.sql("""
@@ -322,7 +331,7 @@ class EvidenceIntegrationTest {
         var submitted = service.submit(user, PURCHASE).task();
         var committed = transactions.execute(_ -> {
             var task = tasks.lock(submitted.id(), user);
-            var grant = tasks.authorize(task, 1, Intent.parse(PURCHASE));
+            var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
             var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
             var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
             var calls = new TracedInvocations(writer, new Telemetry(false, 0), 300);
@@ -347,7 +356,7 @@ class EvidenceIntegrationTest {
                 .anyMatch(e ->
                         e.eventType() == Evidence.Kind.FAILURE && e.output().equals(Map.of("error", code)));
         assertThat(report.missingEvidence()).contains("QUOTE:B");
-        assertThat(tasks.orders(task.id())).isEmpty();
+        assertThat(ledger.orders(task.id())).isEmpty();
     }
 
     @Test
@@ -358,8 +367,15 @@ class EvidenceIntegrationTest {
         var store = org.mockito.Mockito.spy(target);
         var signer = org.mockito.Mockito.spy(keys);
         var validator = new EvidenceVerifier(signer);
-        var reader =
-                new TraceService(tasks, store, new TraceReconstructor(validator), validator, new Telemetry(false, 0));
+        var reader = new TraceService(
+                tasks,
+                authorizations,
+                decisionStore,
+                ledger,
+                store,
+                new TraceReconstructor(validator),
+                validator,
+                new Telemetry(false, 0));
         var review = reader.review(result.eventId(), user);
         assertThat(review.execution().status()).isEqualTo(ExecutionCheck.Phase.COMMITTED);
         org.mockito.Mockito.verify(store).events(result.taskId(), Long.MAX_VALUE);
@@ -378,7 +394,8 @@ class EvidenceIntegrationTest {
 
     @Test
     void originalSchemaStillRoundTripsWithoutSigningOnRead() {
-        var task = tasks.create(user, PURCHASE, Intent.parse(PURCHASE));
+        var task = tasks.create(user, PURCHASE);
+        authorizations.appendIntent(task.id(), 1, Intent.parse(PURCHASE));
         var id = UUID.randomUUID();
         var root = new Evidence(
                 id,
@@ -453,13 +470,13 @@ class EvidenceIntegrationTest {
                 .update();
         var payment = service.execute(result.paymentRequestId(), user);
         assertThat(payment.assessment().reasonCode()).isEqualTo("UNVERIFIED_ORDER");
-        assertThat(tasks.payments(result.taskId())).isEmpty();
+        assertThat(ledger.payments(result.taskId())).isEmpty();
     }
 
     @Test
     void equalPricesCannotReplaceAnExplicitSource() {
         var task = service.submit(user, PURCHASE).task();
-        var grant = tasks.authorize(task, 1, Intent.parse(PURCHASE));
+        var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
         var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
         var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
         var calls = new TracedInvocations(writer, new Telemetry(false, 0), 2000);
@@ -490,7 +507,7 @@ class EvidenceIntegrationTest {
                 try {
                     transactions.executeWithoutResult(_ -> {
                         tasks.lock(task.id(), user);
-                        var grant = tasks.authorize(task, 1, Intent.parse(PURCHASE));
+                        var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
                         var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
                         var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
                         var calls = new TracedInvocations(writer, new Telemetry(false, 0), 2000);
@@ -516,7 +533,7 @@ class EvidenceIntegrationTest {
             assertThat(traces.history(task.id(), user).events())
                     .extracting(Evidence::eventType)
                     .containsExactly(Evidence.Kind.ROOT);
-            assertThat(tasks.orders(task.id())).isEmpty();
+            assertThat(ledger.orders(task.id())).isEmpty();
         }
     }
 }

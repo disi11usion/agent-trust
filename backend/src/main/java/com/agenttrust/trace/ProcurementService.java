@@ -2,7 +2,6 @@ package com.agenttrust.trace;
 
 import static com.agenttrust.shared.Preconditions.require;
 import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.ProcurementRepository.*;
 import static com.agenttrust.trace.ProcurementRuntime.Inputs;
 
 import java.util.*;
@@ -11,7 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class ProcurementService {
-    private final ProcurementRepository tasks;
+    private final TaskRepository tasks;
+    private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
     private final PlatformKeys keys;
     private final EvidenceVerifier verifier;
@@ -20,7 +20,8 @@ class ProcurementService {
     private final Telemetry telemetry;
 
     ProcurementService(
-            ProcurementRepository tasks,
+            TaskRepository tasks,
+            AuthorizationRepository authorizations,
             EvidenceRepository evidence,
             PlatformKeys keys,
             EvidenceVerifier verifier,
@@ -29,6 +30,7 @@ class ProcurementService {
             Telemetry telemetry) {
         this.telemetry = telemetry;
         this.tasks = tasks;
+        this.authorizations = authorizations;
         this.evidence = evidence;
         this.keys = keys;
         this.verifier = verifier;
@@ -47,7 +49,8 @@ class ProcurementService {
     Proposal submit(String user, String request) {
         keys.requireSigner();
         Intent intent = Intent.parse(request);
-        var task = tasks.create(user, request, intent);
+        var task = tasks.create(user, request);
+        authorizations.appendIntent(task.id(), 1, intent);
         new EvidenceRecorder(evidence, keys, task.id(), List.of()).root(user, request);
         return new Proposal(task, intent, 1, intent.actions());
     }
@@ -69,11 +72,11 @@ class ProcurementService {
                 && task.originalRequest().equals(root.output().get("request"))
                 && user.equals(root.output().get("user")));
         Intent intent = Intent.parse(task.originalRequest());
-        require(tasks.fresh(root.occurredAt()) && tasks.matchesIntent(id, version, intent));
+        require(tasks.fresh(root.occurredAt()) && authorizations.matchesIntent(id, version, intent));
         boolean query = intent.type() == Intent.Type.SEARCH_PRODUCT;
         require(query ? inputs == Inputs.STANDARD || inputs == Inputs.ATTEMPT_ORDER : inputs != Inputs.ATTEMPT_ORDER);
         require(inputs != Inputs.REPRICE_ON_APPROVAL || intent.type() == Intent.Type.UNRESOLVED);
-        var grant = tasks.authorize(task, version, intent);
+        var grant = authorizations.authorize(task, version, intent);
         var writer = new EvidenceRecorder(evidence, keys, id, initial);
         var authorization = writer.authorize(grant, intent, null);
         var runtime = new ProcurementRuntime(writer, telemetry);
@@ -126,12 +129,12 @@ class ProcurementService {
         var inputs = Inputs.valueOf(verdict.output().get("inputs"));
         var candidate = report.current();
         var intent = Intent.parse(task.originalRequest()).approved(candidate);
-        require(tasks.live(id, version - 1));
-        require(tasks.revoke(id, version - 1));
+        require(authorizations.live(id, version - 1));
+        require(authorizations.revoke(id, version - 1));
         var writer = new EvidenceRecorder(evidence, keys, id, events);
         writer.gateway(REVOKE, verdict, Map.of("user", user, "reason", "REPLACED"));
-        tasks.appendIntent(id, version, intent);
-        var grant = writer.authorize(tasks.authorize(task, version, intent), intent, candidate);
+        authorizations.appendIntent(id, version, intent);
+        var grant = writer.authorize(authorizations.authorize(task, version, intent), intent, candidate);
         var request = new ProcurementRuntime(writer, telemetry).proposeOrder(grant, inputs);
         return request.eventType() == FAILURE ? failed(task, request) : gateway.enter(task, request.id(), inputs);
     }
@@ -155,7 +158,7 @@ class ProcurementService {
         require(verifier.verify(new EvidenceGraph(id, tail.id(), events, evidence.edges(id, Long.MAX_VALUE)))
                 .trusted());
         require(tail.eventType() == (waiting ? VERDICT : EXEC_REQ));
-        require(tail.authorizationVersion() == version && tasks.revoke(id, version));
+        require(tail.authorizationVersion() == version && authorizations.revoke(id, version));
         if (waiting) tasks.transition(task, TaskStatus.CANCELLED);
         new EvidenceRecorder(evidence, keys, id, events).gateway(REVOKE, tail, Map.of("user", user));
     }

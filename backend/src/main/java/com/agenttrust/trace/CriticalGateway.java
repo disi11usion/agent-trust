@@ -2,7 +2,7 @@ package com.agenttrust.trace;
 
 import static com.agenttrust.shared.Preconditions.require;
 import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.ProcurementRepository.*;
+import static com.agenttrust.trace.LedgerRepository.*;
 
 import java.util.*;
 import org.slf4j.Logger;
@@ -15,20 +15,29 @@ import org.springframework.transaction.annotation.Transactional;
 class CriticalGateway {
     private static final Logger log = LoggerFactory.getLogger(CriticalGateway.class);
 
-    private final ProcurementRepository tasks;
+    private final TaskRepository tasks;
+    private final AuthorizationRepository authorizations;
+    private final DecisionRepository decisionStore;
+    private final LedgerRepository ledger;
     private final TraceService traces;
     private final EvidenceRepository evidence;
     private final PlatformKeys keys;
     private final Telemetry telemetry;
 
     CriticalGateway(
-            ProcurementRepository tasks,
+            TaskRepository tasks,
+            AuthorizationRepository authorizations,
+            DecisionRepository decisionStore,
+            LedgerRepository ledger,
             TraceService traces,
             EvidenceRepository evidence,
             PlatformKeys keys,
             Telemetry telemetry) {
         this.telemetry = telemetry;
         this.tasks = tasks;
+        this.authorizations = authorizations;
+        this.decisionStore = decisionStore;
+        this.ledger = ledger;
         this.traces = traces;
         this.evidence = evidence;
         this.keys = keys;
@@ -68,7 +77,7 @@ class CriticalGateway {
             log.error("security_audit code=UNTRUSTED_EVIDENCE event={}", eventId);
             assessment = Assessment.deny("UNTRUSTED_EVIDENCE");
         }
-        if (assessment.decision() != Verdict.DENY && !tasks.live(task.id(), request.authorizationVersion())) {
+        if (assessment.decision() != Verdict.DENY && !authorizations.live(task.id(), request.authorizationVersion())) {
             assessment = Assessment.deny("INACTIVE_GRANT");
         }
         Command command = null;
@@ -77,7 +86,7 @@ class CriticalGateway {
             if (!order) assessment = checkPaymentLock(task.id(), eventId, snapshot, command, request, assessment);
         }
 
-        UUID decision = tasks.decide(request, assessment);
+        UUID decision = decisionStore.decide(request, assessment);
         var writer = snapshot.trusted() ? new EvidenceRecorder(evidence, keys, task.id(), events) : null;
         var verdict = snapshot.trusted()
                 ? writer.gateway(VERDICT, request, proof(assessment, decision, report.requestHash(), inputs))
@@ -113,7 +122,7 @@ class CriticalGateway {
             Evidence request,
             Assessment assessment) {
         UUID locked = UUID.fromString(request.output().get("orderId"));
-        if (!tasks.matchesOrder(command, locked)) return Assessment.deny("LOCK_MISMATCH");
+        if (!ledger.matchesOrder(command, locked)) return Assessment.deny("LOCK_MISMATCH");
         if (executionCheck(taskId, eventId, snapshot).status() != ExecutionCheck.Phase.PROPOSED) {
             return Assessment.deny("UNVERIFIED_ORDER");
         }
@@ -130,7 +139,7 @@ class CriticalGateway {
             Evidence verdict,
             ProcurementRuntime.Inputs inputs) {
         var values = new HashMap<>(request.output());
-        values.put("orderId", tasks.order(command).toString());
+        values.put("orderId", ledger.order(command).toString());
         var result = writer.gateway(EXEC_RESULT, verdict, values);
         var payment = new ProcurementRuntime(writer).proposePayment(result, inputs);
         tasks.transition(task, TaskStatus.RUNNING);
@@ -147,7 +156,7 @@ class CriticalGateway {
             Evidence verdict,
             UUID decision) {
         UUID locked = UUID.fromString(request.output().get("orderId"));
-        UUID receipt = tasks.pay(command, locked, decision);
+        UUID receipt = ledger.pay(command, locked, decision);
         writer.gateway(EXEC_RESULT, verdict, Map.of("receipt", receipt.toString()));
         tasks.transition(task, TaskStatus.COMPLETED);
         return new Outcome(task.id(), eventId, assessment, null, receipt, false);
@@ -155,7 +164,11 @@ class CriticalGateway {
 
     private ExecutionCheck executionCheck(UUID taskId, UUID eventId, TraceService.Snapshot snapshot) {
         return ExecutionCheck.verify(
-                snapshot.full(), eventId, tasks.decisions(taskId), tasks.orders(taskId), tasks.payments(taskId));
+                snapshot.full(),
+                eventId,
+                decisionStore.decisions(taskId),
+                ledger.orders(taskId),
+                ledger.payments(taskId));
     }
 
     private static Command command(UUID taskId, UUID eventId, Evidence request, String requestHash) {

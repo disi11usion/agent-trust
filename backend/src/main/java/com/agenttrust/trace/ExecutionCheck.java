@@ -1,7 +1,7 @@
 package com.agenttrust.trace;
 
 import static com.agenttrust.trace.Evidence.Kind.*;
-import static com.agenttrust.trace.ProcurementRepository.*;
+import static com.agenttrust.trace.LedgerRepository.*;
 
 import java.util.*;
 

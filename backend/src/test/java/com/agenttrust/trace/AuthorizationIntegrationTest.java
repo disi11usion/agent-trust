@@ -34,7 +34,13 @@ class AuthorizationIntegrationTest {
     ProcurementService service;
 
     @Autowired
-    ProcurementRepository tasks;
+    TaskRepository tasks;
+
+    @Autowired
+    AuthorizationRepository authorizations;
+
+    @Autowired
+    DecisionRepository decisionStore;
 
     @Autowired
     TraceService traces;
@@ -130,10 +136,10 @@ class AuthorizationIntegrationTest {
         effects(task, 0, 0);
         var approved = approve(pending);
         assertThat(approved.assessment().decision()).isEqualTo(Verdict.ALLOW);
-        assertThat(tasks.grant(task, 1).revoked()).isNotNull();
-        assertThat(tasks.grant(task, 2).maximumBudget()).isEqualTo(48600L);
-        assertThat(tasks.active(task, 1)).isFalse();
-        assertThat(tasks.active(task, 2)).isTrue();
+        assertThat(authorizations.grant(task, 1).revoked()).isNotNull();
+        assertThat(authorizations.grant(task, 2).maximumBudget()).isEqualTo(48600L);
+        assertThat(authorizations.active(task, 1)).isFalse();
+        assertThat(authorizations.active(task, 2)).isTrue();
         assertThat(traces.review(pending.eventId(), user))
                 .isEqualTo(new TraceService.Review(
                         original.report(),
@@ -198,7 +204,7 @@ class AuthorizationIntegrationTest {
                 .param("event", pending.eventId())
                 .update();
         assertThatThrownBy(() -> approve(pending)).isInstanceOf(ResponseStatusException.class);
-        assertThat(tasks.grant(pending.taskId(), 1).revoked()).isNull();
+        assertThat(authorizations.grant(pending.taskId(), 1).revoked()).isNull();
         effects(pending.taskId(), 0, 0);
     }
 
@@ -218,8 +224,8 @@ class AuthorizationIntegrationTest {
         var proposal = service.submit(user, "比较两家商户，购买最低价的同款机械键盘，预算500元");
         UUID task = proposal.task().id();
         var first = service.confirm(task, user, 1, STANDARD);
-        tasks.appendIntent(task, 2, proposal.intent());
-        tasks.authorize(proposal.task(), 2, proposal.intent());
+        authorizations.appendIntent(task, 2, proposal.intent());
+        authorizations.authorize(proposal.task(), 2, proposal.intent());
         var review = traces.review(first.paymentRequestId(), user);
         assertThat(review.historicalAssessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(review.authorizationActiveNow()).isFalse();
@@ -240,7 +246,7 @@ class AuthorizationIntegrationTest {
         assertThatThrownBy(() -> service.approve(pending.taskId(), user, 2, pending.eventId(), hash))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(traces.history(pending.taskId(), user)).isEqualTo(damaged);
-        assertThat(tasks.grant(pending.taskId(), 1).revoked()).isNull();
+        assertThat(authorizations.grant(pending.taskId(), 1).revoked()).isNull();
         effects(pending.taskId(), 0, 0);
     }
 
@@ -252,7 +258,7 @@ class AuthorizationIntegrationTest {
                 WHERE task_id=:task
                 """).param("task", pending.taskId()).update();
         assertThat(tasks.fresh(Instant.now().minusSeconds(3600))).isFalse();
-        assertThat(tasks.live(pending.taskId(), 1)).isFalse();
+        assertThat(authorizations.live(pending.taskId(), 1)).isFalse();
         assertThatThrownBy(() -> approve(pending)).isInstanceOf(ResponseStatusException.class);
         effects(pending.taskId(), 0, 0);
     }
@@ -297,7 +303,7 @@ class AuthorizationIntegrationTest {
     void staleRevocationCannotRevokeNewGrant() {
         var result = approve(run(AMBIGUOUS, STANDARD));
         assertThatThrownBy(() -> service.revoke(result.taskId(), user, 1)).isInstanceOf(ResponseStatusException.class);
-        assertThat(tasks.active(result.taskId(), 2)).isTrue();
+        assertThat(authorizations.active(result.taskId(), 2)).isTrue();
         service.revoke(result.taskId(), user, 2);
         assertThat(service.execute(result.paymentRequestId(), user).assessment().reasonCode())
                 .isEqualTo("REVOKED");
@@ -334,7 +340,7 @@ class AuthorizationIntegrationTest {
             assertThat(List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(200, 409);
         }
-        assertThat(tasks.decisions(pending.taskId())).hasSize(2);
+        assertThat(decisionStore.decisions(pending.taskId())).hasSize(2);
         effects(pending.taskId(), 1, 0);
     }
 }

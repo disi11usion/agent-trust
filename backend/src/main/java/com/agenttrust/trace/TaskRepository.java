@@ -1,0 +1,98 @@
+package com.agenttrust.trace;
+
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
+
+@Repository
+class TaskRepository {
+    private final JdbcClient jdbc;
+
+    TaskRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    record Target(UUID taskId, long eventNo) {}
+
+    Task create(String user, String request) {
+        return jdbc.sql("""
+                INSERT INTO tasks(user_id, original_request, status)
+                VALUES (:user,:request,'PENDING_CONFIRMATION') RETURNING id,user_id,original_request,status
+                """)
+                .param("user", user)
+                .param("request", request)
+                .query(Task.class)
+                .single();
+    }
+
+    boolean fresh(Instant submitted) {
+        return jdbc.sql("SELECT clock_timestamp() < :submitted + interval '1 hour'")
+                .param("submitted", submitted.atOffset(ZoneOffset.UTC))
+                .query(Boolean.class)
+                .single();
+    }
+
+    record TaskSummary(UUID id, String originalRequest, TaskStatus status, boolean paid) {}
+
+    List<TaskSummary> history(String user) {
+        return jdbc.sql("""
+                SELECT t.id,t.original_request,t.status,EXISTS (
+                    SELECT 1 FROM mock_payments p WHERE p.task_id=t.id
+                ) AS paid
+                FROM tasks t WHERE t.user_id=:user ORDER BY t.created_at DESC LIMIT 100
+                """).param("user", user).query(TaskSummary.class).list();
+    }
+
+    Task owned(UUID task, String user) {
+        return jdbc.sql("""
+                SELECT id,user_id,original_request,status FROM tasks WHERE id=:task AND user_id=:user
+                """)
+                .param("task", task)
+                .param("user", user)
+                .query(Task.class)
+                .optional()
+                .orElseThrow(this::missing);
+    }
+
+    Task lock(UUID task, String user) {
+        return jdbc.sql("""
+                SELECT id,user_id,original_request,status FROM tasks WHERE id=:task AND user_id=:user FOR UPDATE
+                """)
+                .param("task", task)
+                .param("user", user)
+                .query(Task.class)
+                .optional()
+                .orElseThrow(this::missing);
+    }
+
+    Target target(UUID event, String user) {
+        return jdbc.sql("""
+                SELECT e.task_id,e.event_no FROM execution_events e JOIN tasks t ON t.id=e.task_id
+                WHERE e.id=:event AND t.user_id=:user AND e.event_type='EXEC_REQ' AND e.schema_version IN (1,2)
+                """)
+                .param("event", event)
+                .param("user", user)
+                .query(Target.class)
+                .optional()
+                .orElseThrow(this::missing);
+    }
+
+    private ResponseStatusException missing() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    void transition(Task task, TaskStatus status) {
+        int changed = jdbc.sql("""
+                UPDATE tasks SET status=:status, updated_at=clock_timestamp() WHERE id=:task AND status=:old
+                """)
+                .param("task", task.id())
+                .param("status", status.name())
+                .param("old", task.status().name())
+                .update();
+        if (changed != 1) throw new IllegalStateException("Concurrent transition");
+    }
+}

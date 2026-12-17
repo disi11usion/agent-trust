@@ -20,7 +20,10 @@ class ReconstructionScaleTest {
     EvidenceRepository store;
 
     @Autowired
-    ProcurementRepository tasks;
+    TaskRepository tasks;
+
+    @Autowired
+    AuthorizationRepository authorizations;
 
     @Autowired
     TraceReconstructor reconstructor;
@@ -31,10 +34,11 @@ class ReconstructionScaleTest {
     @org.junit.jupiter.api.Test
     void enforcesLimitsWithoutRecursion() {
         var intent = new Intent(Intent.Type.PURCHASE_PRODUCT, "A,B", 50000L);
-        var task = tasks.create(UUID.randomUUID().toString(), "Depth", intent);
+        var task = tasks.create(UUID.randomUUID().toString(), "Depth");
+        authorizations.appendIntent(task.id(), 1, intent);
         var writer = new EvidenceRecorder(store, keys, task.id(), List.of());
         writer.root(task.userId(), task.originalRequest());
-        var parent = writer.authorize(tasks.authorize(task, 1, intent), intent, null);
+        var parent = writer.authorize(authorizations.authorize(task, 1, intent), intent, null);
         for (int i = 0; i < 21; i++) {
             var call = writer.accept("PlannerAgent", "PLAN", parent);
             parent = writer.step(Evidence.Kind.DECISION, call, Map.of(), Evidence.Source.AGENT_GENERATED);
@@ -63,10 +67,11 @@ class ReconstructionScaleTest {
         long start = System.nanoTime();
         String owner = UUID.randomUUID().toString();
         var intent = new Intent(Intent.Type.PURCHASE_PRODUCT, "A,B", 50000L);
-        var task = tasks.create(owner, "比较两家商户，购买最低价的同款机械键盘，预算500元", intent);
+        var task = tasks.create(owner, "比较两家商户，购买最低价的同款机械键盘，预算500元");
+        authorizations.appendIntent(task.id(), 1, intent);
         var recorder = new EvidenceRecorder(store, keys, task.id(), List.of());
         recorder.root(owner, task.originalRequest());
-        var auth = recorder.authorize(tasks.authorize(task, 1, intent), intent, null);
+        var auth = recorder.authorize(authorizations.authorize(task, 1, intent), intent, null);
         Evidence current;
         if (size == 10) {
             var planner = recorder.accept("PlannerAgent", "PLAN", auth);
