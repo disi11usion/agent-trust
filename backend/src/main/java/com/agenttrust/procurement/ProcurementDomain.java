@@ -1,10 +1,13 @@
 package com.agenttrust.procurement;
 
+import com.agenttrust.authorization.Grant;
+import com.agenttrust.authorization.Intent;
 import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceProfile;
 import com.agenttrust.gateway.ExecutionCheck;
+import com.agenttrust.gateway.Executor;
 import com.agenttrust.trace.TraceReport.Finding;
 import com.agenttrust.trace.TraceReport.Lineage;
 import java.util.*;
@@ -22,14 +25,46 @@ public class ProcurementDomain implements ActionDomain {
     private static final EvidenceProfile PROFILE = new EvidenceProfile(ID, Set.of("PLAN"), Set.of("CREATE_ORDER"));
 
     private final LedgerRepository ledger;
+    private final ProcurementExecutor executor;
 
     public ProcurementDomain(LedgerRepository ledger) {
         this.ledger = ledger;
+        this.executor = new ProcurementExecutor(ledger);
     }
 
     @Override
     public EvidenceProfile evidenceProfile() {
         return PROFILE;
+    }
+
+    @Override
+    public Intent intent(String request) {
+        return PurchaseIntent.parse(request).toIntent();
+    }
+
+    // Only an order proposed under a "reasonable price" request can be approved into a replacement budget.
+    @Override
+    public Optional<Intent> approvedIntent(String request, Evidence candidate) {
+        var original = PurchaseIntent.parse(request);
+        if (original.type() != PurchaseIntent.Type.UNRESOLVED || !"CREATE_ORDER".equals(candidate.action()))
+            return Optional.empty();
+        return Optional.of(original.approved(candidate).toIntent());
+    }
+
+    // Field for field what the V1-V3 snapshot signed, so earlier AUTHORIZE events still compare equal.
+    @Override
+    public Map<String, String> authorizationScope(String request, Intent intent, Grant grant, Evidence candidate) {
+        var values = grant.baseSnapshot();
+        values.put("currency", grant.limits().get("currency"));
+        values.put("quantity", grant.limits().get("maxQuantity"));
+        values.put("required", PurchaseIntent.parse(request).required());
+        values.put("productId", "KB-1");
+        values.put("selection", "LOWEST_TOTAL");
+        if (grant.limits().containsKey("maxBudgetMinor"))
+            values.put("maximumBudget", grant.limits().get("maxBudgetMinor"));
+        if (!PurchaseIntent.Type.PURCHASE_PRODUCT.name().equals(intent.type())) values.put("intentType", intent.type());
+        if (candidate != null) values.put("approvedRequestHash", candidate.requestHash());
+        return values;
     }
 
     @Override
@@ -90,6 +125,11 @@ public class ProcurementDomain implements ActionDomain {
     public Optional<String> approvalReason(Map<String, String> scope, Evidence request) {
         boolean unresolved = "UNRESOLVED".equals(scope.get("intentType")) && "CREATE_ORDER".equals(request.action());
         return unresolved ? Optional.of("PURCHASE_CONFIRMATION_REQUIRED") : Optional.empty();
+    }
+
+    @Override
+    public Executor executor() {
+        return executor;
     }
 
     @Override

@@ -1,9 +1,9 @@
 package com.agenttrust.authorization;
 
-import com.agenttrust.evidence.Evidence;
 import java.time.Instant;
 import java.util.*;
 
+/** One stored authorization version. Domain limits are copied from the confirmed intent. */
 public record Grant(
         UUID id,
         UUID taskId,
@@ -11,30 +11,19 @@ public record Grant(
         int version,
         int intentVersion,
         String actions,
-        Long maximumBudget,
-        String currency,
-        int quantity,
+        Map<String, String> limits,
         int executions,
         Instant confirmed,
         Instant expires,
         Instant revoked) {
-    public Map<String, String> snapshot(Intent intent, Evidence candidate) {
-        var values = new HashMap<>(Map.ofEntries(
-                Map.entry("user", userId),
-                Map.entry("actions", actions),
-                Map.entry("currency", currency),
-                Map.entry("quantity", Integer.toString(quantity)),
-                Map.entry("executions", Integer.toString(executions)),
-                Map.entry("intentVersion", Integer.toString(intentVersion)),
-                Map.entry("required", intent.required()),
-                Map.entry("productId", "KB-1"),
-                Map.entry("selection", "LOWEST_TOTAL"),
-                Map.entry("confirmed", confirmed.toString()),
-                Map.entry("expires", expires.toString())));
-        if (maximumBudget != null) values.put("maximumBudget", maximumBudget.toString());
-        if (intent.type() != Intent.Type.PURCHASE_PRODUCT)
-            values.put("intentType", intent.type().name());
-        if (candidate != null) values.put("approvedRequestHash", candidate.requestHash());
-        return values;
+    /** Platform fields every AUTHORIZE snapshot carries; a domain adds its own scope fields to these. */
+    public Map<String, String> baseSnapshot() {
+        return new HashMap<>(Map.of(
+                "user", userId,
+                "actions", actions,
+                "executions", Integer.toString(executions),
+                "intentVersion", Integer.toString(intentVersion),
+                "confirmed", confirmed.toString(),
+                "expires", expires.toString()));
     }
 }

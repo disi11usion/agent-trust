@@ -16,26 +16,31 @@ import org.springframework.stereotype.Component;
 @Component
 public final class TraceReconstructor {
     private final EvidenceVerifier verifier;
-    private final ActionDomain domain;
 
-    public TraceReconstructor(EvidenceVerifier verifier, ActionDomain domain) {
+    public TraceReconstructor(EvidenceVerifier verifier) {
         this.verifier = verifier;
-        this.domain = domain;
-    }
-
-    public TraceReport reconstruct(UUID task, UUID current, List<Evidence> timeline, List<Edge> edges) {
-        return reconstruct(task, current, timeline, edges, _ -> {});
     }
 
     public TraceReport reconstruct(
-            UUID task, UUID current, List<Evidence> timeline, List<Edge> edges, Consumer<String> milestone) {
+            ActionDomain domain, UUID task, UUID current, List<Evidence> timeline, List<Edge> edges) {
+        return reconstruct(domain, task, current, timeline, edges, _ -> {});
+    }
+
+    public TraceReport reconstruct(
+            ActionDomain domain,
+            UUID task,
+            UUID current,
+            List<Evidence> timeline,
+            List<Edge> edges,
+            Consumer<String> milestone) {
         var graph = new EvidenceGraph(task, current, timeline, edges);
         milestone.accept("graph");
-        var integrity = verifier.verify(graph, milestone);
-        return describe(task, current, graph, integrity, milestone);
+        var integrity = verifier.verify(graph, domain.id(), milestone);
+        return describe(domain, task, current, graph, integrity, milestone);
     }
 
     public TraceReport describe(
+            ActionDomain domain,
             UUID task,
             UUID current,
             EvidenceGraph graph,

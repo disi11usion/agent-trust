@@ -1,0 +1,93 @@
+package com.agenttrust.scheduling;
+
+import static com.agenttrust.evidence.Evidence.*;
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.Source.*;
+import static com.agenttrust.evidence.EvidenceRecorder.Ref;
+
+import com.agenttrust.evidence.Evidence;
+import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.runtime.TracedInvocations;
+import com.agenttrust.shared.Telemetry;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Calendar lookups per attendee, a scheduler that picks a slot, and a booking agent that proposes it. */
+public final class SchedulingAgents {
+    /** One attendee's free/busy query. */
+    public record Lookup(String attendee) {}
+
+    /** The calendar's answer: busy ranges as "HH:MM-HH:MM" joined by commas. */
+    public record Availability(Lookup query, String busy) {}
+
+    private final TracedInvocations calls;
+    private final EvidenceRecorder writer;
+
+    public SchedulingAgents(EvidenceRecorder writer, Telemetry telemetry, long timeoutMillis) {
+        this.calls = new TracedInvocations(writer, telemetry, timeoutMillis);
+        this.writer = writer;
+    }
+
+    /** Looks up every confirmed attendee in parallel; returns RETURN or FAILURE events in attendee order. */
+    public List<Evidence> lookup(Evidence authorization, Function<Lookup, Availability> calendar) {
+        var started = new ArrayList<TracedInvocations.Call<Lookup>>();
+        for (var attendee : authorization.output().get("attendees").split(",")) {
+            var start = writer.accept(
+                    "CalendarAgent-" + attendee,
+                    "LOOKUP",
+                    authorization,
+                    Map.of("attendee", attendee, "tool", "calendar_freebusy"));
+            started.add(new TracedInvocations.Call<>(start, new Lookup(attendee)));
+        }
+        return calls.parallel(started, calendar, this::record);
+    }
+
+    private Evidence record(Evidence start, Lookup query, Availability result) {
+        if (!query.equals(result.query())) return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
+        try {
+            Slots.parse(result.busy());
+        } catch (RuntimeException malformed) {
+            return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
+        }
+        var ingest =
+                writer.step(INGEST, start, Map.of("attendee", query.attendee(), "busy", result.busy()), TRUSTED_TOOL);
+        return writer.step(RETURN, ingest, ingest.output(), DERIVED, new Ref(Relation.DATA, ingest));
+    }
+
+    /**
+     * The scheduler decides on a slot from the availability it was given. {@code choose} receives the busy lists
+     * it may use and returns the slot start; the decision records each used lookup as a DECISION input.
+     */
+    public Evidence schedule(Evidence authorization, List<Evidence> used, Function<List<String>, String> choose) {
+        var ids = used.stream().map(e -> e.id().toString()).collect(Collectors.joining(","));
+        var start = writer.accept("SchedulerAgent", "SCHEDULE", authorization, Map.of("lookupIds", ids));
+        var scope = authorization.output();
+        int minutes = Integer.parseInt(scope.get("durationMinutes"));
+        var slotStart = java.time.LocalTime.parse(
+                choose.apply(used.stream().map(e -> e.output().get("busy")).toList()));
+        var refs = used.stream().map(e -> new Ref(Relation.DECISION, e)).toArray(Ref[]::new);
+        var decision = writer.step(
+                DECISION,
+                start,
+                Map.of(
+                        "attendees", scope.get("attendees"),
+                        "durationMinutes", scope.get("durationMinutes"),
+                        "start", slotStart.toString(),
+                        "end", slotStart.plusMinutes(minutes).toString()),
+                AGENT_GENERATED,
+                refs);
+        return writer.step(RETURN, decision, decision.output(), DERIVED, new Ref(Relation.DATA, decision));
+    }
+
+    /** The booking agent turns the scheduler's result into a side-effect request for the gateway. */
+    public Evidence propose(Evidence scheduled) {
+        var args = new HashMap<String, String>();
+        for (var field : SchedulingDomain.REQUEST_FIELDS)
+            args.put(field, scheduled.output().get(field));
+        args.put("sourceId", scheduled.id().toString());
+        var start = writer.accept("BookingAgent", "BOOK_MEETING", scheduled, args);
+        return writer.step(
+                EXEC_REQ, start, Map.copyOf(scheduled.output()), AGENT_GENERATED, new Ref(Relation.DATA, scheduled));
+    }
+}

@@ -10,6 +10,8 @@
 |RECON-04|统一快照、采购检查分离、字段多跳与前缀隔离|完成|
 |UI-05|检查器、可信前缀、金额及污染来源导航|完成|
 |QA-06|真库、重启、并发、Chrome、性能、文档|完成|
+|DOMAIN-07|ActionDomain 接口、采购实现、通用并行调用（[ADR 0007](docs/adr/0007-action-domain.md)）|完成|
+|DOMAIN-08|网关 Executor、V4 领域中立意图与授权、第二个领域 scheduling-v1（[ADR 0008](docs/adr/0008-domain-neutral-gateway.md)）|完成，[实测](docs/testing/TEST_STRATEGY.md#阶段-3--领域中立网关与第二个领域2026-12-17)|
 
 延续 AUTH-001、PAY-001、CRYPTO-002 的锁、幂等和历史证明。未提交调用的崩溃恢复和外部防回滚锚点留在[路线图](ROADMAP.md)。
 

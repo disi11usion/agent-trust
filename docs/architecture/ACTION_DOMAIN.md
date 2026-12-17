@@ -1,29 +1,55 @@
 # 领域插件 ActionDomain
 
-核心只负责采集、签名、验签、重建和网关裁决，不认识"商品""商户""付款"。一次重建出的调用链有什么业务含义，由领域插件说明。采购是第一个实现，见 [ProcurementDomain](../../backend/src/main/java/com/agenttrust/procurement/ProcurementDomain.java)。
+核心只负责采集、签名、验签、重建和网关裁决，不认识"商品""会议""付款"。一次重建出的调用链有什么业务含义，由领域插件说明。目前有两个实现：
+
+- [ProcurementDomain](../../backend/src/main/java/com/agenttrust/procurement/ProcurementDomain.java)（`procurement-v1`）：比价、下单、付款，工作台演示的就是它。
+- [SchedulingDomain](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingDomain.java)（`scheduling-v1`）：查询每位参会人的日程，选最早的共同空闲时段并预订。它没有金额、没有后续请求、也没有补充确认，用来证明抽象不依赖采购。目前只有后端服务和集成测试，没有接入工作台和 HTTP 接口。
+
+## 按任务选择领域
+
+任务创建时在 tasks.domain_id 记录领域标识。[DomainRegistry](../../backend/src/main/java/com/agenttrust/domain/DomainRegistry.java) 收集所有 ActionDomain Bean，按标识查找。验签、重建、评估、执行核对和网关都按任务取领域，不再假设全局只有一个。
+
+领域标识签入每个检查点。EvidenceVerifier 按任务行上的标识验签，所以一条 `scheduling-v1` 证据拿 `procurement-v1` 去验会失败，改 tasks.domain_id 也不能把证据挪到另一套规则下。采购保持 `procurement-v1`，重构前的签名不受影响。
 
 ## 接口
 
-[ActionDomain](../../backend/src/main/java/com/agenttrust/domain/ActionDomain.java) 的每个方法对应核心里原先写死采购逻辑的一处。
+[ActionDomain](../../backend/src/main/java/com/agenttrust/domain/ActionDomain.java) 的方法分三组。
 
-| 方法 | 用在哪里 | 采购的实现 |
+|方法|用在哪里|采购|会议排期|
+|---|---|---|---|
+|intent(request)|提交时解析原文，确认和重建时再解析比对|模板匹配出商户、预算|模板匹配出参会人、时长|
+|approvedIntent(request, candidate)|REQUIRE_APPROVAL 之后的替换授权|"合理就行"下单后以到手价为预算|不支持，返回空|
+|authorizationScope(...)|AUTHORIZE 签入的快照，重建时重算比对|与 V1～V3 逐字段一致|平台字段加 limits|
+|evidenceProfile()|签名域标识、免授权动作|PLAN 免授权，CREATE_ORDER 可先提议|无|
+|sideEffectActions()|评估时哪些申请必须过网关|CREATE_ORDER、PAY|BOOK_MEETING|
+|roleAction(agentId)|核对委托|PlannerAgent→PLAN 等|CalendarAgent-*→LOOKUP 等|
+|requestFields()|审批后复核、报告预览|productId、merchantId、amountMinor 等 6 项|attendees、durationMinutes、start、end|
+|checkEvidence(...)|重建时的领域完整性|报价来源、遗漏报价、非最低价|日程来源、遗漏参会人、时段冲突、非最早|
+|lineage(...)|字段来源|金额 = 价格 + 运费 − 优惠|start 须在所有输入中空闲，end = start + 时长|
+|checkRequest(...)|逐个因果申请的策略|商品、币种、数量、收款方、预算|参会人、时长、时间窗|
+|approvalReason(...)|合法但需确认|无预算的下单|无|
+|executor()|网关放行后写副作用|见下|见下|
+|ledger(taskId)|ExecutionCheck 只读对账|订单与模拟付款逐条配对|预订行配对|
+
+## 执行路径
+
+[CriticalGateway](../../backend/src/main/java/com/agenttrust/gateway/CriticalGateway.java) 负责与业务无关的部分：从签名证据重建请求、评估、过期与撤销、授权锁、写裁决和签名 VERDICT、事务内状态迁移和已完成请求的重放。真正写什么交给领域的 [Executor](../../backend/src/main/java/com/agenttrust/gateway/Executor.java)：
+
+|方法|采购|会议排期|
 |---|---|---|
-| evidenceProfile() | 签名检查点中的域标识；哪些动作无需授权即可受理 | 标识 procurement-v1；PLAN 不需授权；CREATE_ORDER 可先提议、再由网关裁决 |
-| sideEffectActions() | 评估时判断哪些执行申请需要授权 | CREATE_ORDER、PAY |
-| roleAction(agentId) | 评估时核对委托：角色只能拿到自己的动作 | PlannerAgent 对 PLAN，SearchAgent-X 对 SEARCH，依此类推 |
-| requestFields() | 审批后复核：已批准的申请字段不能变 | productId、merchantId、amountMinor、currency、quantity、payee |
-| checkEvidence(...) | 重建时的领域完整性规则 | 报价来源、有效计划、比价输入、遗漏报价、非最低价 |
-| lineage(...) | 重建时恢复字段来源 | 复制字段、金额 = 价格 + 运费 − 优惠、外部收款方来源 |
-| checkRequest(...) | 评估每个因果链上的执行申请 | 商品、币种、数量与授权一致；收款方等于商户；金额不超预算 |
-| approvalReason(...) | 合法但仍需用户确认的申请 | "合理就行"类请求的下单需要确认 |
-| ledger(taskId) | 只读核对副作用台账，供 ExecutionCheck 判断是否已提交 | 订单表与模拟付款表逐条配对 |
+|stage(action)|CREATE_ORDER 为 INLINE，PAY 为 FOLLOW_UP|BOOK_MEETING 为 INLINE|
+|precondition(request)|PAY 的锁定订单仍须与请求一致，否则 LOCK_MISMATCH|无|
+|commit(...)|写订单或模拟付款|写预订|
+|resourceField(action)|orderId / receipt|bookingId|
+|next(...)|下单后提议付款|无，任务直接完成|
 
-## 兼容性
-
-检查点签名包含 evidenceProfile().id()。采购的标识保持 procurement-v1，所以重构前已签的历史仍可验证。任何领域上线后都不能再改它的标识，否则已有签名全部失效。
+INLINE 请求在确认流程内提议并立即裁决；FOLLOW_UP 请求留给用户触发（`/api/events/{id}/execute`），提交后任务完成，重复触发从台账重放。通用步骤（提交、首次确认、执行、撤销）在 [TaskWorkflow](../../backend/src/main/java/com/agenttrust/workflow/TaskWorkflow.java)，领域服务只负责在确认与网关之间运行自己的 Agent。
 
 ## 新增一个领域
 
-1. 实现 ActionDomain，并注册为 Spring Bean。目前同一时间只装配一个领域；多领域需要先在任务上记录领域标识，按任务选择插件。
-2. 用 runtime 包的 TracedInvocations 记录并行工具调用，领域只需写结果校验和 INGEST/RETURN 的记录方式，参见 ProcurementAgents。
-3. 执行路径（CriticalGateway 下单、付款）和意图、授权表还未插件化，新领域暂时需要自己的执行服务。
+1. 实现 ActionDomain 并注册为 Spring Bean，选一个永不更改的标识。
+2. 写一个追加迁移：为该标识加按领域生效的 CHECK（参照 V5），以及自己的台账表，台账用外键绑定 `policy_decisions(task_id, id, action, decision)`。
+3. 用 runtime 包的 TracedInvocations 记录并行工具调用，参照 ProcurementAgents、SchedulingAgents。
+4. 写一个领域服务：`workflow.submit` → `workflow.confirm` → 运行 Agent → `gateway.enter`。
+
+已知限制：Outcome 的 `paymentRequestId`、`receipt` 字段名沿用采购命名，实际含义是"后续请求"和"台账资源"；工作台仍只展示采购；历史列表的"已付款"标记仍直接查 mock_payments。
