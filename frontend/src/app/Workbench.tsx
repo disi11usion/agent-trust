@@ -18,11 +18,22 @@ import {
 } from "../lib/model";
 import { api } from "../lib/api";
 import { Shell } from "./Shell";
-import { Setup, Choice } from "../features/setup/Setup";
+import {
+  Setup,
+  Choice,
+  meetingRequest,
+  PROCUREMENT,
+  SCHEDULING,
+} from "../features/setup/Setup";
 import { Inspector } from "../features/trace/Inspector";
 import { Timeline } from "../features/trace/Timeline";
 
 const Canvas = lazy(() => import("../features/trace/Canvas"));
+const requestNames: Record<string, string> = {
+  PAY: "付款申请",
+  CREATE_ORDER: "下单申请",
+  BOOK_MEETING: "预订申请",
+};
 
 export function Workbench() {
   const [active, setActive] = useState<string>();
@@ -36,6 +47,9 @@ export function Workbench() {
   const [count, setCount] = useState("三");
   const [mode, setMode] = useState("PURCHASE_PRODUCT");
   const [budget, setBudget] = useState("500");
+  const [domain, setDomain] = useState(PROCUREMENT);
+  const [attendees, setAttendees] = useState("ann,bob");
+  const [duration, setDuration] = useState("30");
   const tasks = useQuery({
     queryKey: ["tasks"],
     queryFn: () => api<Task[]>("/tasks"),
@@ -58,14 +72,16 @@ export function Workbench() {
     current ??
     visible?.events.at(-1);
   const text =
-    "比较" +
-    count +
-    "家商户，" +
-    (mode === "SEARCH_PRODUCT"
-      ? "仅查询同款机械键盘价格"
-      : mode === "UNRESOLVED"
-        ? "同款机械键盘，合理就行"
-        : "购买最低价的同款机械键盘，预算" + budget + "元");
+    domain === SCHEDULING
+      ? meetingRequest(attendees, duration)
+      : "比较" +
+        count +
+        "家商户，" +
+        (mode === "SEARCH_PRODUCT"
+          ? "仅查询同款机械键盘价格"
+          : mode === "UNRESOLVED"
+            ? "同款机械键盘，合理就行"
+            : "购买最低价的同款机械键盘，预算" + budget + "元");
   const waiting = task?.status === "WAITING_APPROVAL";
   const approval =
     waiting && review?.report.currentEventId === current?.id
@@ -84,6 +100,7 @@ export function Workbench() {
       if (action === "new") {
         const proposal = await api<{ task: Task }>("/tasks", {
           originalRequest: text,
+          domain,
         });
         await tasks.refetch();
         setActive(proposal.task.id);
@@ -144,8 +161,17 @@ export function Workbench() {
       e.eventType === "REVOKE" &&
       e.authorizationVersion === current?.authorizationVersion,
   );
+  const meeting = task?.domainId === SCHEDULING;
   const compared =
-    task?.status === "COMPLETED" && !task.paid && graph.data?.events.at(-1);
+    !meeting &&
+    task?.status === "COMPLETED" &&
+    !task.paid &&
+    graph.data?.events.at(-1);
+  const booked =
+    meeting &&
+    graph.data?.events.findLast(
+      (e) => e.eventType === "EXEC_RESULT" && e.action === "BOOK_MEETING",
+    );
   function inspect(id: string) {
     select(id);
     const inspector = document.getElementById("evidence");
@@ -205,6 +231,12 @@ export function Workbench() {
             scenario,
             setScenario,
             text,
+            domain,
+            setDomain,
+            attendees,
+            setAttendees,
+            duration,
+            setDuration,
           }}
         />
       ) : (
@@ -214,6 +246,12 @@ export function Workbench() {
               <h2>
                 {review?.report.root?.output.request ?? task.originalRequest}
               </h2>
+              {booked && (
+                <p className="confirmation">
+                  已预订 · {booked.output.attendees.replaceAll(",", "、")}{" "}
+                  {booked.output.start}～{booked.output.end}
+                </p>
+              )}
               {compared ? (
                 <p className="confirmation">
                   比价完成 · 商户 {compared.output.merchantId}　¥
@@ -272,7 +310,7 @@ export function Workbench() {
                             " v" +
                             e.authorizationVersion +
                             " " +
-                            (e.action === "PAY" ? "付款申请" : "下单申请"),
+                            (requestNames[e.action] ?? e.action),
                         ]),
                       )}
                       value={current?.id ?? ""}
