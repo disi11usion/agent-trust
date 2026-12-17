@@ -1,7 +1,7 @@
 package com.agenttrust.trace;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
@@ -10,8 +10,8 @@ import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.gateway.DecisionRepository;
 import com.agenttrust.gateway.Verdict;
-import com.agenttrust.procurement.ProcurementRuntime;
 import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
 import java.time.Instant;
@@ -58,7 +58,7 @@ class AuthorizationIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
-    private CriticalGateway.Outcome run(String text, ProcurementRuntime.Inputs inputs) {
+    private CriticalGateway.Outcome run(String text, Scenario inputs) {
         var proposal = service.submit(user, text);
         assertThat(proposal.actions()).containsExactly("SEARCH", "COMPARE");
         assertThat(proposal.intent().maximumBudget()).isNull();
@@ -123,9 +123,9 @@ class AuthorizationIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"MISSING_B", "OMIT_B", "WRONG_CHOICE"})
-    void hardFailuresOverrideApproval(ProcurementRuntime.Inputs inputs) {
+    void hardFailuresOverrideApproval(Scenario inputs) {
         var result = run(AMBIGUOUS, inputs);
         assertThat(result.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThatThrownBy(() -> approve(result)).isInstanceOf(ResponseStatusException.class);

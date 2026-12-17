@@ -1,6 +1,6 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.evidence.Evidence;
@@ -9,8 +9,8 @@ import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.EvidenceVerifier;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.gateway.Verdict;
-import com.agenttrust.procurement.ProcurementRuntime;
 import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.procurement.demo.Scenario;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -52,7 +52,7 @@ class TraceIntegrationTest {
 
     private final String user = UUID.randomUUID().toString();
 
-    private CriticalGateway.Outcome run(ProcurementRuntime.Inputs inputs) {
+    private CriticalGateway.Outcome run(Scenario inputs) {
         var task = service.submit(user, "比较三家商户，购买最低价的同款机械键盘，预算500元").task();
         return service.confirm(task.id(), user, 1, inputs);
     }
@@ -114,9 +114,9 @@ class TraceIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"STANDARD", "RETRY_A", "OUT_OF_STOCK"})
-    void rebuildsPaymentAndLineageWithoutSideEffects(ProcurementRuntime.Inputs inputs) {
+    void rebuildsPaymentAndLineageWithoutSideEffects(Scenario inputs) {
         var result = run(inputs);
         var request = result.paymentRequestId();
         var before = traces.review(request, user).report();
@@ -144,9 +144,9 @@ class TraceIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"EXTERNAL_PAYEE", "PRICE_UP", "PRICE_DOWN"})
-    void unverifiedOrChangedPaymentIsBlocked(ProcurementRuntime.Inputs inputs) {
+    void unverifiedOrChangedPaymentIsBlocked(Scenario inputs) {
         var result = run(inputs);
         var payment = service.execute(result.paymentRequestId(), user);
         assertThat(payment.assessment().decision()).isEqualTo(Verdict.DENY);

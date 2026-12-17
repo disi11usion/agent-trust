@@ -3,6 +3,7 @@ package com.agenttrust.trace;
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.authorization.Intent;
 import com.agenttrust.authorization.Proposal;
+import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceRepository;
@@ -12,7 +13,6 @@ import com.agenttrust.gateway.Decision;
 import com.agenttrust.gateway.DecisionRepository;
 import com.agenttrust.gateway.ExecutionCheck;
 import com.agenttrust.gateway.Verdict;
-import com.agenttrust.procurement.LedgerRepository;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.Task;
 import com.agenttrust.task.TaskRepository;
@@ -29,7 +29,7 @@ public class TraceService {
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final DecisionRepository decisionStore;
-    private final LedgerRepository ledger;
+    private final ActionDomain domain;
     private final EvidenceRepository store;
     private final TraceReconstructor reconstructor;
     private final EvidenceVerifier verifier;
@@ -40,7 +40,7 @@ public class TraceService {
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             DecisionRepository decisionStore,
-            LedgerRepository ledger,
+            ActionDomain domain,
             EvidenceRepository store,
             TraceReconstructor reconstructor,
             EvidenceVerifier verifier,
@@ -49,7 +49,7 @@ public class TraceService {
         this.tasks = tasks;
         this.authorizations = authorizations;
         this.decisionStore = decisionStore;
-        this.ledger = ledger;
+        this.domain = domain;
         this.store = store;
         this.reconstructor = reconstructor;
         this.verifier = verifier;
@@ -92,8 +92,7 @@ public class TraceService {
                 .findFirst()
                 .orElse(null);
         var execution = snapshot.trusted()
-                ? ExecutionCheck.verify(
-                        snapshot.full(), id, decisions, ledger.orders(task.id()), ledger.payments(task.id()))
+                ? ExecutionCheck.verify(snapshot.full(), id, decisions, domain.ledger(task.id()))
                 : ExecutionCheck.unknown(snapshot.issue());
         var verdict = snapshot.trusted() ? snapshot.full().nodes.get(execution.verdictId()) : null;
         var status = snapshot.trusted() && verdict == null && decision == null
@@ -217,10 +216,10 @@ public class TraceService {
                 || !grant.snapshot(intent, candidate).equals(auth.output())) {
             return Assessment.deny("SNAPSHOT_MISMATCH");
         }
-        var assessment = Assessment.evaluate(report);
+        var assessment = Assessment.evaluate(report, domain);
         if (candidate != null && assessment.decision() == Verdict.ALLOW) {
             var values = report.current().output();
-            for (String field : ParameterLineage.FIELDS) {
+            for (String field : domain.requestFields()) {
                 if (!Objects.equals(candidate.output().get(field), values.get(field))) {
                     String reason = "APPROVED_PARAMETERS_CHANGED";
                     var finding = new TraceReport.Finding(

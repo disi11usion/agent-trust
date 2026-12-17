@@ -116,7 +116,7 @@ public record Evidence(
                 inputs);
     }
 
-    public String checkpoint(String hash, String history, String authHash, String signer) {
+    public String checkpoint(String hash, String history, String authHash, String signer, String profile) {
         return Canonical.hash(
                 domain(),
                 schemaVersion,
@@ -132,7 +132,7 @@ public record Evidence(
                 history,
                 action,
                 requestHash(),
-                "procurement-v1",
+                profile,
                 signer,
                 occurredAt);
     }

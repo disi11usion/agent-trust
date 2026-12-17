@@ -9,9 +9,11 @@ import org.springframework.stereotype.Component;
 @Component
 public final class EvidenceVerifier {
     private final PlatformKeys keys;
+    private final EvidenceProfile profile;
 
-    public EvidenceVerifier(PlatformKeys keys) {
+    public EvidenceVerifier(PlatformKeys keys, EvidenceProfile profile) {
         this.keys = keys;
+        this.profile = profile;
     }
 
     public record Integrity(
@@ -56,7 +58,7 @@ public final class EvidenceVerifier {
         String authorization = null;
         for (var e : graph.nodes.values()) {
             if (e.eventType() == AUTHORIZE) authorization = e.eventHash();
-            String signed = e.checkpoint(e.eventHash(), e.historyHash(), authorization, e.keyId());
+            String signed = e.checkpoint(e.eventHash(), e.historyHash(), authorization, e.keyId(), profile.id());
             if (!keys.verify(e.keyId(), signed, e.signature())) {
                 signatures = false;
                 issues.add("SIGNATURE:" + e.id());

@@ -9,7 +9,7 @@
 以下源码主要位于 [evidence 功能包](../../backend/src/main/java/com/agenttrust/evidence)。
 
 1. TraceController.submit 创建随机访问令牌，ProcurementService.submit 解析有限模板，保存原文与 ROOT。调用 confirm 时锁任务、验证 ROOT、核对主体，再签发 AUTHORIZE。明确的动作和预算此时才生效。
-2. ProcurementRuntime.proposeOrder 先委托 Planner。TracedInvocations.search 给每个商户创建独立 DELEGATE 和 ACCEPT，生成 AgentTraceContext 并传入虚拟线程。回传时比较上下文，原线程写 INGEST 与 RETURN。并行计算不共享事务连接。这里的角色是平台内逻辑角色，不能用来运行恶意插件。
+2. ScenarioRuntime.proposeOrder 先委托 Planner。ProcurementAgents.search 经 TracedInvocations.parallel 给每个商户创建独立 DELEGATE 和 ACCEPT，生成 AgentTraceContext 并传入虚拟线程。回传时比较上下文，原线程写 INGEST 与 RETURN。并行计算不共享事务连接。这里的角色是平台内逻辑角色，不能用来运行恶意插件。
 3. EvidenceRecorder.append 组合父指针、额外边和结构化输出。先计算节点摘要，再计算滚动历史，最后签发检查点。从 Flyway V2 开始，每条新采集的事件同时是签名检查点。存储由 EvidenceRepository.append 完成，下面是核心逻辑。
 
 ```java

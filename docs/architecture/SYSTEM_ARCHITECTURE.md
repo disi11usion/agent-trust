@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TD
     U[持有者与原始请求] --> S[ProcurementService 任务锁与事务]
-    S --> R[ProcurementRuntime 模拟选择]
+    S --> R[ScenarioRuntime 模拟选择]
     R --> B[TracedInvocations 调用与上下文]
     B --> W[EvidenceRecorder 摘要与签名]
     W --> DB[(PostgreSQL)]
@@ -35,20 +35,22 @@ flowchart TD
 
 ## 包结构
 
-后端按功能分包，同属一个模块化单体。依赖方向大体为 web → procurement → gateway → trace → evidence。
+后端按功能分包，同属一个模块化单体。核心（evidence、trace、gateway、runtime）不认识任何具体业务，业务规则通过 [ActionDomain](ACTION_DOMAIN.md) 接口接入，采购是第一个实现。
 
 | 包 | 职责 | 主要类 |
 |---|---|---|
-| evidence | 证据格式、规范编码、签名、持久化、建图与验签 | Evidence, Canonical, PlatformKeys, EvidenceRecorder, EvidenceRepository, EvidenceGraph, EvidenceVerifier, AgentTraceContext |
-| trace | 按目标申请重建前缀、参数血缘与报告，只读 | TraceService, TraceReconstructor, ParameterLineage, TraceReport |
-| gateway | 历史判断、执行网关、裁决落库与后续结果核对 | CriticalGateway, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
+| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceRepository, EvidenceGraph, EvidenceVerifier, AgentTraceContext |
+| trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, TraceReconstructor, ParameterLineage, TraceReport |
+| gateway | 历史判断、执行网关、裁决落库与通用执行核对 | CriticalGateway, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
+| domain | 领域插件接口与装配 | ActionDomain, DomainConfiguration |
+| runtime | 通用的受追踪并行调用：超时、异常、重试 | TracedInvocations |
 | authorization | 意图、授权版本与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
-| runtime | 受追踪的智能体调用、并行、超时与重试 | TracedInvocations |
-| procurement | 采购领域：模拟流程、采购证据检查、订单与模拟付款台账 | ProcurementService, ProcurementRuntime, ProcurementEvidenceChecks, LedgerRepository |
+| procurement | 采购领域实现：智能体、证据规则、血缘规则、请求策略、订单与付款台账 | ProcurementDomain, ProcurementAgents, ProcurementEvidenceChecks, ProcurementLineage, ProcurementLedger, ProcurementService, LedgerRepository |
+| procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
 | shared | 异常映射、冲突守卫与可选遥测 | ApiExceptionHandler, Preconditions, Telemetry |
 
-已知的反向依赖都是采购特化点，留待领域插件化时移除：trace 调用 ProcurementEvidenceChecks，gateway 在下单成功后调用 ProcurementRuntime 发起付款提议，authorization 中的 Intent 与 Grant 仍写死采购字段。
+仍未插件化的部分：CriticalGateway 的执行路径（下单、付款、锁单核对和下单后发起付款提议）直接使用采购台账；authorization 中的 Intent 与 Grant 以及 user_intents、authorizations 表仍写死采购字段。两者计划随数据库泛化一起处理。
 
 前端同样按功能组织：app 为外壳与工作台编排，lib 为 API 客户端与视图模型，features/setup 为任务配置表单，features/trace 为调用图、时间线和检查器。

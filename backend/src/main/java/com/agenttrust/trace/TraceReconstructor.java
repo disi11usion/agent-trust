@@ -4,10 +4,10 @@ import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 
+import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceVerifier;
-import com.agenttrust.procurement.ProcurementEvidenceChecks;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -16,9 +16,11 @@ import org.springframework.stereotype.Component;
 @Component
 public final class TraceReconstructor {
     private final EvidenceVerifier verifier;
+    private final ActionDomain domain;
 
-    public TraceReconstructor(EvidenceVerifier verifier) {
+    public TraceReconstructor(EvidenceVerifier verifier, ActionDomain domain) {
         this.verifier = verifier;
+        this.domain = domain;
     }
 
     public TraceReport reconstruct(UUID task, UUID current, List<Evidence> timeline, List<Edge> edges) {
@@ -59,9 +61,9 @@ public final class TraceReconstructor {
         if (auth == null) required.add("AUTHORIZE");
         Map<String, List<UUID>> paths = Map.of();
         if (integrity.trusted() && required.isEmpty()) {
-            ProcurementEvidenceChecks.check(graph, auth, required, findings);
+            domain.checkEvidence(graph, auth, required, findings);
             milestone.accept("branches");
-            lineage = ParameterLineage.recover(graph, auth, request);
+            lineage = domain.lineage(graph, auth, request);
             for (var item : lineage) {
                 if (item.sources().isEmpty()) required.add("SOURCE:" + item.field());
                 if (item.verification() != Verification.VERIFIED) {
