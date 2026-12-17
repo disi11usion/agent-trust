@@ -6,11 +6,11 @@
 
 ## 代码路线
 
-- [Setup](../../frontend/src/Setup.tsx) 用 RadioGroup、TextField 和 InputGroup 控制任务条件。只接受正整数元的模板，授权内容由用户确认。键盘插图为装饰，已从辅助技术中隐藏。
-- [main](../../frontend/src/main.tsx) 通过 TanStack Query 请求任务和图。重建调用 POST /api/events/{id}/reconstruct，执行付款使用独立接口。切换任务或申请时清空上一份报告。
-- [model](../../frontend/src/model.ts) 按后端报告投影图。切换因果子图时同时移除集合外的节点和悬空边。[Canvas](../../frontend/src/Canvas.tsx) 按层布局，长边从外侧绕行。复杂图仍需平移缩放。
-- [Inspector](../../frontend/src/Inspector.tsx) 使用 Map 将 ID 映射到事件。沿金额来源逆向点选时，[Timeline](../../frontend/src/Timeline.tsx) 将所选事件滚动到可见区域。输入输出、签名摘要可按需展开。
-- [Shell](../../frontend/src/Shell.tsx) 在窄屏使用 Drawer，在桌面使用独立任务栏。HeroUI 的 Select 用 value 和 onChange 管理选择，交互测试定位 option，避免假设底层是原生 select。
+- [Setup](../../frontend/src/features/setup/Setup.tsx) 用 RadioGroup、TextField 和 InputGroup 控制任务条件。只接受正整数元的模板，授权内容由用户确认。键盘插图为装饰，已从辅助技术中隐藏。
+- [Workbench](../../frontend/src/app/Workbench.tsx) 通过 TanStack Query 请求任务和图。重建调用 POST /api/events/{id}/reconstruct，执行付款使用独立接口。切换任务或申请时清空上一份报告。
+- [model](../../frontend/src/lib/model.ts) 按后端报告投影图。切换因果子图时同时移除集合外的节点和悬空边。[Canvas](../../frontend/src/features/trace/Canvas.tsx) 按层布局，长边从外侧绕行。复杂图仍需平移缩放。
+- [Inspector](../../frontend/src/features/trace/Inspector.tsx) 使用 Map 将 ID 映射到事件。沿金额来源逆向点选时，[Timeline](../../frontend/src/features/trace/Timeline.tsx) 将所选事件滚动到可见区域。输入输出、签名摘要可按需展开。
+- [Shell](../../frontend/src/app/Shell.tsx) 在窄屏使用 Drawer，在桌面使用独立任务栏。HeroUI 的 Select 用 value 和 onChange 管理选择，交互测试定位 option，避免假设底层是原生 select。
 
 持久化和事务边界保持在后端。TraceService.review 从 PostgreSQL 一致快照读证据，CriticalGateway.enter 独立做执行前核验。前端不新增 SQL 或修改判定。
 

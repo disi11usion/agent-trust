@@ -17,7 +17,7 @@ ORDER BY e.event_no LIMIT 1025
 
 ## 在内存中重建和验证
 
-[EvidenceGraph](../../backend/src/main/java/com/agenttrust/trace/EvidenceGraph.java) 用 Map 索引节点与入边，用 Queue 反查，用 Set 防止共享祖先重复展开。与单纯记录 visited 相比，额外验证每条依赖的事件序号严格下降，才能拒绝环。不同执行实例允许有相同角色名称。节点和边在遍历中各处理常数次，复杂度 O(V+E)，依赖哈希的稳定排序另计。
+[EvidenceGraph](../../backend/src/main/java/com/agenttrust/evidence/EvidenceGraph.java) 用 Map 索引节点与入边，用 Queue 反查，用 Set 防止共享祖先重复展开。与单纯记录 visited 相比，额外验证每条依赖的事件序号严格下降，才能拒绝环。不同执行实例允许有相同角色名称。节点和边在遍历中各处理常数次，复杂度 O(V+E)，依赖哈希的稳定排序另计。
 
 EvidenceVerifier 依次验证正文、依赖、顺序前缀和签名。ProcurementEvidenceChecks.compare 从授权的 required 而非已采用的边生成必要商户集合。合格的 INGEST 存在但没有匹配的 RETURN → DECISION 引用，输出 DECISION_INPUT:B。若根本没有报价则输出 QUOTE:B。前者可以定位遗漏发生在比较步骤，后者不能凭空断言某个 Agent 故意遗漏。
 

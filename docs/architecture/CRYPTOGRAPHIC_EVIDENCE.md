@@ -2,11 +2,11 @@
 
 ## 编码
 
-[Canonical.java](../../backend/src/main/java/com/agenttrust/trace/Canonical.java) 定义项目私有二进制格式 AgentTrust/1。不是 JSON 标准签名格式。按 DataOutputStream 大端编码，前置域字符串和字段列表。标签 0 到 8 依次为 null、字符串、UUID、long、int、时间、枚举、映射、列表。字符串为 UTF-8，长度用 32 位字节数。UUID 为高低两个 64 位字。时间为 epoch 秒及微秒，拒绝更高精度。枚举编码名字。列表与映射前置元素数，扁平字符串键按 Java 字符串自然序排序，集合型依赖按各引用摘要的十六进制字典序排序。拒绝浮点和未知字段类型。数据库 JSONB 的输入输出只接受字符串值，金额以整数分表示。
+[Canonical.java](../../backend/src/main/java/com/agenttrust/evidence/Canonical.java) 定义项目私有二进制格式 AgentTrust/1。不是 JSON 标准签名格式。按 DataOutputStream 大端编码，前置域字符串和字段列表。标签 0 到 8 依次为 null、字符串、UUID、long、int、时间、枚举、映射、列表。字符串为 UTF-8，长度用 32 位字节数。UUID 为高低两个 64 位字。时间为 epoch 秒及微秒，拒绝更高精度。枚举编码名字。列表与映射前置元素数，扁平字符串键按 Java 字符串自然序排序，集合型依赖按各引用摘要的十六进制字典序排序。拒绝浮点和未知字段类型。数据库 JSONB 的输入输出只接受字符串值，金额以整数分表示。
 
 ## 绑定与验证
 
-以 [Evidence.java](../../backend/src/main/java/com/agenttrust/trace/Evidence.java) 的固定参数顺序为准。H 为带域的 SHA-256，结果为小写十六进制字符串。以下是简化伪代码。
+以 [Evidence.java](../../backend/src/main/java/com/agenttrust/evidence/Evidence.java) 的固定参数顺序为准。H 为带域的 SHA-256，结果为小写十六进制字符串。以下是简化伪代码。
 
 ```text
 dep = H("dependency", kind, upstreamId, upstream.eventHash)

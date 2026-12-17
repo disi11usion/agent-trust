@@ -2,13 +2,13 @@
 
 ## 从选择错误到拒绝
 
-[Assessment.evaluate](../../backend/src/main/java/com/agenttrust/trace/Assessment.java) 消费 TraceReport，检查已验证事实、委托动作、商品、数量、预算、来源与收款方。相同的 486 元候选，B 为 498 时最低价是 A，B 为 459 时错选 A。第一次明确违规属于 Comparison 的 DECISION。最终拦截点是 CREATE_ORDER，不能生成非法订单后再演示付款。
+[Assessment.evaluate](../../backend/src/main/java/com/agenttrust/gateway/Assessment.java) 消费 TraceReport，检查已验证事实、委托动作、商品、数量、预算、来源与收款方。相同的 486 元候选，B 为 498 时最低价是 A，B 为 459 时错选 A。第一次明确违规属于 Comparison 的 DECISION。最终拦截点是 CREATE_ORDER，不能生成非法订单后再演示付款。
 
 模板覆盖预算购买、仅查询和待澄清。动作相交针对各自实际委托路径。若把 Search 和 Payment 角色能力求交，合法付款反而无法通过。单次[待审批重验](07-authorization.md) 已支持，多级委托尚未实现。
 
 ## 事务边界
 
-从 [ProcurementService.execute](../../backend/src/main/java/com/agenttrust/trace/ProcurementService.java) 进入 Spring 代理，锁任务后调用 CriticalGateway.enter。MANDATORY 确保网关加入已有事务。任务行已存在，首次付款时也能取得排他锁。授权读取最终检查数据库时钟，撤销共用任务锁。数据库 READ COMMITTED 下，等待者获得锁后才能看见已提交回执。
+从 [ProcurementService.execute](../../backend/src/main/java/com/agenttrust/procurement/ProcurementService.java) 进入 Spring 代理，锁任务后调用 CriticalGateway.enter。MANDATORY 确保网关加入已有事务。任务行已存在，首次付款时也能取得排他锁。授权读取最终检查数据库时钟，撤销共用任务锁。数据库 READ COMMITTED 下，等待者获得锁后才能看见已提交回执。
 
 ```sql
 SELECT id,user_id,original_request,status FROM tasks
@@ -19,7 +19,7 @@ WHERE id=:task AND user_id=:user FOR UPDATE
 
 ## 工作台如何复查
 
-[main.tsx](../../frontend/src/main.tsx) 按任务查历史，再按选中事件调用只读重建。旧裁决、历史快照重验、当前授权分栏展示。前端不签名、不决定结果。[model.ts](../../frontend/src/model.ts) 依据后端 causalNodes 和 typed edges 投影视图，默认按 delegationId 折叠，点击时间线可查看每条事实。布局按依赖层级排布，跨层边绕行。画布简化平行连线，精确类型以检查器为准。
+[Workbench.tsx](../../frontend/src/app/Workbench.tsx) 按任务查历史，再按选中事件调用只读重建。旧裁决、历史快照重验、当前授权分栏展示。前端不签名、不决定结果。[model.ts](../../frontend/src/lib/model.ts) 依据后端 causalNodes 和 typed edges 投影视图，默认按 delegationId 折叠，点击时间线可查看每条事实。布局按依赖层级排布，跨层边绕行。画布简化平行连线，精确类型以检查器为准。
 
 ## 动手验收
 

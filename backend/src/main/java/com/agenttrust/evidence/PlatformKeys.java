@@ -1,0 +1,73 @@
+package com.agenttrust.evidence;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.security.spec.*;
+import java.util.Base64;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+@Component
+public final class PlatformKeys {
+    private final PrivateKey privateKey;
+    private final Map<String, PublicKey> trusted;
+    public final String keyId;
+
+    public PlatformKeys(
+            @Value("${agenttrust.keys:../.local/evidence-keys}") String directory,
+            @Value("${agenttrust.verify-only:false}") boolean verifyOnly)
+            throws GeneralSecurityException, IOException {
+        PublicKey publicKey;
+        if (directory.equals("ephemeral-test")) {
+            var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            privateKey = verifyOnly ? null : pair.getPrivate();
+            publicKey = pair.getPublic();
+        } else {
+            var path = Path.of(directory);
+            var factory = KeyFactory.getInstance("Ed25519");
+            privateKey = verifyOnly
+                    ? null
+                    : factory.generatePrivate(
+                            new PKCS8EncodedKeySpec(Files.readAllBytes(path.resolve("platform.pk8"))));
+            publicKey =
+                    factory.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(path.resolve("platform.pub"))));
+        }
+        keyId = Canonical.sha256(publicKey.getEncoded());
+        trusted = Map.of(keyId, publicKey);
+        if (privateKey != null && !verify(keyId, "startup", sign("startup")))
+            throw new InvalidKeyException("Key pair mismatch");
+    }
+
+    public void requireSigner() {
+        if (privateKey == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verification only");
+    }
+
+    public String sign(String digest) {
+        requireSigner();
+        try {
+            var signer = Signature.getInstance("Ed25519");
+            signer.initSign(privateKey);
+            signer.update(digest.getBytes(StandardCharsets.US_ASCII));
+            return Base64.getEncoder().encodeToString(signer.sign());
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Evidence signing failed", failure);
+        }
+    }
+
+    public boolean verify(String id, String digest, String signature) {
+        if (id == null || signature == null || !trusted.containsKey(id)) return false;
+        try {
+            var verifier = Signature.getInstance("Ed25519");
+            verifier.initVerify(trusted.get(id));
+            verifier.update(digest.getBytes(StandardCharsets.US_ASCII));
+            return verifier.verify(Base64.getDecoder().decode(signature));
+        } catch (GeneralSecurityException | IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+}
