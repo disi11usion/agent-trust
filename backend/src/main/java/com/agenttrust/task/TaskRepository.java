@@ -18,13 +18,14 @@ public class TaskRepository {
 
     public record Target(UUID taskId, long eventNo) {}
 
-    public Task create(String user, String request) {
+    public Task create(String user, String request, String domain) {
         return jdbc.sql("""
-                INSERT INTO tasks(user_id, original_request, status)
-                VALUES (:user,:request,'PENDING_CONFIRMATION') RETURNING id,user_id,original_request,status
+                INSERT INTO tasks(user_id, original_request, status, domain_id)
+                VALUES (:user,:request,'PENDING_CONFIRMATION',:domain) RETURNING id,user_id,original_request,status,domain_id
                 """)
                 .param("user", user)
                 .param("request", request)
+                .param("domain", domain)
                 .query(Task.class)
                 .single();
     }
@@ -36,11 +37,11 @@ public class TaskRepository {
                 .single();
     }
 
-    public record TaskSummary(UUID id, String originalRequest, TaskStatus status, boolean paid) {}
+    public record TaskSummary(UUID id, String originalRequest, TaskStatus status, String domainId, boolean paid) {}
 
     public List<TaskSummary> history(String user) {
         return jdbc.sql("""
-                SELECT t.id,t.original_request,t.status,EXISTS (
+                SELECT t.id,t.original_request,t.status,t.domain_id,EXISTS (
                     SELECT 1 FROM mock_payments p WHERE p.task_id=t.id
                 ) AS paid
                 FROM tasks t WHERE t.user_id=:user ORDER BY t.created_at DESC LIMIT 100
@@ -49,7 +50,7 @@ public class TaskRepository {
 
     public Task owned(UUID task, String user) {
         return jdbc.sql("""
-                SELECT id,user_id,original_request,status FROM tasks WHERE id=:task AND user_id=:user
+                SELECT id,user_id,original_request,status,domain_id FROM tasks WHERE id=:task AND user_id=:user
                 """)
                 .param("task", task)
                 .param("user", user)
@@ -60,7 +61,7 @@ public class TaskRepository {
 
     public Task lock(UUID task, String user) {
         return jdbc.sql("""
-                SELECT id,user_id,original_request,status FROM tasks WHERE id=:task AND user_id=:user FOR UPDATE
+                SELECT id,user_id,original_request,status,domain_id FROM tasks WHERE id=:task AND user_id=:user FOR UPDATE
                 """)
                 .param("task", task)
                 .param("user", user)

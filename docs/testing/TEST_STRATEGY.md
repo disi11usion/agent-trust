@@ -53,3 +53,31 @@ python3 scripts/restart-test.py
 - 基线 Chrome 提示 ResizeObserver。首轮新界面 9/10，原断言混入后续裁决，已改为 24 个前缀节点并单独断言拦截。最终 10/10。
 - 首轮 Maven 成功，外层 zsh 汇总误用只读变量后复跑。后续计数断言曾误测 Spring 代理，改为测实际对象。中断回归复现提前恢复中断位会关闭 JDBC 套接字，改为传播带原因为 InterruptedException 的 CancellationException，回滚后由 MVC 返回 503。重试输入回溯也已改为穿过原始 FAILURE 找到 ACCEPT。
 - Flyway 提示已验证上限 18。Vite 提示主包超过 500 kB。未在开发库应用 V3，未对真实外部工具、断电恢复、独立签名身份或外部锚点验收。CI 配置已更新，远端结果单独查看。
+
+## 阶段 3 · 领域中立网关与第二个领域（2026-12-17）
+
+本轮在云端容器执行，环境与以上记录不同：OpenJDK 25.0.5、**PostgreSQL 16**（容器内没有 19，CI 仍用 19）、Bun 安装时把锁文件中的镜像地址临时替换为 registry.npmjs.org，锁文件未改动。
+
+|命令|结果|
+|---|---|
+|`./mvnw verify`（改动前基线）|92 项通过|
+|`./mvnw verify`（改动后）|104 项通过：新增 SchedulingIntegrationTest 6 项、BackendIntegrationTest 的 JSON limits 约束 6 项|
+|`python3 scripts/restart-test.py`|四个 JVM 通过，含仅公钥只读重建|
+|`bun run build`、`bun run test`、`bun run test:e2e`|构建通过，Vitest 5/5，Chrome 10/10|
+|迁移兼容（一次性脚本，未入库）|见下|
+
+迁移兼容的做法：先用改动前的 dev 版 JAR 在空库 `agent_trust_migration` 上跑 V1～V3，经 HTTP 写入已付款（RETRY_A）、被拒绝（WRONG_CHOICE）、等待确认后补充授权、待付款四类任务，记录六个目标请求的 trace-report；停掉后用新 JAR 启动同一库（自动执行 V4、V5），再取同样六份报告。除字段改名 `paymentPreview` → `requestPreview` 外全部相等，包括 COMPLETE 状态、签名可信、记录裁决 VERIFIED 和执行阶段。迁移前留下的两笔待付款在迁移后执行均为 ALLOW 并得到回执。
+
+SchedulingIntegrationTest 覆盖：标准预订 ALLOW 且台账配对为 COMMITTED；省略一位参会人的日程得到 OMITTED_ATTENDEE 与 SLOT_CONFLICT，签名全部有效但拒绝；晚于最早空闲时段得到 NOT_EARLIEST；同一份证据用另一领域标识验签失败、改任务领域被外键拒绝；排期授权不能带 PAY；不支持的原文和跨领域确认被拒绝。
+
+未覆盖：会议排期没有前端和 HTTP 接口、没有并发与重启测试；没有在 PostgreSQL 19 上实测 V4、V5（CI 会跑）。
+
+### 会议排期接入 HTTP 与工作台
+
+同一容器环境（PostgreSQL 16）。合入阶段 3 后 dev 上的 CI（PostgreSQL 19）已通过。
+
+|命令|结果|
+|---|---|
+|`./mvnw verify`|105 项通过（新增按领域路由提交的 HTTP 测试）|
+|`python3 scripts/restart-test.py`|通过；新增经 HTTP 创建并预订会议，第四个仅公钥只读 JVM 重建结果一致|
+|`bun run build`、`bun run test`、`bun run test:e2e`|构建通过，Vitest 5/5，Chrome 11/11（新增排期旅程：遗漏参会人被拒绝并能跳到遗漏日程，正常排期预订成功并能查看 start 的来源）|

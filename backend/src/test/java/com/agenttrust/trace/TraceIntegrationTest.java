@@ -1,6 +1,6 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.evidence.Evidence;
@@ -9,8 +9,10 @@ import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.EvidenceVerifier;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.gateway.Verdict;
-import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.ProcurementDomain;
 import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.procurement.demo.Scenario;
+import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,9 @@ class TraceIntegrationTest {
     ProcurementService service;
 
     @Autowired
+    TaskWorkflow workflow;
+
+    @Autowired
     TraceService traces;
 
     @Autowired
@@ -52,7 +57,7 @@ class TraceIntegrationTest {
 
     private final String user = UUID.randomUUID().toString();
 
-    private CriticalGateway.Outcome run(ProcurementRuntime.Inputs inputs) {
+    private CriticalGateway.Outcome run(Scenario inputs) {
         var task = service.submit(user, "比较三家商户，购买最低价的同款机械键盘，预算500元").task();
         return service.confirm(task.id(), user, 1, inputs);
     }
@@ -61,14 +66,13 @@ class TraceIntegrationTest {
     void sameCommandDifferentCausalEvidence() {
         var allowed = run(STANDARD);
         var denied = run(WRONG_CHOICE);
-        var previewA = traces.review(allowed.eventId(), user).paymentPreview();
-        var previewB = traces.review(denied.eventId(), user).paymentPreview();
-        assertThat(previewA)
-                .usingRecursiveComparison()
-                .ignoringFields("upstreamDecision")
-                .isEqualTo(previewB);
-        assertThat(previewA.upstreamDecision()).isEqualTo(Verdict.ALLOW);
-        assertThat(previewB.upstreamDecision()).isEqualTo(Verdict.DENY);
+        var previewA = traces.review(allowed.eventId(), user).requestPreview();
+        var previewB = traces.review(denied.eventId(), user).requestPreview();
+        var fieldsA = new java.util.HashMap<>(previewA);
+        var fieldsB = new java.util.HashMap<>(previewB);
+        assertThat(fieldsA.remove("upstreamDecision")).isEqualTo("ALLOW");
+        assertThat(fieldsB.remove("upstreamDecision")).isEqualTo("DENY");
+        assertThat(fieldsA).hasSize(6).isEqualTo(fieldsB);
         var good = traces.review(allowed.eventId(), user).report();
         var bad = traces.review(denied.eventId(), user).report();
         assertThat(good.current().output()).isEqualTo(bad.current().output());
@@ -114,9 +118,9 @@ class TraceIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"STANDARD", "RETRY_A", "OUT_OF_STOCK"})
-    void rebuildsPaymentAndLineageWithoutSideEffects(ProcurementRuntime.Inputs inputs) {
+    void rebuildsPaymentAndLineageWithoutSideEffects(Scenario inputs) {
         var result = run(inputs);
         var request = result.paymentRequestId();
         var before = traces.review(request, user).report();
@@ -133,9 +137,9 @@ class TraceIntegrationTest {
                             && edge.upstreamId().equals(trigger));
         }
         assertThat(payments(result.taskId())).isZero();
-        var first = service.execute(request, user);
+        var first = workflow.execute(request, user);
         assertThat(first.receipt()).isNotNull();
-        assertThat(service.execute(request, user).receipt()).isEqualTo(first.receipt());
+        assertThat(workflow.execute(request, user).receipt()).isEqualTo(first.receipt());
         var after = traces.review(request, user);
         assertThat(after.report()).isEqualTo(before);
         assertThat(after.recordedDecision().decision()).isEqualTo(Verdict.ALLOW);
@@ -144,11 +148,11 @@ class TraceIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"EXTERNAL_PAYEE", "PRICE_UP", "PRICE_DOWN"})
-    void unverifiedOrChangedPaymentIsBlocked(ProcurementRuntime.Inputs inputs) {
+    void unverifiedOrChangedPaymentIsBlocked(Scenario inputs) {
         var result = run(inputs);
-        var payment = service.execute(result.paymentRequestId(), user);
+        var payment = workflow.execute(result.paymentRequestId(), user);
         assertThat(payment.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThat(payment.assessment().firstDeviation()).isEqualTo(result.paymentRequestId());
         assertThat(payments(result.taskId())).isZero();
@@ -157,11 +161,11 @@ class TraceIntegrationTest {
     @Test
     void revocationDoesNotChangeTheHistoricalSnapshot() {
         var outcome = run(STANDARD);
-        service.revoke(outcome.taskId(), user, 1);
+        workflow.revoke(outcome.taskId(), user, 1);
         var review = traces.review(outcome.paymentRequestId(), user);
         assertThat(review.authorizationActiveNow()).isFalse();
         assertThat(review.historicalAssessment().decision()).isEqualTo(Verdict.ALLOW);
-        assertThat(service.execute(outcome.paymentRequestId(), user)
+        assertThat(workflow.execute(outcome.paymentRequestId(), user)
                         .assessment()
                         .decision())
                 .isEqualTo(Verdict.DENY);
@@ -186,7 +190,9 @@ class TraceIntegrationTest {
         jdbc.sql("""
                 DELETE FROM execution_event_dependencies WHERE task_id=:task AND kind='DECISION'
                 """).param("task", result.taskId()).update();
-        assertThat(service.execute(result.paymentRequestId(), user).assessment().decision())
+        assertThat(workflow.execute(result.paymentRequestId(), user)
+                        .assessment()
+                        .decision())
                 .isEqualTo(Verdict.DENY);
         assertThat(payments(result.taskId())).isZero();
     }
@@ -202,7 +208,7 @@ class TraceIntegrationTest {
         assertThat(foreign.errors).contains("INVALID_NODE");
         var graph = new EvidenceGraph(result.taskId(), result.eventId(), report.executionTimeline(), edges);
         assertThat(graph.errors).contains("DUPLICATE_EDGE", "CYCLE_OR_FORWARD_EDGE");
-        assertThat(verifier.verify(graph).trusted()).isFalse();
+        assertThat(verifier.verify(graph, ProcurementDomain.ID).trusted()).isFalse();
     }
 
     @Test
@@ -226,17 +232,22 @@ class TraceIntegrationTest {
                 .update();
         var review = traces.review(result.paymentRequestId(), user);
         assertThat(review.report().integrity().signatureValid()).isFalse();
-        assertThat(service.execute(result.paymentRequestId(), user).assessment().decision())
+        assertThat(workflow.execute(result.paymentRequestId(), user)
+                        .assessment()
+                        .decision())
                 .isEqualTo(Verdict.DENY);
     }
 
     @Test
     void alteredGrantCannotAuthorizeExecution() {
         var result = run(STANDARD);
-        jdbc.sql("UPDATE authorizations SET max_budget_minor=60000 WHERE task_id=:task")
+        jdbc.sql(
+                        "UPDATE authorizations SET limits=jsonb_set(limits,'{maxBudgetMinor}','\"60000\"') WHERE task_id=:task")
                 .param("task", result.taskId())
                 .update();
-        assertThat(service.execute(result.paymentRequestId(), user).assessment().reasonCode())
+        assertThat(workflow.execute(result.paymentRequestId(), user)
+                        .assessment()
+                        .reasonCode())
                 .isEqualTo("SNAPSHOT_MISMATCH");
         assertThat(payments(result.taskId())).isZero();
     }
@@ -261,15 +272,15 @@ class TraceIntegrationTest {
     void paymentFailureRollsBackAndDenialSurvivesCommit() {
         var result = run(STANDARD);
         transactions.executeWithoutResult(status -> {
-            assertThat(service.execute(result.paymentRequestId(), user).receipt())
+            assertThat(workflow.execute(result.paymentRequestId(), user).receipt())
                     .isNotNull();
             status.setRollbackOnly();
         });
         assertThat(payments(result.taskId())).isZero();
         assertThat(traces.review(result.paymentRequestId(), user).recordedDecision())
                 .isNull();
-        service.revoke(result.taskId(), user, 1);
-        service.execute(result.paymentRequestId(), user);
+        workflow.revoke(result.taskId(), user, 1);
+        workflow.execute(result.paymentRequestId(), user);
         assertThat(traces.review(result.paymentRequestId(), user)
                         .recordedDecision()
                         .decision())
@@ -339,8 +350,8 @@ class TraceIntegrationTest {
                     java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
                 }
                 if (paymentFirst)
-                    return service.execute(result.paymentRequestId(), user).receipt();
-                service.revoke(task, user, 1);
+                    return workflow.execute(result.paymentRequestId(), user).receipt();
+                workflow.revoke(task, user, 1);
                 return null;
             }));
             assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
@@ -355,10 +366,10 @@ class TraceIntegrationTest {
                                     .single());
                             ready.countDown();
                             if (revoke) {
-                                service.revoke(task, user, 1);
+                                workflow.revoke(task, user, 1);
                                 return "REVOKED";
                             }
-                            var outcome = service.execute(result.paymentRequestId(), user);
+                            var outcome = workflow.execute(result.paymentRequestId(), user);
                             return outcome.replay()
                                     ? outcome.receipt().toString()
                                     : outcome.assessment().reasonCode();
@@ -417,7 +428,7 @@ class TraceIntegrationTest {
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(failure);
                     }
-                    return service.execute(result.paymentRequestId(), user);
+                    return workflow.execute(result.paymentRequestId(), user);
                 })));
             }
             boolean complete = ready.await(12, TimeUnit.SECONDS);

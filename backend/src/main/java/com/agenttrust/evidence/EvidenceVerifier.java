@@ -25,11 +25,15 @@ public final class EvidenceVerifier {
         }
     }
 
-    public Integrity verify(EvidenceGraph graph) {
-        return verify(graph, _ -> {});
+    /**
+     * Verifies hashes, history and signatures. {@code profile} is the domain id the task row names; a checkpoint
+     * signed under any other profile fails, so one domain's evidence cannot be replayed as another's.
+     */
+    public Integrity verify(EvidenceGraph graph, String profile) {
+        return verify(graph, profile, _ -> {});
     }
 
-    public Integrity verify(EvidenceGraph graph, Consumer<String> milestone) {
+    public Integrity verify(EvidenceGraph graph, String profile, Consumer<String> milestone) {
         var issues = new ArrayList<>(graph.errors);
         boolean signatures = !graph.nodes.isEmpty();
         boolean hashes = signatures
@@ -56,7 +60,7 @@ public final class EvidenceVerifier {
         String authorization = null;
         for (var e : graph.nodes.values()) {
             if (e.eventType() == AUTHORIZE) authorization = e.eventHash();
-            String signed = e.checkpoint(e.eventHash(), e.historyHash(), authorization, e.keyId());
+            String signed = e.checkpoint(e.eventHash(), e.historyHash(), authorization, e.keyId(), profile);
             if (!keys.verify(e.keyId(), signed, e.signature())) {
                 signatures = false;
                 issues.add("SIGNATURE:" + e.id());

@@ -120,7 +120,11 @@ export function Shell({
                         : "warning"
                 }
               >
-                {t.paid ? "已付款" : (status[t.status] ?? t.status)}
+                {t.paid
+                  ? "已付款"
+                  : t.domainId === "scheduling-v1" && t.status === "COMPLETED"
+                    ? "已预订"
+                    : (status[t.status] ?? t.status)}
               </Chip>
             </span>
             {t.originalRequest}

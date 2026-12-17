@@ -1,11 +1,12 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.gateway.Verdict;
 import com.agenttrust.procurement.ProcurementService;
 import com.agenttrust.shared.Telemetry;
+import com.agenttrust.workflow.TaskWorkflow;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
@@ -80,6 +81,9 @@ class ObservabilityIsolationTest {
     ProcurementService service;
 
     @Autowired
+    TaskWorkflow workflow;
+
+    @Autowired
     TraceService traces;
 
     @Test
@@ -88,9 +92,9 @@ class ObservabilityIsolationTest {
         String text = "比较三家商户，购买最低价的同款机械键盘，预算500元";
         var task = service.submit(user, text).task();
         var request = service.confirm(task.id(), user, 1, STANDARD);
-        var receipt = service.execute(request.paymentRequestId(), user).receipt();
+        var receipt = workflow.execute(request.paymentRequestId(), user).receipt();
         assertThat(receipt).isNotNull();
-        assertThat(service.execute(request.paymentRequestId(), user).receipt()).isEqualTo(receipt);
+        assertThat(workflow.execute(request.paymentRequestId(), user).receipt()).isEqualTo(receipt);
         assertThat(traces.review(request.paymentRequestId(), user).execution().resource())
                 .isEqualTo(receipt.toString());
         var denied = service.confirm(service.submit(user, text).task().id(), user, 1, WRONG_CHOICE);

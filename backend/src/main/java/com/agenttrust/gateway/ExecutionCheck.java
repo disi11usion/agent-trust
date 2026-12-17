@@ -1,7 +1,6 @@
 package com.agenttrust.gateway;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.procurement.LedgerRepository.*;
 
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
@@ -22,27 +21,29 @@ public record ExecutionCheck(
         return new ExecutionCheck(Phase.UNKNOWN, null, null, null, false, List.of(reason));
     }
 
-    public static ExecutionCheck verify(
-            EvidenceGraph graph,
-            UUID target,
-            List<Decision> decisions,
-            List<OrderRow> orders,
-            List<PaymentRow> payments) {
+    /**
+     * The domain's view of recorded side effects for one task. Implementations are stateful for a single
+     * reconciliation pass: each confirmed row is claimed once, and whatever is left is reported as unpaired.
+     */
+    public interface Ledger {
+        /** Id of the ledger row that matches this committed request and its result, or null. */
+        String confirm(Evidence request, Evidence result, Decision decision);
+
+        /** Gap codes for rows no committed request claimed. */
+        List<String> unpaired();
+    }
+
+    public static ExecutionCheck verify(EvidenceGraph graph, UUID target, List<Decision> decisions, Ledger ledger) {
         var gaps = new LinkedHashSet<String>();
         var verdicts = new HashMap<UUID, Evidence>();
         var results = new HashMap<UUID, Evidence>();
         var records = new HashMap<UUID, Decision>();
-        var writes = new HashMap<UUID, OrderRow>();
-        var receipts = new HashMap<UUID, PaymentRow>();
         for (var d : decisions) if (records.put(d.eventId(), d) != null) gaps.add("AMBIGUOUS_DECISION");
-        for (var row : orders) writes.put(row.eventId(), row);
-        for (var row : payments) receipts.put(row.decisionId(), row);
         for (var event : graph.timeline) {
             if (event.eventType() == VERDICT && verdicts.put(event.parentEventId(), event) != null
                     || event.eventType() == EXEC_RESULT && results.put(event.parentEventId(), event) != null)
                 gaps.add("AMBIGUOUS_OUTCOME");
         }
-        var matched = new HashSet<UUID>();
         Phase status = Phase.UNKNOWN;
         String resource = null;
         UUID verdictId = null, resultId = null;
@@ -60,32 +61,7 @@ public record ExecutionCheck(
             else if (decision.decision() == Verdict.REQUIRE_APPROVAL) phase = Phase.WAITING_APPROVAL;
             else if (result != null
                     && graph.sources(result, Evidence.Relation.DATA).equals(List.of(request))) {
-                var fields = request.output();
-                if ("PAY".equals(request.action())) {
-                    var row = receipts.get(decision.id());
-                    if (row != null
-                            && row.idempotencyKey().equals(request.requestHash())
-                            && row.id().toString().equals(result.output().get("receipt"))
-                            && row.orderId().toString().equals(fields.get("orderId"))
-                            && matched.contains(row.orderId())
-                            && matches(fields, row.merchantId(), row.amountMinor(), row.currency())) {
-                        value = row.id().toString();
-                        receipts.remove(decision.id());
-                    }
-                } else {
-                    var row = writes.get(id);
-                    if (row != null
-                            && row.id().toString().equals(result.output().get("orderId"))
-                            && row.authorizationVersion() == request.authorizationVersion()
-                            && row.productId().equals(fields.get("productId"))
-                            && Integer.toString(row.quantity()).equals(fields.get("quantity"))
-                            && matches(fields, row.merchantId(), row.amountMinor(), row.currency())
-                            && result.output().entrySet().containsAll(fields.entrySet())) {
-                        value = row.id().toString();
-                        matched.add(row.id());
-                        writes.remove(id);
-                    }
-                }
+                value = ledger.confirm(request, result, decision);
                 if (value != null) phase = Phase.COMMITTED;
             }
             if (phase == Phase.UNKNOWN) gaps.add("UNVERIFIED_OUTCOME");
@@ -97,8 +73,7 @@ public record ExecutionCheck(
             }
         }
         if (!records.isEmpty()) gaps.add("UNPAIRED_DECISION");
-        if (!writes.isEmpty() || matched.size() > 1) gaps.add("UNPAIRED_ORDER");
-        if (!receipts.isEmpty()) gaps.add("UNPAIRED_PAYMENT");
+        gaps.addAll(ledger.unpaired());
         return new ExecutionCheck(
                 gaps.isEmpty() ? status : Phase.UNKNOWN,
                 verdictId,
@@ -106,12 +81,5 @@ public record ExecutionCheck(
                 gaps.isEmpty() ? resource : null,
                 true,
                 List.copyOf(gaps));
-    }
-
-    private static boolean matches(Map<String, String> fields, String merchant, long amount, String currency) {
-        return merchant.equals(fields.get("merchantId"))
-                && merchant.equals(fields.get("payee"))
-                && Long.toString(amount).equals(fields.get("amountMinor"))
-                && currency.equals(fields.get("currency"));
     }
 }

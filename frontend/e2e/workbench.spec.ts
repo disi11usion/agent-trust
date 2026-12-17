@@ -257,3 +257,37 @@ test("external origin and changed request are separate", async ({ page }) => {
     .click();
   await expect(page.locator(".event-detail")).toContainText("INGEST");
 });
+
+test("meeting scheduling uses the same trace and gateway", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("会议排期").click();
+  await page.locator(".scenario-picker .select__trigger").first().click();
+  await page.getByRole("option", { name: "ann、bob、cai" }).click();
+  await expect(page.getByText("为ann,bob,cai预约一个30分钟会议")).toBeVisible();
+  await page.getByText("生成授权摘要").click();
+  await expect(page.getByText("预订会议")).toBeVisible();
+  await page.locator(".scenario-picker .select__trigger").click();
+  await page.getByRole("option", { name: "遗漏最后一位参会人的日程" }).click();
+  await page.getByText("确认授权并运行").click();
+  await expect(
+    page.getByText("DECISION_INPUT:cai", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".decision strong")).toHaveText("DENY");
+  await page.getByRole("button", { name: /遗漏的日程/ }).click();
+  await expect(page.locator(".event-detail h3")).toContainText(
+    "CalendarAgent-cai",
+  );
+
+  await page.getByRole("button", { name: /新建/ }).first().click();
+  await page.getByText("会议排期").click();
+  await page.getByText("生成授权摘要").click();
+  await page.getByText("确认授权并运行").click();
+  await expect(
+    page.getByText(/已预订 · ann、bob、cai 12:00～12:30/),
+  ).toBeVisible();
+  await expect(page.locator(".decision strong")).toHaveText("ALLOW");
+  await page.getByRole("button", { name: "开始", exact: true }).click();
+  await expect(page.locator(".path-list")).toContainText("FREE_IN_ALL_INPUTS");
+  await expect(page.locator(".task", { hasText: "已预订" })).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

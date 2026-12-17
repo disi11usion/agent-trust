@@ -1,10 +1,10 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
-import com.agenttrust.authorization.Intent;
+import com.agenttrust.domain.DomainRegistry;
 import com.agenttrust.evidence.Canonical;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
@@ -17,12 +17,14 @@ import com.agenttrust.gateway.DecisionRepository;
 import com.agenttrust.gateway.ExecutionCheck;
 import com.agenttrust.gateway.Verdict;
 import com.agenttrust.procurement.LedgerRepository;
-import com.agenttrust.procurement.ProcurementEvidenceChecks;
-import com.agenttrust.procurement.ProcurementRuntime;
+import com.agenttrust.procurement.ProcurementAgents;
+import com.agenttrust.procurement.ProcurementDomain;
 import com.agenttrust.procurement.ProcurementService;
-import com.agenttrust.runtime.TracedInvocations;
+import com.agenttrust.procurement.demo.Scenario;
+import com.agenttrust.procurement.demo.ScenarioRuntime;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
+import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,6 +52,9 @@ class EvidenceIntegrationTest {
     ProcurementService service;
 
     @Autowired
+    TaskWorkflow workflow;
+
+    @Autowired
     TraceService traces;
 
     @Autowired
@@ -66,6 +71,12 @@ class EvidenceIntegrationTest {
 
     @Autowired
     TaskRepository tasks;
+
+    @Autowired
+    ProcurementDomain procurement;
+
+    @Autowired
+    DomainRegistry domains;
 
     @Autowired
     AuthorizationRepository authorizations;
@@ -85,9 +96,13 @@ class EvidenceIntegrationTest {
     @Test
     void legacyReplanDoesNotInferTriggerFromAdjacency() {
         var task = service.submit(user, PURCHASE).task();
-        var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
-        var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
-        var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
+        var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
+        var writer = new EvidenceRecorder(
+                evidence, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
+        var auth = writer.authorize(
+                grant.id(),
+                grant.version(),
+                procurement.authorizationScope(PURCHASE, procurement.intent(PURCHASE), grant, null));
         var plan = writer.step(
                 Evidence.Kind.DECISION,
                 writer.accept("PlannerAgent", "PLAN", auth),
@@ -109,10 +124,10 @@ class EvidenceIntegrationTest {
                 replan.id(),
                 evidence.events(task.id(), Long.MAX_VALUE),
                 evidence.edges(task.id(), Long.MAX_VALUE));
-        assertThat(verifier.verify(graph).trusted()).isTrue();
+        assertThat(verifier.verify(graph, ProcurementDomain.ID).trusted()).isTrue();
         graph.trace(replan.id());
         var missing = new ArrayList<String>();
-        ProcurementEvidenceChecks.check(graph, auth, missing, new ArrayList<>());
+        procurement.checkEvidence(graph, auth, missing, new ArrayList<>());
         assertThat(missing).contains("VALID_REPLAN_TRIGGER");
         assertThat(graph.ancestors)
                 .doesNotContain(graph.timeline.get(graph.timeline.size() - 2).id());
@@ -129,23 +144,23 @@ class EvidenceIntegrationTest {
         assertThat(traces.review(order.eventId(), user).execution().status()).isEqualTo(ExecutionCheck.Phase.UNKNOWN);
     }
 
-    private CriticalGateway.Outcome run(String text, ProcurementRuntime.Inputs inputs) {
+    private CriticalGateway.Outcome run(String text, Scenario inputs) {
         return service.confirm(service.submit(user, text).task().id(), user, 1, inputs);
     }
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"STANDARD", "RETRY_A", "OUT_OF_STOCK"})
-    void toolsCanRecoverWithoutInvalidatingAPrefix(ProcurementRuntime.Inputs input) {
+    void toolsCanRecoverWithoutInvalidatingAPrefix(Scenario input) {
         var outcome = run(PURCHASE, input);
         var id = outcome.taskId();
         var request = outcome.paymentRequestId();
         var original = traces.review(request, user);
         assertThat(original.execution().status()).isEqualTo(ExecutionCheck.Phase.PROPOSED);
         assertThat(ledger.payments(id)).isEmpty();
-        var receipt = service.execute(request, user).receipt();
-        assertThat(service.execute(request, user).replay()).isTrue();
+        var receipt = workflow.execute(request, user).receipt();
+        assertThat(workflow.execute(request, user).replay()).isTrue();
         var before = traces.history(id, user);
         var review = traces.review(request, user);
         assertThat(review.report()).isEqualTo(original.report());
@@ -191,9 +206,9 @@ class EvidenceIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"OMIT_B", "MISSING_B", "WRONG_CHOICE"})
-    void attributionUsesBothBranches(ProcurementRuntime.Inputs input) {
+    void attributionUsesBothBranches(Scenario input) {
         var result = run(PURCHASE, input);
         var review = traces.review(result.eventId(), user);
         assertThat(review.execution().verdictId()).isNotNull();
@@ -219,12 +234,12 @@ class EvidenceIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"EXTERNAL_PAYEE", "PRICE_UP", "PRICE_DOWN"})
-    void blockedPaymentKeepsOrder(ProcurementRuntime.Inputs input) {
+    void blockedPaymentKeepsOrder(Scenario input) {
         var result = run(PURCHASE, input);
         var id = result.paymentRequestId();
-        service.execute(id, user);
+        workflow.execute(id, user);
         var review = traces.review(id, user);
         assertThat(ledger.orders(result.taskId())).hasSize(1);
         assertThat(ledger.payments(result.taskId())).isEmpty();
@@ -271,8 +286,8 @@ class EvidenceIntegrationTest {
                 .isEqualTo("APPROVED_PARAMETERS_CHANGED");
         assertThat(traces.review(prior.eventId(), user).report()).isEqualTo(review.report());
         var payment = run(PURCHASE, STANDARD);
-        service.revoke(payment.taskId(), user, 1);
-        service.execute(payment.paymentRequestId(), user);
+        workflow.revoke(payment.taskId(), user, 1);
+        workflow.execute(payment.paymentRequestId(), user);
         assertThat(traces.review(payment.paymentRequestId(), user)
                         .recordedDecision()
                         .reasonCode())
@@ -282,7 +297,7 @@ class EvidenceIntegrationTest {
     @Test
     void corruptedLedgerAndProofDoNotBecomeTrustedFacts() {
         var result = run(PURCHASE, STANDARD);
-        service.execute(result.paymentRequestId(), user);
+        workflow.execute(result.paymentRequestId(), user);
         jdbc.sql("UPDATE mock_payments SET idempotency_key=gen_random_uuid()::text WHERE task_id=:id")
                 .param("id", result.taskId())
                 .update();
@@ -351,21 +366,27 @@ class EvidenceIntegrationTest {
         var submitted = service.submit(user, PURCHASE).task();
         var committed = transactions.execute(_ -> {
             var task = tasks.lock(submitted.id(), user);
-            var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
-            var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
-            var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
-            var calls = new TracedInvocations(writer, new Telemetry(false, 0), 300);
-            var runtime = new ProcurementRuntime(calls, query -> {
+            var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
+            var writer = new EvidenceRecorder(
+                    evidence, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
+            var auth = writer.authorize(
+                    grant.id(),
+                    grant.version(),
+                    procurement.authorizationScope(PURCHASE, procurement.intent(PURCHASE), grant, null));
+            var calls = new ProcurementAgents(writer, new Telemetry(false, 0), 300);
+            var runtime = new ScenarioRuntime(calls, query -> {
                 if ("B".equals(query.merchant())) {
                     if ("TOOL_EXCEPTION".equals(code)) throw new IllegalArgumentException("sensitive message");
                     if ("TIMEOUT".equals(code)) java.util.concurrent.locks.LockSupport.parkNanos(2_000_000_000L);
-                    return new TracedInvocations.Quote(
-                            new TracedInvocations.Query(query.context(), "A", query.productId()), 1);
+                    return new ProcurementAgents.Quote(
+                            new ProcurementAgents.Query(query.context(), "A", query.productId()), 1);
                 }
-                return new TracedInvocations.Quote(query, 45000);
+                return new ProcurementAgents.Quote(query, 45000);
             });
             var order = runtime.proposeOrder(auth, STANDARD);
-            assertThat(gateway.enter(task, order.id(), STANDARD).assessment().decision())
+            assertThat(gateway.enter(task, order.id(), STANDARD.name())
+                            .assessment()
+                            .decision())
                     .isEqualTo(Verdict.DENY);
             return order;
         });
@@ -382,7 +403,7 @@ class EvidenceIntegrationTest {
     @Test
     void historicalReviewLoadsAndVerifiesEachRecordOnce() {
         var result = run(PURCHASE, STANDARD);
-        service.execute(result.paymentRequestId(), user);
+        workflow.execute(result.paymentRequestId(), user);
         EvidenceRepository target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(evidence);
         var store = org.mockito.Mockito.spy(target);
         var signer = org.mockito.Mockito.spy(keys);
@@ -391,7 +412,7 @@ class EvidenceIntegrationTest {
                 tasks,
                 authorizations,
                 decisionStore,
-                ledger,
+                domains,
                 store,
                 new TraceReconstructor(validator),
                 validator,
@@ -414,8 +435,8 @@ class EvidenceIntegrationTest {
 
     @Test
     void originalSchemaStillRoundTripsWithoutSigningOnRead() {
-        var task = tasks.create(user, PURCHASE);
-        authorizations.appendIntent(task.id(), 1, Intent.parse(PURCHASE));
+        var task = tasks.create(user, PURCHASE, ProcurementDomain.ID);
+        authorizations.appendIntent(task.id(), 1, procurement.intent(PURCHASE));
         var id = UUID.randomUUID();
         var root = new Evidence(
                 id,
@@ -442,14 +463,18 @@ class EvidenceIntegrationTest {
                 null);
         var hash = root.digest(List.of(), Map.of());
         var prefix = Canonical.hash("history", null, hash);
-        var signed = root.sealed(hash, prefix, keys.keyId, keys.sign(root.checkpoint(hash, prefix, null, keys.keyId)));
+        var signed = root.sealed(
+                hash,
+                prefix,
+                keys.keyId,
+                keys.sign(root.checkpoint(hash, prefix, null, keys.keyId, ProcurementDomain.ID)));
         evidence.append(signed, List.of());
         var old = evidence.events(task.id(), 1);
         assertThat(old).containsExactly(signed);
-        assertThat(verifier.verify(new EvidenceGraph(task.id(), id, old, List.of()))
+        assertThat(verifier.verify(new EvidenceGraph(task.id(), id, old, List.of()), ProcurementDomain.ID)
                         .trusted())
                 .isTrue();
-        assertThatThrownBy(() -> new EvidenceRecorder(evidence, keys, task.id(), old))
+        assertThatThrownBy(() -> new EvidenceRecorder(evidence, keys, procurement.evidenceProfile(), task.id(), old))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(evidence.events(task.id(), Long.MAX_VALUE)).containsExactly(signed);
     }
@@ -488,7 +513,7 @@ class EvidenceIntegrationTest {
         jdbc.sql("UPDATE policy_decisions SET request_hash='changed' WHERE event_id=:id")
                 .param("id", result.eventId())
                 .update();
-        var payment = service.execute(result.paymentRequestId(), user);
+        var payment = workflow.execute(result.paymentRequestId(), user);
         assertThat(payment.assessment().reasonCode()).isEqualTo("UNVERIFIED_ORDER");
         assertThat(ledger.payments(result.taskId())).isEmpty();
     }
@@ -496,12 +521,16 @@ class EvidenceIntegrationTest {
     @Test
     void equalPricesCannotReplaceAnExplicitSource() {
         var task = service.submit(user, PURCHASE).task();
-        var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
-        var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
-        var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
-        var calls = new TracedInvocations(writer, new Telemetry(false, 0), 2000);
+        var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
+        var writer = new EvidenceRecorder(
+                evidence, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
+        var auth = writer.authorize(
+                grant.id(),
+                grant.version(),
+                procurement.authorizationScope(PURCHASE, procurement.intent(PURCHASE), grant, null));
+        var calls = new ProcurementAgents(writer, new Telemetry(false, 0), 2000);
         var plan = calls.plan(auth);
-        var quotes = calls.search(plan, "KB-1", false, q -> new TracedInvocations.Quote(q, 45000));
+        var quotes = calls.search(plan, "KB-1", false, q -> new ProcurementAgents.Quote(q, 45000));
         var chosen = calls.compare(plan, quotes, list -> list.get(1));
         var request = calls.propose(chosen, false, _ -> {});
         var path = traces.review(request.id(), user).report().parameterPaths().get("amountMinor");
@@ -527,10 +556,18 @@ class EvidenceIntegrationTest {
                 try {
                     transactions.executeWithoutResult(_ -> {
                         tasks.lock(task.id(), user);
-                        var grant = authorizations.authorize(task, 1, Intent.parse(PURCHASE));
-                        var writer = new EvidenceRecorder(evidence, keys, task.id(), evidence.events(task.id(), 1));
-                        var auth = writer.authorize(grant, Intent.parse(PURCHASE), null);
-                        var calls = new TracedInvocations(writer, new Telemetry(false, 0), 2000);
+                        var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
+                        var writer = new EvidenceRecorder(
+                                evidence,
+                                keys,
+                                procurement.evidenceProfile(),
+                                task.id(),
+                                evidence.events(task.id(), 1));
+                        var auth = writer.authorize(
+                                grant.id(),
+                                grant.version(),
+                                procurement.authorizationScope(PURCHASE, procurement.intent(PURCHASE), grant, null));
+                        var calls = new ProcurementAgents(writer, new Telemetry(false, 0), 2000);
                         var plan = calls.plan(auth);
                         var caller = Thread.currentThread();
                         calls.search(plan, "KB-1", false, q -> {
@@ -539,7 +576,7 @@ class EvidenceIntegrationTest {
                                 caller.interrupt();
                             }
                             java.util.concurrent.locks.LockSupport.parkNanos(1_000_000_000L);
-                            return new TracedInvocations.Quote(q, 1);
+                            return new ProcurementAgents.Quote(q, 1);
                         });
                     });
                     return false;

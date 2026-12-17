@@ -8,6 +8,10 @@ const fieldNames: Record<string, string> = {
   productId: "商品",
   quantity: "数量",
   orderId: "订单号",
+  attendees: "参会人",
+  durationMinutes: "时长",
+  start: "开始",
+  end: "结束",
 };
 export function Inspector({
   graph,
@@ -121,6 +125,17 @@ export function Inspector({
             {a.reasonCode === "NOT_LOWEST" && (
               <p>已选报价高于参与比价的最低总价，金额单位为分。</p>
             )}
+            {a.reasonCode === "OMITTED_ATTENDEE" && (
+              <p>
+                排期时遗漏了已取得的日程。选择黄色旁支可查看该参会人的忙碌时段。
+              </p>
+            )}
+            {a.reasonCode === "NOT_EARLIEST" && (
+              <p>已选时段晚于所有参会人共同空闲的最早时段。</p>
+            )}
+            {a.reasonCode === "SLOT_CONFLICT" && (
+              <p>已选时段与某位参会人的日程冲突。</p>
+            )}
             {a.reasonCode.startsWith("MISSING_QUOTE") && (
               <p>尚未取得所有必要报价。</p>
             )}
@@ -156,7 +171,10 @@ export function Inspector({
                     )}
                     {source ? (
                       <button onClick={() => select(source.id)}>
-                        遗漏的报价 #{source.eventNo} · {source.agentId}
+                        {finding.code === "OMITTED_ATTENDEE"
+                          ? "遗漏的日程"
+                          : "遗漏的报价"}{" "}
+                        #{source.eventNo} · {source.agentId}
                       </button>
                     ) : (
                       finding.expected && (
@@ -235,7 +253,7 @@ export function Inspector({
           </section>
         </>
       )}
-      {r?.current && r.parameterPaths.amountMinor && (
+      {r?.current && Object.keys(r.parameterPaths).length > 0 && (
         <section className="paths">
           <h3>申请参数来源</h3>
           <div className="flex gap-2 flex-wrap">

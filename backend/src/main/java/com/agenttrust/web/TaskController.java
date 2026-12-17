@@ -4,33 +4,41 @@ import static com.agenttrust.web.OwnerCookie.owner;
 
 import com.agenttrust.authorization.Proposal;
 import com.agenttrust.gateway.CriticalGateway;
-import com.agenttrust.procurement.ProcurementRuntime;
-import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.procurement.ProcurementDomain;
 import com.agenttrust.task.TaskRepository;
+import com.agenttrust.workflow.DomainService;
+import com.agenttrust.workflow.TaskWorkflow;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-/** Write side: submit, confirm, approve, revoke and execute. */
+/** Write side: submit, confirm, approve, revoke and execute. Confirm and approve go to the task's domain. */
 @RestController
 @RequestMapping("/api")
 class TaskController {
-    private final ProcurementService purchases;
+    private final Map<String, DomainService> services = new HashMap<>();
+    private final TaskWorkflow workflow;
     private final TaskRepository tasks;
 
-    TaskController(ProcurementService purchases, TaskRepository tasks) {
-        this.purchases = purchases;
+    TaskController(List<DomainService> installed, TaskWorkflow workflow, TaskRepository tasks) {
+        for (var service : installed) services.put(service.domainId(), service);
+        this.workflow = workflow;
         this.tasks = tasks;
     }
 
-    record Submit(@NotBlank String originalRequest) {}
+    /** {@code domain} defaults to procurement so existing clients keep working. */
+    record Submit(@NotBlank String originalRequest, String domain) {}
 
-    record Confirmation(int version, @NotNull ProcurementRuntime.Inputs inputs) {}
+    record Confirmation(int version, @NotBlank String inputs) {}
 
     record Approval(
             int version, @NotNull UUID eventId, @NotBlank String requestHash) {}
@@ -42,7 +50,9 @@ class TaskController {
             @CookieValue(name = OwnerCookie.NAME, required = false) String token,
             @Valid @RequestBody Submit input,
             HttpServletResponse response) {
-        return purchases.submit(owner(OwnerCookie.ensure(token, response)), input.originalRequest());
+        String domain = input.domain() == null ? ProcurementDomain.ID : input.domain();
+        if (!services.containsKey(domain)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown domain");
+        return workflow.submit(owner(OwnerCookie.ensure(token, response)), input.originalRequest(), domain);
     }
 
     @GetMapping("/tasks")
@@ -55,13 +65,15 @@ class TaskController {
             @CookieValue(OwnerCookie.NAME) String token,
             @PathVariable UUID id,
             @Valid @RequestBody Confirmation confirmation) {
-        return purchases.confirm(id, owner(token), confirmation.version(), confirmation.inputs());
+        String user = owner(token);
+        return service(id, user).confirm(id, user, confirmation.version(), confirmation.inputs());
     }
 
     @PostMapping(value = "/tasks/{id}/approve", consumes = MediaType.APPLICATION_JSON_VALUE)
     CriticalGateway.Outcome approve(
             @CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id, @Valid @RequestBody Approval approval) {
-        return purchases.approve(id, owner(token), approval.version(), approval.eventId(), approval.requestHash());
+        String user = owner(token);
+        return service(id, user).approve(id, user, approval.version(), approval.eventId(), approval.requestHash());
     }
 
     @PostMapping("/tasks/{id}/revoke")
@@ -70,11 +82,18 @@ class TaskController {
             @PathVariable UUID id,
             @RequestBody(required = false) Revocation revocation) {
         int version = revocation == null || revocation.version() == null ? 1 : revocation.version();
-        purchases.revoke(id, owner(token), version);
+        workflow.revoke(id, owner(token), version);
     }
 
     @PostMapping("/events/{id}/execute")
     CriticalGateway.Outcome execute(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
-        return purchases.execute(id, owner(token));
+        return workflow.execute(id, owner(token));
+    }
+
+    // The stored domain decides which workflow runs; the services re-check it under the task lock.
+    private DomainService service(UUID task, String user) {
+        var service = services.get(tasks.owned(task, user).domainId());
+        if (service == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "No workflow for this domain");
+        return service;
     }
 }

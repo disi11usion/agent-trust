@@ -1,14 +1,15 @@
 -- Transaction-scoped fixture for ledger constraints only.
-INSERT INTO tasks (id, user_id, original_request)
-VALUES ('00000000-0000-0000-0000-000000000001', 'buyer', 'Buy a keyboard');
+INSERT INTO tasks (id, user_id, original_request, domain_id)
+VALUES ('00000000-0000-0000-0000-000000000001', 'buyer', 'Buy a keyboard', 'procurement-v1');
 
-INSERT INTO user_intents (task_id, version, intent_type, product_category, currency, max_quantity, max_budget_minor)
-VALUES ('00000000-0000-0000-0000-000000000001', 1, 'PURCHASE_PRODUCT', 'MECHANICAL_KEYBOARD', 'CNY', 1, 50000);
+INSERT INTO user_intents (task_id, domain_id, version, intent_type, limits)
+VALUES ('00000000-0000-0000-0000-000000000001', 'procurement-v1', 1, 'PURCHASE_PRODUCT',
+        '{"productCategory":"MECHANICAL_KEYBOARD","currency":"CNY","maxQuantity":"1","maxBudgetMinor":"50000"}');
 
-INSERT INTO authorizations (task_id, user_id, version, intent_version, allowed_actions,
-                            currency, max_quantity, max_budget_minor, expires_at)
-VALUES ('00000000-0000-0000-0000-000000000001', 'buyer', 1, 1, ARRAY['CREATE_ORDER','PAY'],
-        'CNY', 1, 50000, now() + interval '1 hour');
+INSERT INTO authorizations (task_id, user_id, domain_id, version, intent_version, allowed_actions, limits, expires_at)
+VALUES ('00000000-0000-0000-0000-000000000001', 'buyer', 'procurement-v1', 1, 1, ARRAY['CREATE_ORDER','PAY'],
+        '{"productCategory":"MECHANICAL_KEYBOARD","currency":"CNY","maxQuantity":"1","maxBudgetMinor":"50000"}',
+        now() + interval '1 hour');
 
 INSERT INTO execution_events (id, task_id, event_no, attempt_id, authorization_version,
                               agent_id, event_type, action, status)

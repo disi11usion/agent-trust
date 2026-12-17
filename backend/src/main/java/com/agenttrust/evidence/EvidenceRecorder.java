@@ -5,8 +5,6 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Relation.*;
 import static com.agenttrust.evidence.Evidence.Source.*;
 
-import com.agenttrust.authorization.Grant;
-import com.agenttrust.authorization.Intent;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -17,18 +15,21 @@ import org.springframework.web.server.ResponseStatusException;
 public final class EvidenceRecorder {
     private final EvidenceRepository store;
     private final PlatformKeys keys;
+    private final EvidenceProfile profile;
     private final Map<UUID, Evidence> recorded = new LinkedHashMap<>();
     private final UUID task;
     private final UUID root;
     private Evidence authorization;
     private String history;
 
-    public EvidenceRecorder(EvidenceRepository store, PlatformKeys keys, UUID task, List<Evidence> verified) {
+    public EvidenceRecorder(
+            EvidenceRepository store, PlatformKeys keys, EvidenceProfile profile, UUID task, List<Evidence> verified) {
         // Historical v1 tasks remain readable, never resumed or re-signed.
         if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
         this.store = store;
         this.keys = keys;
+        this.profile = profile;
         this.task = task;
         this.root = verified.isEmpty() ? UUID.randomUUID() : verified.getFirst().id();
         for (Evidence event : verified) remember(event);
@@ -55,17 +56,18 @@ public final class EvidenceRecorder {
                 List.of());
     }
 
-    public Evidence authorize(Grant grant, Intent intent, Evidence candidate) {
+    /** Records the user-confirmed scope of one authorization version. */
+    public Evidence authorize(UUID authorizationId, int version, Map<String, String> scope) {
         return append(
                 AUTHORIZE,
                 "User",
                 recorded.get(root),
-                grant.id(),
-                grant.version(),
+                authorizationId,
+                version,
                 null,
                 UUID.randomUUID(),
                 "CONFIRM",
-                grant.snapshot(intent, candidate),
+                scope,
                 USER_CONFIRMED,
                 List.of());
     }
@@ -79,7 +81,9 @@ public final class EvidenceRecorder {
     public Evidence accept(String agent, String action, Evidence caller, Map<String, String> arguments) {
         boolean permitted =
                 List.of(authorization.output().get("actions").split(",")).contains(action);
-        if (!permitted && !action.equals("PLAN") && !action.equals("CREATE_ORDER")) {
+        if (!permitted
+                && !profile.unscopedActions().contains(action)
+                && !profile.proposalOnlyActions().contains(action)) {
             throw new IllegalStateException("Action outside authorization");
         }
         String permission = permitted ? action : "";
@@ -209,7 +213,7 @@ public final class EvidenceRecorder {
         String hash = raw.digest(edges, recorded);
         String next = Canonical.hash("history", history, hash);
         String authHash = kind == AUTHORIZE ? hash : authorization == null ? null : authorization.eventHash();
-        String signature = keys.sign(raw.checkpoint(hash, next, authHash, keys.keyId));
+        String signature = keys.sign(raw.checkpoint(hash, next, authHash, keys.keyId, profile.id()));
         Evidence event = raw.sealed(hash, next, keys.keyId, signature);
         store.append(event, edges);
         remember(event);

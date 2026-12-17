@@ -115,16 +115,58 @@ class BackendIntegrationTest {
     void rejectsPaymentAuthorizationWithoutBudget() {
         UUID task = addTask();
         jdbc.sql("""
-                INSERT INTO user_intents (task_id, version, intent_type, product_category, currency, max_quantity)
-                VALUES (:task, 1, 'PURCHASE_PRODUCT', 'MECHANICAL_KEYBOARD', 'CNY', 1)
-                """).param("task", task).update();
+                INSERT INTO user_intents (task_id, domain_id, version, intent_type, limits)
+                VALUES (:task, 'procurement-v1', 1, 'PURCHASE_PRODUCT', CAST(:limits AS jsonb))
+                """).param("task", task).param("limits", UNBUDGETED).update();
         assertThatThrownBy(() -> jdbc.sql("""
-                INSERT INTO authorizations (task_id, user_id, version, intent_version, allowed_actions,
-                                            currency, max_quantity, expires_at)
-                VALUES (:task, 'buyer', 1, 1, ARRAY['CREATE_ORDER','PAY'], 'CNY', 1, now() + interval '1 hour')
-                """).param("task", task).update())
+                INSERT INTO authorizations (task_id, user_id, domain_id, version, intent_version, allowed_actions,
+                                            limits, expires_at)
+                VALUES (:task, 'buyer', 'procurement-v1', 1, 1, ARRAY['CREATE_ORDER','PAY'], CAST(:limits AS jsonb),
+                        now() + interval '1 hour')
+                """)
+                        .param("task", task)
+                        .param("limits", UNBUDGETED)
+                        .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "PURCHASE_PRODUCT|{\"productCategory\":\"K\",\"currency\":\"CNY\",\"maxQuantity\":1}",
+                "PURCHASE_PRODUCT|{\"productCategory\":\"K\",\"currency\":\"cny\",\"maxQuantity\":\"1\"}",
+                "PURCHASE_PRODUCT|{\"productCategory\":\"K\",\"currency\":\"CNY\",\"maxQuantity\":\"01\"}",
+                "PURCHASE_PRODUCT|{\"productCategory\":\"K\",\"currency\":\"CNY\",\"maxQuantity\":\"1\",\"x\":\"1\"}",
+                "BOOK_MEETING|{\"productCategory\":\"K\",\"currency\":\"CNY\",\"maxQuantity\":\"1\"}"
+            })
+    @Transactional
+    void procurementIntentChecksStillApplyToJsonLimits(String type, String limits) {
+        UUID task = addTask();
+        assertThatThrownBy(() -> jdbc.sql("""
+                        INSERT INTO user_intents (task_id, domain_id, version, intent_type, limits)
+                        VALUES (:task, 'procurement-v1', 1, :type, CAST(:limits AS jsonb))
+                        """)
+                        .param("task", task)
+                        .param("type", type)
+                        .param("limits", limits)
+                        .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void intentDomainMustMatchItsTask() {
+        UUID task = addTask();
+        assertThatThrownBy(() -> jdbc.sql("""
+                        INSERT INTO user_intents (task_id, domain_id, version, intent_type, limits)
+                        VALUES (:task, 'scheduling-v1', 1, 'BOOK_MEETING', '{}')
+                        """).param("task", task).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private static final String UNBUDGETED =
+            "{\"productCategory\":\"MECHANICAL_KEYBOARD\",\"currency\":\"CNY\",\"maxQuantity\":\"1\"}";
 
     @ParameterizedTest
     @CsvSource({"ALLOW,48900,A", "ALLOW,48500,A", "ALLOW,48600,B", "DENY,48600,A"})
@@ -163,7 +205,8 @@ class BackendIntegrationTest {
 
     private UUID addTask() {
         return jdbc.sql("""
-                INSERT INTO tasks (user_id, original_request) VALUES ('buyer', 'Find a keyboard') RETURNING id
+                INSERT INTO tasks (user_id, original_request, domain_id)
+                VALUES ('buyer', 'Find a keyboard', 'procurement-v1') RETURNING id
                 """).query(UUID.class).single();
     }
 
@@ -178,6 +221,31 @@ class BackendIntegrationTest {
                 .param("parent", parent)
                 .query(UUID.class)
                 .single();
+    }
+
+    @Test
+    void submitRoutesByDomainAndRejectsUnknownOnes() throws Exception {
+        var meeting = post("/api/tasks", "{\"originalRequest\":\"为ann,bob预约一个30分钟会议\",\"domain\":\"scheduling-v1\"}");
+        assertThat(meeting.statusCode()).isEqualTo(200);
+        assertThat(meeting.body()).contains("\"domainId\":\"scheduling-v1\"", "\"BOOK_MEETING\"");
+        assertThat(post("/api/tasks", "{\"originalRequest\":\"为ann,bob预约一个30分钟会议\",\"domain\":\"nope\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        // Without a domain the request is read as procurement, which does not accept meeting text.
+        assertThat(post("/api/tasks", "{\"originalRequest\":\"为ann,bob预约一个30分钟会议\"}")
+                        .statusCode())
+                .isEqualTo(400);
+    }
+
+    private HttpResponse<String> post(String path, String json) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(5))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
     }
 
     private HttpResponse<String> get(String path) throws Exception {

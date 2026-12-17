@@ -2,4 +2,5 @@ package com.agenttrust.task;
 
 import java.util.UUID;
 
-public record Task(UUID id, String userId, String originalRequest, TaskStatus status) {}
+/** A user request handled by one action domain; {@code domainId} names the profile that signs its evidence. */
+public record Task(UUID id, String userId, String originalRequest, TaskStatus status, String domainId) {}

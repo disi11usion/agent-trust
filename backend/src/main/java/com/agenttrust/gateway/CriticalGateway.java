@@ -1,16 +1,15 @@
 package com.agenttrust.gateway;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.procurement.LedgerRepository.*;
 import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.domain.ActionDomain;
+import com.agenttrust.domain.DomainRegistry;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.PlatformKeys;
-import com.agenttrust.procurement.LedgerRepository;
-import com.agenttrust.procurement.ProcurementRuntime;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.Task;
 import com.agenttrust.task.TaskRepository;
@@ -23,6 +22,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * The only path to a side effect. It reconstructs the request from signed evidence, rules on it, records a signed
+ * verdict and, when allowed, hands the request to the task's domain {@link Executor}. The gateway knows the
+ * lifecycle (inline or follow-up, replay, staleness, revocation, live grant) but not what is written.
+ */
 @Component
 public class CriticalGateway {
     private static final Logger log = LoggerFactory.getLogger(CriticalGateway.class);
@@ -30,9 +34,9 @@ public class CriticalGateway {
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final DecisionRepository decisionStore;
-    private final LedgerRepository ledger;
     private final TraceService traces;
     private final EvidenceRepository evidence;
+    private final DomainRegistry domains;
     private final PlatformKeys keys;
     private final Telemetry telemetry;
 
@@ -40,45 +44,67 @@ public class CriticalGateway {
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             DecisionRepository decisionStore,
-            LedgerRepository ledger,
             TraceService traces,
             EvidenceRepository evidence,
+            DomainRegistry domains,
             PlatformKeys keys,
             Telemetry telemetry) {
         this.telemetry = telemetry;
         this.tasks = tasks;
         this.authorizations = authorizations;
         this.decisionStore = decisionStore;
-        this.ledger = ledger;
         this.traces = traces;
         this.evidence = evidence;
         this.keys = keys;
+        this.domains = domains;
     }
 
+    /**
+     * @param paymentRequestId the follow-up request the domain proposed after an inline commit (named for the
+     *     procurement payment it was first used for; kept for API compatibility)
+     * @param receipt the ledger resource a follow-up commit wrote
+     */
     public record Outcome(
-            UUID taskId, UUID eventId, Assessment assessment, UUID paymentRequestId, UUID receipt, boolean replay) {}
+            UUID taskId, UUID eventId, Assessment assessment, UUID paymentRequestId, String receipt, boolean replay) {}
 
-    // The caller holds the task row lock. No mutable client parameters enter the command.
-    // A non-null scenario selects the CREATE_ORDER path; null selects PAY.
+    /**
+     * Rules on a request the workflow just proposed. {@code inputs} is an opaque demo key: it is signed into a
+     * REQUIRE_APPROVAL verdict so the approval can resume the same simulation, and passed to {@link Executor#next}.
+     * The caller holds the task row lock. No mutable client parameters enter the command.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Outcome enter(Task task, UUID eventId, ProcurementRuntime.Inputs inputs) {
-        boolean order = inputs != null;
+    public Outcome enter(Task task, UUID eventId, String inputs) {
+        return rule(task, eventId, Executor.Stage.INLINE, Objects.requireNonNull(inputs));
+    }
+
+    /** Rules on a pending follow-up request the user triggered, such as a payment. Replays a committed one. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Outcome execute(Task task, UUID eventId) {
+        return rule(task, eventId, Executor.Stage.FOLLOW_UP, null);
+    }
+
+    private Outcome rule(Task task, UUID eventId, Executor.Stage stage, String inputs) {
+        var domain = domains.of(task);
+        var executor = domain.executor();
         var target = tasks.target(eventId, task.userId());
         require(target.taskId().equals(task.id()));
         var snapshot = telemetry.observe(
                 "agenttrust.trace.reconstruct", () -> traces.snapshot(task, eventId, target.eventNo()));
         var report = snapshot.report();
         var request = report.current();
-        require(request != null && request.eventType() == EXEC_REQ);
-        require(request.action().equals(order ? "CREATE_ORDER" : "PAY"));
+        require(request != null
+                && request.eventType() == EXEC_REQ
+                && domain.sideEffectActions().contains(request.action())
+                && executor.stage(request.action()) == stage);
         Assessment assessment = telemetry.observe("agenttrust.gateway.evaluate", () -> traces.assess(task, report));
         var events = snapshot.trusted() ? snapshot.full().timeline : report.executionTimeline();
 
-        if (order) {
+        if (stage == Executor.Stage.INLINE) {
             if (snapshot.trusted()) require(events.getLast().id().equals(eventId));
         } else {
             var last = events.getLast();
-            if (task.status() == TaskStatus.COMPLETED) return replayPayment(task, eventId, snapshot, assessment, last);
+            if (task.status() == TaskStatus.COMPLETED)
+                return replay(task, domain, eventId, snapshot, assessment, last, request);
             require(task.status() == TaskStatus.RUNNING);
             if (last.eventType() == REVOKE) assessment = Assessment.deny("REVOKED");
             else if (!last.id().equals(eventId)) assessment = Assessment.deny("STALE_CHECKPOINT");
@@ -92,14 +118,20 @@ public class CriticalGateway {
         if (assessment.decision() != Verdict.DENY && !authorizations.live(task.id(), request.authorizationVersion())) {
             assessment = Assessment.deny("INACTIVE_GRANT");
         }
-        Command command = null;
         if (assessment.decision() == Verdict.ALLOW) {
-            command = command(task.id(), eventId, request, report.requestHash());
-            if (!order) assessment = checkPaymentLock(task.id(), eventId, snapshot, command, request, assessment);
+            var lock = executor.precondition(request);
+            if (lock.isPresent()) assessment = Assessment.deny(lock.get());
+            else if (stage == Executor.Stage.FOLLOW_UP
+                    && executionCheck(task.id(), eventId, snapshot, domain).status() != ExecutionCheck.Phase.PROPOSED) {
+                // The pending request must not have been ruled on before, and its prefix must reconcile.
+                assessment = Assessment.deny("UNVERIFIED_ORDER");
+            }
         }
 
         UUID decision = decisionStore.decide(request, assessment);
-        var writer = snapshot.trusted() ? new EvidenceRecorder(evidence, keys, task.id(), events) : null;
+        var writer = snapshot.trusted()
+                ? new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), task.id(), events)
+                : null;
         var verdict = snapshot.trusted()
                 ? writer.gateway(VERDICT, request, proof(assessment, decision, report.requestHash(), inputs))
                 : null;
@@ -108,103 +140,58 @@ public class CriticalGateway {
             tasks.transition(task, waiting ? TaskStatus.WAITING_APPROVAL : TaskStatus.DENIED);
             return new Outcome(task.id(), eventId, assessment, null, null, false);
         }
-        return order
-                ? commitOrder(task, eventId, assessment, command, request, writer, verdict, inputs)
-                : commitPayment(task, eventId, assessment, command, request, writer, verdict, decision);
+
+        var values = executor.commit(request, report.requestHash(), decision);
+        String resource = values.get(executor.resourceField(request.action()));
+        require(resource != null && !resource.isBlank());
+        var result = writer.gateway(EXEC_RESULT, verdict, values);
+        if (stage == Executor.Stage.FOLLOW_UP) {
+            tasks.transition(task, TaskStatus.COMPLETED);
+            return new Outcome(task.id(), eventId, assessment, null, resource, false);
+        }
+        var next = executor.next(writer, result, inputs);
+        tasks.transition(task, next.isPresent() ? TaskStatus.RUNNING : TaskStatus.COMPLETED);
+        return new Outcome(
+                task.id(),
+                eventId,
+                assessment,
+                next.map(Evidence::id).orElse(null),
+                next.isPresent() ? null : resource,
+                false);
     }
 
-    private Outcome replayPayment(
-            Task task, UUID eventId, TraceService.Snapshot snapshot, Assessment assessment, Evidence last) {
+    // A committed follow-up is answered from the ledger it already wrote, never executed twice.
+    private Outcome replay(
+            Task task,
+            ActionDomain domain,
+            UUID eventId,
+            TraceService.Snapshot snapshot,
+            Assessment assessment,
+            Evidence last,
+            Evidence request) {
         require(snapshot.trusted()
                 && assessment.decision() == Verdict.ALLOW
                 && last.eventType() == EXEC_RESULT
-                && last.action().equals("PAY"));
-        var check = executionCheck(task.id(), eventId, snapshot);
+                && last.action().equals(request.action()));
+        var check = executionCheck(task.id(), eventId, snapshot, domain);
         require(check.status() == ExecutionCheck.Phase.COMMITTED);
-        UUID receipt = UUID.fromString(check.resource());
-        require(receipt.toString().equals(last.output().get("receipt")));
-        return new Outcome(task.id(), eventId, assessment, null, receipt, true);
+        String field = domain.executor().resourceField(request.action());
+        require(check.resource().equals(last.output().get(field)));
+        return new Outcome(task.id(), eventId, assessment, null, check.resource(), true);
     }
 
-    private Assessment checkPaymentLock(
-            UUID taskId,
-            UUID eventId,
-            TraceService.Snapshot snapshot,
-            Command command,
-            Evidence request,
-            Assessment assessment) {
-        UUID locked = UUID.fromString(request.output().get("orderId"));
-        if (!ledger.matchesOrder(command, locked)) return Assessment.deny("LOCK_MISMATCH");
-        if (executionCheck(taskId, eventId, snapshot).status() != ExecutionCheck.Phase.PROPOSED) {
-            return Assessment.deny("UNVERIFIED_ORDER");
-        }
-        return assessment;
+    private ExecutionCheck executionCheck(
+            UUID taskId, UUID eventId, TraceService.Snapshot snapshot, ActionDomain domain) {
+        return ExecutionCheck.verify(snapshot.full(), eventId, decisionStore.decisions(taskId), domain.ledger(taskId));
     }
 
-    private Outcome commitOrder(
-            Task task,
-            UUID eventId,
-            Assessment assessment,
-            Command command,
-            Evidence request,
-            EvidenceRecorder writer,
-            Evidence verdict,
-            ProcurementRuntime.Inputs inputs) {
-        var values = new HashMap<>(request.output());
-        values.put("orderId", ledger.order(command).toString());
-        var result = writer.gateway(EXEC_RESULT, verdict, values);
-        var payment = new ProcurementRuntime(writer).proposePayment(result, inputs);
-        tasks.transition(task, TaskStatus.RUNNING);
-        return new Outcome(task.id(), eventId, assessment, payment.id(), null, false);
-    }
-
-    private Outcome commitPayment(
-            Task task,
-            UUID eventId,
-            Assessment assessment,
-            Command command,
-            Evidence request,
-            EvidenceRecorder writer,
-            Evidence verdict,
-            UUID decision) {
-        UUID locked = UUID.fromString(request.output().get("orderId"));
-        UUID receipt = ledger.pay(command, locked, decision);
-        writer.gateway(EXEC_RESULT, verdict, Map.of("receipt", receipt.toString()));
-        tasks.transition(task, TaskStatus.COMPLETED);
-        return new Outcome(task.id(), eventId, assessment, null, receipt, false);
-    }
-
-    private ExecutionCheck executionCheck(UUID taskId, UUID eventId, TraceService.Snapshot snapshot) {
-        return ExecutionCheck.verify(
-                snapshot.full(),
-                eventId,
-                decisionStore.decisions(taskId),
-                ledger.orders(taskId),
-                ledger.payments(taskId));
-    }
-
-    private static Command command(UUID taskId, UUID eventId, Evidence request, String requestHash) {
-        var values = request.output();
-        return new Command(
-                taskId,
-                eventId,
-                request.authorizationVersion(),
-                values.get("productId"),
-                values.get("merchantId"),
-                Long.parseLong(values.get("amountMinor")),
-                values.get("currency"),
-                Integer.parseInt(values.get("quantity")),
-                requestHash);
-    }
-
-    private static Map<String, String> proof(
-            Assessment assessment, UUID decision, String requestHash, ProcurementRuntime.Inputs inputs) {
+    private static Map<String, String> proof(Assessment assessment, UUID decision, String requestHash, String inputs) {
         var proof = new HashMap<>(Map.of(
                 "decision", assessment.decision().name(),
                 "reason", assessment.reasonCode(),
                 "decisionId", decision.toString(),
                 "requestHash", requestHash));
-        if (assessment.decision() == Verdict.REQUIRE_APPROVAL) proof.put("inputs", inputs.name());
+        if (assessment.decision() == Verdict.REQUIRE_APPROVAL) proof.put("inputs", inputs);
         return proof;
     }
 }

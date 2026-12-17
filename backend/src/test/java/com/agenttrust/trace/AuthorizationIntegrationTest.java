@@ -1,7 +1,7 @@
 package com.agenttrust.trace;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.procurement.ProcurementRuntime.Inputs.*;
+import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
@@ -10,10 +10,11 @@ import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.gateway.DecisionRepository;
 import com.agenttrust.gateway.Verdict;
-import com.agenttrust.procurement.ProcurementRuntime;
 import com.agenttrust.procurement.ProcurementService;
+import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
+import com.agenttrust.workflow.TaskWorkflow;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -44,6 +45,9 @@ class AuthorizationIntegrationTest {
     ProcurementService service;
 
     @Autowired
+    TaskWorkflow workflow;
+
+    @Autowired
     TaskRepository tasks;
 
     @Autowired
@@ -58,10 +62,10 @@ class AuthorizationIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
-    private CriticalGateway.Outcome run(String text, ProcurementRuntime.Inputs inputs) {
+    private CriticalGateway.Outcome run(String text, Scenario inputs) {
         var proposal = service.submit(user, text);
         assertThat(proposal.actions()).containsExactly("SEARCH", "COMPARE");
-        assertThat(proposal.intent().maximumBudget()).isNull();
+        assertThat(proposal.intent().limits()).doesNotContainKey("maxBudgetMinor");
         assertThat(traces.history(proposal.task().id(), user).proposal()).isEqualTo(proposal);
         return service.confirm(proposal.task().id(), user, proposal.version(), inputs);
     }
@@ -123,9 +127,9 @@ class AuthorizationIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(
-            value = ProcurementRuntime.Inputs.class,
+            value = Scenario.class,
             names = {"MISSING_B", "OMIT_B", "WRONG_CHOICE"})
-    void hardFailuresOverrideApproval(ProcurementRuntime.Inputs inputs) {
+    void hardFailuresOverrideApproval(Scenario inputs) {
         var result = run(AMBIGUOUS, inputs);
         assertThat(result.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThatThrownBy(() -> approve(result)).isInstanceOf(ResponseStatusException.class);
@@ -147,7 +151,7 @@ class AuthorizationIntegrationTest {
         var approved = approve(pending);
         assertThat(approved.assessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(authorizations.grant(task, 1).revoked()).isNotNull();
-        assertThat(authorizations.grant(task, 2).maximumBudget()).isEqualTo(48600L);
+        assertThat(authorizations.grant(task, 2).limits()).containsEntry("maxBudgetMinor", "48600");
         assertThat(authorizations.active(task, 1)).isFalse();
         assertThat(authorizations.active(task, 2)).isTrue();
         assertThat(traces.review(pending.eventId(), user))
@@ -156,7 +160,7 @@ class AuthorizationIntegrationTest {
                         original.historicalAssessment(),
                         original.recordedDecision(),
                         false,
-                        original.paymentPreview(),
+                        original.requestPreview(),
                         "VERIFIED",
                         original.execution()));
         var history = traces.history(task, user);
@@ -173,10 +177,11 @@ class AuthorizationIntegrationTest {
                 .filteredOn(e -> e.eventType() == INGEST && e.authorizationVersion() == 2)
                 .hasSize(3);
         assertThatThrownBy(() -> approve(pending)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.execute(pending.eventId(), user)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> workflow.execute(pending.eventId(), user)).isInstanceOf(ResponseStatusException.class);
         assertThat(traces.history(task, user)).isEqualTo(history);
         effects(task, 1, 0);
-        assertThat(service.execute(approved.paymentRequestId(), user).receipt()).isNotNull();
+        assertThat(workflow.execute(approved.paymentRequestId(), user).receipt())
+                .isNotNull();
         effects(task, 1, 1);
     }
 
@@ -201,7 +206,7 @@ class AuthorizationIntegrationTest {
     @Test
     void revokedApprovalCannotBeResumed() {
         var pending = run(AMBIGUOUS, STANDARD);
-        service.revoke(pending.taskId(), user, 1);
+        workflow.revoke(pending.taskId(), user, 1);
         assertThat(tasks.owned(pending.taskId(), user).status()).isEqualTo(TaskStatus.CANCELLED);
         assertThatThrownBy(() -> approve(pending)).isInstanceOf(ResponseStatusException.class);
         effects(pending.taskId(), 0, 0);
@@ -239,7 +244,7 @@ class AuthorizationIntegrationTest {
         var review = traces.review(first.paymentRequestId(), user);
         assertThat(review.historicalAssessment().decision()).isEqualTo(Verdict.ALLOW);
         assertThat(review.authorizationActiveNow()).isFalse();
-        assertThat(service.execute(first.paymentRequestId(), user).assessment().reasonCode())
+        assertThat(workflow.execute(first.paymentRequestId(), user).assessment().reasonCode())
                 .isEqualTo("INACTIVE_GRANT");
         effects(task, 1, 0);
     }
@@ -312,10 +317,12 @@ class AuthorizationIntegrationTest {
     @Test
     void staleRevocationCannotRevokeNewGrant() {
         var result = approve(run(AMBIGUOUS, STANDARD));
-        assertThatThrownBy(() -> service.revoke(result.taskId(), user, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> workflow.revoke(result.taskId(), user, 1)).isInstanceOf(ResponseStatusException.class);
         assertThat(authorizations.active(result.taskId(), 2)).isTrue();
-        service.revoke(result.taskId(), user, 2);
-        assertThat(service.execute(result.paymentRequestId(), user).assessment().reasonCode())
+        workflow.revoke(result.taskId(), user, 2);
+        assertThat(workflow.execute(result.paymentRequestId(), user)
+                        .assessment()
+                        .reasonCode())
                 .isEqualTo("REVOKED");
         effects(result.taskId(), 1, 0);
     }
@@ -323,7 +330,7 @@ class AuthorizationIntegrationTest {
     @Test
     void approvalDoesNotOverridePaymentTampering() {
         var approved = approve(run(AMBIGUOUS, PRICE_DOWN));
-        assertThat(service.execute(approved.paymentRequestId(), user)
+        assertThat(workflow.execute(approved.paymentRequestId(), user)
                         .assessment()
                         .decision())
                 .isEqualTo(Verdict.DENY);
