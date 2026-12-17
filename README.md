@@ -100,4 +100,4 @@ cd frontend && bun run build && bun run test && bun run test:e2e
 
 ## 更多文档
 
-[交接文档](docs/HANDOFF.md) · [任务](TASKS.md) · [路线](ROADMAP.md) · [开发约定](AGENTS.md) · [审查矩阵](docs/architecture/REVIEW.md) · [架构决策](docs/adr/) · [需求](docs/requirements/REQUIREMENTS.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [CI](.github/workflows/ci.yml)
+[任务](TASKS.md) · [路线](ROADMAP.md) · [开发约定](AGENTS.md) · [审查矩阵](docs/architecture/REVIEW.md) · [架构决策](docs/adr/) · [需求](docs/requirements/REQUIREMENTS.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [CI](.github/workflows/ci.yml)
