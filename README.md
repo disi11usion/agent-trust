@@ -34,7 +34,7 @@
 |领域|标识|做什么|状态|
 |---|---|---|---|
 |采购|`procurement-v1`|比价 → 下单 → 用户触发付款，支持补充确认|工作台、HTTP、E2E|
-|会议排期|`scheduling-v1`|查询各参会人日程 → 选最早共同空闲时段 → 预订|后端与集成测试，用来验证抽象|
+|会议排期|`scheduling-v1`|查询各参会人日程 → 选最早共同空闲时段 → 预订|工作台、HTTP、E2E，用来验证抽象|
 
 全部为本机模拟，没有真实支付、模型或外部采集器。旧版签名任务保持只读；V4 迁移把意图和授权表改为领域中立，现有数据按原值回填，迁移前签名的历史仍可验证（见 [ADR 0008](docs/adr/0008-domain-neutral-gateway.md)）。
 
@@ -100,4 +100,4 @@ cd frontend && bun run build && bun run test && bun run test:e2e
 
 ## 更多文档
 
-[任务](TASKS.md) · [路线](ROADMAP.md) · [开发约定](AGENTS.md) · [审查矩阵](docs/architecture/REVIEW.md) · [架构决策](docs/adr/) · [需求](docs/requirements/REQUIREMENTS.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [CI](.github/workflows/ci.yml)
+[交接文档](docs/HANDOFF.md) · [任务](TASKS.md) · [路线](ROADMAP.md) · [开发约定](AGENTS.md) · [审查矩阵](docs/architecture/REVIEW.md) · [架构决策](docs/adr/) · [需求](docs/requirements/REQUIREMENTS.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [CI](.github/workflows/ci.yml)

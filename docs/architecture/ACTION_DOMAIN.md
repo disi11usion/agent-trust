@@ -3,7 +3,7 @@
 核心只负责采集、签名、验签、重建和网关裁决，不认识"商品""会议""付款"。一次重建出的调用链有什么业务含义，由领域插件说明。目前有两个实现：
 
 - [ProcurementDomain](../../backend/src/main/java/com/agenttrust/procurement/ProcurementDomain.java)（`procurement-v1`）：比价、下单、付款，工作台演示的就是它。
-- [SchedulingDomain](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingDomain.java)（`scheduling-v1`）：查询每位参会人的日程，选最早的共同空闲时段并预订。它没有金额、没有后续请求、也没有补充确认，用来证明抽象不依赖采购。目前只有后端服务和集成测试，没有接入工作台和 HTTP 接口。
+- [SchedulingDomain](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingDomain.java)（`scheduling-v1`）：查询每位参会人的日程，选最早的共同空闲时段并预订。它没有金额、没有后续请求、也没有补充确认，用来证明抽象不依赖采购。工作台可在新建任务时选择它。
 
 ## 按任务选择领域
 
@@ -50,6 +50,7 @@ INLINE 请求在确认流程内提议并立即裁决；FOLLOW_UP 请求留给用
 1. 实现 ActionDomain 并注册为 Spring Bean，选一个永不更改的标识。
 2. 写一个追加迁移：为该标识加按领域生效的 CHECK（参照 V5），以及自己的台账表，台账用外键绑定 `policy_decisions(task_id, id, action, decision)`。
 3. 用 runtime 包的 TracedInvocations 记录并行工具调用，参照 ProcurementAgents、SchedulingAgents。
-4. 写一个领域服务：`workflow.submit` → `workflow.confirm` → 运行 Agent → `gateway.enter`。
+4. 写一个领域服务并实现 [DomainService](../../backend/src/main/java/com/agenttrust/workflow/DomainService.java)：`workflow.confirm` → 运行 Agent → `gateway.enter`。TaskController 按任务的 domain_id 把 confirm / approve 路由到它，`POST /api/tasks` 用请求体里的 `domain` 选择领域（缺省为采购）。
+5. 工作台：在 `features/setup/Setup.tsx` 加表单与场景名，在 Inspector / Canvas 加字段名和角色短名。
 
-已知限制：Outcome 的 `paymentRequestId`、`receipt` 字段名沿用采购命名，实际含义是"后续请求"和"台账资源"；工作台仍只展示采购；历史列表的"已付款"标记仍直接查 mock_payments。
+已知限制：Outcome 的 `paymentRequestId`、`receipt` 字段名沿用采购命名，实际含义是"后续请求"和"台账资源"；历史列表的"已付款"标记仍直接查 mock_payments；工作台里各领域的表单和文案是硬编码的。
