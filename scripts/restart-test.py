@@ -9,6 +9,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import uuid
 from contextlib import contextmanager
 
 os.chdir(Path(__file__).resolve().parents[1] / "backend")
@@ -37,7 +38,7 @@ def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False)
             f"--agenttrust.verify-only={str(verify_only).lower()}",
             f"--spring.flyway.enabled={str(not verify_only).lower()}",
             f"--spring.datasource.hikari.read-only={str(verify_only).lower()}",
-            "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test"
+            "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test" + schema_query
         ], stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(150):
@@ -57,12 +58,28 @@ def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False)
                 process.wait(timeout=15)
 
 
-with tempfile.TemporaryDirectory() as keys:
+@contextmanager
+def migration_schema(legacy):
+    # Pre-domain binaries cannot insert into V4 tables. Start them in a fresh schema on the local test cluster.
+    if not legacy:
+        yield ""
+        return
+    schema = "legacy_" + uuid.uuid4().hex
+    psql = ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", str(Path("../.local").resolve()),
+            "-p", os.getenv("AGENT_TRUST_DB_PORT", "55432"), "-U", "agent_trust", "-d", "agent_trust_test", "-c"]
+    subprocess.run(psql + [f"CREATE SCHEMA {schema}"], check=True)
+    try:
+        yield "?currentSchema=" + schema
+    finally:
+        subprocess.run(psql + [f"DROP SCHEMA {schema} CASCADE"], check=True)
+
+
+legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
+with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as keys:
     private = keys + "/platform.pk8"
     subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-outform", "DER", "-out", private], check=True)
     subprocess.run(["openssl", "pkey", "-inform", "DER", "-in", private,
                     "-pubout", "-outform", "DER", "-out", keys + "/platform.pub"], check=True)
-    legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
     if legacy:
         with service(keys, artifact=legacy):
             previous = request("/api/tasks", {"originalRequest": "比较三家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
@@ -104,6 +121,22 @@ with tempfile.TemporaryDirectory() as keys:
         booking = request(f"/api/events/{booked['eventId']}/trace-report")
         assert booking["execution"]["status"] == "COMMITTED" and booking["execution"]["resource"] == booked["receipt"]
         assert booking["requestPreview"]["start"] == "11:00"
+        exceptions = []
+        for scenario, code in [("NO_COMMON_SLOT", "NO_COMMON_SLOT"), ("INVALID_CALENDAR", "INVALID_TOOL_RESULT"),
+                               ("OMIT_LAST_ATTENDEE", "OMITTED_ATTENDEE")]:
+            item = request("/api/tasks", {"originalRequest": "为ann,bob,cai预约一个30分钟会议", "domain": "scheduling-v1"})
+            path = f"/api/tasks/{item['task']['id']}"
+            outcome = request(path + "/confirm", {"version": 1, "inputs": scenario})
+            report_path = f"/api/events/{outcome['eventId']}/trace-report"
+            check = request(report_path)
+            assert check["report"]["integrity"]["signatureValid"]
+            assert code in [f["code"] for f in check["report"]["anomalies"]]
+            if scenario == "OMIT_LAST_ATTENDEE":
+                assert check["execution"]["status"] == "BLOCKED"
+            else:
+                assert check["execution"]["status"] == "NOT_REQUESTED"
+                assert check["historicalAssessment"] is None and check["recordedDecision"] is None
+            exceptions.append((report_path, check, path + "/graph", request(path + "/graph")))
     with service(keys) as second:
         assert first != second
         rebuilt = request(f"/api/events/{event}/reconstruct", {})
@@ -142,6 +175,7 @@ with tempfile.TemporaryDirectory() as keys:
         else:
             raise AssertionError("Duplicate approval succeeded")
         assert request(f"/api/events/{current}/execute", {})["receipt"]
+        final_approval = request(f"/api/events/{current}/trace-report")
         print("Approval and revalidation verified across three JVMs")
 
     public = Path(keys) / "verify"
@@ -152,6 +186,13 @@ with tempfile.TemporaryDirectory() as keys:
         assert request(f"/api/events/{event}/reconstruct", {}) == review
         assert request(f"/api/tasks/{task}/graph") == history
         assert len(review["report"]["parameterPaths"]["amountMinor"]) == 7
+        if legacy:
+            assert request(f"/api/events/{event_v1}/trace-report")["report"] == old_report
+            assert request(f"/api/tasks/{previous}/graph") == old_graph
+        assert request(f"/api/events/{current}/trace-report") == final_approval
+        for path, check, graph_path, graph in exceptions:
+            assert request(path) == check and request(graph_path) == graph
+        print("Signed omission and two failure traces verified unchanged")
         assert request(f"/api/events/{booked['eventId']}/reconstruct", {}) == booking
         try:
             request(f"/api/events/{event}/execute", {})

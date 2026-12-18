@@ -32,4 +32,13 @@ historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位�
 - report.current 复用完整事件表达目标、角色、操作和序号。root、authorization 保存原文、匿名持有者、已确认范围和时效。evidenceSnapshot 是截止申请的历史摘要。会话持有者与真实个人身份不可等同。
 - parameterPaths 按字段提供从来源到申请的事件 ID。值、转换和验证见 parameterLineage，按 ID 与执行时间线关联。maximumBudget 是授权约束，不能伪造 DATA 边。
 - Review.execution 只报告所选请求后续的 PROPOSED、WAITING_APPROVAL、BLOCKED、COMMITTED 或 UNKNOWN。verdictId、resultId 和 resource 定位裁决、结果和匹配的订单或回执。fullHistoryVerified 表示全图结构和证明核验，gaps 还可列出台账不匹配或未配对记录。全图损坏不允许用前缀证明后续写入。当前授权状态独立查询，不能用作执行许可。
-- 原 /api/tasks/{id}/diagnostics 和 reference 已移除。客户端先通过 graph 选 EXEC_REQ，再查询 trace-report。当前没有关键申请的仅查询或全失败任务只提供未核验日志。schema 1 旧任务保留读取，普通写入无法恢复旧流程。公钥验证模式拒绝业务写入。
+- 原 /api/tasks/{id}/diagnostics 和 reference 已移除。客户端通过 graph 选 EXEC_REQ 或 FAILURE，再查询 trace-report。正常仅查询且无失败时只提供日志。schema 1 旧任务保留读取，普通写入无法恢复旧流程。公钥验证模式拒绝业务写入。
+
+## Phase 4 的只读契约
+
+- `GET /api/events/{id}/trace-report` 和 `POST /api/events/{id}/reconstruct` 继续按持有者鉴权。FAILURE 也可作为目标，历史截止该次失败，之后的重试成功不会变成这次失败的执行结果。执行、审批入口仍限定 EXEC_REQ。
+- 失败报告的 requestHash、requestPreview、historicalAssessment 为空。正常无裁决时 recordedDecision 为空、recordedDecisionStatus 为 ABSENT。对账无缺口时 execution.status 为 NOT_REQUESTED。NO_COMMON_SLOT 以 DATA 引用所有实际使用的查询返回。重建 COMPLETE 仅说明可恢复该失败的必要事实。
+- `integrity` 四项依次看签名、依赖摘要、滚动历史、结构。结构包括每次尝试至多一次受理和一个终态。业务输入缺失为 PARTIAL。数据一致性看逐跳 verification 与 findings，错误选择可能仍是 COMPLETE。
+- parameterPaths 是按字段去重的来源索引，多来源列表的相邻元素未必有边。逐跳以 parameterLineage.sources 中的事件、字段、值和来源类型为准。SELECT 指选中输入，COPY 指复制，AUTHORIZATION_CONSTRAINT 指用户范围，计算与聚合保留具体公式名称。未知操作数不补值，EXTERNAL_UNTRUSTED 保留标记。
+- Finding 增加 agentId、affectedFields 和 evidenceIds。字段指规则涉及的参数，不能据此断言每个值都发生变化。支持证据可含被遗漏的旁支。首次偏移只从可定位的因果节点取最小 eventNo，同节点按规则产生顺序稳定排序。没有定位依据时 firstDeviation 为空。执行差异独立放在 execution.findings，缺失或未配对等问题见 gaps。只有核实的 COMMITTED 才返回 resource。
+- 已签 VERDICT 绑定请求、裁决 ID、结果和主因。对 ALLOW、REQUIRE_APPROVAL 额外检查偏移为空、异常数组为空。DENY 的详细规则数组并未逐项签名，解释以从证据重算的 findings 为准。不要将历史重算或当前授权状态当作实际裁决。

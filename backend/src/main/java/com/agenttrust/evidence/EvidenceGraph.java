@@ -88,6 +88,8 @@ public final class EvidenceGraph {
         Map<UUID, Integer> depths = new HashMap<>();
         var attempts = new HashSet<UUID>();
         var delegates = new HashSet<UUID>();
+        var accepted = new HashSet<UUID>();
+        var completed = new HashSet<UUID>();
         var triggers = new HashSet<UUID>();
         Evidence grant = null;
         Evidence previous = null;
@@ -146,6 +148,9 @@ public final class EvidenceGraph {
                 errors.add("INVALID_CONTEXT:" + event.id());
             if (event.eventType() == DELEGATE && !delegates.add(event.delegationId())
                     || (event.eventType() == DELEGATE || event.eventType() == RETRY) && !attempts.add(event.attemptId())
+                    || event.eventType() == ACCEPT && !accepted.add(event.attemptId())
+                    || Set.of(FAILURE, RETURN, EXEC_REQ).contains(event.eventType())
+                            && !completed.add(event.attemptId())
                     || event.eventType() == RETRY && !triggers.add(parent.id()))
                 errors.add("REUSED_CALL:" + event.id());
             for (var edge : dependencies(event.id())) {
@@ -155,7 +160,9 @@ public final class EvidenceGraph {
                     case REPLAN_OF -> event.eventType() == REPLAN;
                     case DECISION -> event.eventType() == DECISION;
                     case DATA ->
-                        Set.of(RETURN, DECISION, EXEC_REQ, EXEC_RESULT, REPLAN).contains(event.eventType());
+                        Set.of(RETURN, DECISION, EXEC_REQ, EXEC_RESULT, REPLAN).contains(event.eventType())
+                                || event.eventType() == FAILURE
+                                        && nodes.get(edge.upstreamId()).eventType() == RETURN;
                     case INVOCATION -> true;
                 };
                 if (!valid) errors.add("ILLEGAL_RELATION:" + event.id());

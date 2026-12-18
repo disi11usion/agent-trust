@@ -193,6 +193,40 @@ class EvidenceIntegrationTest {
                 assertThat(e.attemptId())
                         .isNotEqualTo(byId.get(e.parentEventId()).attemptId());
         }
+        assertThat(path.stream().map(byId::get).map(e -> e.eventType() + "/" + e.action()))
+                .containsExactly(
+                        "INGEST/SEARCH",
+                        "RETURN/SEARCH",
+                        "DECISION/COMPARE",
+                        "RETURN/COMPARE",
+                        "EXEC_REQ/CREATE_ORDER",
+                        "EXEC_RESULT/CREATE_ORDER",
+                        "EXEC_REQ/PAY");
+        for (String field : List.of("amountMinor", "merchantId", "payee", "productId", "quantity", "currency")) {
+            assertThat(report.parameterPaths().get(field)).isEqualTo(path);
+            for (int i = 1; i < path.size(); i++) {
+                var idAt = path.get(i);
+                var hop = report.parameterLineage().stream()
+                        .filter(h -> h.field().equals(field) && h.eventId().equals(idAt))
+                        .findFirst()
+                        .orElseThrow();
+                assertThat(hop.sources())
+                        .extracting(TraceReport.Origin::eventId)
+                        .containsOnly(path.get(i - 1));
+                if (i == 1 && field.equals("amountMinor")) {
+                    assertThat(hop.sources())
+                            .extracting(TraceReport.Origin::field)
+                            .containsExactly("priceMinor", "shippingMinor", "discountMinor");
+                    assertThat(hop.sources())
+                            .extracting(TraceReport.Origin::value)
+                            .containsExactly("45000", "4000", "400");
+                } else
+                    assertThat(hop.sources())
+                            .extracting(TraceReport.Origin::field)
+                            .containsExactly(i == 1 && field.equals("payee") ? "merchantId" : field);
+                if (i == 2) assertThat(hop.transformation()).isEqualTo("SELECT");
+            }
+        }
         assertThat(byId.get(path.getFirst()).agentId()).isEqualTo("SearchAgent-A");
         if (input != STANDARD) {
             var failure = report.retryHistory().getFirst();
@@ -516,6 +550,83 @@ class EvidenceIntegrationTest {
         var payment = workflow.execute(result.paymentRequestId(), user);
         assertThat(payment.assessment().reasonCode()).isEqualTo("UNVERIFIED_ORDER");
         assertThat(ledger.payments(result.taskId())).isEmpty();
+    }
+
+    @Test
+    void signedQuoteWithoutShippingCannotProveAnAmount() {
+        var task = service.submit(user, PURCHASE).task();
+        var confirmed = workflow.confirm(task.id(), user, 1, procurement.id());
+        var w = confirmed.writer();
+        var calls = new ProcurementAgents(w, new Telemetry(false, 0), 2000);
+        var plan = calls.plan(confirmed.authorization());
+        var call = w.accept(
+                "SearchAgent-A",
+                "SEARCH",
+                plan,
+                Map.of(
+                        "planId",
+                        plan.id().toString(),
+                        "merchantId",
+                        "A",
+                        "tool",
+                        "catalog_search",
+                        "productId",
+                        "KB-1"));
+        var raw = w.step(
+                Evidence.Kind.INGEST,
+                call,
+                Map.of(
+                        "merchantId",
+                        "A",
+                        "productId",
+                        "KB-1",
+                        "currency",
+                        "CNY",
+                        "quantity",
+                        "1",
+                        "priceMinor",
+                        "45000",
+                        "discountMinor",
+                        "400"),
+                Evidence.Source.TRUSTED_TOOL);
+        var fields = new HashMap<>(raw.output());
+        fields.put("payee", "A");
+        fields.put("amountMinor", "48600");
+        var answer = w.step(
+                Evidence.Kind.RETURN,
+                raw,
+                fields,
+                Evidence.Source.DERIVED,
+                new EvidenceRecorder.Ref(Evidence.Relation.DATA, raw));
+        var request = calls.propose(calls.compare(plan, List.of(answer), List::getFirst), false, _ -> {});
+        var report = traces.review(request.id(), user).report();
+        assertThat(report.integrity().trusted()).isTrue();
+        assertThat(report.missingEvidence()).contains("QUOTE_OPERANDS:A");
+        assertThat(report.parameterLineage())
+                .anyMatch(h -> h.eventId().equals(answer.id())
+                        && h.field().equals("amountMinor")
+                        && h.verification() == TraceReport.Verification.UNVERIFIED
+                        && h.sources().stream().noneMatch(o -> o.field().equals("shippingMinor")));
+        assertThat(gateway.enter(task, request.id(), "STANDARD").assessment().decision())
+                .isEqualTo(Verdict.DENY);
+    }
+
+    @Test
+    void repeatedMerchantAcrossSignedBranchesCannotCountTwice() {
+        var task = service.submit(user, PURCHASE).task();
+        var confirmed = workflow.confirm(task.id(), user, 1, procurement.id());
+        var calls = new ProcurementAgents(confirmed.writer(), new Telemetry(false, 0), 2000);
+        var plan = calls.plan(confirmed.authorization());
+        var quotes = new ArrayList<Evidence>();
+        for (int i = 0; i < 2; i++)
+            quotes.addAll(calls.search(plan, "KB-1", false, q -> new ProcurementAgents.Quote(q, 45000)));
+        var request = calls.propose(calls.compare(plan, quotes, List::getFirst), false, _ -> {});
+        var review = traces.review(request.id(), user);
+        assertThat(review.report().integrity().trusted()).isTrue();
+        assertThat(review.report().missingEvidence()).contains("DUPLICATE_QUOTE");
+        assertThat(gateway.enter(task, request.id(), "STANDARD").assessment().decision())
+                .isEqualTo(Verdict.DENY);
+        assertThat(ledger.orders(task.id())).isEmpty();
     }
 
     @Test

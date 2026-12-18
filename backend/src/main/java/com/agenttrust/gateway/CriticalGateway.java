@@ -121,10 +121,10 @@ public class CriticalGateway {
         if (assessment.decision() == Verdict.ALLOW) {
             var lock = executor.precondition(request);
             if (lock.isPresent()) assessment = Assessment.deny(lock.get());
-            else if (stage == Executor.Stage.FOLLOW_UP
-                    && executionCheck(task.id(), eventId, snapshot, domain).status() != ExecutionCheck.Phase.PROPOSED) {
+            else if (executionCheck(task, eventId, snapshot).status() != ExecutionCheck.Phase.PROPOSED) {
                 // The pending request must not have been ruled on before, and its prefix must reconcile.
-                assessment = Assessment.deny("UNVERIFIED_ORDER");
+                assessment =
+                        Assessment.deny(stage == Executor.Stage.FOLLOW_UP ? "UNVERIFIED_ORDER" : "UNVERIFIED_HISTORY");
             }
         }
 
@@ -173,16 +173,15 @@ public class CriticalGateway {
                 && assessment.decision() == Verdict.ALLOW
                 && last.eventType() == EXEC_RESULT
                 && last.action().equals(request.action()));
-        var check = executionCheck(task.id(), eventId, snapshot, domain);
+        var check = executionCheck(task, eventId, snapshot);
         require(check.status() == ExecutionCheck.Phase.COMMITTED);
         String field = domain.executor().resourceField(request.action());
         require(check.resource().equals(last.output().get(field)));
         return new Outcome(task.id(), eventId, assessment, null, check.resource(), true);
     }
 
-    private ExecutionCheck executionCheck(
-            UUID taskId, UUID eventId, TraceService.Snapshot snapshot, ActionDomain domain) {
-        return ExecutionCheck.verify(snapshot.full(), eventId, decisionStore.decisions(taskId), domain.ledger(taskId));
+    private ExecutionCheck executionCheck(Task task, UUID eventId, TraceService.Snapshot snapshot) {
+        return domains.reconcile(task, snapshot.full(), eventId, decisionStore.decisions(task.id()));
     }
 
     private static Map<String, String> proof(Assessment assessment, UUID decision, String requestHash, String inputs) {

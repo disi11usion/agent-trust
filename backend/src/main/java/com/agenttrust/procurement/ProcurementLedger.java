@@ -5,6 +5,7 @@ import com.agenttrust.gateway.Decision;
 import com.agenttrust.gateway.ExecutionCheck;
 import com.agenttrust.procurement.LedgerRepository.OrderRow;
 import com.agenttrust.procurement.LedgerRepository.PaymentRow;
+import com.agenttrust.trace.TraceReport.Finding;
 import java.util.*;
 
 /** Matches committed CREATE_ORDER and PAY requests to order and mock payment rows. One instance per pass. */
@@ -19,7 +20,7 @@ final class ProcurementLedger implements ExecutionCheck.Ledger {
     }
 
     @Override
-    public String confirm(Evidence request, Evidence result, Decision decision) {
+    public String confirm(Evidence request, Evidence result, Decision decision, List<Finding> findings) {
         var fields = request.output();
         if ("PAY".equals(request.action())) {
             var row = receipts.get(decision.id());
@@ -28,7 +29,19 @@ final class ProcurementLedger implements ExecutionCheck.Ledger {
                     && row.id().toString().equals(result.output().get("receipt"))
                     && row.orderId().toString().equals(fields.get("orderId"))
                     && matched.contains(row.orderId())
-                    && matches(fields, row.merchantId(), row.amountMinor(), row.currency())) {
+                    && ExecutionCheck.matches(
+                            request,
+                            result,
+                            Map.of(
+                                    "payee",
+                                    row.merchantId(),
+                                    "merchantId",
+                                    row.merchantId(),
+                                    "amountMinor",
+                                    Long.toString(row.amountMinor()),
+                                    "currency",
+                                    row.currency()),
+                            findings)) {
                 receipts.remove(decision.id());
                 return row.id().toString();
             }
@@ -38,9 +51,23 @@ final class ProcurementLedger implements ExecutionCheck.Ledger {
         if (row != null
                 && row.id().toString().equals(result.output().get("orderId"))
                 && row.authorizationVersion() == request.authorizationVersion()
-                && row.productId().equals(fields.get("productId"))
-                && Integer.toString(row.quantity()).equals(fields.get("quantity"))
-                && matches(fields, row.merchantId(), row.amountMinor(), row.currency())
+                && ExecutionCheck.matches(
+                        request,
+                        result,
+                        Map.of(
+                                "productId",
+                                row.productId(),
+                                "quantity",
+                                Integer.toString(row.quantity()),
+                                "payee",
+                                row.merchantId(),
+                                "merchantId",
+                                row.merchantId(),
+                                "amountMinor",
+                                Long.toString(row.amountMinor()),
+                                "currency",
+                                row.currency()),
+                        findings)
                 && result.output().entrySet().containsAll(fields.entrySet())) {
             matched.add(row.id());
             writes.remove(request.id());
@@ -55,12 +82,5 @@ final class ProcurementLedger implements ExecutionCheck.Ledger {
         if (!writes.isEmpty() || matched.size() > 1) gaps.add("UNPAIRED_ORDER");
         if (!receipts.isEmpty()) gaps.add("UNPAIRED_PAYMENT");
         return gaps;
-    }
-
-    private static boolean matches(Map<String, String> fields, String merchant, long amount, String currency) {
-        return merchant.equals(fields.get("merchantId"))
-                && merchant.equals(fields.get("payee"))
-                && Long.toString(amount).equals(fields.get("amountMinor"))
-                && currency.equals(fields.get("currency"));
     }
 }

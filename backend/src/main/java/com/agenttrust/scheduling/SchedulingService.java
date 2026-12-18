@@ -20,6 +20,8 @@ public class SchedulingService implements DomainService {
     public enum Scenario {
         STANDARD,
         OMIT_LAST_ATTENDEE,
+        NO_COMMON_SLOT,
+        INVALID_CALENDAR,
         LATE_SLOT
     }
 
@@ -61,7 +63,13 @@ public class SchedulingService implements DomainService {
                 user,
                 version,
                 inputs,
-                q -> new SchedulingAgents.Availability(q, CALENDAR.getOrDefault(q.attendee(), "")));
+                q -> new SchedulingAgents.Availability(
+                        q,
+                        switch (inputs) {
+                            case NO_COMMON_SLOT -> "09:00-18:00";
+                            case INVALID_CALENDAR -> "09:00-10:00,";
+                            default -> CALENDAR.getOrDefault(q.attendee(), "");
+                        }));
     }
 
     @Transactional
@@ -84,13 +92,12 @@ public class SchedulingService implements DomainService {
                 auth,
                 used,
                 busy -> inputs == Scenario.LATE_SLOT
-                        ? java.time.LocalTime.parse(scope.get("windowEnd"))
+                        ? Optional.of(java.time.LocalTime.parse(scope.get("windowEnd"))
                                 .minusMinutes(minutes)
-                                .toString()
+                                .toString())
                         : Slots.earliest(scope.get("windowStart"), scope.get("windowEnd"), minutes, busy)
-                                .orElseThrow()
-                                .start()
-                                .toString());
+                                .map(slot -> slot.start().toString()));
+        if (scheduled.eventType() == FAILURE) return workflow.failed(confirmed.task(), scheduled);
         var request = agents.propose(scheduled);
         return gateway.enter(confirmed.task(), request.id(), inputs.name());
     }

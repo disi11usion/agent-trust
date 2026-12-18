@@ -36,7 +36,8 @@ public class DecisionRepository {
 
     public List<Decision> decisions(UUID task) {
         return jdbc.sql("""
-                SELECT id,event_id,action,decision,reason_code,first_deviation_event_id,request_hash
+                SELECT id,event_id,action,decision,reason_code,first_deviation_event_id,request_hash,
+                    jsonb_array_length(rule_results) AS finding_count
                 FROM policy_decisions WHERE task_id=:task ORDER BY created_at
                 """).param("task", task).query(Decision.class).list();
     }

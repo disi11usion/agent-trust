@@ -44,10 +44,17 @@ public final class SchedulingAgents {
     }
 
     private Evidence record(Evidence start, Lookup query, Availability result) {
-        if (!query.equals(result.query())) return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
+        if (!query.equals(result.query())) {
+            var failure = new HashMap<>(Map.of("error", "INVALID_TOOL_RESULT", "expected", query.attendee()));
+            if (result.query() != null
+                    && result.query().attendee() != null
+                    && result.query().attendee().matches("[a-z]{1,16}"))
+                failure.put("actual", result.query().attendee());
+            return writer.step(FAILURE, start, failure, TRUSTED_PLATFORM);
+        }
         try {
             Slots.parse(result.busy());
-        } catch (RuntimeException malformed) {
+        } catch (IllegalArgumentException malformed) {
             return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
         }
         var ingest =
@@ -59,13 +66,18 @@ public final class SchedulingAgents {
      * The scheduler decides on a slot from the availability it was given. {@code choose} receives the busy lists
      * it may use and returns the slot start; the decision records each used lookup as a DECISION input.
      */
-    public Evidence schedule(Evidence authorization, List<Evidence> used, Function<List<String>, String> choose) {
+    public Evidence schedule(
+            Evidence authorization, List<Evidence> used, Function<List<String>, Optional<String>> choose) {
         var ids = used.stream().map(e -> e.id().toString()).collect(Collectors.joining(","));
         var start = writer.accept("SchedulerAgent", "SCHEDULE", authorization, Map.of("lookupIds", ids));
         var scope = authorization.output();
         int minutes = Integer.parseInt(scope.get("durationMinutes"));
-        var slotStart = java.time.LocalTime.parse(
-                choose.apply(used.stream().map(e -> e.output().get("busy")).toList()));
+        var choice = choose.apply(used.stream().map(e -> e.output().get("busy")).toList());
+        if (choice.isEmpty()) {
+            var inputs = used.stream().map(e -> new Ref(Relation.DATA, e)).toArray(Ref[]::new);
+            return writer.step(FAILURE, start, Map.of("error", "NO_COMMON_SLOT"), TRUSTED_PLATFORM, inputs);
+        }
+        var slotStart = Slots.time(choice.get());
         var refs = used.stream().map(e -> new Ref(Relation.DECISION, e)).toArray(Ref[]::new);
         var decision = writer.step(
                 DECISION,

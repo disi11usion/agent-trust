@@ -56,7 +56,11 @@ public final class ParameterLineage {
                 field,
                 value,
                 List.of(origin(source, sourceField)),
-                source.sourceType() == Source.EXTERNAL_UNTRUSTED ? "EXTERNAL_UNTRUSTED" : "COPY",
+                switch (source.sourceType()) {
+                    case EXTERNAL_UNTRUSTED -> "EXTERNAL_UNTRUSTED";
+                    case USER_CONFIRMED -> "AUTHORIZATION_CONSTRAINT";
+                    default -> event.eventType() == DECISION ? "SELECT" : "COPY";
+                },
                 state);
     }
 }

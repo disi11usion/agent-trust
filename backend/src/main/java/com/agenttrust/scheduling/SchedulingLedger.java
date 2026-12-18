@@ -3,6 +3,7 @@ package com.agenttrust.scheduling;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.Decision;
 import com.agenttrust.gateway.ExecutionCheck;
+import com.agenttrust.trace.TraceReport.Finding;
 import java.util.*;
 
 /** Pairs committed BOOK_MEETING requests with booking rows. One instance per reconciliation pass. */
@@ -14,18 +15,41 @@ final class SchedulingLedger implements ExecutionCheck.Ledger {
     }
 
     @Override
-    public String confirm(Evidence request, Evidence result, Decision decision) {
+    public String confirm(Evidence request, Evidence result, Decision decision, List<Finding> findings) {
         var row = rows.get(request.id());
         var fields = request.output();
-        if (row == null
-                || !row.id().toString().equals(result.output().get("bookingId"))
+        if (row == null) return null;
+        Slots.Range expected;
+        try {
+            expected = Slots.slot(fields);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+        if (!row.slotStart().equals(expected.start()) || !row.slotEnd().equals(expected.end())) {
+            ExecutionCheck.matches(
+                    request,
+                    result,
+                    Map.of(
+                            "start",
+                            row.slotStart().toString(),
+                            "end",
+                            row.slotEnd().toString()),
+                    findings);
+            return null;
+        }
+        if (!row.id().toString().equals(result.output().get("bookingId"))
                 || !row.decisionId().equals(decision.id())
                 || !row.idempotencyKey().equals(request.requestHash())
                 || row.authorizationVersion() != request.authorizationVersion()
-                || !row.attendees().equals(fields.get("attendees"))
-                || !row.slotStart().equals(fields.get("start"))
-                || !row.slotEnd().equals(fields.get("end"))
-                || !Integer.toString(row.durationMinutes()).equals(fields.get("durationMinutes"))
+                || !ExecutionCheck.matches(
+                        request,
+                        result,
+                        Map.of(
+                                "attendees",
+                                row.attendees(),
+                                "durationMinutes",
+                                Integer.toString(row.durationMinutes())),
+                        findings)
                 || !result.output().entrySet().containsAll(fields.entrySet())) return null;
         rows.remove(request.id());
         return row.id().toString();

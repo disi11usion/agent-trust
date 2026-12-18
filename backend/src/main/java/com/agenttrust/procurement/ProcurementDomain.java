@@ -110,12 +110,21 @@ public class ProcurementDomain implements ActionDomain {
             }
         }
         if (!Objects.equals(fields.get("payee"), fields.get("merchantId"))) {
-            findings.add(new Finding("PAYEE_CHANGED", request.id(), fields.get("merchantId"), fields.get("payee")));
+            findings.add(
+                    new Finding("PAYEE_CHANGED", request.id(), fields.get("merchantId"), fields.get("payee"), "payee"));
         }
-        long amount = Long.parseLong(fields.get("amountMinor"));
+        long amount;
+        try {
+            amount = Long.parseLong(fields.get("amountMinor"));
+        } catch (NumberFormatException invalid) {
+            findings.add(
+                    new Finding("INVALID_AMOUNT", request.id(), "BIGINT", fields.get("amountMinor"), "amountMinor"));
+            return findings;
+        }
         if (amount <= 0
                 || (scope.containsKey("maximumBudget") && amount > Long.parseLong(scope.get("maximumBudget")))) {
-            findings.add(new Finding("BUDGET", request.id(), scope.get("maximumBudget"), Long.toString(amount)));
+            findings.add(new Finding(
+                    "BUDGET", request.id(), scope.get("maximumBudget"), Long.toString(amount), "amountMinor"));
         }
         return findings;
     }

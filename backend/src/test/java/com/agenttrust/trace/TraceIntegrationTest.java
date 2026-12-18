@@ -85,6 +85,13 @@ class TraceIntegrationTest {
                 .anyMatch(e -> e.id().equals(denied.assessment().firstDeviation())
                         && e.agentId().equals("ComparisonAgent")
                         && e.eventType() == Evidence.Kind.DECISION);
+        var wrong = denied.assessment().findings().getFirst();
+        assertThat(wrong).extracting("agentId").isEqualTo("ComparisonAgent");
+        assertThat(wrong).extracting("affectedFields").asString().contains("amountMinor");
+        assertThat(wrong)
+                .extracting("evidenceIds")
+                .asString()
+                .contains(wrong.eventId().toString());
         assertThat(denied.paymentRequestId()).isNull();
         assertThat(jdbc.sql("SELECT count(*) FROM orders WHERE task_id=:task")
                         .param("task", denied.taskId())
@@ -153,6 +160,9 @@ class TraceIntegrationTest {
     void unverifiedOrChangedPaymentIsBlocked(Scenario inputs) {
         var result = run(inputs);
         var payment = workflow.execute(result.paymentRequestId(), user);
+        assertThat(payment.assessment().findings().getFirst())
+                .extracting("affectedFields")
+                .isEqualTo(List.of(inputs == EXTERNAL_PAYEE ? "payee" : "amountMinor"));
         assertThat(payment.assessment().decision()).isEqualTo(Verdict.DENY);
         assertThat(payment.assessment().firstDeviation()).isEqualTo(result.paymentRequestId());
         assertThat(payments(result.taskId())).isZero();
@@ -433,13 +443,17 @@ class TraceIntegrationTest {
             }
             boolean complete = ready.await(12, TimeUnit.SECONDS);
             start.countDown();
-            assertThat(complete).isTrue();
+            assertThat(complete)
+                    .as("PostgreSQL sessions ready: %s", pids.size())
+                    .isTrue();
             assertThat(pids).hasSize(32);
             List<CriticalGateway.Outcome> results = new ArrayList<>();
             for (var future : pending) results.add(future.get(20, TimeUnit.SECONDS));
             assertThat(results).filteredOn(r -> !r.replay()).hasSize(1);
             assertThat(results)
-                    .allMatch(r -> r.receipt() != null
+                    .allMatch(r -> r.assessment().decision() == Verdict.ALLOW
+                            && r.eventId().equals(result.paymentRequestId())
+                            && r.receipt() != null
                             && r.receipt().equals(results.getFirst().receipt()));
             assertThat(payments(result.taskId())).isOne();
         }

@@ -11,7 +11,7 @@
 |FAILURE、RETRY、REPLAN|工具失败、重试和换计划。冷启动演示使用确定性输入模拟失败|
 |REVOKE、CANCEL|REVOKE 用于付款前撤销、待确认撤销及换版，换版标记 REPLACED。CANCEL 事件预留|
 
-来源取 USER_CONFIRMED、TRUSTED_PLATFORM、TRUSTED_TOOL、EXTERNAL_UNTRUSTED、AGENT_GENERATED、DERIVED 或 UNKNOWN。TRUSTED_TOOL 在示例里只指平台控制的本地目录。事件摘要使用白名单扁平字符串对象，金额为规范整数字符串，数据库订单与台账为 BIGINT。V1 中未签记录不能升级为可信证据。
+来源取 USER_CONFIRMED、TRUSTED_PLATFORM、TRUSTED_TOOL、EXTERNAL_UNTRUSTED、AGENT_GENERATED、DERIVED 或 UNKNOWN。TRUSTED_TOOL 在示例里只指平台控制的本地目录或模拟日历。事件摘要使用白名单扁平字符串对象，金额为规范整数字符串，数据库订单与台账为 BIGINT。V1 中未签记录不能升级为可信证据。
 
 ## schema 2 的一次调用
 
@@ -39,3 +39,7 @@ sequenceDiagram
 schema 1 多数 input 只有 caller。schema 2 的 from 定位直接前驱，DELEGATE 的父节点才是跨角色调用者，issuer 是运行时。ACCEPT 绑定业务参数。搜索使用 planId、merchantId、productId、tool。比价使用按派发顺序的 quoteIds，DECISION 边只连实际参与者，选中者另连 DATA。下单及付款带 sourceId 和六项字段，付款另带 orderId。外部覆盖另在申请中绑定 payeeSource。VERDICT 输入含请求摘要，结果引用决定 ID。授权范围在 AUTHORIZE、DELEGATE，避免重复抄写。ROOT 与确认事实的原始内容保存在 output。
 
 只采集受控模板和结构化字段。工具异常正文、Cookie、私钥、模型私有推理和线程 ID 均不写入。包装器约束当前可信实现，不能检测同进程绕过。RETRY_A 与缺货由编排模拟，真实 Future 超时也会记录 TIMEOUT，TOOL_EXCEPTION 不包含原异常消息。返回错配或负价为 INVALID_TOOL_RESULT，无报价为 NO_QUOTE。可用报价不足时由网关拒绝，全部不可用则任务 FAILED，不构造申请。编排线程中断以携带原异常的 CancellationException 传播，先回滚再返回 503。回滚前重新设置中断位会让虚拟线程关闭 JDBC 套接字，数据库故障、签发失败和编排异常回滚整个未提交事务。独立保存的 ROOT 仍可读取。未完成调用不推断成功。
+
+## 排期的失败证据
+
+LOOKUP 的 ACCEPT 记录 attendee 和 tool，INGEST 保存该人的忙碌区间。合法空字符串代表全天空闲，空返回对象或空区间片段按 INVALID_TOOL_RESULT 处理。查询身份错配时仅记录预期对象及符合标识格式的实际对象。排期受理绑定 lookupIds，成功时 DECISION 连接实际输入。无解时由 SchedulerAgent 记录 NO_COMMON_SLOT，FAILURE 的 DATA 仅允许指向 RETURN，任务 FAILED，保留现有签名。追溯失败事件只读取它的历史前缀。

@@ -4,13 +4,21 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
+import com.agenttrust.trace.TraceReport.Finding;
 import java.util.*;
 
 // Later observations are never inputs to the historical assessment.
 public record ExecutionCheck(
-        Phase status, UUID verdictId, UUID resultId, String resource, boolean fullHistoryVerified, List<String> gaps) {
+        Phase status,
+        UUID verdictId,
+        UUID resultId,
+        String resource,
+        boolean fullHistoryVerified,
+        List<String> gaps,
+        List<Finding> findings) {
     public enum Phase {
         UNKNOWN,
+        NOT_REQUESTED,
         PROPOSED,
         BLOCKED,
         WAITING_APPROVAL,
@@ -18,7 +26,7 @@ public record ExecutionCheck(
     }
 
     public static ExecutionCheck unknown(String reason) {
-        return new ExecutionCheck(Phase.UNKNOWN, null, null, null, false, List.of(reason));
+        return new ExecutionCheck(Phase.UNKNOWN, null, null, null, false, List.of(reason), List.of());
     }
 
     /**
@@ -27,14 +35,36 @@ public record ExecutionCheck(
      */
     public interface Ledger {
         /** Id of the ledger row that matches this committed request and its result, or null. */
-        String confirm(Evidence request, Evidence result, Decision decision);
+        String confirm(Evidence request, Evidence result, Decision decision, List<Finding> findings);
 
         /** Gap codes for rows no committed request claimed. */
         List<String> unpaired();
     }
 
-    public static ExecutionCheck verify(EvidenceGraph graph, UUID target, List<Decision> decisions, Ledger ledger) {
-        var gaps = new LinkedHashSet<String>();
+    public static boolean matches(
+            Evidence request, Evidence result, Map<String, String> actual, List<Finding> findings) {
+        boolean valid = true;
+        for (var field : new TreeSet<>(actual.keySet())) {
+            var expected = request.output().get(field);
+            if (!Objects.equals(expected, actual.get(field))) {
+                valid = false;
+                findings.add(new Finding(
+                        "LEDGER_MISMATCH",
+                        null,
+                        expected,
+                        actual.get(field),
+                        null,
+                        List.of(field),
+                        List.of(request.id(), result.id())));
+            }
+        }
+        return valid;
+    }
+
+    public static ExecutionCheck verify(
+            EvidenceGraph graph, UUID target, List<Decision> decisions, Ledger ledger, List<String> foreign) {
+        var findings = new ArrayList<Finding>();
+        var gaps = new LinkedHashSet<String>(foreign);
         var verdicts = new HashMap<UUID, Evidence>();
         var results = new HashMap<UUID, Evidence>();
         var records = new HashMap<UUID, Decision>();
@@ -44,7 +74,9 @@ public record ExecutionCheck(
                     || event.eventType() == EXEC_RESULT && results.put(event.parentEventId(), event) != null)
                 gaps.add("AMBIGUOUS_OUTCOME");
         }
-        Phase status = Phase.UNKNOWN;
+        var lastRequest =
+                graph.timeline.stream().filter(e -> e.eventType() == EXEC_REQ).reduce((a, b) -> b);
+        Phase status = graph.nodes.get(target).eventType() == FAILURE ? Phase.NOT_REQUESTED : Phase.UNKNOWN;
         String resource = null;
         UUID verdictId = null, resultId = null;
         for (var request : graph.timeline) {
@@ -55,13 +87,15 @@ public record ExecutionCheck(
             var result = verdict == null ? null : results.get(verdict.id());
             Phase phase = Phase.UNKNOWN;
             String value = null;
-            if (decision == null && verdict == null) phase = Phase.PROPOSED;
-            else if (!Decision.matches(request, decision, verdict)) gaps.add("UNVERIFIED_VERDICT");
+            if (decision == null && verdict == null) {
+                phase = Phase.PROPOSED;
+                if (lastRequest.orElseThrow() != request) gaps.add("UNPAIRED_REQUEST");
+            } else if (!Decision.matches(request, decision, verdict)) gaps.add("UNVERIFIED_VERDICT");
             else if (decision.decision() == Verdict.DENY) phase = Phase.BLOCKED;
             else if (decision.decision() == Verdict.REQUIRE_APPROVAL) phase = Phase.WAITING_APPROVAL;
             else if (result != null
                     && graph.sources(result, Evidence.Relation.DATA).equals(List.of(request))) {
-                value = ledger.confirm(request, result, decision);
+                value = ledger.confirm(request, result, decision, findings);
                 if (value != null) phase = Phase.COMMITTED;
             }
             if (phase == Phase.UNKNOWN) gaps.add("UNVERIFIED_OUTCOME");
@@ -80,6 +114,7 @@ public record ExecutionCheck(
                 resultId,
                 gaps.isEmpty() ? resource : null,
                 true,
-                List.copyOf(gaps));
+                List.copyOf(gaps),
+                List.copyOf(findings));
     }
 }
