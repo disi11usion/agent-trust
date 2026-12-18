@@ -64,7 +64,9 @@ export function Workbench() {
   const path = field ? review?.report.parameterPaths[field] : undefined;
   const visible = graph.data && project(graph.data, review, views[0]);
   const requests =
-    graph.data?.events.filter((e) => e.eventType === "EXEC_REQ") ?? [];
+    graph.data?.events.filter(
+      (e) => e.eventType === "EXEC_REQ" || e.eventType === "FAILURE",
+    ) ?? [];
   const current = requests.find((e) => e.id === target) ?? requests.at(-1);
   const focus =
     visible?.events.find((e) => e.id === selected) ??
@@ -120,7 +122,7 @@ export function Workbench() {
         setView(views[0]);
         setField(undefined);
         setReview(result);
-        select(result.historicalAssessment.firstDeviation ?? current!.id);
+        select(result.historicalAssessment?.firstDeviation ?? current!.id);
         return;
       }
       const path =
@@ -140,7 +142,7 @@ export function Workbench() {
       reset();
       const [{ data }] = await Promise.all([graph.refetch(), tasks.refetch()]);
       const last = data?.events
-        .filter((e) => e.eventType === "EXEC_REQ")
+        .filter((e) => e.eventType === "EXEC_REQ" || e.eventType === "FAILURE")
         .at(-1);
       if (last) {
         const result = await api<Review>(
@@ -148,7 +150,7 @@ export function Workbench() {
           {},
         );
         setReview(result);
-        select(result.historicalAssessment.firstDeviation ?? last.id);
+        select(result.historicalAssessment?.firstDeviation ?? last.id);
       }
     },
   });
@@ -166,20 +168,33 @@ export function Workbench() {
     !meeting &&
     task?.status === "COMPLETED" &&
     !task.paid &&
+    !graph.data?.events.some((e) => e.eventType === "EXEC_REQ") &&
     graph.data?.events.at(-1);
-  const booked =
-    meeting &&
-    graph.data?.events.findLast(
-      (e) => e.eventType === "EXEC_RESULT" && e.action === "BOOK_MEETING",
-    );
+  const committed =
+    review?.report.taskId === task?.id &&
+    review?.report.currentEventId === current?.id &&
+    review?.execution.status === "COMMITTED" &&
+    review.execution.fullHistoryVerified &&
+    review.execution.resource &&
+    review.recordedDecisionStatus === "VERIFIED"
+      ? review.report.current
+      : undefined;
+  const booked = meeting && committed?.action === "BOOK_MEETING" && committed;
   function inspect(id: string) {
     select(id);
-    const inspector = document.getElementById("evidence");
-    if (inspector) inspector.scrollTop = 0;
-    if (window.matchMedia("(max-width: 1000px)").matches) {
-      document.getElementById("evidence")?.focus({ preventScroll: true });
-      document.getElementById("evidence")?.scrollIntoView({ block: "start" });
+    if (
+      review &&
+      graph.data &&
+      !project(graph.data, review, view).events.some((e) => e.id === id)
+    ) {
+      setView(views[0]);
+      setField(undefined);
     }
+    requestAnimationFrame(() =>
+      document
+        .getElementById("event-detail")
+        ?.scrollIntoView({ block: "start" }),
+    );
   }
   function navigate(id?: string) {
     if (id) setActive(id);
@@ -194,6 +209,7 @@ export function Workbench() {
       current={creating ? undefined : task?.id}
       busy={busy}
       navigate={navigate}
+      verifiedAction={committed?.action}
     >
       {error && (
         <div className="error" role="alert">
@@ -243,6 +259,16 @@ export function Workbench() {
         <>
           <article className="workspace">
             <div className="trace-toolbar">
+              <div className="trace-context">
+                <span>{meeting ? "会议排期" : "采购比价"}</span>
+                <code>#{task.id.slice(0, 8)}</code>
+                {review && (
+                  <span>
+                    因果节点 {review.report.causalNodes.length} · 旁支{" "}
+                    {review.report.sideBranches.length}
+                  </span>
+                )}
+              </div>
               <h2>
                 {review?.report.root?.output.request ?? task.originalRequest}
               </h2>
@@ -252,11 +278,14 @@ export function Workbench() {
                   {booked.output.start}～{booked.output.end}
                 </p>
               )}
+              {meeting && task.status === "COMPLETED" && !booked && (
+                <p className="tip">预订结果尚未核验</p>
+              )}
               {compared ? (
                 <p className="confirmation">
                   比价完成 · 商户 {compared.output.merchantId}　¥
-                  {(Number(compared.output.amountMinor) / 100).toFixed(2)} ·
-                  未下单
+                  {(Number(compared.output.amountMinor) / 100).toFixed(2)}
+                  ，未下单
                 </p>
               ) : (
                 <>
@@ -270,14 +299,14 @@ export function Workbench() {
                       </p>
                     )}
                   {waiting && (
-                    <div className="confirmation">
+                    <div className="confirmation waiting">
                       <b>待人工确认</b>
                       {approval ? (
                         <>
                           <p>
                             商户 {approval.values.merchantId} · 机械键盘{" "}
                             {approval.values.productId} ×{" "}
-                            {approval.values.quantity} · 收款方{" "}
+                            {approval.values.quantity}，收款方{" "}
                             {approval.values.payee}
                           </p>
                           <p>
@@ -310,7 +339,9 @@ export function Workbench() {
                             " v" +
                             e.authorizationVersion +
                             " " +
-                            (requestNames[e.action] ?? e.action),
+                            (e.eventType === "FAILURE"
+                              ? "调用失败 · " + e.agentId
+                              : (requestNames[e.action] ?? e.action)),
                         ]),
                       )}
                       value={current?.id ?? ""}
@@ -333,17 +364,20 @@ export function Workbench() {
                         确认购买并重验
                       </Button>
                     )}
-                    {waiting && current?.schemaVersion === 2 && (
-                      <Button
-                        variant="outline"
-                        isDisabled={busy}
-                        onPress={() => operation.mutate("revoke")}
-                      >
-                        撤销授权
-                      </Button>
-                    )}
+                    {waiting &&
+                      current?.eventType === "EXEC_REQ" &&
+                      current.schemaVersion === 2 && (
+                        <Button
+                          variant="outline"
+                          isDisabled={busy}
+                          onPress={() => operation.mutate("revoke")}
+                        >
+                          撤销授权
+                        </Button>
+                      )}
                     {task.status === "RUNNING" &&
-                      current?.schemaVersion === 2 &&
+                      current?.eventType === "EXEC_REQ" &&
+                      current.schemaVersion === 2 &&
                       current?.action === "PAY" && (
                         <>
                           <Button
@@ -426,6 +460,7 @@ export function Workbench() {
           </article>
           {visible && (
             <Inspector
+              key={review?.report.currentEventId ?? task.id}
               graph={visible}
               review={review}
               event={focus}
@@ -435,6 +470,11 @@ export function Workbench() {
                 setView(name === "maximumBudget" ? views[0] : "参数血缘");
                 expand(true);
                 select(current?.id);
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("parameter-paths")
+                    ?.scrollIntoView({ block: "start" }),
+                );
               }}
               select={(id) => {
                 if (!path?.includes(id)) {
@@ -442,7 +482,7 @@ export function Workbench() {
                   setView(views[0]);
                 }
                 expand(true);
-                select(id);
+                inspect(id);
               }}
             />
           )}

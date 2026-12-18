@@ -7,7 +7,7 @@ export type Task = {
 };
 export type Proposal = {
   version: number;
-  intent: { type: string };
+  intent: { type: string; limits?: Record<string, string> };
   actions: string[];
 };
 export type Event = {
@@ -52,6 +52,15 @@ type Lineage = {
     sourceType: string;
   }[];
 };
+type Finding = {
+  code: string;
+  eventId: string | null;
+  expected: string | null;
+  actual: string | null;
+  agentId: string | null;
+  affectedFields: string[];
+  evidenceIds: string[];
+};
 export type Review = {
   execution: {
     status: string;
@@ -60,6 +69,7 @@ export type Review = {
     resultId: string | null;
     resource: string | null;
     gaps: string[];
+    findings: Finding[];
   };
   report: {
     taskId: string;
@@ -68,7 +78,8 @@ export type Review = {
     participants: string[];
     parameterPaths: Record<string, string[]>;
     currentEventId: string;
-    requestHash: string;
+    requestHash: string | null;
+    anomalies: Finding[];
     current: Event;
     reconstructionStatus: string;
     causalNodes: string[];
@@ -91,13 +102,8 @@ export type Review = {
     decision: string;
     reasonCode: string;
     firstDeviation: string | null;
-    findings: {
-      code: string;
-      eventId: string | null;
-      expected: string;
-      actual: string;
-    }[];
-  };
+    findings: Finding[];
+  } | null;
   recordedDecision: { decision: string; reasonCode: string } | null;
   authorizationActiveNow: boolean;
   recordedDecisionStatus: string;
@@ -143,7 +149,8 @@ export function project(
     );
     dependencies = dependencies.filter(
       (edge) =>
-        edge.kind === "DATA" && pairs.has(edge.upstreamId + ":" + edge.eventId),
+        (edge.kind === "DATA" || edge.kind === "DECISION") &&
+        pairs.has(edge.upstreamId + ":" + edge.eventId),
     );
   }
   if (relations[view])
@@ -152,6 +159,12 @@ export function project(
     const endpoints = new Set(
       dependencies.flatMap((d) => [d.eventId, d.upstreamId]),
     );
+    if (view === "参数血缘") {
+      for (const hop of report.parameterLineage) {
+        endpoints.add(hop.eventId);
+        for (const origin of hop.sources) endpoints.add(origin.eventId);
+      }
+    }
     events = events.filter((e) => endpoints.has(e.id));
   }
   const visible = new Set(events.map((e) => e.id));
@@ -175,15 +188,22 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
   }
   const links = new Map<
     string,
-    { source: string; target: string; kind: string }
+    { source: string; target: string; kind: string; kinds: string[] }
   >();
   for (const edge of graph.dependencies) {
     const source = owner.get(edge.upstreamId),
       target = owner.get(edge.eventId);
     if (!source || !target || source === target) continue;
-    const key = source + target;
-    if (!links.has(key) || edge.kind === "INVOCATION")
-      links.set(key, { source, target, kind: edge.kind });
+    const key = source + ":" + target;
+    const link = links.get(key);
+    if (!link)
+      links.set(key, { source, target, kind: edge.kind, kinds: [edge.kind] });
+    else if (!link.kinds.includes(edge.kind)) {
+      link.kinds.push(edge.kind);
+      // One connector per pair in the overview. Keep all relations for inspection.
+      if (link.kind === "INVOCATION" || edge.kind === "DATA")
+        link.kind = edge.kind;
+    }
   }
   const incoming = new Map<string, string[]>();
   for (const link of links.values()) {
@@ -199,7 +219,10 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
     ranks.set(key, rank);
     (rows[rank] ??= []).push(key);
   }
+  // Leave separate lanes for direct fan-out and long edges around a rank.
+  const rankGap = compact ? 86 : 112;
   return {
+    rankGap,
     nodes: [...groups].map(([id, events]) => {
       const rank = ranks.get(id)!,
         row = rows[rank];
@@ -207,7 +230,7 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
         id,
         events,
         x: (row.indexOf(id) - (row.length - 1) / 2) * (compact ? 118 : 239),
-        y: rank * (compact ? 76 : 94),
+        y: rank * rankGap,
       };
     }),
     links: [...links.values()],
@@ -220,12 +243,16 @@ export function approvalCandidate(review?: Review) {
     review.execution.status !== "WAITING_APPROVAL" ||
     review.report.current.schemaVersion !== 2 ||
     review.recordedDecision?.decision !== "REQUIRE_APPROVAL" ||
-    review.historicalAssessment.decision !== "REQUIRE_APPROVAL" ||
+    review.historicalAssessment?.decision !== "REQUIRE_APPROVAL" ||
     !review.authorizationActiveNow
   )
     return;
   const { current, requestHash } = review.report;
-  if (current.action !== "CREATE_ORDER" || current.authorizationVersion !== 1)
+  if (
+    !requestHash ||
+    current.action !== "CREATE_ORDER" ||
+    current.authorizationVersion !== 1
+  )
     return;
   return {
     confirmation: {

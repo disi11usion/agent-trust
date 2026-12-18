@@ -98,8 +98,16 @@ public class SchedulingDomain implements ActionDomain {
             if (!scope.get(field).equals(fields.get(field)))
                 findings.add(new Finding("MISMATCH_" + field, request.id(), scope.get(field), fields.get(field)));
         }
-        var start = LocalTime.parse(fields.get("start"));
-        var end = LocalTime.parse(fields.get("end"));
+        Slots.Range slot;
+        try {
+            slot = Slots.slot(fields);
+        } catch (IllegalArgumentException invalid) {
+            findings.add(
+                    new Finding("INVALID_SLOT", request.id(), "HH:mm", fields.get("start") + "-" + fields.get("end")));
+            return findings;
+        }
+        var start = slot.start();
+        var end = slot.end();
         if (start.isBefore(LocalTime.parse(scope.get("windowStart")))
                 || end.isAfter(LocalTime.parse(scope.get("windowEnd")))
                 || !start.isBefore(end)) {

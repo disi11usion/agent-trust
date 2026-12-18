@@ -29,7 +29,36 @@ public record TraceReport(
         String requestHash,
         String evidenceSnapshot,
         Map<String, List<UUID>> parameterPaths) {
-    public record Finding(String code, UUID eventId, String expected, String actual) {}
+    public record Finding(
+            String code,
+            UUID eventId,
+            String expected,
+            String actual,
+            String agentId,
+            List<String> affectedFields,
+            List<UUID> evidenceIds) {
+        public Finding(String code, UUID eventId, String expected, String actual, String... fields) {
+            this(code, eventId, expected, actual, null, List.of(fields), List.of());
+        }
+
+        public Finding locate(Evidence event, List<Edge> dependencies, Map<String, List<UUID>> paths) {
+            if (event == null || !evidenceIds.isEmpty()) return this;
+            var support = new LinkedHashSet<UUID>();
+            support.add(event.id());
+            for (var edge : dependencies) support.add(edge.upstreamId());
+            if (expected != null && event.eventType() == Kind.DECISION && code.startsWith("OMITTED_"))
+                support.add(UUID.fromString(expected));
+            var impacted = new TreeSet<String>(affectedFields);
+            if (impacted.isEmpty()) {
+                for (var entry : paths.entrySet()) {
+                    if (entry.getValue().contains(event.id()) && code.endsWith("_" + entry.getKey()))
+                        impacted.add(entry.getKey());
+                }
+            }
+            return new Finding(
+                    code, eventId, expected, actual, event.agentId(), List.copyOf(impacted), List.copyOf(support));
+        }
+    }
 
     public record Origin(UUID eventId, String field, String value, Source sourceType) {}
 

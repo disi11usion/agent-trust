@@ -33,7 +33,7 @@ export function Timeline({
       <div className="timeline-heading">
         <h3>
           <Activity size={16} />
-          事件时间线 <span>{events.length}</span>
+          事件时间线 <output>{events.length}</output>
         </h3>
         <Button
           isIconOnly

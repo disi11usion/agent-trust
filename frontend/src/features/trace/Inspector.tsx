@@ -2,6 +2,9 @@ import { Button } from "@heroui/react";
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import type { Graph, Review, Event } from "../../lib/model";
 const fieldNames: Record<string, string> = {
+  amountMinor: "金额",
+  payee: "收款方",
+  busy: "忙碌时段",
   currency: "币种",
   maximumBudget: "最高预算",
   merchantId: "商户",
@@ -37,14 +40,17 @@ export function Inspector({
   const lines =
     r?.parameterLineage.filter((l) => l.eventId === event?.id) ?? [];
   const path = field && r?.parameterPaths[field];
+  const index = new Map(
+    r?.parameterLineage.map((h) => [h.eventId + ":" + h.field, h]),
+  );
+  const keys = new Set(field && r ? [r.currentEventId + ":" + field] : []);
+  for (const key of keys) {
+    for (const source of index.get(key)?.sources ?? [])
+      keys.add(source.eventId + ":" + source.field);
+  }
   const hops =
-    path && field
-      ? path.map((id) =>
-          r?.parameterLineage.find(
-            (h) => h.eventId === id && h.field === field,
-          ),
-        )
-      : [];
+    r?.parameterLineage.filter((h) => keys.has(h.eventId + ":" + h.field)) ??
+    [];
   const total = hops.find(
     (h) => h?.transformation === "PRICE_PLUS_SHIPPING_MINUS_DISCOUNT",
   );
@@ -55,6 +61,7 @@ export function Inspector({
       e.authorizationVersion === r.current?.authorizationVersion,
   );
   const resultLabel: Record<string, string> = {
+    NOT_REQUESTED: "未提出执行申请",
     UNKNOWN: "无法核验",
     COMMITTED: "已执行",
     BLOCKED: "已拦截",
@@ -63,10 +70,19 @@ export function Inspector({
   };
   return (
     <aside className="inspector" id="evidence" tabIndex={-1}>
-      <h2>
-        <ShieldCheck />
-        证据检查器
-      </h2>
+      <div className="inspector-top">
+        <h2>
+          <ShieldCheck />
+          证据检查器
+        </h2>
+        <nav aria-label="证据导航">
+          {r && <a href="#verdict">核验结果</a>}
+          {r && Object.keys(r.parameterPaths).length > 0 && (
+            <a href="#parameter-paths">参数来源</a>
+          )}
+          {event && <a href="#event-detail">事件详情</a>}
+        </nav>
+      </div>
       <div className="tip">
         {!r
           ? "最新任务日志 · 尚未核验"
@@ -79,78 +95,105 @@ export function Inspector({
       </div>
       {!review && (
         <p className="tip">
-          {graph.events.some((e) => e.eventType === "EXEC_REQ")
-            ? "点击「重建调用链」，核对历史签名、报价来源与授权状态。"
+          {graph.events.some(
+            (e) => e.eventType === "EXEC_REQ" || e.eventType === "FAILURE",
+          )
+            ? "点击「重建调用链」，核对历史签名、数据来源与授权状态。"
             : "无关键申请，点击节点查看原始输入、返回或失败。"}
         </p>
       )}
-      {review && r && a && (
+      {review && r && (
         <>
-          <section className="decision" aria-live="polite">
-            <div className="flex items-center justify-between">
-              <b>历史决策</b>
-              <strong
-                className={
-                  review.recordedDecisionStatus !== "VERIFIED" ||
-                  review.recordedDecision?.decision === "REQUIRE_APPROVAL"
-                    ? "neutral"
-                    : review.recordedDecision?.decision === "DENY"
-                      ? "bad"
-                      : "good"
-                }
-              >
-                {review.recordedDecisionStatus === "UNVERIFIED"
-                  ? "无法核实"
-                  : (review.recordedDecision?.decision ?? "尚未执行")}
-              </strong>
-            </div>
-            <p>
-              {review.recordedDecisionStatus === "VERIFIED" &&
-                review.recordedDecision?.reasonCode}
-            </p>
-            {a.reasonCode === "APPROVED_PARAMETERS_CHANGED" && (
-              <p>
-                重验时的报价与确认内容不符，已阻止下单。请新建任务核对最新报价。
-              </p>
+          <section id="verdict" className="decision" aria-live="polite">
+            {a ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <b>历史决策</b>
+                  <strong
+                    data-decision={
+                      review.recordedDecisionStatus === "VERIFIED"
+                        ? review.recordedDecision?.decision
+                        : undefined
+                    }
+                  >
+                    {review.recordedDecisionStatus === "UNVERIFIED"
+                      ? "无法核实"
+                      : (review.recordedDecision?.decision ?? "尚未执行")}
+                  </strong>
+                </div>
+                <p>
+                  {review.recordedDecisionStatus === "VERIFIED" &&
+                    review.recordedDecision?.reasonCode}
+                </p>
+                {a.reasonCode === "APPROVED_PARAMETERS_CHANGED" && (
+                  <p>
+                    重验时的报价与确认内容不符，已阻止下单。请新建任务核对最新报价。
+                  </p>
+                )}
+                {a.reasonCode === "NOT_AUTHORIZED" && (
+                  <p>仅查询授权不允许下单，已阻止创建订单和付款。</p>
+                )}
+                {a.decision === "REQUIRE_APPROVAL" && (
+                  <p>本次申请缺少购买授权，尚未创建订单。</p>
+                )}
+                {a.reasonCode === "OMITTED_QUOTE" && (
+                  <p>比价时遗漏了已取得的报价。选择黄色旁支可查看原始价格。</p>
+                )}
+                {a.reasonCode === "NOT_LOWEST" && (
+                  <p>已选报价高于参与比价的最低总价，金额单位为分。</p>
+                )}
+                {a.reasonCode === "OMITTED_ATTENDEE" && (
+                  <p>
+                    排期时遗漏了已取得的日程。选择黄色旁支可查看该参会人的忙碌时段。
+                  </p>
+                )}
+                {a.reasonCode === "NOT_EARLIEST" && (
+                  <p>已选时段晚于所有参会人共同空闲的最早时段。</p>
+                )}
+                {a.reasonCode === "SLOT_CONFLICT" && (
+                  <p>已选时段与某位参会人的日程冲突。</p>
+                )}
+                {a.reasonCode.startsWith("MISSING_QUOTE") && (
+                  <p>尚未取得所有必要报价。</p>
+                )}
+                <p className="fact">
+                  快照重验　{a.decision} · {r.reconstructionStatus}
+                </p>
+                {review.recordedDecisionStatus === "VERIFIED" &&
+                  review.recordedDecision?.reasonCode === "REVOKED" && (
+                    <p>授权已撤销。申请时的快照仍可核验，网关已阻止付款。</p>
+                  )}
+              </>
+            ) : (
+              <div>
+                <b>失败追溯</b>
+                {r.reconstructionStatus !== "INVALID" && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => select(r.currentEventId)}
+                  >
+                    #{r.current.eventNo} · {r.current.agentId}
+                  </Button>
+                )}
+                <p>
+                  {r.current.output.error} ·{" "}
+                  {r.current.output.error === "NO_COMMON_SLOT"
+                    ? "无共同空闲时段"
+                    : "工具调用失败"}
+                </p>
+              </div>
             )}
-            {a.reasonCode === "NOT_AUTHORIZED" && (
-              <p>仅查询授权不允许下单，已阻止创建订单和付款。</p>
-            )}
-            {a.decision === "REQUIRE_APPROVAL" && (
-              <p>本次申请缺少购买授权，尚未创建订单。</p>
-            )}
-            {a.reasonCode === "OMITTED_QUOTE" && (
-              <p>比价时遗漏了已取得的报价。选择黄色旁支可查看原始价格。</p>
-            )}
-            {a.reasonCode === "NOT_LOWEST" && (
-              <p>已选报价高于参与比价的最低总价，金额单位为分。</p>
-            )}
-            {a.reasonCode === "OMITTED_ATTENDEE" && (
-              <p>
-                排期时遗漏了已取得的日程。选择黄色旁支可查看该参会人的忙碌时段。
-              </p>
-            )}
-            {a.reasonCode === "NOT_EARLIEST" && (
-              <p>已选时段晚于所有参会人共同空闲的最早时段。</p>
-            )}
-            {a.reasonCode === "SLOT_CONFLICT" && (
-              <p>已选时段与某位参会人的日程冲突。</p>
-            )}
-            {a.reasonCode.startsWith("MISSING_QUOTE") && (
-              <p>尚未取得所有必要报价。</p>
-            )}
-            <p>
-              快照重验　{a.decision} · {r.reconstructionStatus}
-            </p>
-            {review.recordedDecisionStatus === "VERIFIED" &&
-              review.recordedDecision?.reasonCode === "REVOKED" && (
-                <p>授权已撤销。申请时的快照仍可核验，网关已阻止付款。</p>
-              )}
-            <p>
+            <p className="fact">
               授权 v{r.current?.authorizationVersion ?? "—"} 当前状态　
               {review.authorizationActiveNow ? "有效" : "已失效或无法验证"}
             </p>
-            {a.findings
+            {(
+              a?.findings ??
+              r.anomalies.filter(
+                (f) => f.expected || f.code !== r.current.output.error,
+              )
+            )
               .filter((f) => !f.code.startsWith("MISSING_") || !!f.eventId)
               .map((finding, i) => {
                 const node = finding.eventId
@@ -163,13 +206,23 @@ export function Inspector({
                   <div key={i} className="finding">
                     {node ? (
                       <button onClick={() => select(node.id)}>
-                        {node.id === a.firstDeviation ? "首次偏移" : "相关事件"}{" "}
+                        {node.id === a?.firstDeviation
+                          ? "首次偏移"
+                          : "相关事件"}{" "}
                         #{node.eventNo} · {finding.code}
                       </button>
                     ) : (
                       finding.code
                     )}
-                    {source ? (
+                    {finding.affectedFields.length > 0 && (
+                      <p>
+                        {finding.agentId} · 涉及{" "}
+                        {finding.affectedFields
+                          .map((f) => fieldNames[f] ?? f)
+                          .join("、")}
+                      </p>
+                    )}
+                    {source && finding.code.startsWith("OMITTED_") ? (
                       <button onClick={() => select(source.id)}>
                         {finding.code === "OMITTED_ATTENDEE"
                           ? "遗漏的日程"
@@ -180,17 +233,45 @@ export function Inspector({
                       finding.expected && (
                         <div>
                           预期 {finding.expected}
-                          {finding.actual && " → 实际 " + finding.actual}
+                          {" → 实际 " + (finding.actual ?? "缺失")}
                         </div>
                       )
+                    )}
+                    {finding.evidenceIds.length > 1 && (
+                      <details>
+                        <summary>支持证据</summary>
+                        {finding.evidenceIds
+                          .map((id) => byId.get(id))
+                          .map(
+                            (e) =>
+                              e && (
+                                <Button
+                                  key={e.id}
+                                  size="sm"
+                                  variant="ghost"
+                                  onPress={() => select(e.id)}
+                                >
+                                  #{e.eventNo} {e.agentId} · {e.eventType}
+                                </Button>
+                              ),
+                          )}
+                      </details>
                     )}
                   </div>
                 );
               })}
+            {a?.decision === "DENY" &&
+              r.integrity.signatureValid &&
+              r.integrity.hashDagValid &&
+              r.integrity.historyValid &&
+              r.integrity.structuralIntegrity && (
+                <p className="bad">签名有效，业务核验未通过</p>
+              )}
+            <h3 className="check-title">完整性核验</h3>
             <div className="checks">
               {Object.entries({
                 平台签名: r.integrity.signatureValid,
-                "Hash DAG": r.integrity.hashDagValid,
+                依赖摘要: r.integrity.hashDagValid,
                 历史摘要: r.integrity.historyValid,
                 结构完整: r.integrity.structuralIntegrity,
                 必要证据: r.businessCompleteness,
@@ -228,15 +309,39 @@ export function Inspector({
                 </button>
               )}
               <p>前缀摘要 {r.evidenceSnapshot}</p>
-              <p>申请摘要 {r.requestHash}</p>
+              {r.authorization && (
+                <pre>{JSON.stringify(r.authorization.output, null, 2)}</pre>
+              )}
+              {r.requestHash && <p>申请摘要 {r.requestHash}</p>}
             </details>
-            <p>
+            <p className="outcome" data-phase={review.execution.status}>
               后续执行核对 · {resultLabel[review.execution.status]}{" "}
               {review.execution.resource}
             </p>
             {!review.execution.fullHistoryVerified && (
               <p className="bad">完整任务未通过核验</p>
             )}
+            {review.execution.findings.map((f, i) => (
+              <div className="bad" key={i}>
+                台账差异 ·{" "}
+                {f.affectedFields
+                  .map((name) => fieldNames[name] ?? name)
+                  .join("、")}
+                　预期 {f.expected} → 实际 {f.actual}
+                {f.evidenceIds
+                  .filter((id) => byId.has(id))
+                  .map((id) => (
+                    <Button
+                      key={id}
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => select(id)}
+                    >
+                      核对申请 #{byId.get(id)?.eventNo}
+                    </Button>
+                  ))}
+              </div>
+            ))}
             {review.execution.gaps.map((gap) => (
               <p key={gap} className="bad">
                 {gap}
@@ -247,14 +352,11 @@ export function Inspector({
               <p>裁决事件 {review.execution.verdictId ?? "—"}</p>
               <p>结果事件 {review.execution.resultId ?? "—"}</p>
             </details>
-            <p>
-              因果节点 {r.causalNodes.length}　旁支 {r.sideBranches.length}
-            </p>
           </section>
         </>
       )}
       {r?.current && Object.keys(r.parameterPaths).length > 0 && (
-        <section className="paths">
+        <section id="parameter-paths" className="paths">
           <h3>申请参数来源</h3>
           <div className="flex gap-2 flex-wrap">
             {Object.keys(r.parameterPaths).map((name) => (
@@ -274,38 +376,57 @@ export function Inspector({
           </div>
           {path && (
             <div className="path-list">
-              {total && (
-                <p>
-                  原价 {Number(total.sources[0].value) / 100} + 运费{" "}
-                  {Number(total.sources[1].value) / 100} − 优惠{" "}
-                  {Number(total.sources[2].value) / 100} ={" "}
-                  {Number(total.value) / 100} 元
-                </p>
-              )}
+              {total &&
+                total.sources.length === 3 &&
+                total.verification === "VERIFIED" && (
+                  <p>
+                    原价 {Number(total.sources[0].value) / 100} + 运费{" "}
+                    {Number(total.sources[1].value) / 100} − 优惠{" "}
+                    {Number(total.sources[2].value) / 100} ={" "}
+                    {Number(total.value) / 100} 元
+                  </p>
+                )}
               {locked && (
                 <button className="link" onClick={() => select(locked.id)}>
                   锁定订单 {locked.output.orderId} · 收款方{" "}
                   {locked.output.payee}
                 </button>
               )}
-              {path.map((id, i) => {
+              {path.map((id) => {
                 const node = byId.get(id)!;
-                const hop = hops[i];
+                const steps = hops.filter((h) => h.eventId === id);
+                const operands = hops
+                  .flatMap((h) => h.sources.filter((s) => s.eventId === id))
+                  .map((s) => s.field + " " + (s.value ?? "未知"));
                 return (
-                  <button key={id} className="link" onClick={() => select(id)}>
+                  <button
+                    key={id}
+                    aria-current={event?.id === id ? "step" : undefined}
+                    className="link"
+                    onClick={() => select(id)}
+                  >
                     #{node.eventNo} {node.agentId} · {node.sourceType}
                     <small>
-                      {hop
-                        ? hop.sources
-                            .map((s) => s.field + " " + s.value)
-                            .join(" / ") +
-                          " → " +
-                          hop.value +
-                          " · " +
-                          hop.transformation +
-                          " · " +
-                          hop.verification
-                        : (node.output[field!] ?? node.output.merchantId)}
+                      {steps.length
+                        ? steps
+                            .map(
+                              (h) =>
+                                h.sources
+                                  .map(
+                                    (s) => s.field + " " + (s.value ?? "未知"),
+                                  )
+                                  .join(" / ") +
+                                " → " +
+                                h.field +
+                                " " +
+                                (h.value ?? "未知") +
+                                " · " +
+                                h.transformation +
+                                " · " +
+                                h.verification,
+                            )
+                            .join(" ｜ ")
+                        : [...new Set(operands)].join(" / ")}
                     </small>
                   </button>
                 );
@@ -315,10 +436,21 @@ export function Inspector({
         </section>
       )}
       {event && (
-        <section className="event-detail" key={event.id}>
+        <section id="event-detail" className="event-detail" key={event.id}>
           <h3>
             #{event.eventNo}　{event.agentId}
           </h3>
+          {event.output.busy !== undefined && (
+            <div className="amount">
+              {event.output.attendee} · {event.output.busy || "全天空闲"}
+            </div>
+          )}
+          {event.output.start && event.output.end && (
+            <div className="amount">
+              {event.output.start} ～ {event.output.end}　
+              {event.output.durationMinutes} 分钟
+            </div>
+          )}
           <p>
             {event.eventType} · {event.action} · {event.status}
           </p>

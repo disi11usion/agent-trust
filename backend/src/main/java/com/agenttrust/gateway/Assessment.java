@@ -25,8 +25,8 @@ public record Assessment(Verdict decision, String reasonCode, UUID firstDeviatio
         var actions = Set.of(scope.get("actions").split(","));
         Map<UUID, Long> positions = new HashMap<>();
         for (var e : report.executionTimeline()) {
-            positions.put(e.id(), e.eventNo());
             if (!report.causalNodes().contains(e.id())) continue;
+            positions.put(e.id(), e.eventNo());
             if (e.eventType() == Kind.DELEGATE && !validDelegation(e, actions, domain)) {
                 findings.add(new Finding("INVALID_DELEGATION", e.id(), domain.roleAction(e.agentId()), e.action()));
             }
@@ -44,9 +44,22 @@ public record Assessment(Verdict decision, String reasonCode, UUID firstDeviatio
             return new Assessment(Verdict.REQUIRE_APPROVAL, approval.get(), null, List.of());
         }
         if (findings.isEmpty()) return new Assessment(Verdict.ALLOW, "VERIFIED", null, List.of());
+        var parents = new HashMap<UUID, List<Edge>>();
+        for (var edge : report.causalGraph())
+            parents.computeIfAbsent(edge.eventId(), _ -> new ArrayList<>()).add(edge);
+        findings.replaceAll(f -> positions.containsKey(f.eventId())
+                ? f.locate(
+                        report.executionTimeline().get(Math.toIntExact(positions.get(f.eventId()) - 1)),
+                        parents.getOrDefault(f.eventId(), List.of()),
+                        report.parameterPaths())
+                : f);
         findings.sort(Comparator.comparingLong(f -> positions.getOrDefault(f.eventId(), Long.MAX_VALUE)));
         var first = findings.getFirst();
-        return new Assessment(Verdict.DENY, first.code(), first.eventId(), List.copyOf(findings));
+        return new Assessment(
+                Verdict.DENY,
+                first.code(),
+                positions.containsKey(first.eventId()) ? first.eventId() : null,
+                List.copyOf(findings));
     }
 
     // A role may only be delegated its own action, with the permission the grant actually gives it.

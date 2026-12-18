@@ -1,7 +1,13 @@
 import { Button, Chip, Drawer, Modal } from "@heroui/react";
 import {
   BookOpen,
-  GitFork,
+  Inbox,
+  PanelsTopLeft,
+  Database,
+  Search,
+  Moon,
+  Sun,
+  Monitor,
   History,
   Menu,
   PanelLeftClose,
@@ -21,6 +27,34 @@ const status: Record<string, string> = {
   FAILED: "调用失败",
   PENDING_CONFIRMATION: "待授权",
 };
+
+function ThemeSwitch() {
+  const [dark, setDark] = useState(
+    () => document.documentElement.dataset.theme === "dark",
+  );
+  const label = dark ? "切换至浅色主题" : "切换至石墨主题";
+  function toggle() {
+    const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    setDark(!dark);
+    try {
+      localStorage.setItem("agenttrust.theme", next);
+    } catch {
+      // Private browsers can disable storage. The current page still switches.
+    }
+  }
+  return (
+    <Button
+      variant="ghost"
+      className="theme-switch"
+      aria-label={label}
+      onPress={toggle}
+    >
+      {dark ? <Sun size={17} /> : <Moon size={17} />}
+      <span>{dark ? "浅色主题" : "石墨主题"}</span>
+    </Button>
+  );
+}
 
 function Guide() {
   return (
@@ -51,6 +85,10 @@ function Guide() {
                 选择「遗漏 B 低价旁支」。在完整执行图中找到
                 B，再切到因果子图，检查它有没有进入比价。签名通过也可能缺少必要输入。
               </p>
+              <h3>核验会议排期</h3>
+              <p>
+                选择三人排期，先查看日程如何汇合，再模拟遗漏日程或无共同空闲时段。点击开始时间可追溯每次日历查询。
+              </p>
               <h3>回查历史证据</h3>
               <p>
                 从任务历史选中一条记录，选择下单或付款申请，再点击「重建调用链」。重建只读取证据，不会再次付款。历史访问依赖本浏览器的
@@ -69,20 +107,29 @@ function Guide() {
 
 export function Shell({
   tasks,
+  verifiedAction,
   current,
   busy,
   navigate,
   children,
 }: {
   tasks: Task[];
+  verifiedAction?: string;
   current?: string;
   busy: boolean;
   navigate: (id?: string) => void;
   children: ReactNode;
 }) {
+  const [search, setSearch] = useState("");
+  const filtered = tasks.filter((t) =>
+    (t.originalRequest + t.id)
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
   const [drawer, open] = useState(false);
   const [collapsed, collapse] = useState(false);
   function go(id?: string) {
+    setSearch("");
     open(false);
     navigate(id);
   }
@@ -94,49 +141,71 @@ export function Shell({
       </Button>
       <h2>
         <History size={16} />
-        任务历史<span>{tasks.length}</span>
+        任务历史<output>{tasks.length}</output>
       </h2>
+      {tasks.length > 3 && (
+        <label className="history-search">
+          <Search size={15} />
+          <input
+            aria-label="搜索任务"
+            placeholder="搜索请求或编号"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+      )}
       <div className="task-list">
-        {tasks.map((t) => (
+        {search && !filtered.length && (
+          <p className="empty-history">没有匹配的任务</p>
+        )}
+        {filtered.map((t) => (
           <button
             key={t.id}
             disabled={busy}
             className="task"
+            data-state={t.status}
+            data-pending-check={
+              (t.status === "COMPLETED" &&
+                (t.paid || t.domainId === "scheduling-v1") &&
+                !(
+                  current === t.id &&
+                  verifiedAction === (t.paid ? "PAY" : "BOOK_MEETING")
+                )) ||
+              undefined
+            }
             aria-current={t.id === current ? "page" : undefined}
             onClick={() => go(t.id)}
           >
             <span>
               <code>#{t.id.slice(0, 8)}</code>
-              <Chip
-                size="sm"
-                variant="soft"
-                color={
-                  t.status === "DENIED"
-                    ? "danger"
-                    : t.status === "COMPLETED"
-                      ? "success"
-                      : t.status === "RUNNING"
-                        ? "accent"
-                        : "warning"
-                }
-              >
+              <Chip size="sm" variant="soft">
                 {t.paid
-                  ? "已付款"
+                  ? current === t.id && verifiedAction === "PAY"
+                    ? "已付款"
+                    : "付款待核验"
                   : t.domainId === "scheduling-v1" && t.status === "COMPLETED"
-                    ? "已预订"
+                    ? current === t.id && verifiedAction === "BOOK_MEETING"
+                      ? "已预订"
+                      : "预订待核验"
                     : (status[t.status] ?? t.status)}
               </Chip>
             </span>
-            {t.originalRequest}
+            <span className="task-request">{t.originalRequest}</span>
           </button>
         ))}
         {!tasks.length && (
           <div className="empty-history">
-            <History size={26} />
+            <Inbox size={28} strokeWidth={1.5} />
             <b>暂无任务记录</b>
             <p>新建的任务会显示在这里</p>
           </div>
         )}
+      </div>
+      <div className="local-store">
+        <Database size={17} />
+        <span>
+          本地工作区<small>历史记录仅当前浏览器可见</small>
+        </span>
       </div>
     </>
   );
@@ -173,7 +242,27 @@ export function Shell({
           </Drawer.Backdrop>
         </Drawer>
         <div className="brand">
-          <GitFork size={22} strokeWidth={2.2} />
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M18 1 33 8v10c0 8-7 14-15 17C10 32 3 26 3 18V8z"
+            />
+            <g
+              fill="none"
+              stroke="var(--mark-ink)"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            >
+              <path d="m11 23 7-12 7 12M12 21h12" />
+            </g>
+            {[
+              [11, 23],
+              [18, 11],
+              [25, 23],
+            ].map(([x, y]) => (
+              <circle key={x} cx={x} cy={y} r="3" fill="var(--mark-ink)" />
+            ))}
+          </svg>
           AgentTrust
         </div>
         <Button
@@ -189,8 +278,15 @@ export function Shell({
             <PanelLeftClose size={18} />
           )}
         </Button>
-        <h1>调用链追溯工作台</h1>
-        <span className="environment">本地模拟环境</span>
+        <h1>
+          <PanelsTopLeft size={18} />
+          调用链追溯工作台
+        </h1>
+        <span className="environment">
+          <Monitor size={16} />
+          本地模拟环境
+        </span>
+        <ThemeSwitch />
         <Guide />
       </header>
       <main>

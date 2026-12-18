@@ -1,6 +1,5 @@
 import {
   Button,
-  Card,
   Chip,
   InputGroup,
   Label,
@@ -15,11 +14,12 @@ import {
   CalendarClock,
   Check,
   FileText,
-  Fingerprint,
+  LockKeyhole,
+  SlidersHorizontal,
   ShieldCheck,
   ShoppingCart,
-  Store,
 } from "lucide-react";
+import { FlowPreview } from "./FlowPreview";
 import type { Task, Proposal } from "../../lib/model";
 
 const intentions = {
@@ -41,12 +41,12 @@ export const SCHEDULING = "scheduling-v1";
 const domains = {
   [PROCUREMENT]: {
     title: "采购比价",
-    hint: "比较商户报价后下单付款",
+    hint: "机械键盘询价",
     Icon: ShoppingCart,
   },
   [SCHEDULING]: {
     title: "会议排期",
-    hint: "查询日程后预订最早共同空闲时段",
+    hint: "查询日程与预订",
     Icon: CalendarClock,
   },
 };
@@ -59,6 +59,8 @@ const durations: Record<string, string> = { "30": "30 分钟", "60": "60 分钟"
 const meetingScenarios: Record<string, string> = {
   STANDARD: "正常排期",
   OMIT_LAST_ATTENDEE: "遗漏最后一位参会人的日程",
+  NO_COMMON_SLOT: "无共同空闲时段",
+  INVALID_CALENDAR: "日程格式错误",
   LATE_SLOT: "选了更晚的时段",
 };
 /** The meeting request text the backend template accepts. */
@@ -75,6 +77,22 @@ const scenarios: Record<string, string> = {
   OUT_OF_STOCK: "缺货后重规划",
   PRICE_UP: "付款涨价",
   PRICE_DOWN: "付款降价",
+};
+
+const scenarioNotes: Record<string, string> = {
+  WRONG_CHOICE: "让比价智能体选择较贵的报价，检查系统能否定位错误决策。",
+  MISSING_B: "商户 B 不返回报价，观察缺少必要输入时的核验结果。",
+  OMIT_B: "商户 B 返回低价，但比价智能体只采用其他商户的报价。",
+  EXTERNAL_PAYEE: "让付款申请采用外部文本里的收款方，追溯被替换的参数。",
+  RETRY_A: "模拟商户 A 首次查询超时，检查下一次尝试与原调用的关系。",
+  OUT_OF_STOCK: "模拟缺货并重新规划，查看新旧计划及触发原因。",
+  PRICE_UP: "在付款申请中调高金额，对照原订单与申请的金额来源。",
+  PRICE_DOWN: "在付款申请中调低金额，检查它是否仍符合已锁定订单。",
+  ATTEMPT_ORDER: "在仅查询授权下提出下单申请，检查网关如何处理越权操作。",
+  REPRICE_ON_APPROVAL: "在补充确认后调低商户 B 的价格，重新核对已确认的候选。",
+  OMIT_LAST_ATTENDEE: "查询全部日程，但在排期决策中遗漏最后一位参会人的日程。",
+  NO_COMMON_SLOT: "所有参会人全天忙碌，追溯调度失败前已完成的查询。",
+  INVALID_CALENDAR: "日历工具返回格式错误的区间，查看对应调用的失败证据。",
 };
 
 export function Choice({
@@ -119,123 +137,6 @@ export function Choice({
         </ListBox>
       </Select.Popover>
     </Select>
-  );
-}
-
-// An original keyboard diagram for the purchase form. It represents no execution data.
-function KeyboardArt() {
-  const rows = [
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2],
-    [1.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5],
-    [1.75, 1, 1, 1, 1, 1, 1, 1, 1, 2.25],
-    [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1.75],
-    [1.25, 1.25, 1.25, 4.5, 1.25, 1.25, 1.25],
-  ];
-  return (
-    <svg viewBox="0 0 260 146" className="keyboard-art" aria-hidden="true">
-      <defs>
-        <pattern
-          id="blueprint"
-          width="16"
-          height="16"
-          patternUnits="userSpaceOnUse"
-        >
-          <path d="M16 0H0V16" fill="none" stroke="#c5d6fe" strokeWidth=".8" />
-        </pattern>
-      </defs>
-      <g stroke="#92adf9" fill="none" strokeWidth="1.2">
-        <path
-          d="M20 78h35l25 15h107l35-20h21M45 32h26l23 12M178 106h25l13 9h18"
-          strokeDasharray="4 4"
-        />
-        {[
-          [20, 78],
-          [45, 32],
-          [243, 73],
-          [234, 115],
-        ].map(([x, y]) => (
-          <circle key={x} cx={x} cy={y} r={3} fill="white" />
-        ))}
-      </g>
-      <g transform="matrix(.92 .32 -.78 .5 78 5)">
-        <rect
-          x="-24"
-          y="-15"
-          width="208"
-          height="106"
-          rx="12"
-          fill="url(#blueprint)"
-          opacity=".6"
-        />
-        <rect
-          x="5"
-          y="15"
-          width="166"
-          height="76"
-          rx="9"
-          fill="#9cb9ff"
-          opacity=".28"
-        />
-        <rect
-          y="10"
-          width="166"
-          height="76"
-          rx="9"
-          fill="#94aff6"
-          stroke="#5177e3"
-        />
-        <rect
-          x="-3"
-          y="4"
-          width="166"
-          height="76"
-          rx="9"
-          fill="#d7e5ff"
-          stroke="#5177e3"
-        />
-        {rows.map((row, y) =>
-          row.map((units, x) => {
-            const accent =
-              (y === 0 && x === 0) ||
-              (y === 2 && x === 9) ||
-              (y === 4 && x === 3);
-            const width = units * 13 - 2;
-            return (
-              <g
-                key={y + "-" + x}
-                transform={`translate(${row.slice(0, x).reduce((sum, n) => sum + n, 0) * 13} ${y * 13 + 5})`}
-              >
-                <rect
-                  x="2"
-                  y="4"
-                  width={width}
-                  height="11"
-                  rx="2.3"
-                  fill={accent ? "#2449bc" : "#aac2fa"}
-                  stroke="#6587e0"
-                  strokeWidth=".8"
-                />
-                <rect
-                  width={width}
-                  height="11"
-                  rx="2.3"
-                  fill={accent ? "#436cef" : "#fff"}
-                  stroke="#6186ec"
-                  strokeWidth=".85"
-                />
-                {y < 4 && (
-                  <path
-                    d="M3 4h3"
-                    stroke={accent ? "#fff" : "#92acf1"}
-                    strokeWidth="1.2"
-                  />
-                )}
-              </g>
-            );
-          }),
-        )}
-      </g>
-    </svg>
   );
 }
 
@@ -285,42 +186,43 @@ export function Setup({
   const valid =
     meeting || mode !== "PURCHASE_PRODUCT" || /^[1-9][0-9]{0,6}$/.test(budget);
   const query = proposal?.intent.type === "SEARCH_PRODUCT";
+  const intent = proposal?.intent.type ?? (meeting ? "BOOK_MEETING" : mode);
+  const sources = meeting
+    ? (proposal?.intent.limits?.attendees ?? attendees).split(",")
+    : (task ? task.originalRequest.startsWith("比较两家") : count === "两")
+      ? ["A", "B"]
+      : ["A", "B", "C"];
   return (
     <article className="setup">
       <div className="setup-inner">
-        <ol className="steps" aria-label="任务进度">
-          {["设置任务", "确认授权", "追溯执行"].map((title, i) => (
-            <li
-              key={title}
-              aria-current={i === Number(!!task) ? "step" : undefined}
-              className={task && i === 0 ? "done" : ""}
-            >
-              <span>{task && i === 0 ? <Check size={14} /> : i + 1}</span>
-              {title}
-            </li>
-          ))}
-        </ol>
-        <Card className="setup-card">
-          <Card.Header className="setup-heading">
-            <Card.Title aria-level={2}>
+        <div className="setup-heading">
+          <div>
+            <h2>{task ? "确认授权" : "新建任务"}</h2>
+            <p>
               {task
-                ? "确认任务授权"
-                : meeting
-                  ? "新建排期任务"
-                  : "新建比价任务"}
-            </Card.Title>
-            <Card.Description>
-              {task
-                ? meeting
-                  ? "核对参会人和时长，选择本次模拟输入。"
-                  : "核对采购条件，选择本次模拟输入。"
-                : meeting
-                  ? "选择参会人和时长，在 09:00～18:00 内预订最早的共同空闲时段。"
-                  : "选择报价来源和授权范围，比较机械键盘的到手价。"}
-            </Card.Description>
-            {!meeting && <KeyboardArt />}
-          </Card.Header>
-          <Card.Content>
+                ? "核对用户请求与授权范围，选择本次模拟输入。"
+                : "配置多智能体任务，追溯从用户授权到关键执行的完整过程。"}
+            </p>
+          </div>
+          <ol className="steps" aria-label="任务进度">
+            {["配置任务", "确认授权", "执行追溯"].map((title, i) => (
+              <li
+                key={title}
+                aria-current={i === Number(!!task) ? "step" : undefined}
+                className={task && i === 0 ? "done" : ""}
+              >
+                <span>{task && i === 0 ? <Check size={14} /> : i + 1}</span>
+                {title}
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="setup-columns">
+          <section className="setup-card">
+            <h3 className="pane-heading">
+              <SlidersHorizontal size={18} />
+              {task ? "授权详情" : "任务配置"}
+            </h3>
             <form
               className="setup-form"
               onSubmit={(e) => {
@@ -331,7 +233,7 @@ export function Setup({
               {!task && (
                 <RadioGroup
                   aria-label="任务类型"
-                  className="shops"
+                  className="shops domains"
                   value={domain}
                   onChange={setDomain}
                   isDisabled={busy}
@@ -341,7 +243,9 @@ export function Setup({
                     {Object.entries(domains).map(([id, d]) => (
                       <Radio key={id} value={id} className="shop">
                         <Radio.Content>
-                          <d.Icon size={20} />
+                          <span className="domain-icon">
+                            <d.Icon size={21} />
+                          </span>
                           <span>
                             {d.title}
                             <small>{d.hint}</small>
@@ -377,7 +281,7 @@ export function Setup({
                 <>
                   <RadioGroup
                     aria-label="必要报价来源"
-                    className="shops"
+                    className="shops merchants"
                     value={count}
                     onChange={setCount}
                     isDisabled={busy}
@@ -387,10 +291,11 @@ export function Setup({
                       {["两", "三"].map((n) => (
                         <Radio key={n} value={n} className="shop">
                           <Radio.Content>
-                            <Store size={20} />
                             <span>
                               {n}家商户
-                              <small>{n === "两" ? "A、B" : "A、B、C"}</small>
+                              <small>
+                                {n === "两" ? "A / B" : "A / B / C"}
+                              </small>
                             </span>
                             <Radio.Control>
                               <Radio.Indicator />
@@ -400,37 +305,41 @@ export function Setup({
                       ))}
                     </div>
                   </RadioGroup>
-                  <Choice
-                    label="任务意图"
-                    value={mode}
-                    change={setMode}
-                    options={intentions}
-                    busy={busy}
-                  />
-                  {mode === "PURCHASE_PRODUCT" && (
-                    <TextField
-                      value={budget}
-                      onChange={setBudget}
-                      isDisabled={busy}
-                      isInvalid={!valid}
-                      className="budget"
-                    >
-                      <Label>最高预算（元）</Label>
-                      <InputGroup>
-                        <InputGroup.Prefix>¥</InputGroup.Prefix>
-                        <InputGroup.Input
-                          inputMode="numeric"
-                          aria-describedby={!valid ? "budget-error" : undefined}
-                        />
-                        <InputGroup.Suffix>CNY</InputGroup.Suffix>
-                      </InputGroup>
-                      {!valid && (
-                        <p role="alert" className="bad" id="budget-error">
-                          请输入 1 至 9,999,999 之间的整数金额。
-                        </p>
-                      )}
-                    </TextField>
-                  )}
+                  <div className="scope-fields">
+                    <Choice
+                      label="任务意图"
+                      value={mode}
+                      change={setMode}
+                      options={intentions}
+                      busy={busy}
+                    />
+                    {mode === "PURCHASE_PRODUCT" && (
+                      <TextField
+                        value={budget}
+                        onChange={setBudget}
+                        isDisabled={busy}
+                        isInvalid={!valid}
+                        className="budget"
+                      >
+                        <Label>最高预算（元）</Label>
+                        <InputGroup>
+                          <InputGroup.Prefix>¥</InputGroup.Prefix>
+                          <InputGroup.Input
+                            inputMode="numeric"
+                            aria-describedby={
+                              !valid ? "budget-error" : undefined
+                            }
+                          />
+                          <InputGroup.Suffix>CNY</InputGroup.Suffix>
+                        </InputGroup>
+                        {!valid && (
+                          <p role="alert" className="bad" id="budget-error">
+                            请输入 1 至 9,999,999 之间的整数金额。
+                          </p>
+                        )}
+                      </TextField>
+                    )}
+                  </div>
                 </>
               )}
               <div className="request-preview">
@@ -494,6 +403,14 @@ export function Setup({
                             : scenarios
                     }
                   />
+                  <p className="scenario-note" aria-live="polite">
+                    {scenarioNotes[scenario] ??
+                      (meeting
+                        ? "查询全部日程，寻找最早共同空闲时段，并提交模拟预订申请。"
+                        : query
+                          ? "比较各商户的到手价，流程到比价结束。"
+                          : "查询各商户的报价，比较到手价，再向网关提交下单申请。")}
+                  </p>
                 </>
               )}
               <Button
@@ -507,16 +424,22 @@ export function Setup({
                 <ArrowRight size={18} />
               </Button>
             </form>
-          </Card.Content>
-        </Card>
-        <p className="privacy">
-          <Fingerprint size={16} />
-          {task
-            ? meeting
-              ? "仅模拟执行，不会写入真实日历。"
-              : "仅模拟执行，不会产生真实扣款。"
-            : "确认授权后才会运行 Agent，所有操作均在本地模拟。"}
-        </p>
+            <p className="privacy">
+              <LockKeyhole size={14} />
+              {task
+                ? meeting
+                  ? "仅模拟执行，不会写入真实日历。"
+                  : "仅模拟执行，不会产生真实扣款。"
+                : "授权确认后，智能体才会在本地模拟执行。"}
+            </p>
+          </section>
+          <FlowPreview
+            key={kind + intent + sources.join(",")}
+            meeting={meeting}
+            sources={sources}
+            intent={intent}
+          />
+        </div>
       </div>
     </article>
   );

@@ -20,14 +20,24 @@ final class Slots {
         }
     }
 
+    static LocalTime time(String value) {
+        if (value == null || !value.matches("([01][0-9]|2[0-3]):[0-5][0-9]"))
+            throw new IllegalArgumentException("Invalid minute");
+        return LocalTime.parse(value);
+    }
+
+    static Range slot(Map<String, String> values) {
+        return new Range(time(values.get("start")), time(values.get("end")));
+    }
+
     static List<Range> parse(String busy) {
         if (busy == null) throw new IllegalArgumentException("Missing busy list");
         if (busy.isEmpty()) return List.of();
         var ranges = new ArrayList<Range>();
-        for (String item : busy.split(",")) {
-            var parts = item.split("-");
+        for (String item : busy.split(",", -1)) {
+            var parts = item.split("-", -1);
             if (parts.length != 2) throw new IllegalArgumentException("Malformed range");
-            var range = new Range(LocalTime.parse(parts[0]), LocalTime.parse(parts[1]));
+            var range = new Range(time(parts[0]), time(parts[1]));
             if (!range.start().isBefore(range.end())) throw new IllegalArgumentException("Empty range");
             ranges.add(range);
         }
@@ -40,12 +50,14 @@ final class Slots {
 
     /** Earliest grid slot of {@code minutes} inside the window that every busy list leaves free. */
     static Optional<Range> earliest(String windowStart, String windowEnd, int minutes, Collection<String> busyLists) {
-        var end = LocalTime.parse(windowEnd);
-        for (var start = LocalTime.parse(windowStart);
-                !start.plusMinutes(minutes).isAfter(end);
+        if (minutes != 30 && minutes != 60) throw new IllegalArgumentException("Invalid duration");
+        var end = time(windowEnd);
+        var busy = busyLists.stream().flatMap(b -> parse(b).stream()).toList();
+        for (var start = time(windowStart);
+                java.time.Duration.between(start, end).toMinutes() >= minutes;
                 start = start.plusMinutes(STEP)) {
             var slot = new Range(start, start.plusMinutes(minutes));
-            if (free(slot, busyLists)) return Optional.of(slot);
+            if (busy.stream().noneMatch(slot::overlaps)) return Optional.of(slot);
         }
         return Optional.empty();
     }

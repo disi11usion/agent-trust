@@ -15,7 +15,6 @@ public final class ProcurementEvidenceChecks {
         var consumed = new HashSet<UUID>();
         var paid = new HashSet<String>();
         UUID active = null;
-        boolean revoked = false;
         var scope = auth.output();
         for (var e : graph.timeline) {
             if (!auth.authorizationId().equals(e.authorizationId())) continue;
@@ -24,9 +23,6 @@ public final class ProcurementEvidenceChecks {
             var data = graph.sources(e, Relation.DATA);
             boolean causal = graph.ancestors.contains(e.id());
             boolean structured = e.schemaVersion() == SCHEMA;
-            if (e.eventType() == REVOKE) revoked = true;
-            if (causal && (revoked || !e.occurredAt().isBefore(java.time.Instant.parse(scope.get("expires")))))
-                findings.add(new Finding("STALE_AUTHORIZATION", e.id(), null, null));
             if (e.eventType() == REPLAN || e.eventType() == DECISION && "PLAN".equals(e.action())) {
                 if (e.eventType() == REPLAN) {
                     if (data.size() != 1
@@ -73,8 +69,14 @@ public final class ProcurementEvidenceChecks {
                                                 call.input().get("productId"),
                                                 e.output().get("productId")))) missing.add("SEARCH_RESULT");
             }
-            if (e.eventType() == RETURN && (data.size() != 1 || data.getFirst() != parent))
+            if (e.eventType() == RETURN && (data.size() != 1 || data.getFirst() != parent)) {
                 missing.add("RETURN_SOURCE");
+                findings.add(new Finding(
+                        "RETURN_SOURCE",
+                        e.id(),
+                        parent.id().toString(),
+                        data.size() == 1 ? data.getFirst().id().toString() : null));
+            }
             if (e.eventType() == DECISION && "COMPARE".equals(e.action())) {
                 var quotes = graph.sources(e, Relation.DECISION);
                 if (plan == null
@@ -87,7 +89,14 @@ public final class ProcurementEvidenceChecks {
                         .sorted(Comparator.comparingLong(Evidence::eventNo))
                         .map(q -> q.id().toString())
                         .collect(Collectors.joining(","));
-                if (structured && !ids.equals(parent.input().get("quoteIds"))) missing.add("COMPARISON_INPUTS");
+                if (structured && !ids.equals(parent.input().get("quoteIds"))) {
+                    missing.add("COMPARISON_INPUTS");
+                    findings.add(new Finding(
+                            "COMPARISON_INPUTS",
+                            parent.id(),
+                            ids,
+                            parent.input().get("quoteIds")));
+                }
             }
             if (e.eventType() == EXEC_RESULT && "PAY".equals(e.action()) && !data.isEmpty())
                 paid.add(data.getFirst().output().get("orderId"));
@@ -103,6 +112,9 @@ public final class ProcurementEvidenceChecks {
                                     && !paid.contains(e.output().get("orderId"))
                             : d.eventType() == RETURN && "COMPARE".equals(d.action()))
                     .toList();
+            boolean external = e.input().containsKey("payeeSource")
+                    || !structured && data.stream().anyMatch(d -> d.sourceType() == Source.EXTERNAL_UNTRUSTED);
+            if (data.size() != (external ? 2 : 1)) missing.add("REQUEST_SOURCES");
             if (inputs.size() != 1) missing.add(pay ? "LOCKED_ORDER" : "COMPARISON_RESULT");
             else {
                 var source = inputs.getFirst();
@@ -131,7 +143,7 @@ public final class ProcurementEvidenceChecks {
                             .anyMatch(k -> e.output().getOrDefault(k, "").isBlank())
                     || pay && !validId(e.output().get("orderId"))) missing.add("REQUEST_FIELDS");
         }
-        compare(graph, auth, missing, findings);
+        if (graph.timeline.getLast().eventType() != FAILURE) compare(graph, auth, missing, findings);
     }
 
     private static boolean validId(String id) {
@@ -157,6 +169,7 @@ public final class ProcurementEvidenceChecks {
         var selected = graph.sources(comparison, Relation.DATA);
         if (selected.size() != 1 || !used.containsAll(selected)) missing.add("SELECTED_INPUT");
         var referencedQuotes = new HashSet<UUID>();
+        var merchants = new HashSet<String>();
         for (var returned : used) {
             var data = graph.sources(returned, Relation.DATA);
             if (returned.eventType() != RETURN
@@ -173,7 +186,15 @@ public final class ProcurementEvidenceChecks {
                             .contains(returned.output().get("merchantId"))) {
                 missing.add("QUOTE_SOURCE");
             } else {
-                referencedQuotes.add(data.getFirst().id());
+                if (!referencedQuotes.add(data.getFirst().id())
+                        || !merchants.add(returned.output().get("merchantId"))) {
+                    missing.add("DUPLICATE_QUOTE");
+                    findings.add(new Finding(
+                            "DUPLICATE_QUOTE",
+                            comparison.id(),
+                            "1",
+                            returned.output().get("merchantId")));
+                }
             }
         }
         long minimum = Long.MAX_VALUE;
@@ -194,17 +215,37 @@ public final class ProcurementEvidenceChecks {
                 if (!referencedQuotes.contains(quote.id())) {
                     missing.add("DECISION_INPUT:" + merchant);
                     findings.add(new Finding(
-                            "OMITTED_QUOTE", comparison.id(), quote.id().toString(), null));
-                } else minimum = Math.min(minimum, ProcurementLineage.total(quote));
+                            "OMITTED_QUOTE",
+                            comparison.id(),
+                            quote.id().toString(),
+                            null,
+                            "merchantId",
+                            "amountMinor",
+                            "payee"));
+                } else {
+                    var total = ProcurementLineage.verifiedTotal(quote);
+                    if (total.isEmpty()) {
+                        missing.add("QUOTE_OPERANDS:" + merchant);
+                        findings.add(new Finding(
+                                "INVALID_QUOTE",
+                                quote.id(),
+                                "priceMinor,shippingMinor,discountMinor",
+                                String.join(",", new TreeSet<>(quote.output().keySet())),
+                                "amountMinor"));
+                    } else minimum = Math.min(minimum, total.getAsLong());
+                }
             }
         }
         if (minimum != Long.MAX_VALUE
-                && minimum != Long.parseLong(comparison.output().get("amountMinor"))) {
+                && !Long.toString(minimum).equals(comparison.output().get("amountMinor"))) {
             findings.add(new Finding(
                     "NOT_LOWEST",
                     comparison.id(),
                     Long.toString(minimum),
-                    comparison.output().get("amountMinor")));
+                    comparison.output().get("amountMinor"),
+                    "merchantId",
+                    "amountMinor",
+                    "payee"));
         }
     }
 }

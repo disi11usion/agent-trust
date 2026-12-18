@@ -15,6 +15,13 @@
 - 前端开始前核对 HeroUI v3 官方文档，使用 React 19、TypeScript、Vite、Bun、Tailwind v4、@xyflow/react、TanStack Query、React Router 和 Lucide。中文桌面控制台必须展示后端真实结果。
 - LLM、工具和外部文本均不可信。默认本地 Mock。真实模型用结构化 DTO、超时、业务校验与降级，独立存储分析，不能授予权限或覆盖硬拒绝。严禁在数据库事务内等待模型。
 
+## 项目设计技能
+
+- 工作台布局、交互与视觉评审使用 [design-taste-frontend](.agents/skills/design-taste-frontend/SKILL.md) 的 dashboard 工作流，配合 [heroui-react](.agents/skills/heroui-react/SKILL.md)。优先中文可读性、键盘操作、移动端复验和已有业务流程。
+- 调用链、架构图和数据流使用 [diagram-design](.agents/skills/diagram-design/SKILL.md) 的分层、汇合与连线规则。交互图保留 React Flow，运行前示意须明确标识，实际证据以 TraceReport 为准。文档已有 Mermaid 保持可编辑。
+- [Hallmark](.agents/skills/hallmark/SKILL.md) 用于新界面主题参考或用户点名的视觉评审。现有工作台保留浅色默认和 Console 石墨主题，颜色与字体统一维护在 frontend/src/tokens.css。改动后检查两套主题下的授权状态、异常和旁支辨识度。
+- 技能仅在本项目使用。图片、字体和工具默认本地处理。禁止把真实证据、Cookie、密钥或内部数据发送到外部服务。
+
 ## 验收与交接
 
 在项目根运行 `./scripts/local-db.sh start`，再在 backend 执行 `./mvnw verify`。verify 包含 Spotless 格式检查，提交前在 backend 执行 `./mvnw spotless:apply`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。

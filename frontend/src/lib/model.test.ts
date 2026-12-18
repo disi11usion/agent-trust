@@ -104,3 +104,33 @@ test("lineage never invents a DATA edge for a budget", () => {
   } as Review;
   expect(project(graph, snapshot, "参数血缘").dependencies).toEqual([]);
 });
+
+test("calendar lineage follows the actual decision inputs", () => {
+  const decision = { eventId: "join", upstreamId: "a", kind: "DECISION" };
+  const snapshot = {
+    report: {
+      ...review.report,
+      fullGraph: [decision],
+      parameterLineage: [{ eventId: "join", sources: [{ eventId: "a" }] }],
+    },
+  } as Review;
+  expect(project(graph, snapshot, "参数血缘").dependencies).toEqual([decision]);
+});
+
+test("a shared connector retains all recorded relations", () => {
+  const edge = dependencies[0];
+  const snapshot = layout(
+    {
+      ...graph,
+      dependencies: [
+        edge,
+        { ...edge, kind: "DECISION" },
+        { ...edge, kind: "INVOCATION" },
+      ],
+    },
+    true,
+  );
+  expect(snapshot.links).toHaveLength(1);
+  expect(snapshot.links[0].kinds).toEqual(["DATA", "DECISION", "INVOCATION"]);
+  expect(snapshot.links[0].kind).toBe("DATA");
+});

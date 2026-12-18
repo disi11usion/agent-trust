@@ -6,6 +6,22 @@
 
 [三分钟演示](docs/DEMO_GUIDE.md) · [系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [领域插件](docs/architecture/ACTION_DOMAIN.md) · [报告契约](docs/architecture/TRACE_REPORT.md) · [信任边界](docs/architecture/TRUST_MODEL.md) · [源码学习路线](docs/learning/README.md) · [实测记录](docs/testing/TEST_STRATEGY.md)
 
+## 追溯工作台
+
+新建任务时，修改商户数量或参会人，右侧的调用链预览随配置更新。点选节点可查看角色职责。预览只展示预期流程，不写入证据。确认运行后，从「核验结果」「参数来源」「事件详情」检查后端报告。历史列表超过三条时可按请求或任务编号搜索。
+
+通过顶部月亮按钮切换至石墨主题，太阳按钮切回浅色。首次访问默认蓝白浅色。蓝色表示操作或当前选择，绿色表示通过或完成，黄色提示待确认或未采用的旁支，红色标出拒绝和异常。浏览器仅用 `agenttrust.theme` 保存主题偏好，禁用本地存储时仍可在当前页面切换。
+
+设计约定及本地技能的来源见[项目设计技能](.agents/skills/README.md)。前端运行不依赖技能目录。
+
+## Phase 4 · 可信证据采集与重建
+
+从[完整调用学习案例](docs/learning/TRUSTED_TRACE_END_TO_END.md)入手，按[实验 A～J](docs/testing/TEST_STRATEGY.md#phase-4)复验。报告区分密码学完整性、结构合法性、必要输入和字段一致性。历史重算、落库裁决、当前授权和执行台账分别展示。
+
+在工作台选择会议排期，输入 ann、bob、cai 和 30 分钟。正常排期可以从开始时间点到三份日历原文。遗漏 cai 会看到签名有效、决策缺输入和时段冲突。选择无共同空闲时段会留下可重建的 `FAILURE`，没有预订申请或裁决。只有当前报告核实执行后才显示已预订或已付款。
+
+升级前阅读 [V4 范围预检与 V6 精度约束](docs/architecture/TRUST_MODEL.md#迁移前提)。所有工具和台账均为本机模拟。
+
 ## 一个例子
 
 用户要求"预算 500 元内买最低价的同款键盘"。三笔下单申请金额都是 486 元，签名也都有效：
@@ -96,7 +112,7 @@ cd frontend && bun run build && bun run test && bun run test:e2e
   论文只用成功轨迹学习正常动态，再标出失败轨迹中偏离的步骤。早期实验曾以成功样本的离散特征做对照，那部分已撤下；当前代码没有任何基于成功轨迹的学习或对照，所有判断都是确定性规则。
 
 - **VerifyMAS: Hypothesis Verification for Failure Attribution in LLM-based Multi-Agent Systems** (2026) · [arXiv:2605.17467](https://arxiv.org/abs/2605.17467)
-  论文先在完整轨迹上验证失败假设，再定位责任智能体。本项目沿用"先确认异常，再定位来源"的顺序：先验签并核对领域完整性（例如已取得却未采用的报价），得到带预期值和实际值的发现，再按时间线给出首个偏移事件；不训练验证器，缺少证据时不推测责任。
+  论文先在完整轨迹上验证失败假设，再定位责任智能体。本项目沿用"先确认异常，再定位来源"的顺序：先验签并核对领域完整性（例如已取得却未采用的报价），得到带预期值和实际值的发现，再在目标因果子图中按事件序号给出首个偏移事件；不训练验证器，缺少证据时不推测责任。
 
 ## 更多文档
 

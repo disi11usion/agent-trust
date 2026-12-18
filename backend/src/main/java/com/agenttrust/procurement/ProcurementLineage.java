@@ -16,7 +16,7 @@ final class ProcurementLineage {
 
     static List<Lineage> recover(EvidenceGraph graph, Evidence authorization, Evidence request) {
         var result = new ArrayList<Lineage>();
-        if (authorization.output().containsKey("maximumBudget")) {
+        if (request.eventType() == EXEC_REQ && authorization.output().containsKey("maximumBudget")) {
             result.add(copy(
                     request,
                     "maximumBudget",
@@ -59,18 +59,21 @@ final class ProcurementLineage {
                         && upstream.eventType() == INGEST
                         && upstream.sourceType() == Source.TRUSTED_TOOL) {
                     if (field.equals("amountMinor")) {
-                        var inputs = List.of(
-                                origin(upstream, "priceMinor"),
-                                origin(upstream, "shippingMinor"),
-                                origin(upstream, "discountMinor"));
-                        boolean matches = Long.toString(total(upstream)).equals(actual);
+                        var inputs = new ArrayList<Origin>();
+                        for (String name : List.of("priceMinor", "shippingMinor", "discountMinor"))
+                            if (upstream.output().containsKey(name)) inputs.add(origin(upstream, name));
+                        var computed = verifiedTotal(upstream);
                         result.add(new Lineage(
                                 e.id(),
                                 field,
                                 actual,
-                                inputs,
+                                List.copyOf(inputs),
                                 "PRICE_PLUS_SHIPPING_MINUS_DISCOUNT",
-                                matches ? Verification.VERIFIED : Verification.MISMATCH));
+                                computed.isEmpty()
+                                        ? Verification.UNVERIFIED
+                                        : Long.toString(computed.getAsLong()).equals(actual)
+                                                ? Verification.VERIFIED
+                                                : Verification.MISMATCH));
                         continue;
                     }
                     if (field.equals("payee")) {
@@ -84,10 +87,21 @@ final class ProcurementLineage {
         return List.copyOf(result);
     }
 
+    static OptionalLong verifiedTotal(Evidence quote) {
+        try {
+            long value = total(quote);
+            return value > 0 ? OptionalLong.of(value) : OptionalLong.empty();
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            return OptionalLong.empty();
+        }
+    }
+
     static long total(Evidence quote) {
         var data = quote.output();
-        return Math.subtractExact(
-                Math.addExact(Long.parseLong(data.get("priceMinor")), Long.parseLong(data.get("shippingMinor"))),
-                Long.parseLong(data.get("discountMinor")));
+        long price = Long.parseLong(data.get("priceMinor"));
+        long shipping = Long.parseLong(data.get("shippingMinor"));
+        long discount = Long.parseLong(data.get("discountMinor"));
+        if (price <= 0 || shipping < 0 || discount < 0) throw new ArithmeticException("Invalid quote");
+        return Math.subtractExact(Math.addExact(price, shipping), discount);
     }
 }

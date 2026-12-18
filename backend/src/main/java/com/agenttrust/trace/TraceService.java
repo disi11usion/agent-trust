@@ -69,7 +69,7 @@ public class TraceService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Review review(UUID id, String user) {
-        var target = tasks.target(id, user);
+        var target = tasks.target(id, user, true);
         var task = tasks.owned(target.taskId(), user);
         return review(task, snapshot(task, id, target.eventNo()));
     }
@@ -84,7 +84,7 @@ public class TraceService {
                 .findFirst()
                 .orElse(null);
         var execution = snapshot.trusted()
-                ? ExecutionCheck.verify(snapshot.full(), id, decisions, domain.ledger(task.id()))
+                ? domains.reconcile(task, snapshot.full(), id, decisions)
                 : ExecutionCheck.unknown(snapshot.issue());
         var verdict = snapshot.trusted() ? snapshot.full().nodes.get(execution.verdictId()) : null;
         var status = snapshot.trusted() && verdict == null && decision == null
@@ -98,9 +98,11 @@ public class TraceService {
         boolean live = auth != null
                 && report.integrity().trusted()
                 && authorizations.active(task.id(), auth.authorizationVersion());
-        var assessment = assess(task, report);
+        var assessment = report.current() != null && report.current().eventType() == Evidence.Kind.FAILURE
+                ? null
+                : assess(task, report);
         Map<String, String> preview = null;
-        if (report.integrity().trusted() && report.current() != null) {
+        if (report.integrity().trusted() && report.current() != null && assessment != null) {
             // The domain's request fields as recorded, beside the historical ruling on them.
             var values = report.current().output();
             var fields = new LinkedHashMap<String, String>();
@@ -212,6 +214,7 @@ public class TraceService {
         var assessment = Assessment.evaluate(report, domain);
         if (candidate != null && assessment.decision() == Verdict.ALLOW) {
             var values = report.current().output();
+            var changes = new ArrayList<TraceReport.Finding>();
             for (String field : domain.requestFields()) {
                 if (!Objects.equals(candidate.output().get(field), values.get(field))) {
                     String reason = "APPROVED_PARAMETERS_CHANGED";
@@ -219,10 +222,16 @@ public class TraceService {
                             reason,
                             report.currentEventId(),
                             field + "=" + candidate.output().get(field),
-                            field + "=" + values.get(field));
-                    return new Assessment(Verdict.DENY, reason, report.currentEventId(), List.of(finding));
+                            field + "=" + values.get(field),
+                            report.current().agentId(),
+                            List.of(field),
+                            List.of(candidate.id(), report.currentEventId()));
+                    changes.add(finding);
                 }
             }
+            if (!changes.isEmpty())
+                return new Assessment(
+                        Verdict.DENY, changes.getFirst().code(), report.currentEventId(), List.copyOf(changes));
         }
         return assessment;
     }

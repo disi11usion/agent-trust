@@ -61,11 +61,35 @@ public final class TraceReconstructor {
                 .filter(e -> e.eventType() == AUTHORIZE)
                 .findFirst()
                 .orElse(null);
-        if (request == null || request.eventType() != EXEC_REQ || request != timeline.getLast())
-            required.add("EXEC_REQ");
+        if (request == null
+                || !Set.of(EXEC_REQ, FAILURE).contains(request.eventType())
+                || request != timeline.getLast()) required.add("EXEC_REQ");
         if (auth == null) required.add("AUTHORIZE");
         Map<String, List<UUID>> paths = Map.of();
         if (integrity.trusted() && required.isEmpty()) {
+            var expires = java.time.Instant.parse(auth.output().get("expires"));
+            boolean revoked = false;
+            for (var e : timeline) {
+                if (!auth.authorizationId().equals(e.authorizationId())) continue;
+                if (e.eventType() == REVOKE) revoked = true;
+                if (causal.test(e) && (revoked || !e.occurredAt().isBefore(expires)))
+                    findings.add(new Finding(
+                            "STALE_AUTHORIZATION",
+                            e.id(),
+                            expires.toString(),
+                            revoked ? "REVOKED" : e.occurredAt().toString()));
+            }
+            if (request.eventType() == FAILURE) {
+                String reason = request.output().get("error");
+                if (reason == null || reason.isBlank()) required.add("FAILURE_REASON");
+                else
+                    findings.add(new Finding(
+                            reason,
+                            current,
+                            request.output().get("expected"),
+                            request.output().get("actual")));
+                if (!domain.roleAction(request.agentId()).equals(request.action())) required.add("FAILURE_ROLE");
+            }
             domain.checkEvidence(graph, auth, required, findings);
             milestone.accept("branches");
             lineage = domain.lineage(graph, auth, request);
@@ -76,10 +100,16 @@ public final class TraceReconstructor {
                             ? item.sources().getFirst().value()
                             : "VERIFIED";
                     findings.add(new Finding(
-                            item.verification() + "_" + item.field(), item.eventId(), expected, item.value()));
+                            item.verification() + "_" + item.field(),
+                            item.eventId(),
+                            expected,
+                            item.value(),
+                            item.field()));
                 }
             }
             paths = ParameterLineage.paths(current, lineage);
+            var index = paths;
+            findings.replaceAll(f -> f.locate(graph.nodes.get(f.eventId()), graph.dependencies(f.eventId()), index));
             milestone.accept("lineage");
         }
         boolean complete = integrity.trusted() && required.isEmpty();
@@ -113,7 +143,7 @@ public final class TraceReconstructor {
                 complete,
                 List.copyOf(required),
                 List.copyOf(findings),
-                request == null ? null : request.requestHash(),
+                request == null || request.eventType() == FAILURE ? null : request.requestHash(),
                 request == null ? null : request.historyHash(),
                 paths);
     }

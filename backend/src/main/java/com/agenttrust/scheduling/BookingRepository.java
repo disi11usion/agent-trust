@@ -1,5 +1,6 @@
 package com.agenttrust.scheduling;
 
+import java.time.LocalTime;
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -19,8 +20,8 @@ public class BookingRepository {
             UUID decisionId,
             int authorizationVersion,
             String attendees,
-            String slotStart,
-            String slotEnd,
+            LocalTime slotStart,
+            LocalTime slotEnd,
             int durationMinutes,
             String idempotencyKey) {}
 
@@ -47,8 +48,8 @@ public class BookingRepository {
 
     public List<Booking> bookings(UUID task) {
         return jdbc.sql("""
-                SELECT id,event_id,decision_id,authorization_version,attendees,to_char(slot_start,'HH24:MI') AS slot_start,
-                       to_char(slot_end,'HH24:MI') AS slot_end,duration_minutes,idempotency_key
+                SELECT id,event_id,decision_id,authorization_version,attendees,slot_start,
+                       slot_end,duration_minutes,idempotency_key
                 FROM meeting_bookings WHERE task_id=:task
                 """).param("task", task).query(Booking.class).list();
     }

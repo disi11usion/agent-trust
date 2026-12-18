@@ -45,6 +45,14 @@
 
 INLINE 请求在确认流程内提议并立即裁决；FOLLOW_UP 请求留给用户触发（`/api/events/{id}/execute`），提交后任务完成，重复触发从台账重放。通用步骤（提交、首次确认、执行、撤销）在 [TaskWorkflow](../../backend/src/main/java/com/agenttrust/workflow/TaskWorkflow.java)，领域服务只负责在确认与网关之间运行自己的 Agent。
 
+## 领域证据与对账
+
+[ADR 0009](../adr/0009-causal-evidence.md) 约定了解释输入和返回值的规则。通用图检查角色、动作、委托、尝试的连续性，具体角色权限在 Assessment 中按领域检查。领域还需从授权枚举必要输入，核对被采用的集合以及遗漏的旁支。
+
+- 采购沿激活计划核对 quoteIds、选中报价和各商户原价。存在两份同一商户的已采用报价时报告 DUPLICATE_QUOTE。失败后重试得到一份有效报价仍然合法。
+- 排期从预订委托的真实调用者找到 SCHEDULE RETURN，要求 DATA 唯一指向调用父决策。lookupIds 按含重复次数的集合比对，每份 Calendar RETURN 必须取自自身父 INGEST。业务无解时签发引用日程返回的 FAILURE。领域检查可收到失败目标，不能假定必有执行命令。
+- DomainRegistry.reconcile 对当前领域调用 Ledger.confirm，其他已注册领域的同任务行全部按未配对处理。对账对象只在一次检查中消费。两个执行阶段放行前都要求请求仍处于 PROPOSED，已完成的付款重放要求 COMMITTED。当前实现增加了按任务读取其他台账的成本。
+
 ## 新增一个领域
 
 1. 实现 ActionDomain 并注册为 Spring Bean，选一个永不更改的标识。

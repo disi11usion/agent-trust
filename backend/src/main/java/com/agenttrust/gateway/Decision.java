@@ -10,10 +10,13 @@ public record Decision(
         Verdict decision,
         String reasonCode,
         UUID firstDeviationEventId,
-        String requestHash) {
+        String requestHash,
+        @com.fasterxml.jackson.annotation.JsonIgnore int findingCount) {
     /** Whether the stored decision row and the signed VERDICT event describe the same ruling on the request. */
     public static boolean matches(Evidence request, Decision decision, Evidence verdict) {
         if (request == null || verdict == null || decision == null) return false;
+        if (decision.decision() != Verdict.DENY
+                && (decision.firstDeviationEventId() != null || decision.findingCount() != 0)) return false;
         var proof = verdict.output();
         return request.action().equals(decision.action())
                 && request.action().equals(verdict.action())
