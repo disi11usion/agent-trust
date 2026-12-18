@@ -1,5 +1,9 @@
 # 可信采集与重建任务
 
+## REFACTOR-18 · 工作台与证据核验拆分
+
+2026-12-18 完成。统一按任务和目标事件核对报告，修正排期场景说明。拆分工作台、样式、排期字段来源与集成测试。PostgreSQL 19 上 Maven 144 项、四进程重建、Vitest 8 项及 Chrome 20 项通过。[审查结果](docs/architecture/REVIEW.md#refactor-18) · [复现记录](docs/testing/TEST_STRATEGY.md#refactor-18)
+
 ## UI-17 · 蓝白浅色主题与状态色
 
 2026-12-18 完成。浅色工作台采用白色导航和面板、浅蓝画布与蓝色操作。历史任务、核验结果和证据图分开显示通过、待确认与异常，待执行和待核验保持中性。保留 Console 石墨主题。前端构建、Prettier、Vitest 7 项、Chrome 18 项和 Maven 144 项通过。[验证记录](docs/testing/TEST_STRATEGY.md#ui-17)

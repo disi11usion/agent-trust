@@ -87,7 +87,7 @@ public class SchedulingDomain implements ActionDomain {
 
     @Override
     public List<Lineage> lineage(EvidenceGraph graph, Evidence authorization, Evidence request) {
-        return SchedulingEvidence.lineage(graph, authorization, request);
+        return SchedulingLineage.recover(graph, authorization);
     }
 
     @Override

@@ -49,7 +49,7 @@ flowchart TD
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
 | procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, LedgerRepository |
 | procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
-| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
+| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
 | shared | 异常映射、冲突守卫与可选遥测 | ApiExceptionHandler, Preconditions, Telemetry |
 

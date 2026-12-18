@@ -1,0 +1,84 @@
+.confirmation {
+  padding: 8px 12px;
+  background: var(--trace-tint);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.plot .react-flow__node-default.traced:is(.side, .denied) {
+  border-width: 2px;
+  box-shadow: var(--selection-ring);
+}
+.plot .react-flow__node-default.traced:not(.side, .denied) {
+  border: 2px solid var(--trace);
+  background: var(--trace-tint);
+}
+.paths h3 {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.paths button {
+  max-width: 100%;
+}
+.path-list .link {
+  overflow-wrap: anywhere;
+}
+.path-list .link:hover {
+  text-decoration: underline;
+}
+.decision summary {
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.plot {
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-secondary);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-attribution-background-color: var(--surface);
+}
+.plot .react-flow__attribution a {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .preview-panel .pane-heading svg,
+:root[data-theme="dark"] .budget input,
+:root[data-theme="dark"] .rail small,
+:root[data-theme="dark"] .task code,
+:root[data-theme="dark"] .nodebody span,
+:root[data-theme="dark"] .request-preview h3 {
+  color: var(--trace);
+}
+:root[data-theme="dark"] .budget input,
+:root[data-theme="dark"] .amount,
+:root[data-theme="dark"] .trace-context code,
+:root[data-theme="dark"] .event-detail pre {
+  font-family: var(--font-measure);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+:root[data-theme="dark"] .stage-node.user svg,
+:root[data-theme="dark"] .user-node .nodebody > svg {
+  color: var(--accent);
+}
+:root[data-theme="dark"] .permissions {
+  color: var(--foreground);
+  background: var(--trace-tint);
+}
+:root[data-theme="dark"] .permissions h3 {
+  color: var(--trace);
+}
+:root[data-theme="dark"] .steps li[aria-current] span {
+  box-shadow: none;
+}
+:root[data-theme="dark"] .stage-node[aria-pressed="true"] {
+  box-shadow: none;
+}
+:root[data-theme="dark"] .brand {
+  font-weight: 650;
+}
+:root[data-theme="dark"] .setup-heading h2 {
+  font-weight: 600;
+}

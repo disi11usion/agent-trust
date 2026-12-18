@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   approvalCandidate,
   layout,
+  matchesReview,
   project,
   type Event,
   type Review,
@@ -133,4 +134,26 @@ test("a shared connector retains all recorded relations", () => {
   expect(snapshot.links).toHaveLength(1);
   expect(snapshot.links[0].kinds).toEqual(["DATA", "DECISION", "INVOCATION"]);
   expect(snapshot.links[0].kind).toBe("DATA");
+});
+
+test("the task, target and nested event must all match the selection", () => {
+  const snapshot = {
+    ...review,
+    report: {
+      ...review.report,
+      taskId: "task",
+      currentEventId: "join",
+      current: events[3],
+    },
+  };
+  expect(matchesReview(snapshot, "task", "join")).toBe(true);
+  expect(matchesReview(snapshot, "other", "join")).toBe(false);
+  expect(matchesReview(snapshot, "task", "a")).toBe(false);
+  expect(
+    matchesReview(
+      { ...snapshot, report: { ...snapshot.report, current: events[1] } },
+      "task",
+      "join",
+    ),
+  ).toBe(false);
 });

@@ -1,0 +1,293 @@
+.link:hover,
+.lineage button:hover,
+.rail button:hover {
+  background: var(--background);
+}
+.rail button[aria-pressed="true"] {
+  background: var(--trace-tint);
+  border-color: var(--trace-border);
+  color: var(--trace);
+}
+.timeline-heading,
+.timeline h3,
+.inspector h2,
+.actions,
+.amount,
+.checks > span {
+  display: flex;
+  align-items: center;
+}
+.error {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  background: var(--surface);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  border-radius: 12px;
+  padding: 8px 16px;
+  box-shadow: var(--error-shadow);
+  min-width: min(92vw, 330px);
+}
+
+.workspace {
+  display: grid;
+  grid-template-rows: auto auto minmax(340px, 1fr) auto;
+  background: var(--surface);
+  overflow: auto;
+  min-width: 0;
+}
+.trace-toolbar {
+  display: block;
+  padding: 16px 20px 4px;
+}
+.trace-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.trace-context span:first-child {
+  font-weight: 650;
+  color: var(--trace);
+}
+.trace-context span:last-child {
+  margin-left: auto;
+}
+.trace-toolbar h2 {
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+.actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.event-picker {
+  width: 154px;
+  flex-shrink: 0;
+}
+.event-picker .select__trigger,
+.actions .button {
+  height: 38px;
+  min-height: 38px;
+  font-size: 13px;
+}
+.views {
+  display: flex;
+  padding: 0 16px;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--border);
+}
+.views button {
+  color: var(--muted);
+  white-space: nowrap;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.views button[aria-pressed="true"] {
+  color: var(--trace);
+  font-weight: 650;
+  box-shadow: inset 0 -2px currentColor;
+}
+.views button:disabled {
+  color: var(--muted);
+  background: var(--surface-secondary);
+  cursor: not-allowed;
+}
+.views button:focus-visible {
+  outline-offset: -2px;
+}
+.plot {
+  background: var(--background);
+  position: relative;
+  isolation: isolate;
+}
+.edge-key {
+  position: absolute;
+  pointer-events: none;
+  left: 18px;
+  top: 17px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--background);
+  font-size: 11px;
+  color: var(--muted);
+  max-width: calc(50% - 132px);
+}
+.edge-key span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.edge-key i {
+  display: inline-block;
+  width: 16px;
+  border-width: 2px 0 0;
+}
+.plot .expand,
+.jump {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.jump {
+  display: none;
+}
+.empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+}
+/* React Flow adds its own light class. Keep the HeroUI variables from the workbench. */
+.plot .react-flow {
+  --surface: inherit;
+  --background: inherit;
+  --foreground: inherit;
+  --border: inherit;
+  --muted: inherit;
+  --danger: inherit;
+  --warning: inherit;
+  --focus: inherit;
+}
+.plot .react-flow__node-default {
+  width: 216px;
+  height: 64px;
+  padding: 0;
+  text-align: left;
+  border: 1.4px solid var(--trace-node);
+  color: var(--foreground);
+  border-radius: 11px;
+  box-shadow: var(--pop-shadow);
+  background: var(--surface);
+}
+.plot .react-flow__node-default.picked {
+  border-color: var(--trace);
+  box-shadow: var(--selection-ring);
+}
+.plot .react-flow__node-default.denied {
+  background: var(--trace-bad);
+  border-color: var(--danger);
+}
+.plot .react-flow__node-default.side {
+  background: var(--trace-side);
+  border-color: var(--warning);
+  border-style: dashed;
+}
+.nodebody {
+  height: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+}
+.nodebody > svg {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--trace-tint);
+  color: var(--trace);
+  flex: none;
+}
+.denied .nodebody > svg {
+  background: var(--trace-bad-icon);
+}
+.side .nodebody > svg {
+  background: var(--trace-side-icon);
+}
+.nodebody b {
+  display: block;
+  max-width: 114px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.nodebody span {
+  display: block;
+  font-size: 11px;
+  font-family: var(--font-measure);
+  margin-top: 4px;
+  color: var(--muted);
+}
+.nodebody small {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.failed .nodebody b,
+.denied .nodebody svg,
+.denied .nodebody small {
+  color: var(--danger);
+}
+.side .nodebody svg,
+.side .nodebody small {
+  color: var(--warning);
+}
+.plot .react-flow__handle {
+  opacity: 0;
+}
+.plot .react-flow__controls {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: var(--pop-shadow);
+}
+.plot .react-flow__controls button {
+  width: 34px;
+  height: 34px;
+  color: var(--foreground);
+}
+.timeline {
+  border-top: 1px solid var(--border);
+  padding: 8px 16px 12px;
+  overflow: hidden;
+}
+.timeline h3 {
+  margin-right: auto;
+  color: var(--foreground);
+}
+.rail {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 4px;
+  scrollbar-width: thin;
+}
+.rail button {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: var(--field-radius);
+  text-align: left;
+  flex: none;
+  min-width: 146px;
+}
+.rail small {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 11px;
+}
+.rail span {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+  margin-top: 4px;
+}
