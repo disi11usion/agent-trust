@@ -1,6 +1,90 @@
 # 可信采集与重建验收记录
 
-## 本轮复现
+## UI-17
+
+2026-12-18。按 README 启动项目数据库后，后端 `./mvnw verify` 通过 144 项，零跳过。前端 `bun install --frozen-lockfile` 未变更依赖，`bun run prettier --check src e2e`、`bun run build`、`bun run test` 和 `bun run test:e2e` 通过。Vitest 7/7，Chrome 18/18。业务测试使用 agent_trust_test。Vite 仍提示主包超过 500 kB，本次主 JS 587.76 kB，gzip 185.30 kB。
+
+- 在已有流程中断言浏览器实际颜色。检查白色侧栏、蓝色主按钮和选中节点、黄色待授权与人工确认、红色拦截和黄色旁支、绿色已付款与 ALLOW。待执行与预订待核验均为中性色。从石墨切回浅色，选中事件和裁决保持不变。
+- 按 UI-16 的方法用 Hallmark 检查本地测试服务 5175 端口。0 FAIL、2 WARN。375px 和 1440px 下分别提示 36 × 40 和 36 × 36 的图标按钮，截图核对后保留原尺寸。移动端为 Chrome 模拟，未做真机或屏幕阅读器测试。
+
+## UI-16
+
+2026-12-18。在项目目录安装 Hallmark 2.0.0，核对 50 个主题的说明和参考图，借鉴 Console 的 graphite 色阶。前端依赖锁文件未变。执行 `bun install --frozen-lockfile`、`bun run prettier --check src e2e`、`bun run build`、`bun run test` 和 `bun run test:e2e`，Vitest 7/7，Chrome 18/18。主 JS 587.83 kB，gzip 185.30 kB，仍有 Vite 体积提示。后端 `./mvnw verify` 144 项通过，零跳过。业务测试只用 agent_trust_test。
+
+- 新增桌面和窄屏主题测试。键盘切换、刷新恢复、选中事件与裁决不变、连线换色、320px 下禁止本地存储和抽屉开关均通过。
+- 首次构建发现 HeroUI Button 不支持 title 属性，改用可见文案和 aria-label。首轮截图发现 React Flow 内置 light 类会覆盖外层主题，节点和工具栏出现反色。修复继承后加入实际计算样式断言。
+- Hallmark sloplint 使用 app 范围检查前端源码和本地默认浅色首页。初次预算框边界对比度低于工具要求，调整后为 0 FAIL、0 REFLEX、3 WARN。两项提示将导航图标按钮视作内容槽，另一项比较导航文字与白色面板。截图确认按钮为紧凑控件，导航文字实际位于深色背景上。石墨主题另以 Chrome 截图和断言检查。未进行真机或屏幕阅读器测试。
+- 复现时在项目根运行 `node .agents/skills/hallmark/scripts/sloplint.mjs frontend/src --scope app --genre modern-minimal --render --url http://127.0.0.1:5173/`，需已启动本机工作台、Chrome 和可解析的 puppeteer-core。仅本次检查在私有目录使用临时依赖，无需将它加入应用。
+
+## UI-15
+
+2026-12-18，工作台重设计。使用项目的 PostgreSQL 19 测试库和临时签名密钥启动 Playwright 服务。前端执行 `bun install --frozen-lockfile`、`bun run prettier --check src e2e`、`bun run build`、`bun run test`、`bun run test:e2e`。构建及格式通过，Vitest 7/7，Chrome 16/16。主 JS 为 586.42 kB，压缩后 184.78 kB，Vite 仍有 500 kB 体积提示。
+
+- 单测增加同一连接的多种证据关系保留。浏览器验证配置预览不产生 POST、搜索并重新打开历史授权、检查器导航，以及 1280、1024、768、390、320 像素宽的表单和预览无横向溢出。
+- 从仅查询切换到会议的新增反例曾复现预览错误沿用采购权限的情况。修复后按当前领域和候选意图绘制，会议网关可见。预览不参与实际裁决。
+- Taste 浏览器检查覆盖 1440、1024、768、390、320 像素宽的开发与生产预览。开发模式资源量提示在生产预览未复现。人工复看任务类型副标题与图标，未观察到遮挡。Diagram Design 自检覆盖上游架构图样例，动态画布由 Chrome 交互和截图检查覆盖。未验证真机、屏幕阅读器及极端大图的全部走线。
+
+## Phase 4
+
+2026-12-18。基线为本地 dev 与 origin/dev 的 761bfe6。macOS arm64、OpenJDK 25.0.2、Spring Boot 4.2.0、PostgreSQL 19.0、Bun 1.4.5、本机 Chrome。启动脚本检查项目开发库连接，应用回归和迁移仅用 agent_trust_test。初次构建将 classes、test-classes、生成源码与 Maven 状态移到 target 下独立备份，保留 legacy-5fa9218.jar。没有覆盖开发密钥。
+
+```sh
+./scripts/local-db.sh start
+./scripts/init-keys.sh
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+(cd frontend && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run test && bun run test:e2e)
+(cd backend && ./mvnw -Dtest=ReconstructionScaleTest test)
+# Optional local compatibility run
+AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py
+```
+
+|实测|结果|
+|---|---|
+|Maven|144 通过，0 失败、错误、跳过。含 Spotless、SchedulingIntegrationTest 43 项、EvidenceIntegrationTest 30 项、TraceIntegrationTest 24 项|
+|付款与撤销|32 个独立 PostgreSQL PID 逐笔检查申请、ALLOW 与同一回执，首次一次、重放 31 次，实付模拟行 1。另以 8 个 PID 验证两个加锁顺序|
+|工作台|冻结安装无变更，Prettier、tsc、Vite 通过。Vitest 6/6，Playwright Chrome 13/13。主 JS 580.84 kB，有体积提示|
+|重启|默认四 JVM 通过，普通两家采购 27 事件 42 边。仅公钥、关闭 Flyway、只读连接的最后进程对照付款、换版、预订、遗漏和两类失败，写入口 403|
+|旧版|旧 JAR 另开一个 JVM，项目私有套接字 psql 在测试库新建随机 schema，旧程序运行 V1、V2，新版迁至 V6，31 条历史事件图相同，续执行 409，公钥复验相同，清理临时 schema。非默认端口需导出 AGENT_TRUST_DB_PORT|
+
+### 实验 A～J
+
+在 backend 用 `./mvnw -Dtest=SchedulingIntegrationTest#signedSubstitutionIsLocated test` 复现单项。下表 T、E、S 分别指 [TraceIntegrationTest](../../backend/src/test/java/com/agenttrust/trace/TraceIntegrationTest.java)、[EvidenceIntegrationTest](../../backend/src/test/java/com/agenttrust/trace/EvidenceIntegrationTest.java)、[SchedulingIntegrationTest](../../backend/src/test/java/com/agenttrust/scheduling/SchedulingIntegrationTest.java)。部分实验延续已有测试并加强断言。
+
+|实验|复现入口|观察与修复结果|
+|---|---|---|
+|A 同参数不同决策|T.sameCommandDifferentCausalEvidence|两次下单输出完全相同，48600 分。标准 ALLOW，B 降至 45900 仍选 A 则 DENY，首偏指向 ComparisonAgent 的 DECISION|
+|B 签名合法却遗漏|T.validSignedSideBranchIsNotACompleteComparison、S.omittedAttendeeIsAFindingEvenThoughEverySignatureIsValid|已取得的 B 或 cai 留在旁支。签名有效，必要输入缺失，定位决策并拒绝。未取得 B 时只报 QUOTE:B|
+|C 数据分支替换|S.signedSubstitutionIsLocated 的 BRANCH、OTHER_DECISION、CALENDAR_SOURCE|原 BRANCH 可放行。现在替换成不同分支或同值异决策都定位 RETURN。日程父节点与 DATA 不同时也能定位|
+|D 声明不一致|同上 TOOL、ATTENDEE、LOOKUPS、BOOKING、SOURCE_ID、EXTRA、DUPLICATE。S.signedDoubleAcceptanceBreaksStructureOnly|受理声明与查询、输入或来源不符时拒绝，重复委托受理单独表现为结构失败。重复商户见 E.repeatedMerchantAcrossSignedBranchesCannotCountTwice|
+|E 逐跳|E.toolsCanRecoverWithoutInvalidatingAPrefix、E.signedQuoteWithoutShippingCannotProveAnAmount、S.tracesBothBusyListsAndDuration|原排期路径止于 RETURN，现可达每个 INGEST。采购六字段逐跳检查，选中值从 COPY 细分为 SELECT。缺运费原返回 422，现为 UNVERIFIED 并拒绝|
+|F 失败|S.signedFailureSurvivesCommit、strictBusyLists、E.technicalFailuresBecomeSignedFacts|原无解抛异常回滚，工具失败追溯 404。现超时、异常、空返回、错配、格式错误和无解在提交后复验，无预订申请、裁决或台账。另测中断回滚|
+|G 执行偏离|S.shiftedBookingIsNotCommitted、databaseRejectsNewFractionalBookings、foreignOrderCannotHideBehindVerifiedBooking、aBrokenExecutionLinkCannotConfirmBooking|事务内临时移除 V6 约束模拟历史行并回滚。原偏移 1 微秒和 1 秒被掩盖，现连同 1 分钟偏移均为 UNKNOWN，历史 ALLOW 和原裁决仍可验。异域订单、裁决行异常、摘要或资源错误、缺行及坏结果签名也无法证明执行|
+|H 密码学对照|T.verifiesSignedPrefixAndSideBranchEvenAfterQuoteTampering、removedDependencyInvalidatesPayment、S.domainIdIsBoundIntoEverySignature、CryptographyTest|分别更改内容、边、领域、公钥、签名。摘要与签名状态独立，密码学异常不作业务归责|
+|I 历史隔离|E.suffixDamageIsVisibleButDoesNotRewriteHistory、historicalReviewLoadsAndVerifiesEachRecordOnce|后续有效付款不改变下单报告。后缀损坏时独立重验前缀，后续执行 UNKNOWN，正常路径不重复验签|
+|J 跨进程|[restart-test.py](../../scripts/restart-test.py)|比对完整报告、图、授权替换前后及失败原因。只读模式不能签发或执行。没有引入第二套重建引擎|
+
+### 同机规模对照
+
+两次均独立执行 ReconstructionScaleTest，6/6 通过。每档预热一次，三次有效样本，各列独立中位数，单位 ms。计时从两次批量读取到报告构造，不含采集、HTTP、锁等待、当前授权和台账核对。测试事务回滚。1000 节点是旁支增长，不能外推深链、生产吞吐或尾延迟。
+
+|节点|边|基线总计|本轮总计|加载|建图|摘要|验签|反向 BFS|规则|血缘|
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|10|12|10.347|8.768|2.018|0.112|0.254|5.497|0.012|0.145|0.168|
+|50|76|25.443|26.668|2.427|0.295|0.610|22.313|0.026|0.358|0.147|
+|100|151|43.922|42.728|1.523|0.393|0.572|39.183|0.021|0.315|0.106|
+|500|751|205.380|200.830|2.692|1.309|2.050|193.856|0.027|0.688|0.141|
+|1000|1501|387.207|401.979|4.135|2.353|3.898|389.952|0.022|0.995|0.131|
+
+1000 节点基线三次总计 406.903、387.207、385.820，本轮 394.688、401.979、427.836。基线加载、建图、摘要、验签、遍历、规则、血缘分别 4.113、2.057、3.653、376.150、0.024、1.031、0.137。总中位数增加 14.772 ms，约 3.8%，验签仍占主要时间。样本范围相交，不能把变化归因到某一处修改。
+
+### 过程问题和范围
+
+- 首批 9 个签名反例中 6 项误放行，另 2 项定位错误。增加断言时曾把付款变量写入另一测试，编译失败后修正。一次组合测试 32 连接未在屏障时限内到齐，单独及后续完整回归通过，保留原连接数和超时，未确认偶发原因。
+- 前端单测复现 DECISION 边丢失。浏览器用真实后端创建预订，仅在展示层反例拦截重建响应并改为 UNKNOWN，原界面两处误报已预订。实际台账篡改由真库测试覆盖。新失败旅程修正等待条件，首轮全量 12/13 因提示文字不一致失败，统一文案后 13/13。
+- 旧 JAR 直接写已升级的表曾因缺 domain_id 返回 500，改为隔离迁移。V4 超范围数据尚未演练。Flyway 对 PostgreSQL 19 提示已验证上限 18。没有运行远端 CI、开发库迁移、真实服务、崩溃恢复或独立锚定实验。
+
+## 阶段 2 复现
 
 2026-12-17，macOS arm64，Java 25.0.2、Spring Boot 4.2.0、PostgreSQL 19.0、Bun 1.4.5、本地 Chrome。脚本启动项目实例并检查开发库连接。所有业务测试、迁移及篡改只用 agent_trust_test，临时测试密钥与开发密钥独立。部分提交型测试会在测试库保留随机主体记录。
 

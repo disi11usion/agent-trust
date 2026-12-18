@@ -6,7 +6,7 @@
 
 ## 代码路线
 
-- [Setup](../../frontend/src/features/setup/Setup.tsx) 用 RadioGroup、TextField 和 InputGroup 控制任务条件。只接受正整数元的模板，授权内容由用户确认。键盘插图为装饰，已从辅助技术中隐藏。
+- [Setup](../../frontend/src/features/setup/Setup.tsx) 用 RadioGroup、TextField 和 InputGroup 控制任务条件。只接受正整数元的模板，授权内容由用户确认。[FlowPreview](../../frontend/src/features/setup/FlowPreview.tsx) 将当前配置映射为标明未执行的交互示意。选择节点只改变本地说明，不发起写请求。
 - [Workbench](../../frontend/src/app/Workbench.tsx) 通过 TanStack Query 请求任务和图。重建调用 POST /api/events/{id}/reconstruct，执行付款使用独立接口。切换任务或申请时清空上一份报告。
 - [model](../../frontend/src/lib/model.ts) 按后端报告投影图。切换因果子图时同时移除集合外的节点和悬空边。[Canvas](../../frontend/src/features/trace/Canvas.tsx) 按层布局，长边从外侧绕行。复杂图仍需平移缩放。
 - [Inspector](../../frontend/src/features/trace/Inspector.tsx) 使用 Map 将 ID 映射到事件。沿金额来源逆向点选时，[Timeline](../../frontend/src/features/trace/Timeline.tsx) 将所选事件滚动到可见区域。输入输出、签名摘要可按需展开。
@@ -21,3 +21,27 @@
 **为什么签名通过仍可能拒绝？** 签名验证平台采集过的内容，业务完备性还要对照授权要求的商户集合。重建报告分别给出结果，界面不能用一个绿色标记代替全部判断。
 
 **为何手机上仍保留时间线？** 折叠可以提高图的可读性，但一次委托内有多个事件。时间线保留逐事件入口，用户可以直接核对失败、重试和返回。移动端验证使用 Chrome 模拟触屏，尚未覆盖真机和屏幕阅读器。
+
+## 从排期反查
+
+选三位参会人，正常排期后点击开始。血缘投影保留实际 DATA 与 DECISION，三个 CalendarAgent 的原始输入均可点选。切换任务或刷新会清空当前核验结论，历史栏仅提示待核验。选择无共同空闲时段，观察 FAILURE 和 NOT_REQUESTED。选择遗漏日程，对照支持证据中的决策与未采用旁支。
+
+## UI-15 · 从预览到证据图
+
+[设计技能](../../.agents/skills/README.md) 中的 Taste 提供并排展示编辑内容和影响的布局，Diagram Design 提供分层、分支汇合、分离连接点和正交走线规则。预览图用原生按钮和 SVG，执行图沿用 React Flow。两者共享视觉约定，数据来源分离。
+
+运行后，同一对节点可以同时存在调用、数据和决策关系。model.layout 为同一对节点保留所有关系类型，概览优先以数据关系着色。检查单一关系时先在 project 中按类型投影，再布局。查看字段时由后端提供来源和核验状态，界面只负责选择和高亮。点击证据导航可返回对应区域。
+
+练习时先从仅查询切换到会议排期，观察网关重新出现。再从遗漏报价的实际决策跳转到未采用的 INGEST，观察对应旁支和检查器中的原始字段。概览中的一条线不能代替完整依赖清单。
+
+## UI-16 · 一份报告，两套主题
+
+[Shell](../../frontend/src/app/Shell.tsx) 只切换根元素的 data-theme。首屏绘制前 [index.html](../../frontend/index.html) 读取本地偏好，存储不可用时回退到浅色。主题切换不重建任务、不发送业务请求，也不改变当前证据选择。
+
+[主题变量](../../frontend/src/tokens.css) 将琥珀色用于石墨主题下的主要操作，冷蓝用于系统证据。红色拒绝和黄色虚线旁支仍配文字。React Flow 内部的 light 类可能覆盖 HeroUI 变量，画布显式继承工作台颜色。验证时在同一个遗漏报价任务中切换主题，比较当前节点、历史裁决和连线，只有表现应当变化。
+
+## UI-17 · 选中状态与核验结果
+
+在蓝白浅色主题中，先选“遗漏 B 低价旁支”，再点“首次偏移”。蓝色外圈告诉你正在看哪个节点，红色边框指出首次偏移，黄色虚线标出未采用的旁支。旁支本身不等于违规，是否缺少必要输入要看检查器的核验结果。
+
+对照 [样式](../../frontend/src/style.css) 和 [检查器](../../frontend/src/features/trace/Inspector.tsx)。历史裁决只有通过核验才设置 `data-decision`。ALLOW 显示绿色，REQUIRE_APPROVAL 显示黄色，DENY 显示红色。任务栏的待执行和待核验保留中性色。练习时切换到“合理就行”，观察完整性检查全部通过时，购买仍需人工确认。

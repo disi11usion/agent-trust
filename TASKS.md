@@ -1,5 +1,32 @@
 # 可信采集与重建任务
 
+## UI-17 · 蓝白浅色主题与状态色
+
+2026-12-18 完成。浅色工作台采用白色导航和面板、浅蓝画布与蓝色操作。历史任务、核验结果和证据图分开显示通过、待确认与异常，待执行和待核验保持中性。保留 Console 石墨主题。前端构建、Prettier、Vitest 7 项、Chrome 18 项和 Maven 144 项通过。[验证记录](docs/testing/TEST_STRATEGY.md#ui-17)
+
+## UI-16 · Hallmark 石墨主题
+
+2026-12-18 完成。项目级安装 Hallmark 2.0.0，工作台提供浅色与 Console 石墨主题，支持本地记忆和存储不可用时的降级。保留原有交互与证据选中状态。前端构建、Prettier、Vitest 7 项、Chrome 18 项、Maven 144 项通过。[验证记录](docs/testing/TEST_STRATEGY.md#ui-16)
+
+## UI-15 · 工作台与调用图重设计
+
+2026-12-18 完成。安装两项[项目级设计技能](.agents/skills/README.md)，新建页增加交互流程示意，历史栏支持搜索，运行后的证据图与检查器联动。保留 UI-14 的核验边界。前端构建、Prettier、Vitest 7 项、Chrome 16 项通过。[演示方法](docs/DEMO_GUIDE.md) · [验证记录](docs/testing/TEST_STRATEGY.md#ui-15)
+
+## Phase 4 — Trusted Evidence Collection & Reconstruction
+
+开发基线 dev 761bfe6。2026-12-18 本机 PostgreSQL 19 通过 Maven 144 项、Vitest 6 项、Chrome 13 项。四进程与旧版迁移演练均通过。[实测、失败记录与复现](docs/testing/TEST_STRATEGY.md#phase-4) · [学习案例](docs/learning/TRUSTED_TRACE_END_TO_END.md)
+
+|编号|已实现并验证|主要入口|
+|---|---|---|
+|RECON-09|签名合法的分支替换、重复受理、重复输入和声明错配均拒绝|EvidenceGraph、SchedulingEvidence、ProcurementEvidenceChecks|
+|LINEAGE-10|采购六字段逐跳核对，计算缺操作数时保留缺口，会议开始追到每个日程原文|ParameterLineage、ProcurementLineage、SchedulingEvidence|
+|VERIFY-12|全任务裁决配对、跨领域残留、时间精确核对、追加 V6|ExecutionCheck、DomainRegistry、两个 Ledger|
+|COLLECT-11|无共同时间、工具失败可提交和只读复验，中断仍回滚|SchedulingAgents、Slots、TraceService|
+|ATTR-13|按相关因果事件排序，保留并行发现、差值和支持证据|Finding、Assessment、execution.findings|
+|UI-14|失败入口、来源跳转、参数高亮、执行核验与历史状态分开|Workbench、Inspector、Shell|
+
+## 历史阶段
+
 起点 dev 5fa9218。基线已在项目测试库验证，Maven 80、Vitest 3、Chrome 10、三 JVM 通过。Chrome 有 ResizeObserver 通知，主包有体积提示。
 
 |编号|交付与验收|状态|
@@ -15,6 +42,6 @@
 
 延续 AUTH-001、PAY-001、CRYPTO-002 的锁、幂等和历史证明。未提交调用的崩溃恢复和外部防回滚锚点留在[路线图](ROADMAP.md)。
 
-[最终验收](docs/testing/TEST_STRATEGY.md)通过后端 92 项、前端 5 项、Chrome 10 项，含旧 JAR 兼容和独立公钥重建。开发库未升级，远端 CI 结果另查。演示见[指南](docs/DEMO_GUIDE.md)，学习从[源码路线](docs/learning/README.md)开始。
+[阶段 2 验收](docs/testing/TEST_STRATEGY.md)通过后端 92 项、前端 5 项、Chrome 10 项，含旧 JAR 兼容和独立公钥重建。开发库未升级，远端 CI 结果另查。演示见[指南](docs/DEMO_GUIDE.md)，学习从[源码路线](docs/learning/README.md)开始。
 
 按 Git 基线和工作树同口径统计行数，含注释和空行。后端主 Java 27 文件 2577 行 → 25 文件 2373 行。frontend/src（含 CSS 和单测）11 文件 3415 行 → 10 文件 3224 行。后端测试 1388 → 1437 行，浏览器测试 257 → 259 行。Maven、Bun 依赖与锁文件未变。数据库仅新增 Flyway V3。

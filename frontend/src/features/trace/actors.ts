@@ -1,5 +1,8 @@
 import {
   Bot,
+  CalendarDays,
+  CalendarClock,
+  CalendarCheck2,
   UserRound,
   ClipboardList,
   Search,
@@ -14,7 +17,13 @@ const icons: Record<string, typeof Bot> = {
   ComparisonAgent: Scale,
   OrderAgent: ShoppingBag,
   PaymentAgent: CreditCard,
+  SchedulerAgent: CalendarClock,
+  BookingAgent: CalendarCheck2,
   Gateway: ShieldCheck,
 };
 export const actorIcon = (actor: string) =>
-  actor.startsWith("SearchAgent") ? Search : (icons[actor] ?? Bot);
+  actor.startsWith("SearchAgent")
+    ? Search
+    : actor.startsWith("CalendarAgent-")
+      ? CalendarDays
+      : (icons[actor] ?? Bot);
