@@ -5,44 +5,26 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Relation.*;
 import static com.agenttrust.evidence.Evidence.Source.*;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 // Transaction-local writer. Existing events must have been verified before resuming.
 public final class EvidenceRecorder {
-    private final EvidenceRepository store;
-    private final PlatformKeys keys;
+    private final EvidenceChain chain;
     private final EvidenceProfile profile;
-    private final Map<UUID, Evidence> recorded = new LinkedHashMap<>();
-    private final UUID task;
-    private final UUID root;
-    private Evidence authorization;
-    private String history;
 
     public EvidenceRecorder(
-            EvidenceRepository store, PlatformKeys keys, EvidenceProfile profile, UUID task, List<Evidence> verified) {
-        // Historical v1 tasks remain readable, never resumed or re-signed.
-        if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
-        this.store = store;
-        this.keys = keys;
+            EvidenceRepository store,
+            CallJournal journal,
+            PlatformKeys keys,
+            EvidenceProfile profile,
+            UUID task,
+            List<Evidence> verified) {
         this.profile = profile;
-        this.task = task;
-        this.root = verified.isEmpty() ? UUID.randomUUID() : verified.getFirst().id();
-        for (Evidence event : verified) remember(event);
-    }
-
-    private void remember(Evidence event) {
-        recorded.put(event.id(), event);
-        history = event.historyHash();
-        if (event.eventType() == AUTHORIZE) authorization = event;
+        chain = new EvidenceChain(store, journal, keys, profile, task, verified);
     }
 
     public Evidence root(String user, String request) {
-        return append(
+        return chain.append(
                 ROOT,
                 "User",
                 null,
@@ -58,10 +40,10 @@ public final class EvidenceRecorder {
 
     /** Records the user-confirmed scope of one authorization version. */
     public Evidence authorize(UUID authorizationId, int version, Map<String, String> scope) {
-        return append(
+        return chain.append(
                 AUTHORIZE,
                 "User",
-                recorded.get(root),
+                chain.rootEvent(),
                 authorizationId,
                 version,
                 null,
@@ -79,6 +61,7 @@ public final class EvidenceRecorder {
     }
 
     public Evidence accept(String agent, String action, Evidence caller, Map<String, String> arguments) {
+        var authorization = chain.authorization();
         boolean permitted =
                 List.of(authorization.output().get("actions").split(",")).contains(action);
         if (!permitted
@@ -87,8 +70,8 @@ public final class EvidenceRecorder {
             throw new IllegalStateException("Action outside authorization");
         }
         String permission = permitted ? action : "";
-        UUID delegation = store.delegate(task, authorization.authorizationVersion(), agent, permission);
-        var delegated = append(
+        UUID delegation = chain.delegate(agent, permission);
+        var delegated = chain.append(
                 DELEGATE,
                 agent,
                 caller,
@@ -114,7 +97,7 @@ public final class EvidenceRecorder {
             Map<String, String> output,
             Source source,
             Ref... refs) {
-        return append(
+        return chain.append(
                 kind,
                 parent.agentId(),
                 parent,
@@ -130,7 +113,8 @@ public final class EvidenceRecorder {
     }
 
     public Evidence gateway(Kind kind, Evidence parent, Map<String, String> output) {
-        return append(
+        var authorization = chain.authorization();
+        return chain.append(
                 kind,
                 "Gateway",
                 parent,
@@ -141,82 +125,6 @@ public final class EvidenceRecorder {
                 parent.action(),
                 output,
                 TRUSTED_PLATFORM,
-                kind == EXEC_RESULT ? List.of(new Ref(DATA, recorded.get(parent.parentEventId()))) : List.of());
-    }
-
-    private Evidence append(
-            Kind kind,
-            String agent,
-            Evidence parent,
-            UUID auth,
-            Integer version,
-            UUID delegation,
-            UUID attempt,
-            String action,
-            Map<String, String> result,
-            Source source,
-            List<Ref> refs) {
-        return append(kind, agent, parent, auth, version, delegation, attempt, action, result, source, refs, Map.of());
-    }
-
-    private Evidence append(
-            Kind kind,
-            String agent,
-            Evidence parent,
-            UUID auth,
-            Integer version,
-            UUID delegation,
-            UUID attempt,
-            String action,
-            Map<String, String> result,
-            Source source,
-            List<Ref> refs,
-            Map<String, String> arguments) {
-        UUID id = kind == ROOT ? root : UUID.randomUUID();
-        var edges = new ArrayList<Edge>();
-        if (parent != null) edges.add(new Edge(id, parent.id(), INVOCATION));
-        for (Ref ref : refs) edges.add(new Edge(id, ref.from().id(), ref.kind()));
-        var input = new HashMap<>(arguments);
-        if (parent != null) {
-            if (recorded.get(parent.id()) != parent) throw new IllegalArgumentException("Unknown parent");
-            input.put("caller", parent.agentId());
-            input.put("from", parent.id().toString());
-            if (kind == VERDICT) input.put("requestHash", parent.requestHash());
-            if (kind == EXEC_RESULT) input.put("decisionId", parent.output().get("decisionId"));
-        }
-        for (Ref ref : refs) {
-            if (recorded.get(ref.from().id()) != ref.from()) throw new IllegalArgumentException("Unknown reference");
-        }
-        var raw = new Evidence(
-                id,
-                task,
-                root,
-                recorded.size() + 1L,
-                kind,
-                agent,
-                parent == null ? null : parent.id(),
-                attempt,
-                delegation,
-                auth,
-                version,
-                action,
-                input,
-                result,
-                source,
-                kind == FAILURE ? "FAILED" : "SUCCESS",
-                Instant.now().truncatedTo(ChronoUnit.MICROS),
-                SCHEMA,
-                null,
-                null,
-                null,
-                null);
-        String hash = raw.digest(edges, recorded);
-        String next = Canonical.hash("history", history, hash);
-        String authHash = kind == AUTHORIZE ? hash : authorization == null ? null : authorization.eventHash();
-        String signature = keys.sign(raw.checkpoint(hash, next, authHash, keys.keyId, profile.id()));
-        Evidence event = raw.sealed(hash, next, keys.keyId, signature);
-        store.append(event, edges);
-        remember(event);
-        return event;
+                kind == EXEC_RESULT ? List.of(new Ref(DATA, chain.requestFor(parent))) : List.of());
     }
 }

@@ -19,7 +19,7 @@ WHERE id=:task AND user_id=:user FOR UPDATE
 
 ## 工作台如何复查
 
-[Workbench.tsx](../../frontend/src/app/Workbench.tsx) 按任务查历史，再按选中事件调用只读重建。旧裁决、历史快照重验、当前授权分栏展示。前端不签名、不决定结果。[model.ts](../../frontend/src/lib/model.ts) 依据后端 causalNodes 和 typed edges 投影视图，默认按 delegationId 折叠，点击时间线可查看每条事实。布局按依赖层级排布，跨层边绕行。画布简化平行连线，精确类型以检查器为准。
+[useWorkbench](../../frontend/src/app/useWorkbench.ts) 按任务查历史，再按选中事件调用只读重建。旧裁决、历史快照重验、当前授权分栏展示。前端不签名、不决定结果。[graph.ts](../../frontend/src/lib/graph.ts) 依据后端 causalNodes 和 typed edges 投影视图，默认按 delegationId 折叠，点击时间线可查看每条事实。布局按依赖层级排布，跨层边绕行。画布简化平行连线，精确类型以检查器为准。
 
 ## 动手验收
 

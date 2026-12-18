@@ -9,8 +9,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-import uuid
 from contextlib import contextmanager
+
+from restart_fixture import generate_keys, migration_schema, public_keys
 
 os.chdir(Path(__file__).resolve().parents[1] / "backend")
 jar = next(Path("target").glob("agent-trust-*.jar"))
@@ -57,29 +58,9 @@ def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False)
                 process.terminate()
                 process.wait(timeout=15)
 
-
-@contextmanager
-def migration_schema(legacy):
-    # Pre-domain binaries cannot insert into V4 tables. Start them in a fresh schema on the local test cluster.
-    if not legacy:
-        yield ""
-        return
-    schema = "legacy_" + uuid.uuid4().hex
-    psql = ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", str(Path("../.local").resolve()),
-            "-p", os.getenv("AGENT_TRUST_DB_PORT", "55432"), "-U", "agent_trust", "-d", "agent_trust_test", "-c"]
-    subprocess.run(psql + [f"CREATE SCHEMA {schema}"], check=True)
-    try:
-        yield "?currentSchema=" + schema
-    finally:
-        subprocess.run(psql + [f"DROP SCHEMA {schema} CASCADE"], check=True)
-
-
 legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
 with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as keys:
-    private = keys + "/platform.pk8"
-    subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-outform", "DER", "-out", private], check=True)
-    subprocess.run(["openssl", "pkey", "-inform", "DER", "-in", private,
-                    "-pubout", "-outform", "DER", "-out", keys + "/platform.pub"], check=True)
+    generate_keys(keys)
     if legacy:
         with service(keys, artifact=legacy):
             previous = request("/api/tasks", {"originalRequest": "比较三家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
@@ -97,12 +78,20 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
             else:
                 raise AssertionError("Legacy request resumed")
             assert old_graph == request(f"/api/tasks/{previous}/graph")
+            assert request(f"/api/tasks/{previous}/calls") == []
             print("Legacy signed history verified unchanged", len(old_graph["events"]))
 
         task = request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
+        calls_path = f"/api/tasks/{task}/calls"
+        assert request(calls_path) == []
         order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
         event = order["paymentRequestId"]
+        calls = request(calls_path)
+        assert len(calls) == 6 and all(c["status"] == "COMPLETED" for c in calls)
+        assert any(c["action"] == "PAY" and c["terminalKind"] == "EXEC_REQ"
+                   and c["terminalEventId"] == event for c in calls)
         payment = request(f"/api/events/{event}/execute", {})
+        assert request(calls_path) == calls
         assert payment["receipt"] and not payment["replay"]
         history = request(f"/api/tasks/{task}/graph")
         review = request(f"/api/events/{event}/trace-report")
@@ -147,16 +136,21 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         assert history == request(f"/api/tasks/{task}/graph")
         foreign = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"}, foreign)
-        try:
-            request(f"/api/events/{event}/trace-report", browser=foreign)
-        except urllib.error.HTTPError as error:
-            assert error.code == 404
-        else:
-            raise AssertionError("Cross-owner read succeeded")
+        for endpoint in (calls_path, f"/api/events/{event}/trace-report"):
+            try:
+                request(endpoint, browser=foreign)
+            except urllib.error.HTTPError as error:
+                assert error.code == 404
+            else:
+                raise AssertionError("Cross-owner read succeeded")
         assert request(f"/api/events/{old}/reconstruct", {}) == prior
         approved = request(f"/api/tasks/{waiting}/approve", confirmation)
         assert approved["assessment"]["decision"] == "ALLOW"
         current = approved["paymentRequestId"]
+        versions = request(f"/api/tasks/{waiting}/calls")
+        plans = [c for c in versions if c["action"] == "PLAN"]
+        assert {c["authorizationVersion"] for c in plans} == {1, 2}
+        assert len({c["callKey"] for c in plans}) == 2
         changed = request(f"/api/events/{old}/trace-report")
         assert changed == dict(prior, authorizationActiveNow=False)
         latest = request(f"/api/events/{current}/trace-report")
@@ -178,11 +172,12 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         final_approval = request(f"/api/events/{current}/trace-report")
         print("Approval and revalidation verified across three JVMs")
 
-    public = Path(keys) / "verify"
-    public.mkdir()
-    (public / "platform.pub").write_bytes((Path(keys) / "platform.pub").read_bytes())
-    with service(public, verify_only=True) as fourth:
+    # The last process receives no signing key and must reconstruct from persisted evidence alone.
+    with service(public_keys(keys), verify_only=True) as fourth:
         assert fourth != third
+        assert request(calls_path) == calls
+        assert request(f"/api/tasks/{waiting}/calls") == versions
+        print("Signed call starts verified across approval versions and public-key-only restart")
         assert request(f"/api/events/{event}/reconstruct", {}) == review
         assert request(f"/api/tasks/{task}/graph") == history
         assert len(review["report"]["parameterPaths"]["amountMinor"]) == 7

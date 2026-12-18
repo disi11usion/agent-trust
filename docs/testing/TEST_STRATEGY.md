@@ -1,5 +1,82 @@
 # 可信采集与重建验收记录
 
+## REFACTOR-21
+
+2026-12-18，PostgreSQL 19，业务测试仅连接 agent_trust_test。复现命令从项目根目录开始。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+(cd frontend && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run test && bun run test:e2e)
+git ls-files backend/src frontend/src frontend/e2e frontend/*.config.ts scripts docs/database | grep -E '\.(java|tsx?|css|sql|py|sh)$' | xargs wc -l | sort -rn | head
+```
+
+- Maven 160 项通过，失败、错误、跳过均为 0，Spotless 通过。保留原支付并发和六处进程崩溃断言。四进程重启通过，标准付款 27 事件、42 条边。额外使用本机旧构建 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py`，隔离 schema 内的旧图 31 个事件保持一致。
+- 前端首次类型检查发现将页面分支条件移入 Hook 后，TypeScript 无法确认任务存在。改为仅在已选择且无需确认的任务上构造工具栏参数。复跑格式、构建、Vitest 8 项、Chrome 20 项均通过，覆盖浅色和石墨、窄屏、键盘、错配响应及付款重建。手机场景使用 Chrome 模拟。Vite 仍提示主包 589.97 kB 超过 500 kB。
+- 比较 a4acafe 及重构后的自有样式。按入口顺序展开本地导入，忽略空白并合并拆开的相邻同条件媒体查询后，规则序列一致。文件范围和模块对照见[结构审查](../architecture/REVIEW.md#refactor-21)。
+
+## RECOVERY-20
+
+2026-12-18。使用 PostgreSQL 19.0 的 agent_trust_test，V6 升至 V7。未迁移开发库。仓库根目录复现。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw -Dtest=CallJournalIntegrationTest,CrashRecoveryTest test)
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+在 [RECOVERY-19](#recovery-19) 的六个退出点增加公钥读者断言。下表为两家商户场景的实际结果，统计时尚未重试付款。
+
+|退出点|开始记录|INCOMPLETE|主链事件|已付款笔数|
+|---|---:|---:|---:|---:|
+|AUTHORIZED|0|0|1|0|
+|IN_TOOL|3|3|1|0|
+|QUOTES_RETURNED|3|3|1|0|
+|PAYMENT_VERDICT|6|0|25|0|
+|BEFORE_COMMIT|6|0|25|0|
+|AFTER_COMMIT|6|0|27|1|
+
+[调用日志测试](../../backend/src/test/java/com/agenttrust/recovery/CallJournalIntegrationTest.java)和[完整性测试](../../backend/src/test/java/com/agenttrust/recovery/CallIntegrityIntegrationTest.java) 共 10 项。主连接池被业务占满时独立提交仍成功。排期回调等待期间可见两条未完成记录，主链只有 ROOT。回调释放后四条调用完成。两次确认回滚再成功，18 次尝试中 12 次仍未完成，只有一个订单。另测 RETRY、重新规划、跨主体访问、失败日历、篡改逻辑键、开始签名和主链签名、重复尝试约束及新建任务整体回滚。原线程中断回归增加四条未完成记录的断言。
+
+- 初次编译补齐 CallJournal 导入、排期测试构造参数，并消除 AUTHORIZED 同名枚举歧义。故意构造重复 ACCEPT 的反例只在该测试夹具内模拟日志写入器，以继续验证历史签名合法但结构错误的主链。真实库另测拒绝重复插入。
+- 首次专项运行的六项崩溃实验通过，另八项在初始化时出错。主池上限设为一条时 Flyway 获取第二条连接超时。调整为两条，启动后主动保留一条并让确认事务占用另一条，另加并行读者用例，新增十项全部通过。
+- Spotless 及 Maven verify 共 160 项，失败、错误和跳过均为 0。四进程脚本验证 calls 接口跨主体 404、公钥重建、付款前后调用不变和换版键隔离。另以 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py` 在测试库临时 schema 演练，旧图 31 个事件保持原样，调用列表为空，完成后清理该 schema。旧 JAR 为本机已有构建产物。
+- 工作台构建、Vitest 8/8 和 Chrome 20/20 通过。Vite 仍提示主包 588.97 kB 超过 500 kB，Flyway 提示 PostgreSQL 已验证版本上限为 18。未测自动续跑、数据库崩溃、外部工具和生产负载。
+
+## RECOVERY-19
+
+2026-12-18，JDK 25.0.2、PostgreSQL 19.0。项目根目录执行以下命令，专项测试也包含在 Maven verify 中。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw -Dtest=CrashRecoveryTest test)
+```
+
+[CrashRecoveryTest](../../backend/src/test/java/com/agenttrust/recovery/CrashRecoveryTest.java) 每例启动一个写入 JVM 和一个独立只读 JVM。三组付款各加一个重试 JVM，共 15 个子进程。测试只连 agent_trust_test，使用随机主体、独立临时 Ed25519 密钥和两家商户的本地采购样例。保留测试库中各自提交的任务，复跑不复用主体。标准输出可按 `RECOVERY-19` 过滤。
+
+|退出点|实际触发条件|复验时的事件数 / 授权数 / 付款数|重建与重试实测|
+|---|---|---|---|
+|AUTHORIZED|AUTHORIZE 和边已写入|1 / 0 / 0|仅 ROOT，PARTIAL|
+|IN_TOOL|商户 A 的模拟查询进入虚拟线程回调|1 / 0 / 0|仅 ROOT，PARTIAL|
+|QUOTES_RETURNED|同事务读到 A 和 B 两条报价 RETURN|1 / 0 / 0|仅 ROOT，PARTIAL|
+|PAYMENT_VERDICT|PAY 的 ALLOW 裁决与签名已写入，付款行尚不存在|25 / 1 / 0|PROPOSED，重试首次付款，replay=false|
+|BEFORE_COMMIT|事务提交前已查到一笔付款，回执与签名结果一致|25 / 1 / 0|PROPOSED，重试首次付款，replay=false|
+|AFTER_COMMIT|提交成功后、事务代理返回前|27 / 1 / 1|COMMITTED，重试返回原回执，replay=true|
+
+[注入器](../../backend/src/test/java/com/agenttrust/recovery/CrashPoint.java) 先执行真实 SQL，在指定回调中直接停止写入 JVM。工具场景通过 ScenarioRuntime 的目录函数注入，在 TransactionTemplate 内执行相同的确认和并行查询。所有退出点按独立退出码验收，单个 JVM 超时 60 秒则失败。父进程不终止数据库，也不以固定延时猜测崩溃位置。
+
+[复验进程](../../backend/src/test/java/com/agenttrust/recovery/RecoveryProcess.java) 关闭 Flyway，仅配置公钥。连接和可重复读事务均检查数据库名称及 `SHOW transaction_read_only`。确认中断后任务仍待确认，内部 TraceReconstructor 对 ROOT 验签并报告缺 AUTHORIZE 和 EXEC_REQ，公开接口未增加 ROOT 入口。三组付款已有一笔订单，TraceService.review 均重建出 COMPLETE 和历史 ALLOW。前两组原付款裁决 ABSENT，最后一组 VERIFIED。独立写进程重试后均恰有一笔付款，申请报告不变，已提交的重放也未改变事件、边或裁决。
+
+### 失败记录和范围
+
+- 首轮 6 项失败。五项在复验前发现仅设 Hikari 只读时，自动提交连接上的 `SHOW transaction_read_only` 为 off。实验复验连接增加 `readOnlyMode=always`。工具场景误从计划输出取商品编号，在进入工具前抛出空指针，改由 ScenarioRuntime 按授权读取参数。修正后专项 6/6 通过，随后增加两份报价断言及只读快照检查。
+- 本机 `./mvnw spotless:apply` 与 `./mvnw verify` 通过，150 项，失败、错误和跳过均为 0。Flyway 提示已验证的 PostgreSQL 版本上限为 18。
+- `python3 scripts/restart-test.py` 四进程回归通过，标准采购 27 事件、42 条边。前端 `bun install --frozen-lockfile`、`bun run build`、`bun run test` 和 `bun run test:e2e` 通过，Vitest 8/8、Chrome 20/20。Vite 仍提示主包 588.97 kB 超过 500 kB。
+- 故障发生在应用 JVM。提交后退出模拟服务调用未返回，未注入网络故障或数据库断电。未实现自动恢复、外部付款或未提交调用的持久化。[实验决策](../adr/0010-crash-experiment.md) · [源码导读](../learning/15-crash-recovery.md)
+
 ## REFACTOR-18
 
 2026-12-18，业务测试仅连接 PostgreSQL 19 的 agent_trust_test。仓库根目录复现。

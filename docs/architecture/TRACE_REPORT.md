@@ -10,6 +10,7 @@
 |POST /api/tasks/{id}/approve|仅 WAITING_APPROVAL，提交 version=2、原下单 eventId 与 report.requestHash。成功换版后返回新下单结果，可能被重验拒绝|
 |POST /api/tasks/{id}/revoke|按 version 撤销未付款授权，缺省只针对 v1。等待确认时撤销转 CANCELLED|
 |POST /api/events/{id}/execute|只接受本人 PAY 事件。首次成功返回 receipt，同一事件重放返回同一 receipt|
+|GET /api/tasks/{id}/calls|按持有者只读核验各次受理和重试，含未完成尝试。见 [RECOVERY-20](#recovery-20)|
 |GET /api/tasks/{id}/graph、events、decisions|最新历史、事件或落库决策。graph 含全量有类型依赖。待首次授权时还返回 proposal，供刷新后恢复摘要|
 |POST /api/events/{id}/reconstruct、GET /api/events/{id}/trace-report|从库中重建同一份报告。两者都不执行下单或付款|
 
@@ -42,3 +43,17 @@ historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位�
 - parameterPaths 是按字段去重的来源索引，多来源列表的相邻元素未必有边。逐跳以 parameterLineage.sources 中的事件、字段、值和来源类型为准。SELECT 指选中输入，COPY 指复制，AUTHORIZATION_CONSTRAINT 指用户范围，计算与聚合保留具体公式名称。未知操作数不补值，EXTERNAL_UNTRUSTED 保留标记。
 - Finding 增加 agentId、affectedFields 和 evidenceIds。字段指规则涉及的参数，不能据此断言每个值都发生变化。支持证据可含被遗漏的旁支。首次偏移只从可定位的因果节点取最小 eventNo，同节点按规则产生顺序稳定排序。没有定位依据时 firstDeviation 为空。执行差异独立放在 execution.findings，缺失或未配对等问题见 gaps。只有核实的 COMMITTED 才返回 resource。
 - 已签 VERDICT 绑定请求、裁决 ID、结果和主因。对 ALLOW、REQUIRE_APPROVAL 额外检查偏移为空、异常数组为空。DENY 的详细规则数组并未逐项签名，解释以从证据重算的 findings 为准。不要将历史重算或当前授权状态当作实际裁决。
+
+## RECOVERY-20
+
+`GET /api/tasks/{id}/calls` 返回调用尝试数组，按开始时间和尝试 ID 展示。先检查任务归属，再用同一只读快照核验独立开始签名及主链。其他持有者得到 404，签名、任务绑定、结构或配对异常返回 422。无开始记录时返回空数组。V7 前的已签历史不会补签。
+
+每项含逻辑分组 callKey、唯一尝试 attemptId、起点 startEventId 和 startKind、授权版本 authorizationVersion、agentId、action、startedAt、status、terminalEventId 和 terminalKind。起点 ID 可能只存在于开始记录，不能作为公开重建接口的目标。状态在读取时推导。
+
+|status|同一尝试的已签证据|含义|
+|---|---|---|
+|INCOMPLETE|没有已提交的终结事件，两个 terminal 字段为空|可能仍在运行或主事务已回滚。不能推断失败、重试资格或工具确已执行|
+|FAILED|FAILURE|本次尝试已记录失败。后续重试单列|
+|COMPLETED|RETURN、EXEC_REQ 或采购规划的 DECISION|该角色交付了输出。EXEC_REQ 仅表示申请已提出，付款、预订仍看原报告的 execution|
+
+调用状态独立于历史 TraceReport。旧尝试不会因为相同 callKey 的新尝试完成而改变。查询不写数据库，不修改任务状态、授权或签名。

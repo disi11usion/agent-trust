@@ -74,7 +74,7 @@ assertThat(jdbc.sql("""
 
 PostgreSQL MVCC 让普通读取看到可见版本。在 READ COMMITTED 下两个事务可能都看到“尚未付款”。锁不存在的付款行不能序列化首次插入。应锁已存在的任务行，按相同顺序协调撤销与付款，再读授权、锁价和台账，唯一约束作最终保护。响应丢失后仍需比对幂等键和命令，返回已提交的回执。
 
-**动手验证**　在 backend 运行 `./mvnw -Dtest=BackendIntegrationTest verify`，对照 [order.sql](../../backend/src/test/resources/order.sql) 阅读 ledgerRejectsMismatchOrDeniedDecision。四组参数覆盖金额上浮、下调、改商户和错误决策。SQLSTATE 23503 表示外键拒绝。ledgerRejectsSecondPaymentEvenWithNewKey 检查第二次写入触发唯一冲突。两个顺序写入无法验证并发下所有请求都能正确返回。
+**动手验证**　在 backend 运行 `./mvnw -Dtest=BackendIntegrationTest,DatabaseConstraintsTest verify`，对照 [order.sql](../../backend/src/test/resources/order.sql) 阅读 ledgerRejectsMismatchOrDeniedDecision。四组参数覆盖金额上浮、下调、改商户和错误决策。SQLSTATE 23503 表示外键拒绝。ledgerRejectsSecondPaymentEvenWithNewKey 检查第二次写入触发唯一冲突。两个顺序写入无法验证并发下所有请求都能正确返回。
 
 ## 6. 思考题与阅读路线
 

@@ -57,6 +57,11 @@ public interface ActionDomain {
     /** The single action a delegated agent role may perform, or an empty string for an unknown role. */
     String roleAction(String agentId);
 
+    /** Most agents return a value or propose an execution request after deciding. */
+    default boolean decisionEndsCall(String action) {
+        return false;
+    }
+
     /** Fields every side-effect request carries; the approval check compares them one by one. */
     List<String> requestFields();
 

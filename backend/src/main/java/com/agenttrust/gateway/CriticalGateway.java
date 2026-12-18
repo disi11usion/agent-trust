@@ -6,6 +6,7 @@ import static com.agenttrust.shared.Preconditions.require;
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.domain.DomainRegistry;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
@@ -37,6 +38,7 @@ public class CriticalGateway {
     private final TraceService traces;
     private final EvidenceRepository evidence;
     private final DomainRegistry domains;
+    private final CallJournal journal;
     private final PlatformKeys keys;
     private final Telemetry telemetry;
 
@@ -47,6 +49,7 @@ public class CriticalGateway {
             TraceService traces,
             EvidenceRepository evidence,
             DomainRegistry domains,
+            CallJournal journal,
             PlatformKeys keys,
             Telemetry telemetry) {
         this.telemetry = telemetry;
@@ -55,13 +58,13 @@ public class CriticalGateway {
         this.decisionStore = decisionStore;
         this.traces = traces;
         this.evidence = evidence;
+        this.journal = journal;
         this.keys = keys;
         this.domains = domains;
     }
 
     /**
-     * @param paymentRequestId the follow-up request the domain proposed after an inline commit (named for the
-     *     procurement payment it was first used for; kept for API compatibility)
+     * @param paymentRequestId the follow-up request ID, retaining the original procurement API name
      * @param receipt the ledger resource a follow-up commit wrote
      */
     public record Outcome(
@@ -130,7 +133,7 @@ public class CriticalGateway {
 
         UUID decision = decisionStore.decide(request, assessment);
         var writer = snapshot.trusted()
-                ? new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), task.id(), events)
+                ? new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), task.id(), events)
                 : null;
         var verdict = snapshot.trusted()
                 ? writer.gateway(VERDICT, request, proof(assessment, decision, report.requestHash(), inputs))
@@ -141,6 +144,7 @@ public class CriticalGateway {
             return new Outcome(task.id(), eventId, assessment, null, null, false);
         }
 
+        // This writes the domain ledger. The outer transaction also commits the signed result and task status.
         var values = executor.commit(request, report.requestHash(), decision);
         String resource = values.get(executor.resourceField(request.action()));
         require(resource != null && !resource.isBlank());

@@ -1,6 +1,6 @@
 # PostgreSQL 19 数据模型
 
-[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2～V5 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
+[V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2～V7 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
 
 ```mermaid
 erDiagram
@@ -200,3 +200,9 @@ ORDER BY t.created_at DESC LIMIT 100;
 ## V5 · 第二个示例领域
 
 [V5](../../backend/src/main/resources/db/migration/V5__scheduling_domain.sql) 为 `scheduling-v1` 增加两条按领域生效的 CHECK 和自己的台账 meeting_bookings。台账行绑定同任务同授权版本的请求事件和 BOOK_MEETING / ALLOW 决策，每任务一行，幂等键为 64 位十六进制请求摘要，结束时刻必须等于开始加时长。核心表没有为新领域改动。
+
+## V7 · 调用开始记录
+
+[V7](../../backend/src/main/resources/db/migration/V7__signed_call_starts.sql) 追加 call_starts。主键 (task_id, attempt_id) 保证一次尝试只记一条，唯一键 (task_id, start_event_id) 防止重用受理事件。组合外键 (task_id, root_event_id) 指向同任务 execution_events。受信写入器指定 ROOT，读端验签时再核对根身份与摘要。主事务中的授权、委托、起点和终结事件都可能回滚，不能作为独立写入的外键目标。详见 [ADR 0011](../adr/0011-signed-call-starts.md)。
+
+[查询](../../backend/src/main/java/com/agenttrust/evidence/CallStartRepository.java) 以 task_id 过滤后按 started_at、attempt_id 排序。两个唯一索引均以 task_id 开头，保留小结果集内存排序。2026-12-18 在 PostgreSQL 19 的 agent_trust_test 选取 18 次尝试的任务，运行 EXPLAIN (ANALYZE, BUFFERS)。实际为 call_starts_task_id_start_event_id_key Bitmap Index Scan → Bitmap Heap Scan（2 个堆块）→ quicksort（32 kB），18 行，shared hit=10，执行 0.028 ms。单次热缓存查询，不含主链读取、验签和 HTTP。暂未增加单独的排序索引。

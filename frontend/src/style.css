@@ -7,9 +7,16 @@
 /* Keep global overrides after responsive rules to preserve the cascade. */
 @import "./styles/base.css";
 @import "./app/shell.css";
+@import "./app/history.css";
 @import "./features/setup/setup.css";
+@import "./features/setup/fields.css";
 @import "./features/setup/preview.css";
 @import "./features/trace/workspace.css";
+@import "./features/trace/canvas.css";
 @import "./features/trace/inspector.css";
+@import "./features/trace/evidence.css";
 @import "./styles/responsive.css";
+@import "./styles/mobile.css";
+@import "./styles/mobile-trace.css";
+@import "./styles/compact.css";
 @import "./styles/overrides.css";

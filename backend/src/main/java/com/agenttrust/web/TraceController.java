@@ -4,6 +4,7 @@ import static com.agenttrust.web.OwnerCookie.owner;
 
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.Decision;
+import com.agenttrust.trace.CallHistory;
 import com.agenttrust.trace.TraceService;
 import java.util.List;
 import java.util.UUID;
@@ -14,9 +15,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 class TraceController {
     private final TraceService traces;
+    private final CallHistory calls;
 
-    TraceController(TraceService traces) {
+    TraceController(TraceService traces, CallHistory calls) {
         this.traces = traces;
+        this.calls = calls;
+    }
+
+    @GetMapping("/tasks/{id}/calls")
+    List<CallHistory.Attempt> calls(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
+        return calls.calls(id, owner(token));
     }
 
     @GetMapping("/tasks/{id}/graph")
