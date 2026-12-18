@@ -1,5 +1,36 @@
 # 可信采集与重建验收记录
 
+## RECOVERY-19
+
+2026-12-18，JDK 25.0.2、PostgreSQL 19.0。项目根目录执行以下命令，专项测试也包含在 Maven verify 中。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw -Dtest=CrashRecoveryTest test)
+```
+
+[CrashRecoveryTest](../../backend/src/test/java/com/agenttrust/recovery/CrashRecoveryTest.java) 每例启动一个写入 JVM 和一个独立只读 JVM。三组付款各加一个重试 JVM，共 15 个子进程。测试只连 agent_trust_test，使用随机主体、独立临时 Ed25519 密钥和两家商户的本地采购样例。保留测试库中各自提交的任务，复跑不复用主体。标准输出可按 `RECOVERY-19` 过滤。
+
+|退出点|实际触发条件|复验时的事件数 / 授权数 / 付款数|重建与重试实测|
+|---|---|---|---|
+|AUTHORIZED|AUTHORIZE 和边已写入|1 / 0 / 0|仅 ROOT，PARTIAL|
+|IN_TOOL|商户 A 的模拟查询进入虚拟线程回调|1 / 0 / 0|仅 ROOT，PARTIAL|
+|QUOTES_RETURNED|同事务读到 A 和 B 两条报价 RETURN|1 / 0 / 0|仅 ROOT，PARTIAL|
+|PAYMENT_VERDICT|PAY 的 ALLOW 裁决与签名已写入，付款行尚不存在|25 / 1 / 0|PROPOSED，重试首次付款，replay=false|
+|BEFORE_COMMIT|事务提交前已查到一笔付款，回执与签名结果一致|25 / 1 / 0|PROPOSED，重试首次付款，replay=false|
+|AFTER_COMMIT|提交成功后、事务代理返回前|27 / 1 / 1|COMMITTED，重试返回原回执，replay=true|
+
+[注入器](../../backend/src/test/java/com/agenttrust/recovery/CrashPoint.java) 先执行真实 SQL，在指定回调中直接停止写入 JVM。工具场景通过 ScenarioRuntime 的目录函数注入，在 TransactionTemplate 内执行相同的确认和并行查询。所有退出点按独立退出码验收，单个 JVM 超时 60 秒则失败。父进程不终止数据库，也不以固定延时猜测崩溃位置。
+
+[复验进程](../../backend/src/test/java/com/agenttrust/recovery/RecoveryProcess.java) 关闭 Flyway，仅配置公钥。连接和可重复读事务均检查数据库名称及 `SHOW transaction_read_only`。确认中断后任务仍待确认，内部 TraceReconstructor 对 ROOT 验签并报告缺 AUTHORIZE 和 EXEC_REQ，公开接口未增加 ROOT 入口。三组付款已有一笔订单，TraceService.review 均重建出 COMPLETE 和历史 ALLOW。前两组原付款裁决 ABSENT，最后一组 VERIFIED。独立写进程重试后均恰有一笔付款，申请报告不变，已提交的重放也未改变事件、边或裁决。
+
+### 失败记录和范围
+
+- 首轮 6 项失败。五项在复验前发现仅设 Hikari 只读时，自动提交连接上的 `SHOW transaction_read_only` 为 off。实验复验连接增加 `readOnlyMode=always`。工具场景误从计划输出取商品编号，在进入工具前抛出空指针，改由 ScenarioRuntime 按授权读取参数。修正后专项 6/6 通过，随后增加两份报价断言及只读快照检查。
+- 本机 `./mvnw spotless:apply` 与 `./mvnw verify` 通过，150 项，失败、错误和跳过均为 0。Flyway 提示已验证的 PostgreSQL 版本上限为 18。
+- `python3 scripts/restart-test.py` 四进程回归通过，标准采购 27 事件、42 条边。前端 `bun install --frozen-lockfile`、`bun run build`、`bun run test` 和 `bun run test:e2e` 通过，Vitest 8/8、Chrome 20/20。Vite 仍提示主包 588.97 kB 超过 500 kB。
+- 故障发生在应用 JVM。提交后退出模拟服务调用未返回，未注入网络故障或数据库断电。未实现自动恢复、外部付款或未提交调用的持久化。[实验决策](../adr/0010-crash-experiment.md) · [源码导读](../learning/15-crash-recovery.md)
+
 ## REFACTOR-18
 
 2026-12-18，业务测试仅连接 PostgreSQL 19 的 agent_trust_test。仓库根目录复现。

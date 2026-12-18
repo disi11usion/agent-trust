@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## Phase 5 · 崩溃与恢复
+
+### RECOVERY-19 · JVM 崩溃与事务边界实验
+
+2026-12-18 完成。基线 dev 1996cbc。在 PostgreSQL 19 上验证六个退出点、独立公钥重建和同一付款申请重试。确认事务中断仅剩 ROOT。付款提交前未留下付款，提交后可重放原回执。Maven 150 项通过，零跳过。仅新增测试和文档，未实现未完成调用持久化或自动恢复。[复现与失败记录](docs/testing/TEST_STRATEGY.md#recovery-19) · [ADR 0010](docs/adr/0010-crash-experiment.md) · [学习案例](docs/learning/15-crash-recovery.md)
+
+下一步建议 RECOVERY-20。设计独立保存调用开始记录的方式，验证相同任务锁下的写入顺序、稳定调用键及重复尝试。保留授权、裁决和付款的事务约束。
+
 ## REFACTOR-18 · 工作台与证据核验拆分
 
 2026-12-18 完成。统一按任务和目标事件核对报告，修正排期场景说明。拆分工作台、样式、排期字段来源与集成测试。PostgreSQL 19 上 Maven 144 项、四进程重建、Vitest 8 项及 Chrome 20 项通过。[审查结果](docs/architecture/REVIEW.md#refactor-18) · [复现记录](docs/testing/TEST_STRATEGY.md#refactor-18)

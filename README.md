@@ -14,6 +14,10 @@
 
 设计约定及本地技能的来源见[项目设计技能](.agents/skills/README.md)。前端运行不依赖技能目录。
 
+## Phase 5 · 崩溃与恢复实验
+
+[RECOVERY-19](docs/testing/TEST_STRATEGY.md#recovery-19) 在六个时点终止测试 JVM，再用公钥从 PostgreSQL 只读重建。确认事务中断只留下 ROOT。模拟付款提交前中断，重试仍须重新裁决。提交后响应丢失，重试返回原回执。尚未保存未提交的调用，也没有自动续跑。见[源码实验](docs/learning/15-crash-recovery.md)。
+
 ## Phase 4 · 可信证据采集与重建
 
 从[完整调用学习案例](docs/learning/TRUSTED_TRACE_END_TO_END.md)入手，按[实验 A～J](docs/testing/TEST_STRATEGY.md#phase-4)复验。报告区分密码学完整性、结构合法性、必要输入和字段一致性。历史重算、落库裁决、当前授权和执行台账分别展示。
