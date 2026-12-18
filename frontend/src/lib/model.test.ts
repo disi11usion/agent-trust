@@ -1,9 +1,8 @@
+import { layout, project } from "./graph";
 import { expect, test } from "vitest";
 import {
   approvalCandidate,
-  layout,
   matchesReview,
-  project,
   type Event,
   type Review,
 } from "./model";

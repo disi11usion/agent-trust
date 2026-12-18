@@ -8,7 +8,7 @@
 
 ## 如何验收
 
-在 backend 执行 `./mvnw '-Dtest=TraceIntegrationTest,AuthorizationIntegrationTest,Evidence*IntegrationTest' test`。taskLockSerializesPaymentAndRevocation 用八个不同的 PostgreSQL 后端进程，先锁任务再让其余请求等待，观察真实阻塞关系。撤销先提交时一笔拒绝，其余冲突，付款为零。付款先提交时撤销冲突，同命令重放返回同一回执。只看 HTTP 状态会遗漏回滚和重复写入。
+在 backend 执行 `./mvnw '-Dtest=Trace*IntegrationTest,PaymentConcurrencyIntegrationTest,AuthorizationIntegrationTest,ApprovalIntegrationTest,Evidence*IntegrationTest' test`。taskLockSerializesPaymentAndRevocation 用八个不同的 PostgreSQL 后端进程，先锁任务再让其余请求等待，观察真实阻塞关系。撤销先提交时一笔拒绝，其余冲突，付款为零。付款先提交时撤销冲突，同命令重放返回同一回执。只看 HTTP 状态会遗漏回滚和重复写入。
 
 ExecutionCheck.verify 核对已签请求、裁决、执行结果与台账。DELEGATE 的有效权限证明来自签名快照。未配对写入只表明证据和台账不一致，不能直接推断责任。suffixDamageIsVisibleButDoesNotRewriteHistory 分别修改后续签名、内容、摘要、来源或边，观察旧报告不变和全任务核验失败。
 

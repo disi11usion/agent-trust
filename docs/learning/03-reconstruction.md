@@ -19,7 +19,7 @@ ORDER BY e.event_no LIMIT 1025
 
 [EvidenceGraph](../../backend/src/main/java/com/agenttrust/evidence/EvidenceGraph.java) 用 Map 索引节点与入边，用 Queue 反查，用 Set 防止共享祖先重复展开。与单纯记录 visited 相比，额外验证每条依赖的事件序号严格下降，才能拒绝环。不同执行实例允许有相同角色名称。节点和边在遍历中各处理常数次，复杂度 O(V+E)，依赖哈希的稳定排序另计。
 
-EvidenceVerifier 依次验证正文、依赖、顺序前缀和签名。ProcurementEvidenceChecks.compare 从授权的 required 而非已采用的边生成必要商户集合。合格的 INGEST 存在但没有匹配的 RETURN → DECISION 引用，输出 DECISION_INPUT:B。若根本没有报价则输出 QUOTE:B。前者可以定位遗漏发生在比较步骤，后者不能凭空断言某个 Agent 故意遗漏。
+EvidenceVerifier 依次验证正文、依赖、顺序前缀和签名。QuoteComparison.check 从授权的 required 而非已采用的边生成必要商户集合。合格的 INGEST 存在但没有匹配的 RETURN → DECISION 引用，输出 DECISION_INPUT:B。若根本没有报价则输出 QUOTE:B。前者可以定位遗漏发生在比较步骤，后者不能凭空断言某个 Agent 故意遗漏。
 
 [ParameterLineage](../../backend/src/main/java/com/agenttrust/trace/ParameterLineage.java) 把已记录 DATA 引用解析为字段来源。点击 amountMinor 逆向经过支付候选、已锁订单、下单候选、比价返回、选择、报价返回，最终看到 priceMinor、shippingMinor 与 discountMinor。只有明确来源和转换都验证通过才可信。两个同价报价仍有不同事件 ID。
 

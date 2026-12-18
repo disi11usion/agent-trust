@@ -32,7 +32,7 @@
 
 在同一任务选择 v1 下单申请，点击“重建调用链”。原始裁决和历史重算仍为 REQUIRE_APPROVAL，当前授权已失效。切换 v2 下单申请，再次重建。完整历史保留 v1，因果子图除 ROOT 外只应包含 v2。旧报价不计入新一轮商户覆盖。两个版本的请求摘要不同，不能用摘要是否相等来比较业务字段。
 
-[TraceService.assess](../../backend/src/main/java/com/agenttrust/trace/TraceService.java) 从已签历史恢复原候选，并对照 v2 快照、意图表与授权表。随后逐项比较 productId、merchantId、amountMinor、currency、quantity、payee。第四次实验中，更便宜的 B 能通过最低价和预算规则，却不符合已确认的商户，返回 APPROVED_PARAMETERS_CHANGED。审批后降价与付款时修改订单金额是两种不同的拒绝原因。
+[HistoricalAssessment.assess](../../backend/src/main/java/com/agenttrust/trace/HistoricalAssessment.java) 从已签历史恢复原候选，并对照 v2 快照、意图表与授权表。随后逐项比较 productId、merchantId、amountMinor、currency、quantity、payee。第四次实验中，更便宜的 B 能通过最低价和预算规则，却不符合已确认的商户，返回 APPROVED_PARAMETERS_CHANGED。审批后降价与付款时修改订单金额是两种不同的拒绝原因。
 
 ## 4. 用真实 PostgreSQL 复查
 
@@ -45,7 +45,7 @@ python3 scripts/restart-test.py
 (cd frontend && bun run test && bun run test:e2e)
 ```
 
-[AuthorizationIntegrationTest](../../backend/src/test/java/com/agenttrust/trace/AuthorizationIntegrationTest.java) 中先读 approvalReplacesGrantAndReconstructsIndependentVersion。它在测试外层事务之外检查三次真实副作用，待确认时为 0 单 0 款，批准后为 1 单 0 款，执行后为 1 单 1 款。再看 simultaneousApprovalsReplaceOnlyOnce 的两个返回值，以及 signedOldPaymentCannotUseANewerGrantEvenIfRevocationIsMissing 模拟的异常授权表状态。最后一个用例专门证明只查 revoked_at 不够，还需核对最新版本。
+[ApprovalIntegrationTest](../../backend/src/test/java/com/agenttrust/trace/ApprovalIntegrationTest.java) 中先读 approvalReplacesGrantAndReconstructsIndependentVersion。它在测试外层事务之外检查三次真实副作用，待确认时为 0 单 0 款，批准后为 1 单 0 款，执行后为 1 单 1 款。再看 simultaneousApprovalsReplaceOnlyOnce 的两个返回值，以及 AuthorizationIntegrationTest 中 signedOldPaymentCannotUseANewerGrantEvenIfRevocationIsMissing 模拟的异常授权表状态。最后一个用例专门证明只查 revoked_at 不够，还需核对最新版本。
 
 [重启脚本](../../scripts/restart-test.py) 在第一个 JVM 保存待确认任务，第二个 JVM 补授权并验证旧报告，第三个 JVM 复查两版证据、尝试重复确认并完成模拟付款。所有 JVM 共享临时测试密钥。临时密钥不会覆盖开发密钥。
 

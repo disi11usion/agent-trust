@@ -1,5 +1,23 @@
 # 代码审查记录
 
+## REFACTOR-21
+
+以 dev a4acafe 为基线，物理行包含注释与空行。统计 backend/src、frontend/src、frontend/e2e、前端 TypeScript 配置、scripts 和 docs/database 中的 Java、TS、TSX、CSS、SQL、Python 与 shell 代码。外部技能、Maven Wrapper、锁文件、文档和生成物不计。项目文件由 131 个变为 168 个，超过 200 行的文件从 26 个降至 0 个。原有 Flyway 迁移保持不变。
+
+|原入口|行数变化|拆出的职责|
+|---|---:|---|
+|EvidenceRecorder|253 → 130|EvidenceChain 维护顺序摘要、签名和稳定调用键，受理记录在派发前提交|
+|EvidenceGraph|233 → 80|GraphValidation 校验结构、深度、版本和状态迁移。图对象负责索引、前缀与遍历|
+|TraceService|238 → 175|HistoricalAssessment 复核历史授权与换版参数，事务仍归服务管理|
+|ProcurementEvidenceChecks|251 → 165|QuoteComparison 对照必要报价、实际引用和最低价|
+|SchedulingEvidence|252 → 132|SchedulingInputs 对照日历受理、来源和遗漏。原入口仍核验时段|
+|Workbench / Shell|299 → 116 / 300 → 139|useWorkbench 管理任务命令，useTraceSelection 管理重建与定位，TaskHistory 和 HeaderActions 分开渲染|
+|Setup / Verdict|280 → 143 / 279 → 144|DraftFields 负责草稿输入，VerdictEvidence 展示异常和台账核对|
+|Canvas / model|289 → 187 / 278 → 150|FlowEdges 负责连线和图例，graph.ts 负责投影和分层。样式按原加载顺序拆分|
+|测试及脚本|后端测试最大 491 → 167，浏览器测试最大 229 → 178，脚本最大 219 → 198|复用各组测试配置，隔离并发、审批、历史兼容、排期及重启环境准备|
+
+原有验证方法、行数复查和构建提示见[验收记录](../testing/TEST_STRATEGY.md#refactor-21)。
+
 ## REFACTOR-18
 
 2026-12-18。检查前后端源码和测试文件长度，重点跟踪新建任务、授权、重建、报告展示及会议排期核验。行数含注释和空行，拆分后的数字指原文件保留的行数。

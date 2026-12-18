@@ -1,5 +1,9 @@
 # 可信采集与重建任务
 
+## REFACTOR-21 · 按职责拆分与关键步骤注释
+
+2026-12-18 完成。基线 dev a4acafe。项目自有代码中超过 200 行的文件从 26 个降至 0 个。采集、验签、历史授权、业务判断、工作台交互和测试按职责拆分，保留已有协议和事务边界。Maven 160 项、四进程复验、旧版迁移、Vitest 8 项和 Chrome 20 项通过。[模块对照](docs/architecture/REVIEW.md#refactor-21) · [验收记录](docs/testing/TEST_STRATEGY.md#refactor-21) · [ADR 0012](docs/adr/0012-module-boundaries.md)
+
 ## Phase 5 · 崩溃与恢复
 
 ### RECOVERY-20 · 持久化调用开始记录与未完成状态

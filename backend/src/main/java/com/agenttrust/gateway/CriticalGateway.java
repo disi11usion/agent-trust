@@ -64,8 +64,7 @@ public class CriticalGateway {
     }
 
     /**
-     * @param paymentRequestId the follow-up request the domain proposed after an inline commit (named for the
-     *     procurement payment it was first used for; kept for API compatibility)
+     * @param paymentRequestId the follow-up request ID, retaining the original procurement API name
      * @param receipt the ledger resource a follow-up commit wrote
      */
     public record Outcome(
@@ -145,6 +144,7 @@ public class CriticalGateway {
             return new Outcome(task.id(), eventId, assessment, null, null, false);
         }
 
+        // This writes the domain ledger. The outer transaction also commits the signed result and task status.
         var values = executor.commit(request, report.requestHash(), decision);
         String resource = values.get(executor.resourceField(request.action()));
         require(resource != null && !resource.isBlank());

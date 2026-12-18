@@ -9,8 +9,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-import uuid
 from contextlib import contextmanager
+
+from restart_fixture import generate_keys, migration_schema, public_keys
 
 os.chdir(Path(__file__).resolve().parents[1] / "backend")
 jar = next(Path("target").glob("agent-trust-*.jar"))
@@ -57,29 +58,9 @@ def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False)
                 process.terminate()
                 process.wait(timeout=15)
 
-
-@contextmanager
-def migration_schema(legacy):
-    # Pre-domain binaries cannot insert into V4 tables. Start them in a fresh schema on the local test cluster.
-    if not legacy:
-        yield ""
-        return
-    schema = "legacy_" + uuid.uuid4().hex
-    psql = ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", str(Path("../.local").resolve()),
-            "-p", os.getenv("AGENT_TRUST_DB_PORT", "55432"), "-U", "agent_trust", "-d", "agent_trust_test", "-c"]
-    subprocess.run(psql + [f"CREATE SCHEMA {schema}"], check=True)
-    try:
-        yield "?currentSchema=" + schema
-    finally:
-        subprocess.run(psql + [f"DROP SCHEMA {schema} CASCADE"], check=True)
-
-
 legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
 with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as keys:
-    private = keys + "/platform.pk8"
-    subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-outform", "DER", "-out", private], check=True)
-    subprocess.run(["openssl", "pkey", "-inform", "DER", "-in", private,
-                    "-pubout", "-outform", "DER", "-out", keys + "/platform.pub"], check=True)
+    generate_keys(keys)
     if legacy:
         with service(keys, artifact=legacy):
             previous = request("/api/tasks", {"originalRequest": "比较三家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
@@ -191,10 +172,8 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         final_approval = request(f"/api/events/{current}/trace-report")
         print("Approval and revalidation verified across three JVMs")
 
-    public = Path(keys) / "verify"
-    public.mkdir()
-    (public / "platform.pub").write_bytes((Path(keys) / "platform.pub").read_bytes())
-    with service(public, verify_only=True) as fourth:
+    # The last process receives no signing key and must reconstruct from persisted evidence alone.
+    with service(public_keys(keys), verify_only=True) as fourth:
         assert fourth != third
         assert request(calls_path) == calls
         assert request(f"/api/tasks/{waiting}/calls") == versions

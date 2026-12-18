@@ -6,9 +6,9 @@
 
 ## 代码路线
 
-- [Setup](../../frontend/src/features/setup/Setup.tsx) 用 RadioGroup、TextField 和 InputGroup 控制任务条件。只接受正整数元的模板，授权内容由用户确认。[FlowPreview](../../frontend/src/features/setup/FlowPreview.tsx) 将当前配置映射为标明未执行的交互示意。选择节点只改变本地说明，不发起写请求。
-- [Workbench](../../frontend/src/app/Workbench.tsx) 通过 TanStack Query 请求任务和图。重建调用 POST /api/events/{id}/reconstruct，执行付款使用独立接口。切换任务或申请时清空上一份报告。
-- [model](../../frontend/src/lib/model.ts) 按后端报告投影图。切换因果子图时同时移除集合外的节点和悬空边。[Canvas](../../frontend/src/features/trace/Canvas.tsx) 按层布局，长边从外侧绕行。复杂图仍需平移缩放。
+- [DraftFields](../../frontend/src/features/setup/DraftFields.tsx) 用 RadioGroup、TextField 和 InputGroup 控制任务条件。只接受正整数元的模板，授权内容由用户确认。[FlowPreview](../../frontend/src/features/setup/FlowPreview.tsx) 将当前配置映射为标明未执行的交互示意。选择节点只改变本地说明，不发起写请求。
+- [useWorkbench](../../frontend/src/app/useWorkbench.ts) 通过 TanStack Query 请求任务和图。[useTraceSelection](../../frontend/src/app/useTraceSelection.ts) 重建时调用 POST /api/events/{id}/reconstruct，执行付款使用独立接口。切换任务或申请时清空上一份报告。
+- [graph](../../frontend/src/lib/graph.ts) 按后端报告投影图并分层。切换因果子图时同时移除集合外的节点和悬空边。[Canvas](../../frontend/src/features/trace/Canvas.tsx) 渲染节点，[FlowEdges](../../frontend/src/features/trace/FlowEdges.tsx) 将长边从外侧绕行。复杂图仍需平移缩放。
 - [Inspector](../../frontend/src/features/trace/Inspector.tsx) 使用 Map 将 ID 映射到事件。沿金额来源逆向点选时，[Timeline](../../frontend/src/features/trace/Timeline.tsx) 将所选事件滚动到可见区域。输入输出、签名摘要可按需展开。
 - [Shell](../../frontend/src/app/Shell.tsx) 在窄屏使用 Drawer，在桌面使用独立任务栏。HeroUI 的 Select 用 value 和 onChange 管理选择，交互测试定位 option，避免假设底层是原生 select。
 

@@ -39,20 +39,20 @@ flowchart TD
 
 | 包 | 职责 | 主要类 |
 |---|---|---|
-| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceRepository, EvidenceGraph, EvidenceVerifier, AgentTraceContext |
-| trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, TraceReconstructor, ParameterLineage, TraceReport |
+| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
+| trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, HistoricalAssessment, CallHistory, TraceReconstructor, ParameterLineage, TraceReport |
 | gateway | 历史判断、执行网关、裁决落库、领域执行器接口与通用执行核对 | CriticalGateway, Executor, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
 | workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, DomainService |
 | domain | 领域插件接口与按任务选择 | ActionDomain, DomainRegistry |
 | runtime | 通用的受追踪并行调用：超时、异常、重试 | TracedInvocations |
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
-| procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, LedgerRepository |
+| procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, LedgerRepository |
 | procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
-| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
+| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
 | shared | 异常映射、冲突守卫与可选遥测 | ApiExceptionHandler, Preconditions, Telemetry |
 
 执行路径与授权表已在 [ADR 0008](../adr/0008-domain-neutral-gateway.md) 中领域中立化。仍偏向采购的地方：Outcome 的字段名和历史列表的“已付款”标记沿用采购含义。
 
-前端同样按功能组织：app 为外壳与工作台编排，lib 为 API 客户端与视图模型，features/setup 为任务配置表单，features/trace 为调用图、时间线和检查器。
+前端 app 中的 useWorkbench 负责查询和命令，useTraceSelection 负责报告匹配和定位。lib/graph.ts 投影事件并布局，features/setup 管理表单，features/trace 展示调用图、时间线及证据核对。见[模块边界](../adr/0012-module-boundaries.md)。

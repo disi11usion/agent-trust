@@ -18,3 +18,4 @@
 
 frontend/test-results/
 frontend/playwright-report/
+scripts/__pycache__/

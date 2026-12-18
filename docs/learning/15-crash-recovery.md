@@ -10,7 +10,7 @@
 
 ## 再看重建
 
-[RecoveryProcess](../../backend/src/test/java/com/agenttrust/recovery/RecoveryProcess.java) 在独立只读进程对照三个值。
+[RecoveryInspection](../../backend/src/test/java/com/agenttrust/recovery/RecoveryInspection.java) 在独立只读进程对照三个值。
 
 |检查项|提交前退出|提交后退出|
 |---|---|---|
