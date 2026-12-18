@@ -1,0 +1,226 @@
+.inspector {
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.inspector-top {
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--border);
+}
+.inspector-top nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px 12px;
+  font-size: 13px;
+  color: var(--trace);
+}
+.inspector-top a:hover {
+  text-decoration: underline;
+}
+.inspector section {
+  scroll-margin-top: 91px;
+}
+.inspector h2 {
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  padding: 16px 20px 8px;
+}
+.inspector h2 svg {
+  width: 19px;
+  color: var(--trace);
+}
+.inspector section,
+.inspector .tip {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.inspector p,
+.inspector .tip {
+  line-height: 1.65;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.inspector p.bad {
+  color: var(--danger);
+}
+.inspector p.good {
+  color: var(--success);
+}
+.inspector .tip {
+  background: var(--trace-tint);
+  margin: 0;
+}
+.decision strong {
+  font: 650 12px var(--font-body);
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--background);
+}
+.inspector .tip {
+  font-size: 12px;
+  padding-block: 8px;
+}
+.decision .fact {
+  color: var(--foreground);
+}
+.inspector .outcome {
+  padding: 8px 12px;
+  background: var(--surface-secondary);
+  color: var(--foreground);
+  border-radius: 8px;
+  margin-top: 16px;
+  font-weight: 600;
+}
+.decision strong[data-decision="REQUIRE_APPROVAL"],
+.inspector .outcome[data-phase="WAITING_APPROVAL"],
+.confirmation.waiting {
+  color: var(--warning);
+  background: var(--trace-side);
+}
+.decision strong[data-decision="DENY"],
+.inspector .outcome[data-phase="UNKNOWN"],
+.inspector .outcome[data-phase="BLOCKED"] {
+  color: var(--danger);
+  background: var(--trace-bad);
+}
+.decision strong[data-decision="ALLOW"],
+.inspector .outcome[data-phase="COMMITTED"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+.check-title {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 16px 0 0;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.path-list {
+  margin-top: 16px;
+}
+.path-list button[aria-current] {
+  background: var(--trace-tint);
+}
+.path-list .link {
+  padding-inline: 8px;
+}
+.finding > button:first-child {
+  font-weight: 620;
+}
+.finding details button {
+  white-space: normal;
+  height: auto;
+  width: 100%;
+  justify-content: flex-start;
+}
+.finding {
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+  border-radius: 7px;
+  padding: 8px 8px;
+  width: 100%;
+  text-align: left;
+  color: var(--danger);
+  font-size: 12px;
+  margin: 12px 0 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 36%, transparent);
+}
+.checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 13px;
+  margin: 16px 0;
+}
+.checks > span {
+  gap: 4px;
+}
+.checks svg {
+  width: 16px;
+  height: 16px;
+}
+.event-detail h3 {
+  font-weight: 650;
+  font-size: 15px;
+}
+.amount {
+  justify-content: space-between;
+  color: var(--trace);
+  background: var(--trace-tint);
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.event-detail h4,
+.event-detail summary {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+.decision pre,
+.event-detail pre {
+  background: var(--surface-secondary);
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  margin-block: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.link,
+.lineage {
+  display: block;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  padding: 8px 0;
+}
+.link small {
+  display: block;
+  line-height: 1.5;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.link,
+.lineage button {
+  color: var(--trace);
+}
+.lineage button {
+  display: block;
+  text-align: left;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.shops .label {
+  margin: 0;
+}
+.shop .radio__control {
+  border: 1px solid var(--field-border);
+}
+.shop[data-selected] .radio__control {
+  border-color: transparent;
+}
+.event-picker .select__value {
+  white-space: nowrap;
+}
+
+.finding button {
+  display: block;
+  text-align: left;
+  min-height: 26px;
+}
+.finding button:hover {
+  text-decoration: underline;
+}

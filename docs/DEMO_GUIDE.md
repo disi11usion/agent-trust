@@ -25,4 +25,4 @@
 3. 再用 45 秒演示「遗漏 B 低价旁支」。在完整执行与因果子图间切换，点遗漏报价及首次偏移。解释签名通过与必要输入不全为何能同时出现。
 4. 最后 30 秒，展示预跑的 `python3 scripts/restart-test.py` 输出和隔离库反例。末个 JVM 仅加载公钥。说明平台漏采、未提交崩溃和整体回滚的边界。
 
-扩展演示依次用第 6 步检查恢复、第 5 步点击「收款方 B」区分入口与改写位置、第 2 步验证重启。篡改测试在 backend 运行 `./mvnw -Dtest=EvidenceIntegrationTest,TraceIntegrationTest test`，禁止改开发库。
+扩展演示依次用第 6 步检查恢复、第 5 步点击「收款方 B」区分入口与改写位置、第 2 步验证重启。篡改测试在 backend 运行 `./mvnw '-Dtest=Evidence*IntegrationTest,TraceIntegrationTest' test`，禁止改开发库。

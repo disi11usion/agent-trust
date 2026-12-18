@@ -1,5 +1,20 @@
 # 可信采集与重建验收记录
 
+## REFACTOR-18
+
+2026-12-18，业务测试仅连接 PostgreSQL 19 的 agent_trust_test。仓库根目录复现。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+(cd frontend && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run test && bun run test:e2e)
+```
+
+- Maven 和 Spotless 通过。原 target 留有已移除的 DiagnosticIntegrationTest 旧报告，另用仅含 pom.xml、src 的临时目录全新构建，确认 144 项，失败、错误和跳过均为 0。原 EvidenceIntegrationTest 的 18 个方法体与拆分前一致，参数化展开后分别为血缘与归因 9、采集 5、历史 8、执行 8。四进程重建验证授权换版、遗漏、失败和仅公钥只读重建。本次未重做旧版迁移演练。
+- 样式按入口顺序展开，忽略空行后与拆分前规则一致。前端安装未变更依赖，格式、构建、Vitest 8/8、Chrome 20/20 通过。主 JS 588.97 kB，gzip 185.77 kB，Vite 仍提示超过 500 kB。手机使用 Chrome 模拟，未做真机测试。
+- 首轮 Chrome 19/20。新增排期测试在表单切换期间用通用选择器匹配到参会人和会议时长两个控件。改为按“模拟输入”的按钮名称定位后重跑全部通过。另一个新增用例模拟不同任务的重建响应，检查错配提示、待核验和刷新恢复。
+
 ## UI-17
 
 2026-12-18。按 README 启动项目数据库后，后端 `./mvnw verify` 通过 144 项，零跳过。前端 `bun install --frozen-lockfile` 未变更依赖，`bun run prettier --check src e2e`、`bun run build`、`bun run test` 和 `bun run test:e2e` 通过。Vitest 7/7，Chrome 18/18。业务测试使用 agent_trust_test。Vite 仍提示主包超过 500 kB，本次主 JS 587.76 kB，gzip 185.30 kB。
@@ -58,10 +73,10 @@ AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py
 |C 数据分支替换|S.signedSubstitutionIsLocated 的 BRANCH、OTHER_DECISION、CALENDAR_SOURCE|原 BRANCH 可放行。现在替换成不同分支或同值异决策都定位 RETURN。日程父节点与 DATA 不同时也能定位|
 |D 声明不一致|同上 TOOL、ATTENDEE、LOOKUPS、BOOKING、SOURCE_ID、EXTRA、DUPLICATE。S.signedDoubleAcceptanceBreaksStructureOnly|受理声明与查询、输入或来源不符时拒绝，重复委托受理单独表现为结构失败。重复商户见 E.repeatedMerchantAcrossSignedBranchesCannotCountTwice|
 |E 逐跳|E.toolsCanRecoverWithoutInvalidatingAPrefix、E.signedQuoteWithoutShippingCannotProveAnAmount、S.tracesBothBusyListsAndDuration|原排期路径止于 RETURN，现可达每个 INGEST。采购六字段逐跳检查，选中值从 COPY 细分为 SELECT。缺运费原返回 422，现为 UNVERIFIED 并拒绝|
-|F 失败|S.signedFailureSurvivesCommit、strictBusyLists、E.technicalFailuresBecomeSignedFacts|原无解抛异常回滚，工具失败追溯 404。现超时、异常、空返回、错配、格式错误和无解在提交后复验，无预订申请、裁决或台账。另测中断回滚|
+|F 失败|S.signedFailureSurvivesCommit、strictBusyLists、EvidenceCollectionIntegrationTest.technicalFailuresBecomeSignedFacts|原无解抛异常回滚，工具失败追溯 404。现超时、异常、空返回、错配、格式错误和无解在提交后复验，无预订申请、裁决或台账。另测中断回滚|
 |G 执行偏离|S.shiftedBookingIsNotCommitted、databaseRejectsNewFractionalBookings、foreignOrderCannotHideBehindVerifiedBooking、aBrokenExecutionLinkCannotConfirmBooking|事务内临时移除 V6 约束模拟历史行并回滚。原偏移 1 微秒和 1 秒被掩盖，现连同 1 分钟偏移均为 UNKNOWN，历史 ALLOW 和原裁决仍可验。异域订单、裁决行异常、摘要或资源错误、缺行及坏结果签名也无法证明执行|
 |H 密码学对照|T.verifiesSignedPrefixAndSideBranchEvenAfterQuoteTampering、removedDependencyInvalidatesPayment、S.domainIdIsBoundIntoEverySignature、CryptographyTest|分别更改内容、边、领域、公钥、签名。摘要与签名状态独立，密码学异常不作业务归责|
-|I 历史隔离|E.suffixDamageIsVisibleButDoesNotRewriteHistory、historicalReviewLoadsAndVerifiesEachRecordOnce|后续有效付款不改变下单报告。后缀损坏时独立重验前缀，后续执行 UNKNOWN，正常路径不重复验签|
+|I 历史隔离|EvidenceHistoryIntegrationTest.suffixDamageIsVisibleButDoesNotRewriteHistory、historicalReviewLoadsAndVerifiesEachRecordOnce|后续有效付款不改变下单报告。后缀损坏时独立重验前缀，后续执行 UNKNOWN，正常路径不重复验签|
 |J 跨进程|[restart-test.py](../../scripts/restart-test.py)|比对完整报告、图、授权替换前后及失败原因。只读模式不能签发或执行。没有引入第二套重建引擎|
 
 ### 同机规模对照

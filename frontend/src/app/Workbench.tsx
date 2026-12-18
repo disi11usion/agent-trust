@@ -1,16 +1,12 @@
 import { lazy, Suspense, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Spinner } from "@heroui/react";
-import {
-  ScanLine,
-  Maximize2,
-  Minimize2,
-  CreditCard,
-  ShieldOff,
-} from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import {
   approvalCandidate,
   project,
+  isTraceTarget,
+  matchesReview,
   views,
   type Task,
   type Graph,
@@ -18,22 +14,13 @@ import {
 } from "../lib/model";
 import { api } from "../lib/api";
 import { Shell } from "./Shell";
-import {
-  Setup,
-  Choice,
-  meetingRequest,
-  PROCUREMENT,
-  SCHEDULING,
-} from "../features/setup/Setup";
+import { Setup } from "../features/setup/Setup";
+import { defaultDraft, requestText } from "../features/setup/draft";
+import { TraceToolbar, type TraceAction } from "../features/trace/TraceToolbar";
 import { Inspector } from "../features/trace/Inspector";
 import { Timeline } from "../features/trace/Timeline";
 
 const Canvas = lazy(() => import("../features/trace/Canvas"));
-const requestNames: Record<string, string> = {
-  PAY: "付款申请",
-  CREATE_ORDER: "下单申请",
-  BOOK_MEETING: "预订申请",
-};
 
 export function Workbench() {
   const [active, setActive] = useState<string>();
@@ -41,15 +28,10 @@ export function Workbench() {
   const [selected, select] = useState<string>();
   const [view, setView] = useState(views[0]);
   const [expanded, expand] = useState(false);
-  const [review, setReview] = useState<Review>();
+  const [snapshot, setSnapshot] = useState<Review>();
   const [creating, create] = useState(false);
   const [scenario, setScenario] = useState("STANDARD");
-  const [count, setCount] = useState("三");
-  const [mode, setMode] = useState("PURCHASE_PRODUCT");
-  const [budget, setBudget] = useState("500");
-  const [domain, setDomain] = useState(PROCUREMENT);
-  const [attendees, setAttendees] = useState("ann,bob");
-  const [duration, setDuration] = useState("30");
+  const [draft, setDraft] = useState(defaultDraft);
   const tasks = useQuery({
     queryKey: ["tasks"],
     queryFn: () => api<Task[]>("/tasks"),
@@ -61,74 +43,65 @@ export function Workbench() {
     queryFn: () => api<Graph>("/tasks/" + task!.id + "/graph"),
   });
   const [field, setField] = useState<string>();
+  const requests = graph.data?.events.filter(isTraceTarget) ?? [];
+  const current = requests.find((e) => e.id === target) ?? requests.at(-1);
+  const review =
+    snapshot && task && current && matchesReview(snapshot, task.id, current.id)
+      ? snapshot
+      : undefined;
   const path = field ? review?.report.parameterPaths[field] : undefined;
   const visible = graph.data && project(graph.data, review, views[0]);
-  const requests =
-    graph.data?.events.filter(
-      (e) => e.eventType === "EXEC_REQ" || e.eventType === "FAILURE",
-    ) ?? [];
-  const current = requests.find((e) => e.id === target) ?? requests.at(-1);
   const focus =
     visible?.events.find((e) => e.id === selected) ??
     review?.report.current ??
     current ??
     visible?.events.at(-1);
-  const text =
-    domain === SCHEDULING
-      ? meetingRequest(attendees, duration)
-      : "比较" +
-        count +
-        "家商户，" +
-        (mode === "SEARCH_PRODUCT"
-          ? "仅查询同款机械键盘价格"
-          : mode === "UNRESOLVED"
-            ? "同款机械键盘，合理就行"
-            : "购买最低价的同款机械键盘，预算" + budget + "元");
-  const waiting = task?.status === "WAITING_APPROVAL";
   const approval =
-    waiting && review?.report.currentEventId === current?.id
-      ? approvalCandidate(review)
-      : undefined;
+    task?.status === "WAITING_APPROVAL" ? approvalCandidate(review) : undefined;
   function reset(id?: string) {
-    setReview(undefined);
+    setSnapshot(undefined);
     setField(undefined);
     expand(false);
     setTarget(id);
     select(id);
     setView(views[0]);
   }
+
+  async function reconstruct(taskId: string, eventId: string) {
+    const result = await api<Review>("/events/" + eventId + "/reconstruct", {});
+    if (!matchesReview(result, taskId, eventId)) {
+      throw Error("重建报告与当前任务或事件不匹配，请刷新数据。");
+    }
+    setView(views[0]);
+    setField(undefined);
+    setSnapshot(result);
+    select(result.historicalAssessment?.firstDeviation ?? eventId);
+  }
   const operation = useMutation({
-    mutationFn: async (action: string) => {
+    mutationFn: async (action: "new" | "confirm" | TraceAction) => {
       if (action === "new") {
         const proposal = await api<{ task: Task }>("/tasks", {
-          originalRequest: text,
-          domain,
+          originalRequest: requestText(draft),
+          domain: draft.domain,
         });
-        await tasks.refetch();
+        await tasks.refetch({ throwOnError: true });
         setActive(proposal.task.id);
         setScenario("STANDARD");
         create(false);
         reset();
         return;
       }
+      if (!task) throw Error("当前任务不存在，请刷新数据。");
       if (action === "rebuild") {
-        setReview(undefined);
+        setSnapshot(undefined);
         setField(undefined);
         setView(views[0]);
-        const result = await api<Review>(
-          "/events/" + current!.id + "/reconstruct",
-          {},
-        );
-        setView(views[0]);
-        setField(undefined);
-        setReview(result);
-        select(result.historicalAssessment?.firstDeviation ?? current!.id);
-        return;
+        return reconstruct(task.id, current!.id);
       }
       const path =
         action === "execute"
           ? "/events/" + current!.id + "/execute"
-          : "/tasks/" + task!.id + "/" + action;
+          : "/tasks/" + task.id + "/" + action;
       await api(
         path,
         action === "confirm"
@@ -140,46 +113,25 @@ export function Workbench() {
               : {},
       );
       reset();
-      const [{ data }] = await Promise.all([graph.refetch(), tasks.refetch()]);
-      const last = data?.events
-        .filter((e) => e.eventType === "EXEC_REQ" || e.eventType === "FAILURE")
-        .at(-1);
-      if (last) {
-        const result = await api<Review>(
-          "/events/" + last.id + "/reconstruct",
-          {},
-        );
-        setReview(result);
-        select(result.historicalAssessment?.firstDeviation ?? last.id);
-      }
+      const [{ data }] = await Promise.all([
+        graph.refetch({ throwOnError: true }),
+        tasks.refetch({ throwOnError: true }),
+      ]);
+      const last = data?.events.filter(isTraceTarget).at(-1);
+      if (last) await reconstruct(task.id, last.id);
     },
   });
   const busy = operation.isPending;
   const error = operation.error ?? tasks.error ?? graph.error;
   const pending = task?.status === "PENDING_CONFIRMATION";
   const setup = creating || !task || pending;
-  const revoked = graph.data?.events.some(
-    (e) =>
-      e.eventType === "REVOKE" &&
-      e.authorizationVersion === current?.authorizationVersion,
-  );
-  const meeting = task?.domainId === SCHEDULING;
-  const compared =
-    !meeting &&
-    task?.status === "COMPLETED" &&
-    !task.paid &&
-    !graph.data?.events.some((e) => e.eventType === "EXEC_REQ") &&
-    graph.data?.events.at(-1);
   const committed =
-    review?.report.taskId === task?.id &&
-    review?.report.currentEventId === current?.id &&
     review?.execution.status === "COMMITTED" &&
     review.execution.fullHistoryVerified &&
     review.execution.resource &&
     review.recordedDecisionStatus === "VERIFIED"
       ? review.report.current
       : undefined;
-  const booked = meeting && committed?.action === "BOOK_MEETING" && committed;
   function inspect(id: string) {
     select(id);
     if (
@@ -218,6 +170,7 @@ export function Workbench() {
             size="sm"
             variant="ghost"
             onPress={() => {
+              reset(target);
               operation.reset();
               void tasks.refetch();
               if (task) void graph.refetch();
@@ -235,176 +188,29 @@ export function Workbench() {
         <Setup
           task={!creating && pending ? task : undefined}
           proposal={!creating ? graph.data?.proposal : null}
-          mode={mode}
-          setMode={setMode}
           busy={busy || (!!pending && !creating && !graph.data?.proposal)}
           send={operation.mutate}
-          {...{
-            count,
-            setCount,
-            budget,
-            setBudget,
-            scenario,
-            setScenario,
-            text,
-            domain,
-            setDomain,
-            attendees,
-            setAttendees,
-            duration,
-            setDuration,
-          }}
+          draft={draft}
+          setDraft={setDraft}
+          scenario={scenario}
+          setScenario={setScenario}
         />
       ) : (
         <>
           <article className="workspace">
-            <div className="trace-toolbar">
-              <div className="trace-context">
-                <span>{meeting ? "会议排期" : "采购比价"}</span>
-                <code>#{task.id.slice(0, 8)}</code>
-                {review && (
-                  <span>
-                    因果节点 {review.report.causalNodes.length} · 旁支{" "}
-                    {review.report.sideBranches.length}
-                  </span>
-                )}
-              </div>
-              <h2>
-                {review?.report.root?.output.request ?? task.originalRequest}
-              </h2>
-              {booked && (
-                <p className="confirmation">
-                  已预订 · {booked.output.attendees.replaceAll(",", "、")}{" "}
-                  {booked.output.start}～{booked.output.end}
-                </p>
-              )}
-              {meeting && task.status === "COMPLETED" && !booked && (
-                <p className="tip">预订结果尚未核验</p>
-              )}
-              {compared ? (
-                <p className="confirmation">
-                  比价完成 · 商户 {compared.output.merchantId}　¥
-                  {(Number(compared.output.amountMinor) / 100).toFixed(2)}
-                  ，未下单
-                </p>
-              ) : (
-                <>
-                  {current?.authorizationVersion === 2 &&
-                    current.action === "PAY" &&
-                    task.status === "RUNNING" &&
-                    !revoked && (
-                      <p className="confirmation">
-                        v2 下单重验已通过，等待模拟付款。选择 v1
-                        下单申请可回查原始裁决。
-                      </p>
-                    )}
-                  {waiting && (
-                    <div className="confirmation waiting">
-                      <b>待人工确认</b>
-                      {approval ? (
-                        <>
-                          <p>
-                            商户 {approval.values.merchantId} · 机械键盘{" "}
-                            {approval.values.productId} ×{" "}
-                            {approval.values.quantity}，收款方{" "}
-                            {approval.values.payee}
-                          </p>
-                          <p>
-                            授权 v2 将替换 v1，预算为 {approval.values.currency}{" "}
-                            {(
-                              Number(approval.values.amountMinor) / 100
-                            ).toFixed(2)}
-                            。有效期 1
-                            小时，重新比价通过后下单，限一次模拟付款。
-                          </p>
-                        </>
-                      ) : (
-                        <p>
-                          {review
-                            ? "无法确认，请检查授权时效和证据。"
-                            : "请先重建调用链，核对报价和授权。"}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <div className="actions">
-                    <Choice
-                      label="关键执行事件"
-                      compact
-                      options={Object.fromEntries(
-                        requests.map((e) => [
-                          e.id,
-                          "#" +
-                            e.eventNo +
-                            " v" +
-                            e.authorizationVersion +
-                            " " +
-                            (e.eventType === "FAILURE"
-                              ? "调用失败 · " + e.agentId
-                              : (requestNames[e.action] ?? e.action)),
-                        ]),
-                      )}
-                      value={current?.id ?? ""}
-                      busy={busy}
-                      change={(id) => reset(id)}
-                    />
-                    <Button
-                      isPending={busy && operation.variables === "rebuild"}
-                      isDisabled={!current || busy}
-                      onPress={() => operation.mutate("rebuild")}
-                    >
-                      <ScanLine size={16} />
-                      重建调用链
-                    </Button>
-                    {approval && (
-                      <Button
-                        isDisabled={busy}
-                        onPress={() => operation.mutate("approve")}
-                      >
-                        确认购买并重验
-                      </Button>
-                    )}
-                    {waiting &&
-                      current?.eventType === "EXEC_REQ" &&
-                      current.schemaVersion === 2 && (
-                        <Button
-                          variant="outline"
-                          isDisabled={busy}
-                          onPress={() => operation.mutate("revoke")}
-                        >
-                          撤销授权
-                        </Button>
-                      )}
-                    {task.status === "RUNNING" &&
-                      current?.eventType === "EXEC_REQ" &&
-                      current.schemaVersion === 2 &&
-                      current?.action === "PAY" && (
-                        <>
-                          <Button
-                            variant="secondary"
-                            isDisabled={busy}
-                            onPress={() => operation.mutate("execute")}
-                          >
-                            <CreditCard size={16} />
-                            {revoked ? "检验撤销拦截" : "执行模拟付款"}
-                          </Button>
-                          {!revoked && (
-                            <Button
-                              className="bad"
-                              variant="ghost"
-                              isDisabled={busy}
-                              onPress={() => operation.mutate("revoke")}
-                            >
-                              <ShieldOff size={16} />
-                              撤销授权
-                            </Button>
-                          )}
-                        </>
-                      )}
-                  </div>
-                </>
-              )}
-            </div>
+            <TraceToolbar
+              task={task}
+              graph={graph.data}
+              requests={requests}
+              current={current}
+              review={review}
+              committed={committed}
+              approval={approval}
+              busy={busy}
+              rebuilding={busy && operation.variables === "rebuild"}
+              send={operation.mutate}
+              reset={reset}
+            />
             <nav className="views" aria-label="图形视图">
               {views.map((v) => (
                 <button

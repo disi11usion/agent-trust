@@ -59,6 +59,6 @@ INLINE 请求在确认流程内提议并立即裁决；FOLLOW_UP 请求留给用
 2. 写一个追加迁移：为该标识加按领域生效的 CHECK（参照 V5），以及自己的台账表，台账用外键绑定 `policy_decisions(task_id, id, action, decision)`。
 3. 用 runtime 包的 TracedInvocations 记录并行工具调用，参照 ProcurementAgents、SchedulingAgents。
 4. 写一个领域服务并实现 [DomainService](../../backend/src/main/java/com/agenttrust/workflow/DomainService.java)：`workflow.confirm` → 运行 Agent → `gateway.enter`。TaskController 按任务的 domain_id 把 confirm / approve 路由到它，`POST /api/tasks` 用请求体里的 `domain` 选择领域（缺省为采购）。
-5. 工作台：在 `features/setup/Setup.tsx` 加表单与场景名，在 Inspector / Canvas 加字段名和角色短名。
+5. 工作台：表单位于 `features/setup/Setup.tsx`，请求模板和场景说明分别在同目录的 `draft.ts` 和 `Authorization.tsx`。字段名和角色短名见 `features/trace/fieldNames.ts` 和 `Canvas.tsx`。
 
 已知限制：Outcome 的 `paymentRequestId`、`receipt` 字段名沿用采购命名，实际含义是"后续请求"和"台账资源"；历史列表的"已付款"标记仍直接查 mock_payments；工作台里各领域的表单和文案是硬编码的。

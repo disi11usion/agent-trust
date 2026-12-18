@@ -2,8 +2,6 @@ package com.agenttrust.scheduling;
 
 import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.trace.ParameterLineage.copy;
-import static com.agenttrust.trace.ParameterLineage.origin;
 import static com.agenttrust.trace.TraceReport.*;
 
 import com.agenttrust.evidence.Evidence;
@@ -11,7 +9,7 @@ import com.agenttrust.evidence.EvidenceGraph;
 import java.util.*;
 
 /**
- * Scheduling integrity rules and lineage. The analogue of an omitted quote is an attendee whose calendar was
+ * Scheduling integrity rules. The analogue of an omitted quote is an attendee whose calendar was
  * fetched but not given to the scheduler; the analogue of a non-lowest price is a slot later than the earliest
  * one every confirmed attendee leaves free.
  */
@@ -19,6 +17,20 @@ final class SchedulingEvidence {
     private SchedulingEvidence() {}
 
     static void check(EvidenceGraph graph, Evidence auth, List<String> missing, List<Finding> findings) {
+        var decision = resolveDecision(graph, auth, missing, findings);
+        if (decision == null) return;
+        var scope = auth.output();
+        var required = List.of(scope.get("attendees").split(","));
+        var used = graph.sources(decision, decision.eventType() == FAILURE ? Relation.DATA : Relation.DECISION);
+        var referenced = checkInputs(graph, decision, used, missing, findings);
+        var busy = collectAvailability(graph, auth, decision, required, referenced, missing, findings);
+        for (String person : required) if (!busy.containsKey(person)) missing.add("AVAILABILITY:" + person);
+        if (used.size() != required.size()) missing.add("LOOKUP_COUNT");
+        if (busy.size() == required.size()) checkSlot(decision, scope, busy.values(), missing, findings);
+    }
+
+    private static Evidence resolveDecision(
+            EvidenceGraph graph, Evidence auth, List<String> missing, List<Finding> findings) {
         var request = graph.timeline.getLast();
         Evidence decision;
         if (request.eventType() == FAILURE) {
@@ -29,11 +41,11 @@ final class SchedulingEvidence {
                         || !"calendar_freebusy".equals(call.input().get("tool"))
                         || !List.of(auth.output().get("attendees").split(",")).contains(person))
                     missing.add("CALENDAR_INPUT");
-                return;
+                return null;
             }
             if (!"SCHEDULE".equals(request.action())) {
                 missing.add("FAILURE_ACTION");
-                return;
+                return null;
             }
             decision = request;
         } else {
@@ -49,7 +61,7 @@ final class SchedulingEvidence {
                         "SCHEDULE_RESULT",
                         scheduled.id().toString(),
                         ids(graph.sources(request, Relation.DATA)));
-                return;
+                return null;
             }
             var expected = new TreeMap<>(scheduled.output());
             expected.put("sourceId", scheduled.id().toString());
@@ -69,12 +81,15 @@ final class SchedulingEvidence {
                         decision.id().toString(),
                         ids(graph.sources(scheduled, Relation.DATA)));
             }
-            if (decision.eventType() != DECISION) return;
+            if (decision.eventType() != DECISION) return null;
             if (!graph.sources(decision, Relation.DATA).isEmpty() || decision.sourceType() != Source.AGENT_GENERATED)
                 missing.add("SCHEDULE_DECISION");
         }
-        var scope = auth.output();
-        var used = graph.sources(decision, decision.eventType() == FAILURE ? Relation.DATA : Relation.DECISION);
+        return decision;
+    }
+
+    private static Set<UUID> checkInputs(
+            EvidenceGraph graph, Evidence decision, List<Evidence> used, List<String> missing, List<Finding> findings) {
         var accepted = parent(graph, decision);
         var declared = Arrays.stream(
                         accepted.input().getOrDefault("lookupIds", "").split(",", -1))
@@ -88,7 +103,6 @@ final class SchedulingEvidence {
                     "SCHEDULE_INPUTS",
                     ids(used),
                     accepted.input().get("lookupIds"));
-        var required = List.of(scope.get("attendees").split(","));
         var referenced = new HashSet<UUID>();
         for (var returned : used) {
             var ingest = parent(graph, returned);
@@ -118,6 +132,18 @@ final class SchedulingEvidence {
                         ids(data));
             }
         }
+        return referenced;
+    }
+
+    private static Map<String, String> collectAvailability(
+            EvidenceGraph graph,
+            Evidence auth,
+            Evidence decision,
+            List<String> required,
+            Set<UUID> referenced,
+            List<String> missing,
+            List<Finding> findings) {
+        var scope = auth.output();
         var busy = new TreeMap<String, String>();
         for (var lookup : graph.timeline) {
             if (lookup.eventType() != INGEST
@@ -149,14 +175,17 @@ final class SchedulingEvidence {
                         "OMITTED_ATTENDEE", decision.id(), lookup.id().toString(), null, "start", "end"));
             }
         }
-        for (String person : required) if (!busy.containsKey(person)) missing.add("AVAILABILITY:" + person);
-        if (used.size() != required.size()) missing.add("LOOKUP_COUNT");
-        if (busy.size() != required.size()) return;
+        return busy;
+    }
+
+    private static void checkSlot(
+            Evidence decision,
+            Map<String, String> scope,
+            Collection<String> busy,
+            List<String> missing,
+            List<Finding> findings) {
         var earliest = Slots.earliest(
-                scope.get("windowStart"),
-                scope.get("windowEnd"),
-                Integer.parseInt(scope.get("durationMinutes")),
-                busy.values());
+                scope.get("windowStart"), scope.get("windowEnd"), Integer.parseInt(scope.get("durationMinutes")), busy);
         if (decision.eventType() == FAILURE) {
             if (earliest.isPresent()
                     || !"NO_COMMON_SLOT".equals(decision.output().get("error"))) missing.add("FAILURE_REASON");
@@ -175,7 +204,7 @@ final class SchedulingEvidence {
                     decision.output().get("start"));
             return;
         }
-        if (!Slots.free(slot, busy.values()))
+        if (!Slots.free(slot, busy))
             findings.add(new Finding(
                     "SLOT_CONFLICT",
                     decision.id(),
@@ -219,68 +248,5 @@ final class SchedulingEvidence {
 
     private static Evidence parent(EvidenceGraph graph, Evidence event) {
         return graph.nodes.get(event.parentEventId());
-    }
-
-    static List<Lineage> lineage(EvidenceGraph graph, Evidence auth, Evidence request) {
-        var result = new ArrayList<Lineage>();
-        for (var e : graph.timeline) {
-            if (!graph.ancestors.contains(e.id())) continue;
-            if (e.eventType() == DECISION && "SCHEDULE".equals(e.action())) {
-                for (String field : List.of("attendees", "durationMinutes"))
-                    result.add(copy(e, field, auth, field, e.output().get(field)));
-                var used = graph.sources(e, Relation.DECISION);
-                var origins = new ArrayList<Origin>();
-                for (var u : used) origins.add(origin(u, "busy"));
-                for (String field : List.of("windowStart", "windowEnd", "durationMinutes"))
-                    origins.add(origin(auth, field));
-                var start = Verification.UNVERIFIED;
-                var end = Verification.UNVERIFIED;
-                try {
-                    var slot = Slots.slot(e.output());
-                    int minutes = Integer.parseInt(auth.output().get("durationMinutes"));
-                    end = java.time.Duration.between(slot.start(), slot.end())
-                                    .equals(java.time.Duration.ofMinutes(minutes))
-                            ? Verification.VERIFIED
-                            : Verification.MISMATCH;
-                    if (!used.isEmpty() && origins.stream().noneMatch(o -> o.value() == null)) {
-                        var earliest = Slots.earliest(
-                                auth.output().get("windowStart"),
-                                auth.output().get("windowEnd"),
-                                minutes,
-                                used.stream().map(u -> u.output().get("busy")).toList());
-                        start = earliest.map(Slots.Range::start)
-                                        .filter(slot.start()::equals)
-                                        .isPresent()
-                                ? Verification.VERIFIED
-                                : Verification.MISMATCH;
-                    }
-                } catch (IllegalArgumentException invalid) {
-                    // Missing or malformed operands cannot establish this calculation.
-                }
-                result.add(new Lineage(
-                        e.id(), "start", e.output().get("start"), List.copyOf(origins), "FREE_IN_ALL_INPUTS", start));
-                result.add(new Lineage(
-                        e.id(),
-                        "end",
-                        e.output().get("end"),
-                        List.of(origin(e, "start"), origin(auth, "durationMinutes")),
-                        "START_PLUS_DURATION",
-                        end));
-            }
-            if (e.eventType() == RETURN || e.eventType() == EXEC_REQ) {
-                var data = graph.sources(e, Relation.DATA);
-                var upstream = data.size() == 1 ? data.getFirst() : null;
-                var fields =
-                        "LOOKUP".equals(e.action()) ? List.of("busy", "attendee") : SchedulingDomain.REQUEST_FIELDS;
-                for (var field : fields) {
-                    var hop = copy(e, field, upstream, field, e.output().get(field));
-                    if (e.eventType() == RETURN && upstream != null && upstream != parent(graph, e))
-                        hop = new Lineage(
-                                e.id(), field, hop.value(), hop.sources(), hop.transformation(), Verification.MISMATCH);
-                    result.add(hop);
-                }
-            }
-        }
-        return List.copyOf(result);
     }
 }

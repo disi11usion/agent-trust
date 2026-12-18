@@ -1,0 +1,65 @@
+@font-face {
+  font-family: Figtree;
+  src: url("/fonts/figtree/latin.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+:root {
+  --side-width: clamp(224px, 17vw, 264px);
+  --top: 64px;
+  font-family: var(--font-body);
+}
+html,
+body {
+  overflow-x: clip;
+}
+h1,
+h2,
+h3 {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.theme-switch {
+  font-size: 13px;
+  min-width: 36px;
+  color: var(--muted);
+}
+.theme-switch:hover {
+  background: var(--surface-secondary);
+  color: var(--foreground);
+}
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+}
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+.plot .react-flow__node:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.button {
+  border-radius: var(--field-radius);
+  font-weight: 550;
+  gap: 8px;
+}
+.button svg {
+  flex: none;
+}
+.bad {
+  color: var(--danger);
+}
+.good {
+  color: var(--success);
+}

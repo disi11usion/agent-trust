@@ -237,6 +237,19 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
   };
 }
 
+export function isTraceTarget(event: Event) {
+  return event.eventType === "EXEC_REQ" || event.eventType === "FAILURE";
+}
+
+export function matchesReview(review: Review, taskId: string, eventId: string) {
+  const { report } = review;
+  return (
+    report.taskId === taskId &&
+    report.currentEventId === eventId &&
+    report.current?.id === eventId
+  );
+}
+
 export function approvalCandidate(review?: Review) {
   if (
     review?.recordedDecisionStatus !== "VERIFIED" ||

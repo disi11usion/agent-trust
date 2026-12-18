@@ -45,3 +45,9 @@
 在蓝白浅色主题中，先选“遗漏 B 低价旁支”，再点“首次偏移”。蓝色外圈告诉你正在看哪个节点，红色边框指出首次偏移，黄色虚线标出未采用的旁支。旁支本身不等于违规，是否缺少必要输入要看检查器的核验结果。
 
 对照 [样式](../../frontend/src/style.css) 和 [检查器](../../frontend/src/features/trace/Inspector.tsx)。历史裁决只有通过核验才设置 `data-decision`。ALLOW 显示绿色，REQUIRE_APPROVAL 显示黄色，DENY 显示红色。任务栏的待执行和待核验保留中性色。练习时切换到“合理就行”，观察完整性检查全部通过时，购买仍需人工确认。
+
+## REFACTOR-18 · 如何识别错配的报告
+
+从 [错配测试](../../frontend/e2e/workbench.spec.ts) 的最后一个用例入手。两次预订可以有相同的参会人和时间。把第一次的报告放进第二次响应，观察当前任务仍显示“预订待核验”。刷新后重新重建，才会展示对应预订。对照 [matchesReview](../../frontend/src/lib/model.ts) 的三个比较项，想一想为什么仅比较请求文字不足以确定事件。
+
+[Verdict](../../frontend/src/features/trace/Verdict.tsx) 负责核验结论，[ParameterPaths](../../frontend/src/features/trace/ParameterPaths.tsx) 按事件与字段追溯来源，[EventDetail](../../frontend/src/features/trace/EventDetail.tsx) 展示单次输入输出和直接依赖。三者通过同一份事件索引跳转。后端排期可对照 [SchedulingEvidence](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingEvidence.java) 核对所有应到日程，再读 [SchedulingLineage](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingLineage.java) 追溯实际用了哪些日程。两者的差集可以解释遗漏。
