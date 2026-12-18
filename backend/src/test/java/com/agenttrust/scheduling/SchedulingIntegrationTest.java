@@ -187,8 +187,14 @@ class SchedulingIntegrationTest {
                 confirmed.authorization(),
                 Map.of("attendee", "ann", "tool", "calendar_freebusy"));
         var all = evidence.events(task.id(), Long.MAX_VALUE);
-        var resumed =
-                new com.agenttrust.evidence.EvidenceRecorder(evidence, keys, domain.evidenceProfile(), task.id(), all);
+        // Bypass the new unique-attempt guard only to construct a signed, malformed legacy graph.
+        var resumed = new com.agenttrust.evidence.EvidenceRecorder(
+                evidence,
+                org.mockito.Mockito.mock(com.agenttrust.evidence.CallJournal.class),
+                keys,
+                domain.evidenceProfile(),
+                task.id(),
+                all);
         var duplicate = resumed.step(ACCEPT, all.get(all.size() - 2), call.input(), Map.of(), TRUSTED_PLATFORM);
         var failed = resumed.step(FAILURE, duplicate, Map.of("error", "TIMEOUT"), TRUSTED_PLATFORM);
         var report = traces.review(failed.id(), user).report();

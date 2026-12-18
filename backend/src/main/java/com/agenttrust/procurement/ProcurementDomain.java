@@ -38,6 +38,11 @@ public class ProcurementDomain implements ActionDomain {
     }
 
     @Override
+    public boolean decisionEndsCall(String action) {
+        return "PLAN".equals(action);
+    }
+
+    @Override
     public Intent intent(String request) {
         return PurchaseIntent.parse(request).toIntent();
     }

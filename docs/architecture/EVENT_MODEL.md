@@ -40,6 +40,10 @@ schema 1 多数 input 只有 caller。schema 2 的 from 定位直接前驱，DEL
 
 只采集受控模板和结构化字段。工具异常正文、Cookie、私钥、模型私有推理和线程 ID 均不写入。包装器约束当前可信实现，不能检测同进程绕过。RETRY_A 与缺货由编排模拟，真实 Future 超时也会记录 TIMEOUT，TOOL_EXCEPTION 不包含原异常消息。返回错配或负价为 INVALID_TOOL_RESULT，无报价为 NO_QUOTE。可用报价不足时由网关拒绝，全部不可用则任务 FAILED，不构造申请。编排线程中断以携带原异常的 CancellationException 传播，先回滚再返回 503。回滚前重新设置中断位会让虚拟线程关闭 JDBC 套接字，数据库故障、签发失败和编排异常回滚整个未提交事务。独立保存的 ROOT 仍可读取。未完成调用不推断成功。
 
+## 独立调用开始记录
+
+V7 后，ACCEPT 和 RETRY 在受理方法返回前额外写入一次 [独立开始记录](../adr/0011-signed-call-starts.md)。证据图和报告保留原 schema 2，独立记录不占 eventNo，也不向已回滚的主链补写节点和边。并行查价和查日历先受理全部调用再派发，因此一次工具中断可观察到多个受理。RETRY_A 的第一次失败和缺货情景均为模拟受理，不意味着实际向外部服务发出请求。
+
 ## 排期的失败证据
 
 LOOKUP 的 ACCEPT 记录 attendee 和 tool，INGEST 保存该人的忙碌区间。合法空字符串代表全天空闲，空返回对象或空区间片段按 INVALID_TOOL_RESULT 处理。查询身份错配时仅记录预期对象及符合标识格式的实际对象。排期受理绑定 lookupIds，成功时 DECISION 连接实际输入。无解时由 SchedulerAgent 记录 NO_COMMON_SLOT，FAILURE 的 DATA 仅允许指向 RETURN，任务 FAILED，保留现有签名。追溯失败事件只读取它的历史前缀。

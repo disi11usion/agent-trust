@@ -16,7 +16,9 @@
 
 ## Phase 5 · 崩溃与恢复实验
 
-[RECOVERY-19](docs/testing/TEST_STRATEGY.md#recovery-19) 在六个时点终止测试 JVM，再用公钥从 PostgreSQL 只读重建。确认事务中断只留下 ROOT。模拟付款提交前中断，重试仍须重新裁决。提交后响应丢失，重试返回原回执。尚未保存未提交的调用，也没有自动续跑。见[源码实验](docs/learning/15-crash-recovery.md)。
+[RECOVERY-20](docs/testing/TEST_STRATEGY.md#recovery-20) 为每次智能体受理和重试独立保存签名开始记录。持有者可用 `GET /api/tasks/{id}/calls` 查询未完成、已完成和失败的尝试。两家商户的查询中断后，主链只剩 ROOT，仍可从独立记录核实规划和两次查询已受理。没有已提交结果时，不能推断工具执行情况，也不会自动续跑。见[调用开始实验](docs/learning/16-call-starts.md)。
+
+[RECOVERY-19](docs/testing/TEST_STRATEGY.md#recovery-19) 验证了模拟付款提交前中断后须重新裁决，提交后响应丢失可重放原回执。付款智能体完成申请和网关实际执行分别核对，见[源码实验](docs/learning/15-crash-recovery.md)。
 
 ## Phase 4 · 可信证据采集与重建
 

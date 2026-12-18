@@ -14,6 +14,7 @@ import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.procurement.demo.ScenarioRuntime;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
+import com.agenttrust.trace.CallHistory;
 import com.agenttrust.trace.TraceReconstructor;
 import com.agenttrust.trace.TraceReport;
 import com.agenttrust.trace.TraceService;
@@ -122,6 +123,27 @@ final class RecoveryProcess {
 
     private void inspect(UUID task, UUID event, String hash, CrashPoint point) {
         checkConnection(true);
+        var attempts = app.getBean(CallHistory.class).calls(task, owner);
+        if (point == CrashPoint.AUTHORIZED) {
+            assertThat(attempts).isEmpty();
+        } else if (point.payment()) {
+            assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.COMPLETED);
+        } else {
+            assertThat(attempts)
+                    .extracting(CallHistory.Attempt::agentId)
+                    .containsExactlyInAnyOrder("PlannerAgent", "SearchAgent-A", "SearchAgent-B");
+            assertThat(attempts)
+                    .allMatch(a -> a.status() == CallHistory.Status.INCOMPLETE
+                            && a.terminalEventId() == null
+                            && a.terminalKind() == null);
+        }
+        System.out.printf(
+                "RECOVERY-20 %s starts=%d incomplete=%d%n",
+                point,
+                attempts.size(),
+                attempts.stream()
+                        .filter(a -> a.status() == CallHistory.Status.INCOMPLETE)
+                        .count());
         var history = traces.history(task, owner);
         var status = app.getBean(TaskRepository.class).owned(task, owner).status();
         var grants = jdbc.sql("SELECT count(*) FROM authorizations WHERE task_id=:task")

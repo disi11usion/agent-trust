@@ -97,12 +97,20 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
             else:
                 raise AssertionError("Legacy request resumed")
             assert old_graph == request(f"/api/tasks/{previous}/graph")
+            assert request(f"/api/tasks/{previous}/calls") == []
             print("Legacy signed history verified unchanged", len(old_graph["events"]))
 
         task = request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
+        calls_path = f"/api/tasks/{task}/calls"
+        assert request(calls_path) == []
         order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
         event = order["paymentRequestId"]
+        calls = request(calls_path)
+        assert len(calls) == 6 and all(c["status"] == "COMPLETED" for c in calls)
+        assert any(c["action"] == "PAY" and c["terminalKind"] == "EXEC_REQ"
+                   and c["terminalEventId"] == event for c in calls)
         payment = request(f"/api/events/{event}/execute", {})
+        assert request(calls_path) == calls
         assert payment["receipt"] and not payment["replay"]
         history = request(f"/api/tasks/{task}/graph")
         review = request(f"/api/events/{event}/trace-report")
@@ -147,16 +155,21 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         assert history == request(f"/api/tasks/{task}/graph")
         foreign = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"}, foreign)
-        try:
-            request(f"/api/events/{event}/trace-report", browser=foreign)
-        except urllib.error.HTTPError as error:
-            assert error.code == 404
-        else:
-            raise AssertionError("Cross-owner read succeeded")
+        for endpoint in (calls_path, f"/api/events/{event}/trace-report"):
+            try:
+                request(endpoint, browser=foreign)
+            except urllib.error.HTTPError as error:
+                assert error.code == 404
+            else:
+                raise AssertionError("Cross-owner read succeeded")
         assert request(f"/api/events/{old}/reconstruct", {}) == prior
         approved = request(f"/api/tasks/{waiting}/approve", confirmation)
         assert approved["assessment"]["decision"] == "ALLOW"
         current = approved["paymentRequestId"]
+        versions = request(f"/api/tasks/{waiting}/calls")
+        plans = [c for c in versions if c["action"] == "PLAN"]
+        assert {c["authorizationVersion"] for c in plans} == {1, 2}
+        assert len({c["callKey"] for c in plans}) == 2
         changed = request(f"/api/events/{old}/trace-report")
         assert changed == dict(prior, authorizationActiveNow=False)
         latest = request(f"/api/events/{current}/trace-report")
@@ -183,6 +196,9 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
     (public / "platform.pub").write_bytes((Path(keys) / "platform.pub").read_bytes())
     with service(public, verify_only=True) as fourth:
         assert fourth != third
+        assert request(calls_path) == calls
+        assert request(f"/api/tasks/{waiting}/calls") == versions
+        print("Signed call starts verified across approval versions and public-key-only restart")
         assert request(f"/api/events/{event}/reconstruct", {}) == review
         assert request(f"/api/tasks/{task}/graph") == history
         assert len(review["report"]["parameterPaths"]["amountMinor"]) == 7

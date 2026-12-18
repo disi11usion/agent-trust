@@ -13,6 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 // Transaction-local writer. Existing events must have been verified before resuming.
 public final class EvidenceRecorder {
+    private record Slot(int version, String agent, String action) {}
+
+    private final Map<Slot, Integer> occurrences = new HashMap<>();
+    private final Map<UUID, String> callKeys = new HashMap<>();
+    private final CallJournal journal;
     private final EvidenceRepository store;
     private final PlatformKeys keys;
     private final EvidenceProfile profile;
@@ -23,10 +28,16 @@ public final class EvidenceRecorder {
     private String history;
 
     public EvidenceRecorder(
-            EvidenceRepository store, PlatformKeys keys, EvidenceProfile profile, UUID task, List<Evidence> verified) {
+            EvidenceRepository store,
+            CallJournal journal,
+            PlatformKeys keys,
+            EvidenceProfile profile,
+            UUID task,
+            List<Evidence> verified) {
         // Historical v1 tasks remain readable, never resumed or re-signed.
         if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
+        this.journal = journal;
         this.store = store;
         this.keys = keys;
         this.profile = profile;
@@ -39,6 +50,21 @@ public final class EvidenceRecorder {
         recorded.put(event.id(), event);
         history = event.historyHash();
         if (event.eventType() == AUTHORIZE) authorization = event;
+        if (event.eventType() == ACCEPT) {
+            var slot = new Slot(event.authorizationVersion(), event.agentId(), event.action());
+            int occurrence = occurrences.merge(slot, 1, Integer::sum);
+            callKeys.put(
+                    event.delegationId(),
+                    Canonical.hash(
+                            "call-key/v1",
+                            profile.id(),
+                            task,
+                            root,
+                            slot.version(),
+                            slot.agent(),
+                            slot.action(),
+                            occurrence));
+        }
     }
 
     public Evidence root(String user, String request) {
@@ -217,6 +243,11 @@ public final class EvidenceRecorder {
         Evidence event = raw.sealed(hash, next, keys.keyId, signature);
         store.append(event, edges);
         remember(event);
+        if (kind == ROOT) journal.createdRoot(root);
+        if (kind == ACCEPT || kind == RETRY) {
+            String callKey = Objects.requireNonNull(callKeys.get(delegation));
+            journal.record(CallStart.sign(event, recorded.get(root), profile.id(), callKey, keys));
+        }
         return event;
     }
 }

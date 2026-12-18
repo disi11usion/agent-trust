@@ -2,11 +2,15 @@
 
 ## Phase 5 · 崩溃与恢复
 
+### RECOVERY-20 · 持久化调用开始记录与未完成状态
+
+2026-12-18 完成。基线 dev 6a555b8。V7 追加签名开始记录，受理和重试独立提交。持有者从 `GET /api/tasks/{id}/calls` 按尝试查看终结证据。工具中断与双报价返回后退出都可验出三次未完成受理。Maven 160 项、四进程公钥复验、旧版迁移演练、Vitest 8 项和 Chrome 20 项通过。[实测](docs/testing/TEST_STRATEGY.md#recovery-20) · [ADR 0011](docs/adr/0011-signed-call-starts.md) · [学习案例](docs/learning/16-call-starts.md)
+
+下一步建议 RECOVERY-21。设计可重入执行和幂等恢复，先明确活跃调用、结果未知及允许重试的条件。当前未完成记录不能授权重新执行。
+
 ### RECOVERY-19 · JVM 崩溃与事务边界实验
 
 2026-12-18 完成。基线 dev 1996cbc。在 PostgreSQL 19 上验证六个退出点、独立公钥重建和同一付款申请重试。确认事务中断仅剩 ROOT。付款提交前未留下付款，提交后可重放原回执。Maven 150 项通过，零跳过。仅新增测试和文档，未实现未完成调用持久化或自动恢复。[复现与失败记录](docs/testing/TEST_STRATEGY.md#recovery-19) · [ADR 0010](docs/adr/0010-crash-experiment.md) · [学习案例](docs/learning/15-crash-recovery.md)
-
-下一步建议 RECOVERY-20。设计独立保存调用开始记录的方式，验证相同任务锁下的写入顺序、稳定调用键及重复尝试。保留授权、裁决和付款的事务约束。
 
 ## REFACTOR-18 · 工作台与证据核验拆分
 

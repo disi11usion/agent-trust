@@ -14,5 +14,6 @@
 |6|[事务与结果](04-gateway.md)、[授权替换](07-authorization.md)，CriticalGateway.enter、ExecutionCheck.verify|对照 authorizations、orders、policy_decisions、mock_payments，验证锁顺序与重放|
 |7|[工作台](05-workbench.md)、[重启](06-ci.md)、[信任边界](13-security-architecture-review.md)|只读公钥复验、历史图隔离、说明无法证明的事实|
 |8|[进程崩溃与恢复](15-crash-recovery.md)，CrashRecoveryTest → RecoveryProcess|对比提交前后相同申请的重建结果与回执重放，解释仅剩 ROOT 的证据边界|
+|9|[已受理但未完成](16-call-starts.md)，CallJournal、CallHistory|区分逻辑调用键与尝试 ID，核对独立提交和只读状态|
 
 08～11 是 5fa9218 的研究档案，保留当时实验思路，当前编译和演示入口以上表为准。

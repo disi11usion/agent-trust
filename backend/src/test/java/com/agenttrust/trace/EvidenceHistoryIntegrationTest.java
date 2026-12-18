@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.domain.DomainRegistry;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Canonical;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
@@ -44,6 +45,9 @@ class EvidenceHistoryIntegrationTest extends EvidenceTestSupport {
     DecisionRepository decisionStore;
 
     @Autowired
+    CallJournal journal;
+
+    @Autowired
     PlatformKeys keys;
 
     @Autowired
@@ -54,7 +58,7 @@ class EvidenceHistoryIntegrationTest extends EvidenceTestSupport {
         var task = service.submit(user, PURCHASE).task();
         var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
         var writer = new EvidenceRecorder(
-                evidence, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
+                evidence, journal, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
         var auth = writer.authorize(
                 grant.id(),
                 grant.version(),
@@ -210,7 +214,8 @@ class EvidenceHistoryIntegrationTest extends EvidenceTestSupport {
         assertThat(verifier.verify(new EvidenceGraph(task.id(), id, old, List.of()), ProcurementDomain.ID)
                         .trusted())
                 .isTrue();
-        assertThatThrownBy(() -> new EvidenceRecorder(evidence, keys, procurement.evidenceProfile(), task.id(), old))
+        assertThatThrownBy(() ->
+                        new EvidenceRecorder(evidence, journal, keys, procurement.evidenceProfile(), task.id(), old))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(evidence.events(task.id(), Long.MAX_VALUE)).containsExactly(signed);
     }

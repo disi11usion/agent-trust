@@ -4,6 +4,7 @@ import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
@@ -25,6 +26,9 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
     CriticalGateway gateway;
 
     @Autowired
+    CallHistory calls;
+
+    @Autowired
     org.springframework.transaction.support.TransactionTemplate transactions;
 
     @Autowired
@@ -35,6 +39,9 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
 
     @Autowired
     AuthorizationRepository authorizations;
+
+    @Autowired
+    CallJournal journal;
 
     @Autowired
     PlatformKeys keys;
@@ -48,7 +55,7 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
             var task = tasks.lock(submitted.id(), user);
             var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
             var writer = new EvidenceRecorder(
-                    evidence, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
+                    evidence, journal, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
             var auth = writer.authorize(
                     grant.id(),
                     grant.version(),
@@ -119,6 +126,7 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
                         var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
                         var writer = new EvidenceRecorder(
                                 evidence,
+                                journal,
                                 keys,
                                 procurement.evidenceProfile(),
                                 task.id(),
@@ -151,6 +159,9 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
                     .extracting(Evidence::eventType)
                     .containsExactly(Evidence.Kind.ROOT);
             assertThat(ledger.orders(task.id())).isEmpty();
+            assertThat(calls.calls(task.id(), user))
+                    .hasSize(4)
+                    .allMatch(a -> a.status() == CallHistory.Status.INCOMPLETE);
         }
     }
 }

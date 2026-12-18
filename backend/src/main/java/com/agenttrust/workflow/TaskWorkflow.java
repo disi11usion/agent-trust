@@ -8,6 +8,7 @@ import com.agenttrust.authorization.Intent;
 import com.agenttrust.authorization.Proposal;
 import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.domain.DomainRegistry;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceRecorder;
@@ -34,6 +35,7 @@ public class TaskWorkflow {
     private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
     private final DomainRegistry domains;
+    private final CallJournal journal;
     private final PlatformKeys keys;
     private final EvidenceVerifier verifier;
     private final CriticalGateway gateway;
@@ -44,6 +46,7 @@ public class TaskWorkflow {
             AuthorizationRepository authorizations,
             EvidenceRepository evidence,
             DomainRegistry domains,
+            CallJournal journal,
             PlatformKeys keys,
             EvidenceVerifier verifier,
             CriticalGateway gateway,
@@ -52,6 +55,7 @@ public class TaskWorkflow {
         this.authorizations = authorizations;
         this.evidence = evidence;
         this.domains = domains;
+        this.journal = journal;
         this.keys = keys;
         this.verifier = verifier;
         this.gateway = gateway;
@@ -69,7 +73,8 @@ public class TaskWorkflow {
         Intent intent = domain.intent(request);
         var task = tasks.create(user, request, domain.id());
         authorizations.appendIntent(task.id(), 1, intent);
-        new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), task.id(), List.of()).root(user, request);
+        new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), task.id(), List.of())
+                .root(user, request);
         return Proposal.of(task, intent);
     }
 
@@ -93,7 +98,7 @@ public class TaskWorkflow {
         Intent intent = domain.intent(task.originalRequest());
         require(tasks.fresh(root.occurredAt()) && authorizations.matchesIntent(id, version, intent));
         var grant = authorizations.authorize(task, version, intent);
-        var writer = new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), id, initial);
+        var writer = new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, initial);
         var authorization = writer.authorize(
                 grant.id(), grant.version(), domain.authorizationScope(task.originalRequest(), intent, grant, null));
         return new Confirmed(task, intent, writer, authorization);
@@ -129,7 +134,7 @@ public class TaskWorkflow {
         require(tail.eventType() == (waiting ? VERDICT : EXEC_REQ));
         require(tail.authorizationVersion() == version && authorizations.revoke(id, version));
         if (waiting) tasks.transition(task, TaskStatus.CANCELLED);
-        new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), id, events)
+        new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, events)
                 .gateway(REVOKE, tail, Map.of("user", user));
     }
 

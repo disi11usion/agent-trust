@@ -5,6 +5,7 @@ import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.authorization.Proposal;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.PlatformKeys;
@@ -31,6 +32,7 @@ public class ProcurementService implements DomainService {
     private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
     private final ProcurementDomain domain;
+    private final CallJournal journal;
     private final PlatformKeys keys;
     private final CriticalGateway gateway;
     private final TraceService traces;
@@ -42,6 +44,7 @@ public class ProcurementService implements DomainService {
             AuthorizationRepository authorizations,
             EvidenceRepository evidence,
             ProcurementDomain domain,
+            CallJournal journal,
             PlatformKeys keys,
             CriticalGateway gateway,
             TraceService traces,
@@ -51,6 +54,7 @@ public class ProcurementService implements DomainService {
         this.tasks = tasks;
         this.authorizations = authorizations;
         this.evidence = evidence;
+        this.journal = journal;
         this.keys = keys;
         this.domain = domain;
         this.gateway = gateway;
@@ -140,7 +144,7 @@ public class ProcurementService implements DomainService {
         var intent = domain.approvedIntent(task.originalRequest(), candidate).orElseThrow();
         require(authorizations.live(id, version - 1));
         require(authorizations.revoke(id, version - 1));
-        var writer = new EvidenceRecorder(evidence, keys, domain.evidenceProfile(), id, events);
+        var writer = new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, events);
         writer.gateway(REVOKE, verdict, Map.of("user", user, "reason", "REPLACED"));
         authorizations.appendIntent(id, version, intent);
         var replacement = authorizations.authorize(task, version, intent);

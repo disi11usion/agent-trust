@@ -50,7 +50,7 @@ class CrashRecoveryTest {
                     .isTrue();
             var output = Files.readString(log);
             assertThat(process.exitValue()).as("%s %s%n%s", point, mode, output).isEqualTo(expected);
-            output.lines().filter(line -> line.startsWith("RECOVERY-19 ")).forEach(System.out::println);
+            output.lines().filter(line -> line.startsWith("RECOVERY-")).forEach(System.out::println);
         } finally {
             if (process.isAlive()) process.destroyForcibly().waitFor();
         }

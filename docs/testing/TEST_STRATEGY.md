@@ -1,5 +1,35 @@
 # 可信采集与重建验收记录
 
+## RECOVERY-20
+
+2026-12-18。使用 PostgreSQL 19.0 的 agent_trust_test，V6 升至 V7。未迁移开发库。仓库根目录复现。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw -Dtest=CallJournalIntegrationTest,CrashRecoveryTest test)
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+在 [RECOVERY-19](#recovery-19) 的六个退出点增加公钥读者断言。下表为两家商户场景的实际结果，统计时尚未重试付款。
+
+|退出点|开始记录|INCOMPLETE|主链事件|已付款笔数|
+|---|---:|---:|---:|---:|
+|AUTHORIZED|0|0|1|0|
+|IN_TOOL|3|3|1|0|
+|QUOTES_RETURNED|3|3|1|0|
+|PAYMENT_VERDICT|6|0|25|0|
+|BEFORE_COMMIT|6|0|25|0|
+|AFTER_COMMIT|6|0|27|1|
+
+[新增集成测试](../../backend/src/test/java/com/agenttrust/recovery/CallJournalIntegrationTest.java) 共 10 项。主连接池被业务占满时独立提交仍成功。排期回调等待期间可见两条未完成记录，主链只有 ROOT。回调释放后四条调用完成。两次确认回滚再成功，18 次尝试中 12 次仍未完成，只有一个订单。另测 RETRY、重新规划、跨主体访问、失败日历、篡改逻辑键、开始签名和主链签名、重复尝试约束及新建任务整体回滚。原线程中断回归增加四条未完成记录的断言。
+
+- 初次编译补齐 CallJournal 导入、排期测试构造参数，并消除 AUTHORIZED 同名枚举歧义。故意构造重复 ACCEPT 的反例只在该测试夹具内模拟日志写入器，以继续验证历史签名合法但结构错误的主链。真实库另测拒绝重复插入。
+- 首次专项运行的六项崩溃实验通过，另八项在初始化时出错。主池上限设为一条时 Flyway 获取第二条连接超时。调整为两条，启动后主动保留一条并让确认事务占用另一条，另加并行读者用例，新增十项全部通过。
+- Spotless 及 Maven verify 共 160 项，失败、错误和跳过均为 0。四进程脚本验证 calls 接口跨主体 404、公钥重建、付款前后调用不变和换版键隔离。另以 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py` 在测试库临时 schema 演练，旧图 31 个事件保持原样，调用列表为空，完成后清理该 schema。旧 JAR 为本机已有构建产物。
+- 工作台构建、Vitest 8/8 和 Chrome 20/20 通过。Vite 仍提示主包 588.97 kB 超过 500 kB，Flyway 提示 PostgreSQL 已验证版本上限为 18。未测自动续跑、数据库崩溃、外部工具和生产负载。
+
 ## RECOVERY-19
 
 2026-12-18，JDK 25.0.2、PostgreSQL 19.0。项目根目录执行以下命令，专项测试也包含在 Maven verify 中。

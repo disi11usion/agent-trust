@@ -4,6 +4,7 @@ import static com.agenttrust.procurement.demo.Scenario.*;
 import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
@@ -30,6 +31,9 @@ class EvidenceIntegrationTest extends EvidenceTestSupport {
 
     @Autowired
     AuthorizationRepository authorizations;
+
+    @Autowired
+    CallJournal journal;
 
     @Autowired
     PlatformKeys keys;
@@ -234,7 +238,7 @@ class EvidenceIntegrationTest extends EvidenceTestSupport {
         var task = service.submit(user, PURCHASE).task();
         var grant = authorizations.authorize(task, 1, procurement.intent(PURCHASE));
         var writer = new EvidenceRecorder(
-                evidence, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
+                evidence, journal, keys, procurement.evidenceProfile(), task.id(), evidence.events(task.id(), 1));
         var auth = writer.authorize(
                 grant.id(),
                 grant.version(),

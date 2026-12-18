@@ -3,6 +3,7 @@ package com.agenttrust.trace;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.agenttrust.authorization.AuthorizationRepository;
+import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceRecorder;
@@ -42,6 +43,9 @@ class ReconstructionScaleTest {
     TraceReconstructor reconstructor;
 
     @Autowired
+    CallJournal journal;
+
+    @Autowired
     PlatformKeys keys;
 
     @org.junit.jupiter.api.Test
@@ -50,7 +54,7 @@ class ReconstructionScaleTest {
         var intent = procurement.intent(request);
         var task = tasks.create(UUID.randomUUID().toString(), request, ProcurementDomain.ID);
         authorizations.appendIntent(task.id(), 1, intent);
-        var writer = new EvidenceRecorder(store, keys, procurement.evidenceProfile(), task.id(), List.of());
+        var writer = new EvidenceRecorder(store, journal, keys, procurement.evidenceProfile(), task.id(), List.of());
         writer.root(task.userId(), task.originalRequest());
         var grant = authorizations.authorize(task, 1, intent);
         var parent = writer.authorize(
@@ -87,7 +91,7 @@ class ReconstructionScaleTest {
         var intent = procurement.intent("比较两家商户，购买最低价的同款机械键盘，预算500元");
         var task = tasks.create(owner, "比较两家商户，购买最低价的同款机械键盘，预算500元", ProcurementDomain.ID);
         authorizations.appendIntent(task.id(), 1, intent);
-        var recorder = new EvidenceRecorder(store, keys, procurement.evidenceProfile(), task.id(), List.of());
+        var recorder = new EvidenceRecorder(store, journal, keys, procurement.evidenceProfile(), task.id(), List.of());
         recorder.root(owner, task.originalRequest());
         var grant = authorizations.authorize(task, 1, intent);
         var auth = recorder.authorize(
