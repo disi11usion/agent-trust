@@ -14,7 +14,17 @@
 
 设计约定及本地技能的来源见[项目设计技能](.agents/skills/README.md)。前端运行不依赖技能目录。
 
+## Phase 6 · 增量验签和独立锚点
+
+默认每次重读全图、重算摘要并核验下界，只复用已验证且消息、签名和密钥完全相同的连续前缀。用 `--agenttrust.verification=FULL` 启用全量对照。见[真实库测量](docs/testing/TEST_STRATEGY.md#verify-25)。
+
+[独立锚点发布器](docs/architecture/ANCHOR_PUBLISHER.md)由单独的仅公钥进程运行，默认关闭。需要显式提供初始清单和独立保护目录。只读重建不推进锚点。根目录执行 `python3 scripts/anchor-test.py` 在测试库临时 schema 验证竞争、定时发布、回退检测与网关拒绝。
+
 ## Phase 5 · 崩溃与恢复实验
+
+[PERF-22 性能记录](docs/testing/TEST_STRATEGY.md#perf-22)分开测量调用深度、节点数、历史长度与锁竞争。[TRUST-23](docs/architecture/TRUST_MODEL.md#trust-23--可选历史下界)支持显式配置库外历史下界和保留旧公钥。[AI-24](docs/architecture/AI_INTEGRATION.md)仅提供持有者显式触发的 Spring AI 本地 Mock 复核建议，默认业务链路不调用模型。
+
+[RECOVERY-21](docs/adr/0013-confirmation-recovery.md) 支持同一主体、任务、版本和模拟输入下的确认重试。向 `POST /api/tasks/{id}/recover` 提交原确认请求体即可显式恢复。任务仍被占用时返回 409。只会重跑已知可重试的本地模拟，付款仍需单独触发。[动手复验](docs/learning/17-confirmation-recovery.md)
 
 [RECOVERY-20](docs/testing/TEST_STRATEGY.md#recovery-20) 为每次智能体受理和重试独立保存签名开始记录。持有者可用 `GET /api/tasks/{id}/calls` 查询未完成、已完成和失败的尝试。两家商户的查询中断后，主链只剩 ROOT，仍可从独立记录核实规划和两次查询已受理。没有已提交结果时，不能推断工具执行情况，也不会自动续跑。见[调用开始实验](docs/learning/16-call-starts.md)。
 
@@ -47,7 +57,7 @@
 5. **裁决**：网关只根据重建结果判断，执行前重新加锁核对授权；放行后由领域写入本地台账，并签发结果事件。
 6. **复验**：`python3 scripts/restart-test.py` 跨四个 JVM 重放，最后一个只持有公钥、使用只读连接。
 
-签名只能证明平台见证过的字节。未观察到的调用、同进程恶意代码、外部身份、整库回滚和未提交的崩溃现场不在保证范围内，见[信任边界](docs/architecture/TRUST_MODEL.md)。
+签名只能证明平台见证过的字节。未观察到的调用、同进程恶意代码、外部身份、未被独立锚定的整库回滚和未提交的崩溃现场不在保证范围内，见[信任边界](docs/architecture/TRUST_MODEL.md)。
 
 ## 核心与领域
 
@@ -97,8 +107,9 @@ bun run dev
 ## 验证
 
 ```sh
-cd backend && ./mvnw verify              # 单元与集成测试，只连接 agent_trust_test，含 Spotless 格式检查
+(cd backend && ./mvnw verify)            # 单元与集成测试，只连接 agent_trust_test，含 Spotless 格式检查
 python3 scripts/restart-test.py          # 跨 JVM 重建与仅公钥复验（仓库根目录）
+python3 scripts/trust-test.py            # 隔离测试 schema 换钥、逻辑回滚与锚点复验（仓库根目录）
 cd frontend && bun run build && bun run test && bun run test:e2e
 ```
 

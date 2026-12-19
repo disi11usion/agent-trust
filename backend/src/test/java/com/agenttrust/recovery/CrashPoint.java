@@ -22,7 +22,9 @@ enum CrashPoint {
     QUOTES_RETURNED,
     PAYMENT_VERDICT,
     BEFORE_COMMIT,
-    AFTER_COMMIT;
+    AFTER_COMMIT,
+    ORDER_BEFORE_COMMIT,
+    ORDER_AFTER_COMMIT;
 
     boolean payment() {
         return this == PAYMENT_VERDICT || this == BEFORE_COMMIT || this == AFTER_COMMIT;
@@ -59,6 +61,20 @@ enum CrashPoint {
                                 .extracting(e -> e.output().get("merchantId"))
                                 .containsExactly("A", "B");
                         point.hit(QUOTES_RETURNED);
+                    }
+                    if ("CREATE_ORDER".equals(event.action()) && event.eventType() == EXEC_RESULT) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override
+                            public void beforeCommit(boolean readOnly) {
+                                assertThat(ledger.orders(event.taskId())).hasSize(1);
+                                point.hit(ORDER_BEFORE_COMMIT);
+                            }
+
+                            @Override
+                            public void afterCommit() {
+                                point.hit(ORDER_AFTER_COMMIT);
+                            }
+                        });
                     }
                     if (!"PAY".equals(event.action())) return;
                     if (event.eventType() == VERDICT) {

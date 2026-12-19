@@ -1,5 +1,37 @@
 # 可信采集与重建任务
 
+## Phase 6 · 增量验签与锚点维护
+
+[本轮总验收](docs/testing/TEST_STRATEGY.md#trust-26)通过 Maven 211 项、Vitest 8 项和 Chrome 20 项。未修改数据库结构、前端或模型接入。
+
+### TRUST-26 · 独立可信锚点自动更新与防回滚
+
+2026-12-18 完成。独立仅公钥进程全量验证已提交快照后发布，默认关闭。已实测双进程竞争、定时推进、显式登记新任务、中断修复、拒绝旧清单和数据库回退。热读者看到新下界后阻止旧付款申请，未新增裁决和付款。独立权限及断电仍待验证。[运行说明](docs/architecture/ANCHOR_PUBLISHER.md) · [ADR 0018](docs/adr/0018-automatic-anchors.md) · [学习实验](docs/learning/22-automatic-anchors.md)
+
+### VERIFY-25 · 增量可信验签
+
+2026-12-18 完成。真实库专项 32 项及四进程复验通过，保留 FULL 对照。320 节点追加 3 项后重建中位数从 122.483 ms 降至 5.010 ms。[实测](docs/testing/TEST_STRATEGY.md#verify-25) · [ADR 0017](docs/adr/0017-incremental-verification.md) · [学习实验](docs/learning/21-incremental-verification.md)
+
+## Phase 5 验收
+
+[上一轮总验收](docs/testing/TEST_STRATEGY.md#ai-24-与本轮总验收)通过后端 195 项、Vitest 8 项、Chrome 20 项、四进程重建、旧版迁移及隔离回滚。开发库未迁移。
+
+## AI-24 · Spring AI 接口与离线隔离
+
+2026-12-18 完成接入设计和本地 Mock 验证。V9 单独保存复核建议，事务外等待，拒绝错误上下文和越权输出。真实模型与智能体执行未启用。[设计](docs/architecture/AI_INTEGRATION.md) · [ADR 0016](docs/adr/0016-advisory-model.md) · [学习实验](docs/learning/20-model-boundary.md)
+
+## TRUST-23 · 历史下界与密钥轮换
+
+2026-12-18 完成本机实验。独立清单识别截尾、同序异值和任务消失，隔离 schema 整体回退及双钥复验通过。清单需人工独立保管。[实测](docs/testing/TEST_STRATEGY.md#trust-23) · [ADR 0015](docs/adr/0015-history-anchors.md) · [学习实验](docs/learning/19-history-anchors.md)
+
+## PERF-22 · 深度、节点、历史与并发
+
+2026-12-18 完成。七组采集与重建、三组锁竞争，10 项通过。[数据及复现](docs/testing/TEST_STRATEGY.md#perf-22) · [ADR 0014](docs/adr/0014-reconstruction-cost.md) · [学习实验](docs/learning/18-history-cost.md)
+
+## RECOVERY-21 · 确认可重入与幂等恢复
+
+2026-12-18 完成。V8 保存签名输入与结果。两领域本地模拟支持同参重发和显式恢复，旧尝试保留，付款独立触发。八处 JVM 退出、八连接确认竞争、三十二连接付款及跨进程重放通过。[ADR 0013](docs/adr/0013-confirmation-recovery.md) · [学习实验](docs/learning/17-confirmation-recovery.md)
+
 ## REFACTOR-21 · 按职责拆分与关键步骤注释
 
 2026-12-18 完成。基线 dev a4acafe。项目自有代码中超过 200 行的文件从 26 个降至 0 个。采集、验签、历史授权、业务判断、工作台交互和测试按职责拆分，保留已有协议和事务边界。Maven 160 项、四进程复验、旧版迁移、Vitest 8 项和 Chrome 20 项通过。[模块对照](docs/architecture/REVIEW.md#refactor-21) · [验收记录](docs/testing/TEST_STRATEGY.md#refactor-21) · [ADR 0012](docs/adr/0012-module-boundaries.md)
@@ -10,7 +42,7 @@
 
 2026-12-18 完成。基线 dev 6a555b8。V7 追加签名开始记录，受理和重试独立提交。持有者从 `GET /api/tasks/{id}/calls` 按尝试查看终结证据。工具中断与双报价返回后退出都可验出三次未完成受理。Maven 160 项、四进程公钥复验、旧版迁移演练、Vitest 8 项和 Chrome 20 项通过。[实测](docs/testing/TEST_STRATEGY.md#recovery-20) · [ADR 0011](docs/adr/0011-signed-call-starts.md) · [学习案例](docs/learning/16-call-starts.md)
 
-下一步建议 RECOVERY-21。设计可重入执行和幂等恢复，先明确活跃调用、结果未知及允许重试的条件。当前未完成记录不能授权重新执行。
+未完成记录不能授权重新执行，恢复入口另见 RECOVERY-21。
 
 ### RECOVERY-19 · JVM 崩溃与事务边界实验
 
@@ -60,7 +92,7 @@
 |DOMAIN-07|ActionDomain 接口、采购实现、通用并行调用（[ADR 0007](docs/adr/0007-action-domain.md)）|完成|
 |DOMAIN-08|网关 Executor、V4 领域中立意图与授权、第二个领域 scheduling-v1 及其 HTTP 与工作台（[ADR 0008](docs/adr/0008-domain-neutral-gateway.md)）|完成，[实测](docs/testing/TEST_STRATEGY.md#阶段-3--领域中立网关与第二个领域2026-12-17)|
 
-延续 AUTH-001、PAY-001、CRYPTO-002 的锁、幂等和历史证明。未提交调用的崩溃恢复和外部防回滚锚点留在[路线图](ROADMAP.md)。
+延续 AUTH-001、PAY-001、CRYPTO-002 的锁、幂等和历史证明。当前本地恢复和独立历史下界的限制见[路线图](ROADMAP.md)。
 
 [阶段 2 验收](docs/testing/TEST_STRATEGY.md)通过后端 92 项、前端 5 项、Chrome 10 项，含旧 JAR 兼容和独立公钥重建。开发库未升级，远端 CI 结果另查。演示见[指南](docs/DEMO_GUIDE.md)，学习从[源码路线](docs/learning/README.md)开始。
 

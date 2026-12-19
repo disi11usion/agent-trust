@@ -6,6 +6,7 @@ import com.agenttrust.authorization.Proposal;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.procurement.ProcurementDomain;
 import com.agenttrust.task.TaskRepository;
+import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,11 +28,14 @@ import org.springframework.web.server.ResponseStatusException;
 class TaskController {
     private final Map<String, DomainService> services = new HashMap<>();
     private final TaskWorkflow workflow;
+    private final ConfirmationRecovery recovery;
     private final TaskRepository tasks;
 
-    TaskController(List<DomainService> installed, TaskWorkflow workflow, TaskRepository tasks) {
+    TaskController(
+            List<DomainService> installed, TaskWorkflow workflow, ConfirmationRecovery recovery, TaskRepository tasks) {
         for (var service : installed) services.put(service.domainId(), service);
         this.workflow = workflow;
+        this.recovery = recovery;
         this.tasks = tasks;
     }
 
@@ -67,6 +71,15 @@ class TaskController {
             @Valid @RequestBody Confirmation confirmation) {
         String user = owner(token);
         return service(id, user).confirm(id, user, confirmation.version(), confirmation.inputs());
+    }
+
+    @PostMapping(value = "/tasks/{id}/recover", consumes = MediaType.APPLICATION_JSON_VALUE)
+    CriticalGateway.Outcome recover(
+            @CookieValue(OwnerCookie.NAME) String token,
+            @PathVariable UUID id,
+            @Valid @RequestBody Confirmation confirmation) {
+        var user = owner(token);
+        return recovery.recover(id, user, confirmation.version(), confirmation.inputs(), service(id, user));
     }
 
     @PostMapping(value = "/tasks/{id}/approve", consumes = MediaType.APPLICATION_JSON_VALUE)

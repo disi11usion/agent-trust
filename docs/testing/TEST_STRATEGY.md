@@ -257,3 +257,122 @@ SchedulingIntegrationTest 覆盖：标准预订 ALLOW 且台账配对为 COMMITT
 |`./mvnw verify`|105 项通过（新增按领域路由提交的 HTTP 测试）|
 |`python3 scripts/restart-test.py`|通过；新增经 HTTP 创建并预订会议，第四个仅公钥只读 JVM 重建结果一致|
 |`bun run build`、`bun run test`、`bun run test:e2e`|构建通过，Vitest 5/5，Chrome 11/11（新增排期旅程：遗漏参会人被拒绝并能跳到遗漏日程，正常排期预订成功并能查看 start 的来源）|
+
+## RECOVERY-21
+
+2026-12-18，PostgreSQL 19.0，测试库 V7 → V8。根目录启动数据库后，在 backend 运行 `./mvnw -Dtest=TraceIntegrityIntegrationTest,TraceIntegrationTest,ConfirmationRecoveryTest,ConcurrentConfirmationTest,PaymentConcurrencyIntegrationTest,CrashRecoveryTest verify`，再从根目录执行 `python3 scripts/restart-test.py`。
+
+- 专项 34 项和独立进程崩溃 8 项通过。确认提交前退出，公钥读者仅见 ROOT、六条未完成尝试，无订单。提交后退出，读者核实已有订单和付款申请。五处确认中断重试各为一订单、零付款，其中提交后重试 replay=true。付款三个退出点最终均只有一笔。四进程脚本在新进程用原请求恢复已付款任务，确认响应除 replay 外不变，图不变。
+- 八个独立 PostgreSQL 连接同时重发回滚后的确认，七个重放，一个首次成功，相同订单申请和后续申请，仅一次裁决，无付款。原三十二连接付款和八连接撤销竞争继续通过。
+- 首轮全量测试有一条旧断言要求同参数重复确认报错。更新为错误版本、场景冲突和正确重放三项。复跑遇到缓存测试字节码含 Unresolved compilation problems，单独移开该产物让 Maven 重新编译后通过。未执行数据库宕机或外部工具恢复。
+
+## PERF-22
+
+2026-12-18，JDK 25.0.2，macOS arm64，本机 PostgreSQL 19.0。运行 `(cd backend && ./mvnw -Dtest=HistoryCostTest,LockCostTest test >target/perf22.log 2>&1) && python3 scripts/perf-summary.py backend/target/perf22.log`。首轮四组规划样本遗漏 sources 被业务检查挡住，按授权填入 sources 后重跑，10 项通过。每格预热一次再测五次，以下单位为毫秒，各列独立取中位数。
+
+|目标前缀节点|附加规划嵌套层数|完整历史节点|采集|两次 SQL|建图|摘要|验签|前缀与报告|重建总计|
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|20|0|20|28.983|1.372|0.111|0.302|8.989|0.510|11.611|
+|80|1|80|73.374|1.190|0.254|0.421|31.337|0.519|33.469|
+|80|5|80|69.334|0.760|0.240|0.369|30.162|0.380|31.889|
+|80|20|80|67.315|0.730|0.221|0.368|29.985|0.321|31.647|
+|320|5|320|254.165|1.699|0.753|1.176|121.028|0.618|125.234|
+|20|0|80|65.781|0.554|0.219|0.317|30.241|0.330|31.607|
+|20|0|320|257.724|1.428|0.700|1.121|120.900|0.352|124.798|
+
+每层三个事件，最深旁支含 ROOT 与授权共 62 层。后缀按五层分组。前缀目标始终为两商户标准申请，金额 48600，断言结构可信且业务完整。采集从提交到写完合成历史，含本地模拟、签名与 SQL，整组在测试事务内回滚，开始记录与新 ROOT 同事务，未计独立提交、V8 受理和网关。SQL 包含 JDBC、映射和传输。总计从读取至前缀报告，不含台账对账。预热、轮次和样本量均不足以推断深度越大越快。
+
+锁实验使用三商户待付款任务，独立后端 PID 屏障起跑。FOR UPDATE 往返包含等待、调度和 JDBC，单连接提供无竞争参照。每个返回均核对相同摘要和 PROPOSED，最终一订单、零付款。P95 用最近秩法。
+
+|连接|样本数|取锁中位数|取锁 P95|锁内重建及对账中位数|
+|---:|---:|---:|---:|---:|
+|1|5|0.107|0.160|13.356|
+|8|40|44.785|89.901|12.547|
+|16|80|94.651|188.307|12.467|
+
+在项目测试库执行 [dag-plan.sql](../database/dag-plan.sql) 的 EXPLAIN ANALYZE。目标按 execution_events_pkey 查找用 0.031 ms。29 个事件按任务组合索引 Bitmap Index Scan，授权版本索引嵌套连接并按序排序，0.051 ms。46 条边以依赖表主键 Index Only Scan 合并连接事件，0.051 ms。任务前导列限制读取范围，沿用原索引。计划为单次服务端样本，未与 JDBC 样本直接相减。
+
+## TRUST-23
+
+2026-12-18，`(cd backend && ./mvnw -Dtest=HistoryAnchorTest,EvidenceHistoryIntegrationTest,TraceIntegrityIntegrationTest verify)` 17 项通过。覆盖合法延长、截尾仍验签为真、同位置异摘要、无效清单和跨主体读取。
+
+项目根运行 `python3 scripts/trust-test.py`。测试仅在 agent_trust_test 使用随机隔离 schema。旧钥签 25 个事件，pg_dump 导出该 schema 全表。新钥签付款结果，27 个事件跨两把钥匙。只给新公钥时拒绝启动，补入旧公钥后只读进程核实原回执、六个调用和检查点。pg_restore 恢复付款前的整个隔离 schema 后，无锚点读者仍能验签，付款回到 PROPOSED。保留库外第 27 项锚点后启动报 ANCHOR_TRUNCATED，用快照后新建任务的锚点启动报 ANCHOR_TASK_MISSING。脚本清理临时 schema 和密钥。只模拟应用数据整体逻辑回退，未回滚 PostgreSQL 集群或验证独立设备。
+
+## AI-24 与本轮总验收
+
+2026-12-18，基线 dev 5fb60c6。数据库启动脚本在沙箱内启动失败，按权限流程在沙箱外重跑成功。启动脚本自检开发库，业务测试只连接 agent_trust_test，未迁移开发库。检查本地 Spring AI 接口时两次 javap 未返回，已结束这两个进程。随后通过本地依赖编译和直接调用 Spring AI 2.1.0 的 Mock 实现验证。
+
+- ReviewAdvisorTest 9 项和 AnalysisIsolationTest 3 项通过。覆盖无效 JSON、伪造权限、重复键、越界枚举、超时、失败不重试、事务守卫、主体隔离和损坏后缀。OMIT_B 分析后仍为 DENY，报告相同，零订单、零付款。重启脚本另验只读进程拒绝写分析。真实供应商调用次数为零。
+- Maven 195 项，失败、错误、跳过均为零，Spotless 通过。V9 测试库四进程重建 27 个事件、42 条边，旧版隔离迁移 31 个事件不变。最终 JAR 换钥和回滚实验复跑通过。Flyway 仍提示验证版本上限为 PostgreSQL 18。
+- Bun 冻结安装无变更，构建通过，Vitest 8 项和 Chrome 20 项通过。Vite 提示主包 589.97 kB 超过 500 kB。未修改前端源码，未调用外部业务。
+
+从仓库根目录复现，旧版演练依赖本地已有的历史 JAR。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py
+python3 scripts/trust-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+git diff --check
+```
+
+## VERIFY-25
+
+2026-12-18，本机 JDK 25、PostgreSQL 19.0，agent_trust_test。根目录先执行 `./scripts/local-db.sh start`，然后运行以下命令。
+
+```sh
+(cd backend && ./mvnw spotless:apply -Dtest=TraceIntegrationTest,IncrementalVerificationTest,IncrementalCostTest,EvidenceHistoryIntegrationTest,HistoryAnchorTest,PaymentConcurrencyIntegrationTest verify >target/verify25.log 2>&1)
+python3 scripts/verification-summary.py backend/target/verify25.log
+python3 scripts/restart-test.py
+```
+
+专项 32 项通过，零跳过，四 JVM 与仅公钥复验通过。实际验签次数由独立 spy 核对，同一任务再次核验为零次，付款追加两事件后只验两次。错误领域、旧签名、keyId、正文、历史摘要、决策边和后缀篡改均被识别。六组数据库破坏测试逐一对比完整 Integrity，网关拒绝且零付款。首次失败不填缓存。原同参异因、签名合法漏报价、32 连接付款和撤销竞争继续通过。
+
+每个规模在同一测试事务内生成签名申请与三个后续规划事件。按边界从 PostgreSQL 分别重读原图和延长图，交替两模式顺序，每轮先新建验签器冷读。一次预热后五轮，表内是毫秒中位数。核验含哈希与验签，总计从两次批量 SQL 到前缀 TraceReport，逐份断言报告相等，不含采集、锁、台账核对或 HTTP。倍数为两列总计之比。
+
+|原节点|追加|原图冷读总计|全量核验|增量核验|全量总计|增量总计|倍数|
+|---:|---:|---:|---:|---:|---:|---:|---:|
+|20|0|8.132|7.509|0.186|8.291|0.826|10.04|
+|20|3|8.132|8.555|1.414|9.304|2.227|4.18|
+|80|0|30.714|29.676|0.624|30.788|1.936|15.90|
+|80|3|30.714|30.173|1.629|31.172|2.874|10.85|
+|320|0|120.122|119.792|1.881|121.835|4.249|28.67|
+|320|3|120.122|120.365|2.888|122.483|5.010|24.45|
+
+该表测量进程内热前缀，不推算生产吞吐量。PERF-22 是此前全量版本的历史记录，复跑旧实验用 `-Dagenttrust.verification=FULL`。
+
+### 同任务锁竞争对照
+
+用 `(cd backend && ./mvnw verify >target/phase6-recheck.log 2>&1)` 取得默认增量样本。再运行 `(cd backend && ./mvnw -Dagenttrust.verification=FULL -Dtest=HistoryCostTest,LockCostTest,TraceIntegrationTest,TraceIntegrityIntegrationTest,PaymentConcurrencyIntegrationTest test >target/phase6-full.log 2>&1)`，全量模式 34 项通过。分别对两个日志运行 `python3 scripts/perf-summary.py`。两个独立 JVM 按 PERF-22 的同一方法测量，不启用动态锚点。单位毫秒，每组预热一次后取五轮，取锁含 SQL 往返时间。
+
+|连接|全量取锁中位数|增量取锁中位数|全量取锁 P95|增量取锁 P95|全量锁内重建中位数|增量锁内重建中位数|
+|---:|---:|---:|---:|---:|---:|---:|
+|1|0.082|0.079|0.108|0.099|12.218|1.302|
+|8|45.055|5.582|90.986|11.110|12.700|1.411|
+|16|98.817|11.411|191.608|24.610|12.690|1.535|
+
+所有样本核对相同报告摘要与待执行状态，每组仅一订单、零付款。同任务串行重建受益于重复验签减少。单连接取锁本身差异很小，不能据此推断不同任务同时执行时的吞吐。
+
+## TRUST-26
+
+2026-12-18，JDK 25.0.2，PostgreSQL 19.0。根目录执行以下命令。脚本自建临时密钥、保护目录和测试库内的随机 schema，结束后清理。旧版演练另需本机已有历史 JAR。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/anchor-test.py
+python3 scripts/restart-test.py
+python3 scripts/trust-test.py
+AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+git diff --check
+```
+
+- AnchorJournalTest、HistoryAnchorTest、IncrementalVerificationTest 专项 14 项通过。覆盖重复发布、清单移除、降序、同序不同值、受保护代缺失和摘要损坏、未初始化、旧清单、失败后重试、热前缀重新检查下界。中断实验由测试恢复到已写新代、工作清单仍旧的文件状态，没有模拟文件系统断电。
+- 双发布 JVM 竞争只有一次 changed=true。原始 ROOT 由公钥读者登记，首次推进到 25 项。模拟改名中断后重新核实并修复，无新代。再以 1000 ms 间隔启动独立公钥进程，观察付款后的 27 项和显式开启的第二个任务登记。重复付款返回原回执。恢复付款前整个测试 schema 后，发布器拒绝推进，工作清单及三代更新记录保持原样。
+- 将先前 25 项快照预热后，再把独立目录的第 2、3 代同步到测试副本。HTTP 读者仍能核实原签名，历史核验显示 ANCHOR_TRUNCATED。重试付款返回 409，完整图及裁决不变，实际未付款。
+- 第一次全量回归在测试期间出现编译输出重写。ORDER_AFTER_COMMIT 的重试进程报 PaymentRow 类缺失，DatabaseConstraintsTest 和 BackendIntegrationTest 遇到缺少测试类的上下文错误，共 1 项失败、19 项错误。该轮不计为通过。
+- 重新运行 Maven verify 通过 211 项，失败、错误、跳过均为 0，含崩溃 8 项、数据库约束 14 项、后端基础集成 5 项。Spotless 通过。Bun 冻结安装无变化，构建、Vitest 8 项、Chrome 20 项通过。Vite 仍提示 589.97 kB 主包，Flyway 仍提示 PostgreSQL 19 高于其已验证版本 18。业务测试仅连接 agent_trust_test，无新迁移。
+- 最终 JAR 的四进程重启复验通过，标准付款 27 事件、42 条边。隔离 schema 旧版迁移保留 31 个事件。轮换脚本验证仅新公钥时拒绝、加入旧公钥后通过，并分别复验 ANCHOR_TRUNCATED 与 ANCHOR_TASK_MISSING。未启用真实模型。

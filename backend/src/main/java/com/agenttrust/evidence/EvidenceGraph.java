@@ -5,6 +5,7 @@ import static com.agenttrust.evidence.Evidence.*;
 import java.util.*;
 
 public final class EvidenceGraph {
+    public final UUID taskId;
     public final List<Evidence> timeline;
     public final List<Edge> edges;
     public final Map<UUID, Evidence> nodes = new LinkedHashMap<>();
@@ -13,6 +14,7 @@ public final class EvidenceGraph {
     public final Set<String> errors = new LinkedHashSet<>();
 
     public EvidenceGraph(UUID task, UUID current, List<Evidence> events, List<Edge> links) {
+        taskId = task;
         timeline = List.copyOf(events);
         edges = List.copyOf(links);
         if (events.size() > 1024 || links.size() > 4096) {
@@ -40,6 +42,7 @@ public final class EvidenceGraph {
 
     // A verified graph is topologically ordered. The prefix shares only immutable records.
     private EvidenceGraph(EvidenceGraph full, int count) {
+        taskId = full.taskId;
         timeline = List.copyOf(full.timeline.subList(0, count));
         for (var e : timeline) {
             nodes.put(e.id(), e);

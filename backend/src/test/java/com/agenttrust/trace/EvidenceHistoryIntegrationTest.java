@@ -41,6 +41,9 @@ class EvidenceHistoryIntegrationTest extends EvidenceTestSupport {
     PlatformKeys keys;
 
     @Autowired
+    com.agenttrust.evidence.HistoryAnchors anchors;
+
+    @Autowired
     EvidenceVerifier verifier;
 
     @ParameterizedTest
@@ -97,7 +100,7 @@ class EvidenceHistoryIntegrationTest extends EvidenceTestSupport {
         EvidenceRepository target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(evidence);
         var store = org.mockito.Mockito.spy(target);
         var signer = org.mockito.Mockito.spy(keys);
-        var validator = new EvidenceVerifier(signer);
+        var validator = new EvidenceVerifier(signer, anchors);
         var reader = new TraceService(
                 tasks,
                 authorizations,

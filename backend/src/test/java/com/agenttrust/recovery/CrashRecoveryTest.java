@@ -25,7 +25,7 @@ class CrashRecoveryTest {
         var owner = UUID.randomUUID().toString();
         run(work, point, owner, "crash", point.exitCode());
         run(work, point, owner, "inspect", 0);
-        if (point.payment()) run(work, point, owner, "retry", 0);
+        run(work, point, owner, "retry", 0);
     }
 
     private static void run(Path work, CrashPoint point, String owner, String mode, int expected) throws Exception {

@@ -6,6 +6,7 @@ import com.agenttrust.authorization.Proposal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.shared.Telemetry;
+import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
@@ -32,11 +33,14 @@ public class SchedulingService implements DomainService {
             "cai", "11:00-12:00");
 
     private final TaskWorkflow workflow;
+    private final ConfirmationRecovery recovery;
     private final CriticalGateway gateway;
     private final Telemetry telemetry;
 
-    public SchedulingService(TaskWorkflow workflow, CriticalGateway gateway, Telemetry telemetry) {
+    public SchedulingService(
+            TaskWorkflow workflow, ConfirmationRecovery recovery, CriticalGateway gateway, Telemetry telemetry) {
         this.workflow = workflow;
+        this.recovery = recovery;
         this.gateway = gateway;
         this.telemetry = telemetry;
     }
@@ -58,18 +62,23 @@ public class SchedulingService implements DomainService {
 
     @Transactional
     public CriticalGateway.Outcome confirm(UUID id, String user, int version, Scenario inputs) {
-        return confirm(
+        return recovery.run(
                 id,
                 user,
                 version,
-                inputs,
-                q -> new SchedulingAgents.Availability(
-                        q,
-                        switch (inputs) {
-                            case NO_COMMON_SLOT -> "09:00-18:00";
-                            case INVALID_CALENDAR -> "09:00-10:00,";
-                            default -> CALENDAR.getOrDefault(q.attendee(), "");
-                        }));
+                domainId(),
+                inputs.name(),
+                _ -> {},
+                confirmed -> simulate(
+                        confirmed,
+                        inputs,
+                        q -> new SchedulingAgents.Availability(
+                                q,
+                                switch (inputs) {
+                                    case NO_COMMON_SLOT -> "09:00-18:00";
+                                    case INVALID_CALENDAR -> "09:00-10:00,";
+                                    default -> CALENDAR.getOrDefault(q.attendee(), "");
+                                })));
     }
 
     @Transactional
@@ -79,7 +88,13 @@ public class SchedulingService implements DomainService {
             int version,
             Scenario inputs,
             Function<SchedulingAgents.Lookup, SchedulingAgents.Availability> calendar) {
-        var confirmed = workflow.confirm(id, user, version, SchedulingDomain.ID);
+        return simulate(workflow.confirm(id, user, version, SchedulingDomain.ID), inputs, calendar);
+    }
+
+    private CriticalGateway.Outcome simulate(
+            TaskWorkflow.Confirmed confirmed,
+            Scenario inputs,
+            Function<SchedulingAgents.Lookup, SchedulingAgents.Availability> calendar) {
         var auth = confirmed.authorization();
         var agents = new SchedulingAgents(confirmed.writer(), telemetry, 2000);
         var lookups = agents.lookup(auth, calendar);

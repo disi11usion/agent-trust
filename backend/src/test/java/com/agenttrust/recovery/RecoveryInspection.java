@@ -49,6 +49,14 @@ final class RecoveryInspection {
         var attempts = app.getBean(CallHistory.class).calls(task, owner);
         if (point == CrashPoint.AUTHORIZED) {
             assertThat(attempts).isEmpty();
+        } else if (point == ORDER_BEFORE_COMMIT) {
+            assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.INCOMPLETE);
+        } else if (point == ORDER_AFTER_COMMIT) {
+            assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.COMPLETED);
+            var events = traces.history(task, owner).events();
+            assertThat(events.getFirst().historyHash()).isEqualTo(hash);
+            payment(task, events.getLast().id(), false);
+            return;
         } else if (point.payment()) {
             assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.COMPLETED);
         } else {

@@ -84,6 +84,12 @@ public class TaskWorkflow {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Confirmed confirm(UUID id, String user, int version, String domainId) {
+        return confirm(id, user, version, domainId, _ -> {});
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Confirmed confirm(
+            UUID id, String user, int version, String domainId, java.util.function.Consumer<Intent> beforeGrant) {
         keys.requireSigner();
         Task task = tasks.lock(id, user);
         require(task.domainId().equals(domainId) && task.status() == TaskStatus.PENDING_CONFIRMATION && version == 1);
@@ -97,6 +103,7 @@ public class TaskWorkflow {
                 && user.equals(root.output().get("user")));
         Intent intent = domain.intent(task.originalRequest());
         require(tasks.fresh(root.occurredAt()) && authorizations.matchesIntent(id, version, intent));
+        beforeGrant.accept(intent);
         var grant = authorizations.authorize(task, version, intent);
         var writer = new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, initial);
         var authorization = writer.authorize(

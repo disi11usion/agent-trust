@@ -6,6 +6,7 @@ import java.nio.file.*;
 import java.security.*;
 import java.security.spec.*;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -38,7 +39,25 @@ public final class PlatformKeys {
                     factory.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(path.resolve("platform.pub"))));
         }
         keyId = Canonical.sha256(publicKey.getEncoded());
-        trusted = Map.of(keyId, publicKey);
+        var registry = new HashMap<String, PublicKey>();
+        registry.put(keyId, publicKey);
+        if (!directory.equals("ephemeral-test")) {
+            var archive = Path.of(directory, "trusted");
+            if (Files.exists(archive)) {
+                var factory = KeyFactory.getInstance("Ed25519");
+                try (var files = Files.newDirectoryStream(archive)) {
+                    for (var file : files) {
+                        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+                            throw new InvalidKeyException("Invalid archive entry");
+                        var old = factory.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(file)));
+                        var id = Canonical.sha256(old.getEncoded());
+                        if (!file.getFileName().toString().equals(id + ".pub") || registry.put(id, old) != null)
+                            throw new InvalidKeyException("Unpinned or duplicate verification key");
+                    }
+                }
+            }
+        }
+        trusted = Map.copyOf(registry);
         if (privateKey != null && !verify(keyId, "startup", sign("startup")))
             throw new InvalidKeyException("Key pair mismatch");
     }

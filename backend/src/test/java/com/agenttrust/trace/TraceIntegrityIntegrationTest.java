@@ -57,8 +57,14 @@ class TraceIntegrityIntegrationTest extends TraceTestSupport {
         var result = run(STANDARD);
         assertThatThrownBy(() -> traces.review(result.eventId(), "outsider"))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.confirm(result.taskId(), user, 1, STANDARD))
+        assertThatThrownBy(() -> service.confirm(result.taskId(), user, 2, STANDARD))
                 .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.confirm(result.taskId(), user, 1, WRONG_CHOICE))
+                .isInstanceOf(ResponseStatusException.class);
+        var replay = service.confirm(result.taskId(), user, 1, STANDARD);
+        assertThat(replay.replay()).isTrue();
+        assertThat(replay.eventId()).isEqualTo(result.eventId());
+        assertThat(ledger.orders(result.taskId())).hasSize(1);
     }
 
     @Test

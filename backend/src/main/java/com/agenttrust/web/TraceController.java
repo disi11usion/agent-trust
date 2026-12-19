@@ -5,6 +5,7 @@ import static com.agenttrust.web.OwnerCookie.owner;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.Decision;
 import com.agenttrust.trace.CallHistory;
+import com.agenttrust.trace.HistoryWitness;
 import com.agenttrust.trace.TraceService;
 import java.util.List;
 import java.util.UUID;
@@ -17,9 +18,19 @@ class TraceController {
     private final TraceService traces;
     private final CallHistory calls;
 
-    TraceController(TraceService traces, CallHistory calls) {
+    private final HistoryWitness witness;
+
+    TraceController(TraceService traces, CallHistory calls, HistoryWitness witness) {
+        this.witness = witness;
         this.traces = traces;
         this.calls = calls;
+    }
+
+    record Checkpoint(String line) {}
+
+    @GetMapping("/tasks/{id}/checkpoint")
+    Checkpoint checkpoint(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
+        return new Checkpoint(witness.checkpoint(id, owner(token)).line());
     }
 
     @GetMapping("/tasks/{id}/calls")

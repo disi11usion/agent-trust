@@ -17,3 +17,10 @@
 |9|[已受理但未完成](16-call-starts.md)，CallJournal、CallHistory|区分逻辑调用键与尝试 ID，核对独立提交和只读状态|
 
 08～11 是 5fa9218 的研究档案，保留当时实验思路，当前编译和演示入口以上表为准。
+
+- [17 · 确认与重试](17-confirmation-recovery.md)
+- [18 · 历史长度与锁等待](18-history-cost.md)
+- [19 · 历史下界与换钥](19-history-anchors.md)
+- [20 · 模型能否改变硬拒绝](20-model-boundary.md)
+- [21 · 增量验签](21-incremental-verification.md)
+- [22 · 独立发布与回退](22-automatic-anchors.md)
