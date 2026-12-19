@@ -48,6 +48,18 @@ public class TaskRepository {
                 """).param("user", user).query(TaskSummary.class).list();
     }
 
+    public List<UUID> inventory() {
+        return jdbc.sql("""
+                SELECT id FROM tasks ORDER BY id
+                """).query(UUID.class).list();
+    }
+
+    public Optional<Task> anchoredTask(UUID id) {
+        return jdbc.sql("""
+                SELECT id,user_id,original_request,status,domain_id FROM tasks WHERE id=:id
+                """).param("id", id).query(Task.class).optional();
+    }
+
     public Task owned(UUID task, String user) {
         return jdbc.sql("""
                 SELECT id,user_id,original_request,status,domain_id FROM tasks WHERE id=:task AND user_id=:user
@@ -57,6 +69,19 @@ public class TaskRepository {
                 .query(Task.class)
                 .optional()
                 .orElseThrow(this::missing);
+    }
+
+    public Task tryRecoveryLock(UUID task, String user) {
+        owned(task, user);
+        return jdbc.sql("""
+                SELECT id,user_id,original_request,status,domain_id FROM tasks
+                WHERE id=:task AND user_id=:user FOR UPDATE SKIP LOCKED
+                """)
+                .param("task", task)
+                .param("user", user)
+                .query(Task.class)
+                .optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "IN_FLIGHT"));
     }
 
     public Task lock(UUID task, String user) {

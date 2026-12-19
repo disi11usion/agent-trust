@@ -1,65 +1,18 @@
 """Exercise independent JVMs against only the project test database."""
 import http.cookiejar
-import json
 import os
-from pathlib import Path
-import socket
-import subprocess
 import tempfile
-import time
 import urllib.error
 import urllib.request
-from contextlib import contextmanager
+from functools import partial
 
 from restart_fixture import generate_keys, migration_schema, public_keys
+from restart_server import backend, request, service as start_server
 
-os.chdir(Path(__file__).resolve().parents[1] / "backend")
-jar = next(Path("target").glob("agent-trust-*.jar"))
-client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-
-
-def request(path, body=None, browser=client):
-    data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"})
-    with browser.open(req, timeout=8) as response:
-        return json.load(response)
-
-
-@contextmanager
-def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False):
-    global base
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    base = f"http://127.0.0.1:{port}"
-    with open("target/restart-test.log", "a") as log:
-        process = subprocess.Popen([
-            "java", "-jar", str(artifact), f"--agenttrust.telemetry.enabled={str(telemetry).lower()}",
-            f"--agenttrust.telemetry.sample-rate={rate}", f"--server.port={port}", f"--agenttrust.keys={directory}",
-            f"--agenttrust.verify-only={str(verify_only).lower()}",
-            f"--spring.flyway.enabled={str(not verify_only).lower()}",
-            f"--spring.datasource.hikari.read-only={str(verify_only).lower()}",
-            "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test" + schema_query
-        ], stdout=log, stderr=subprocess.STDOUT)
-        try:
-            for _ in range(150):
-                if process.poll() is not None:
-                    raise RuntimeError("Startup failed. See target/restart-test.log")
-                try:
-                    if request("/actuator/health")["status"] == "UP":
-                        break
-                except urllib.error.URLError:
-                    time.sleep(.2)
-            else:
-                raise TimeoutError("Service unavailable")
-            yield process.pid
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                process.wait(timeout=15)
-
+os.chdir(backend)
 legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
 with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as keys:
+    service = partial(start_server, schema_query=schema_query)
     generate_keys(keys)
     if legacy:
         with service(keys, artifact=legacy):
@@ -93,6 +46,8 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         payment = request(f"/api/events/{event}/execute", {})
         assert request(calls_path) == calls
         assert payment["receipt"] and not payment["replay"]
+        advice = request(f"/api/events/{event}/analysis", {})
+        assert advice["suggestion"] == {"focus": "LINEAGE", "status": "SUGGESTED"}
         history = request(f"/api/tasks/{task}/graph")
         review = request(f"/api/events/{event}/trace-report")
         assert review["execution"]["resource"] == payment["receipt"]
@@ -128,6 +83,9 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
             exceptions.append((report_path, check, path + "/graph", request(path + "/graph")))
     with service(keys) as second:
         assert first != second
+        recovered = request(f"/api/tasks/{task}/recover", {"version": 1, "inputs": "STANDARD"})
+        assert recovered == dict(order, replay=True)
+        assert request(f"/api/tasks/{task}/graph") == history
         rebuilt = request(f"/api/events/{event}/reconstruct", {})
         assert rebuilt == review
         assert rebuilt["execution"]["status"] == "COMMITTED"
@@ -175,6 +133,12 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
     # The last process receives no signing key and must reconstruct from persisted evidence alone.
     with service(public_keys(keys), verify_only=True) as fourth:
         assert fourth != third
+        try:
+            request(f"/api/events/{event}/analysis", {})
+        except urllib.error.HTTPError as error:
+            assert error.code == 403
+        else:
+            raise AssertionError("Read-only server accepted analysis")
         assert request(calls_path) == calls
         assert request(f"/api/tasks/{waiting}/calls") == versions
         print("Signed call starts verified across approval versions and public-key-only restart")

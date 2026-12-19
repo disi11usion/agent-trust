@@ -14,6 +14,7 @@
 - Flyway 版本迁移只追加，禁止修改已应用脚本。主键、组合外键、唯一约束和 CHECK 保护数据。金额以最小单位存 BIGINT，时间用 timestamptz。复杂查询给出索引理由和真实执行计划。
 - 前端开始前核对 HeroUI v3 官方文档，使用 React 19、TypeScript、Vite、Bun、Tailwind v4、@xyflow/react、TanStack Query、React Router 和 Lucide。中文桌面控制台必须展示后端真实结果。
 - LLM、工具和外部文本均不可信。默认本地 Mock。真实模型用结构化 DTO、超时、业务校验与降级，独立存储分析，不能授予权限或覆盖硬拒绝。严禁在数据库事务内等待模型。
+- 保证代码结构规范工整，在关键函数、代码、文件上合理加入注释，代码文件最好不超过200行，保证可读性。
 
 ## 项目设计技能
 

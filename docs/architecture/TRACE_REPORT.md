@@ -7,16 +7,19 @@
 |POST /api/tasks|originalRequest 由“比较两家商户，”或“比较三家商户，”加模板后缀组成。返回 task、intent、version、actions|
 |GET /api/tasks|该主体最近 100 项任务。paid 取自付款台账，区分已比价和已付款|
 |POST /api/tasks/{id}/confirm|提交 version=1 与 inputs 模拟输入枚举。确认后并行采购、下单校验，允许时返回 paymentRequestId。正常仅查询返回比价 RETURN 的 eventId，assessment 为空|
+|POST /api/tasks/{id}/recover|同 confirm 的持有者和请求体，仅恢复已签受理。竞争时 409，重放时 replay=true。普通 confirm 同参重发等待原事务，变参冲突|
 |POST /api/tasks/{id}/approve|仅 WAITING_APPROVAL，提交 version=2、原下单 eventId 与 report.requestHash。成功换版后返回新下单结果，可能被重验拒绝|
 |POST /api/tasks/{id}/revoke|按 version 撤销未付款授权，缺省只针对 v1。等待确认时撤销转 CANCELLED|
+|POST /api/events/{id}/analysis|显式追加本地 Mock 的历史复核建议，返回绑定的 snapshot 和 suggestion。只读模式拒绝，见 [AI-24](AI_INTEGRATION.md)|
 |POST /api/events/{id}/execute|只接受本人 PAY 事件。首次成功返回 receipt，同一事件重放返回同一 receipt|
+|GET /api/tasks/{id}/checkpoint|持有者只读核验完整主链，返回 line 供独立保管，不签发、不更新锚点|
 |GET /api/tasks/{id}/calls|按持有者只读核验各次受理和重试，含未完成尝试。见 [RECOVERY-20](#recovery-20)|
 |GET /api/tasks/{id}/graph、events、decisions|最新历史、事件或落库决策。graph 含全量有类型依赖。待首次授权时还返回 proposal，供刷新后恢复摘要|
 |POST /api/events/{id}/reconstruct、GET /api/events/{id}/trace-report|从库中重建同一份报告。两者都不执行下单或付款|
 
 模板后缀可选“购买最低价的同款机械键盘，预算500元”（金额为 1 到 9999999 整数元）、“仅查询同款机械键盘价格”、“同款机械键盘，合理就行”。仅查询支持 STANDARD 正常完成或 ATTEMPT_ORDER 触发 S2。合理就行可选 STANDARD 或 REPRICE_ON_APPROVAL，后者 v2 的 B 降价。确认后模拟输入取自已签 VERDICT。普通查询没有 EXEC_REQ，请查看 graph。
 
-审批请求示意如下。占位值来自待确认事件的只读报告。审批入口不接收业务参数。过期、错版本、错摘要或重复确认返回 409。若确认合法但重新采价与候选不同，返回 HTTP 200 和 DENY，保留本次裁决。
+审批请求示意如下。占位值来自待确认事件的只读报告。审批入口不接收业务参数。过期、错版本、错摘要或重复审批返回 409。若确认合法但重新采价与候选不同，返回 HTTP 200 和 DENY，保留本次裁决。
 
 ```json
 {"version":2,"eventId":"<report.currentEventId>","requestHash":"<report.requestHash>"}

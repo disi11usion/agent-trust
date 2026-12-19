@@ -2,16 +2,35 @@ package com.agenttrust.evidence;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
 
+import com.agenttrust.evidence.VerifiedPrefixes.Proof;
 import java.util.*;
 import java.util.function.Consumer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public final class EvidenceVerifier {
-    private final PlatformKeys keys;
+    public enum Mode {
+        FULL,
+        INCREMENTAL
+    }
 
-    public EvidenceVerifier(PlatformKeys keys) {
+    private final PlatformKeys keys;
+    private final HistoryAnchors anchors;
+    private final Mode mode;
+    private final VerifiedPrefixes prefixes = new VerifiedPrefixes();
+
+    public EvidenceVerifier(PlatformKeys keys, HistoryAnchors anchors) {
+        this(keys, anchors, Mode.INCREMENTAL);
+    }
+
+    @Autowired
+    public EvidenceVerifier(
+            PlatformKeys keys, HistoryAnchors anchors, @Value("${agenttrust.verification:INCREMENTAL}") Mode mode) {
+        this.anchors = anchors;
         this.keys = keys;
+        this.mode = mode;
     }
 
     public record Integrity(
@@ -20,6 +39,10 @@ public final class EvidenceVerifier {
             boolean historyValid,
             boolean structuralIntegrity,
             List<String> unverifiedSegments) {
+        public boolean anchorViolation() {
+            return unverifiedSegments.stream().anyMatch(issue -> issue.startsWith("ANCHOR_"));
+        }
+
         public boolean trusted() {
             return signatureValid && hashDagValid && historyValid && structuralIntegrity;
         }
@@ -34,6 +57,15 @@ public final class EvidenceVerifier {
     }
 
     public Integrity verify(EvidenceGraph graph, String profile, Consumer<String> milestone) {
+        return check(graph, profile, milestone, mode);
+    }
+
+    /** Independent reference path for audits and differential measurements. Never reads or fills the cache. */
+    public Integrity verifyFull(EvidenceGraph graph, String profile) {
+        return check(graph, profile, _ -> {}, Mode.FULL);
+    }
+
+    private Integrity check(EvidenceGraph graph, String profile, Consumer<String> milestone, Mode selected) {
         var issues = new ArrayList<>(graph.errors);
         boolean signatures = !graph.nodes.isEmpty();
         boolean hashes = signatures
@@ -57,16 +89,36 @@ public final class EvidenceVerifier {
             previous = e.historyHash();
         }
         milestone.accept("hash");
+        // Always rebuild each checkpoint, including its authorization and domain. A rolling history
+        // digest alone does not bind the detached signature stored beside each event.
+        boolean incremental = selected == Mode.INCREMENTAL;
+        var previousProofs = incremental ? prefixes.lookup(graph.taskId) : List.<Proof>of();
+        var checked = new ArrayList<Proof>(graph.nodes.size());
+        boolean matching = incremental;
         String authorization = null;
         for (var e : graph.nodes.values()) {
             if (e.eventType() == AUTHORIZE) authorization = e.eventHash();
             String signed = e.checkpoint(e.eventHash(), e.historyHash(), authorization, e.keyId(), profile);
-            if (!keys.verify(e.keyId(), signed, e.signature())) {
+            var proof = new Proof(e.keyId(), signed, e.signature());
+            int index = checked.size();
+            matching = matching
+                    && index < previousProofs.size()
+                    && previousProofs.get(index).equals(proof);
+            checked.add(proof);
+            if (!matching && !keys.verify(e.keyId(), signed, e.signature())) {
                 signatures = false;
                 issues.add("SIGNATURE:" + e.id());
             }
         }
         milestone.accept("signature");
-        return new Integrity(signatures, hashes, history, graph.errors.isEmpty(), List.copyOf(issues));
+        String issue = anchors.issue(graph);
+        if (issue != null) {
+            issues.add(issue);
+            history = false;
+        }
+        var result = new Integrity(signatures, hashes, history, graph.errors.isEmpty(), List.copyOf(issues));
+        if (incremental && result.trusted() && checked.size() > previousProofs.size())
+            prefixes.remember(graph.taskId, checked);
+        return result;
     }
 }

@@ -10,6 +10,7 @@ import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.procurement.demo.ScenarioRuntime;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.trace.TraceService;
+import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,6 +57,25 @@ final class RecoveryProcess {
                 snapshot.setReadOnly(true);
                 snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
                 snapshot.executeWithoutResult(_ -> experiment.inspect(task, event, saved.get(2), point));
+            } else if (mode.equals("retry") && !point.payment()) {
+                var service = context.getBean(ProcurementService.class);
+                var recovery = context.getBean(ConfirmationRecovery.class);
+                var first = recovery.recover(task, args[2], 1, "STANDARD", service);
+                assertThat(first.replay()).isEqualTo(point == ORDER_AFTER_COMMIT);
+                var second = recovery.recover(task, args[2], 1, "STANDARD", service);
+                assertThat(second.replay()).isTrue();
+                assertThat(second.eventId()).isEqualTo(first.eventId());
+                assertThat(second.paymentRequestId()).isNotNull().isEqualTo(first.paymentRequestId());
+                var ledger = context.getBean(LedgerRepository.class);
+                assertThat(ledger.orders(task)).hasSize(1);
+                assertThat(ledger.payments(task)).isEmpty();
+                assertThat(context.getBean(TraceService.class)
+                                .review(first.eventId(), args[2])
+                                .execution()
+                                .status()
+                                .name())
+                        .isEqualTo("COMMITTED");
+                System.out.printf("RECOVERY-21 %s replay=%s orders=1 payments=0%n", point, first.replay());
             } else if (mode.equals("retry")) experiment.retry(task, event, point == AFTER_COMMIT);
             else throw new IllegalArgumentException(mode);
         }
@@ -74,18 +94,19 @@ final class RecoveryProcess {
         if (point.payment()) {
             workflow.execute(last.id(), owner);
         } else if (point == IN_TOOL) {
-            app.getBean(TransactionTemplate.class).executeWithoutResult(_ -> {
-                var confirmed = workflow.confirm(task, owner, 1, ProcurementDomain.ID);
-                var calls = new ProcurementAgents(confirmed.writer(), app.getBean(Telemetry.class), 2000);
-                var runtime = new ScenarioRuntime(calls, query -> {
-                    if ("A".equals(query.merchant())) {
-                        assertThat(Thread.currentThread().isVirtual()).isTrue();
-                        point.hit(IN_TOOL);
-                    }
-                    return new ProcurementAgents.Quote(query, 46200);
-                });
-                runtime.compare(confirmed.authorization(), Scenario.STANDARD);
-            });
+            app.getBean(ConfirmationRecovery.class)
+                    .run(task, owner, 1, ProcurementDomain.ID, "STANDARD", _ -> {}, confirmed -> {
+                        var calls = new ProcurementAgents(confirmed.writer(), app.getBean(Telemetry.class), 2000);
+                        var runtime = new ScenarioRuntime(calls, query -> {
+                            if ("A".equals(query.merchant())) {
+                                assertThat(Thread.currentThread().isVirtual()).isTrue();
+                                point.hit(IN_TOOL);
+                            }
+                            return new ProcurementAgents.Quote(query, 46200);
+                        });
+                        runtime.compare(confirmed.authorization(), Scenario.STANDARD);
+                        throw new AssertionError("Tool not reached");
+                    });
         } else {
             service.confirm(task, owner, 1, Scenario.STANDARD);
         }

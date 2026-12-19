@@ -206,3 +206,11 @@ ORDER BY t.created_at DESC LIMIT 100;
 [V7](../../backend/src/main/resources/db/migration/V7__signed_call_starts.sql) 追加 call_starts。主键 (task_id, attempt_id) 保证一次尝试只记一条，唯一键 (task_id, start_event_id) 防止重用受理事件。组合外键 (task_id, root_event_id) 指向同任务 execution_events。受信写入器指定 ROOT，读端验签时再核对根身份与摘要。主事务中的授权、委托、起点和终结事件都可能回滚，不能作为独立写入的外键目标。详见 [ADR 0011](../adr/0011-signed-call-starts.md)。
 
 [查询](../../backend/src/main/java/com/agenttrust/evidence/CallStartRepository.java) 以 task_id 过滤后按 started_at、attempt_id 排序。两个唯一索引均以 task_id 开头，保留小结果集内存排序。2026-12-18 在 PostgreSQL 19 的 agent_trust_test 选取 18 次尝试的任务，运行 EXPLAIN (ANALYZE, BUFFERS)。实际为 call_starts_task_id_start_event_id_key Bitmap Index Scan → Bitmap Heap Scan（2 个堆块）→ quicksort（32 kB），18 行，shared hit=10，执行 0.028 ms。单次热缓存查询，不含主链读取、验签和 HTTP。暂未增加单独的排序索引。
+
+## V8 确认恢复
+
+confirmation_runs 每个任务仅一行，主键支持按 task_id 查找和条件更新。组合外键约束 ROOT、结果目标与可空的后续申请均属于同一任务。CHECK 使结果签名和目标同时存在或同时缺失。受理签名与完成签名使用不同规范编码域。V7 旧记录保持原样，不回填无法证明的场景。详见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
+
+## V9 分析建议
+
+review_advice 按独立 UUID 追加，组合外键指向同任务目标事件，记录前缀摘要、LOCAL_MOCK、状态、复核标签和数据库时间。任务与事件组合索引支持查找该目标的记录。约束拒绝未注册的来源和标签。分析没有反向外键进入裁决或执行链，不充当签名证据。

@@ -20,7 +20,12 @@ public final class CallJournal implements AutoCloseable {
     private final CallStartRepository independent;
     private final CallStartRepository local;
 
-    public CallJournal(DataSourceProperties properties, CallStartRepository local) {
+    private final ConfirmationRepository confirmations;
+    private final ConfirmationRepository independentConfirmations;
+
+    public CallJournal(
+            DataSourceProperties properties, CallStartRepository local, ConfirmationRepository confirmations) {
+        this.confirmations = confirmations;
         this.local = local;
         pool = properties
                 .initializeDataSourceBuilder()
@@ -34,10 +39,19 @@ public final class CallJournal implements AutoCloseable {
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setTimeout(5);
         independent = new CallStartRepository(JdbcClient.create(pool));
+        independentConfirmations = new ConfirmationRepository(JdbcClient.create(pool));
     }
 
     void createdRoot(UUID root) {
         TransactionSynchronizationManager.bindSynchronizedResource(new PendingRoot(root), Boolean.TRUE);
+    }
+
+    public void claim(ConfirmationRepository.Run run) {
+        if (TransactionSynchronizationManager.hasResource(new PendingRoot(run.rootEventId()))) {
+            confirmations.claim(run);
+            return;
+        }
+        transaction.executeWithoutResult(_ -> independentConfirmations.claim(run));
     }
 
     void record(CallStart start) {

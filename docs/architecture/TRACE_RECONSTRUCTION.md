@@ -39,3 +39,7 @@ flowchart TD
 令 V、E 为读取规模，B 为载荷字节量。建邻接表和结构检查平均 O(V+E)，最长路径按 eventNo 动态规划。ArrayDeque 出队后按事件 UUID 去重，公共父节点最多展开一次，反向遍历 O(Va+Ea)，差集扫描 O(V)。同名 Agent 的不同尝试有不同事件 ID。字段路径按事件 ID 与字段名索引，字段集合固定。商户最多三家，认证后才解释采购数据。参与者用 TreeSet，O(V log A)，A 为角色数。额外开销有依赖和字段键排序、报价 ID 排序、SHA-256 随编码长度增长、V 次签名验证，以及 SQL、JSON 解码。总空间 O(V+E+B)。失败回退可多验一次前缀。
 
 普通成功 review 按源码计 10 条应用 SELECT，含归属、任务、事件、边、决策、订单、付款、当前有效性、授权行、意图匹配。EvidenceHistoryIntegrationTest.historicalReviewLoadsAndVerifiesEachRecordOnce 对真实库读取方法和验签次数做断言，没有在驱动层抓全部 SQL。旧有裁决路径读取两遍事件与边，验证前缀和全历史，打开任务还另有诊断。现在无自动诊断，读取图日志和按需重建是两个独立请求。
+
+## VERIFY-25 增量验签
+
+上文 V 次签名验证对应冷读与全量模式。默认每次仍计算 V 个检查点摘要，若逐项匹配的前缀长度为 K，则实际执行 V−K 次 Ed25519 验签。缓存位于 EvidenceVerifier 实例内，模式可用 `--agenttrust.verification=FULL` 切回全量。历史目标即使处于已验证前缀内也要核对完整后缀。回退只恢复历史报告，无法使未通过对账的请求获准执行。见 [ADR 0017](../adr/0017-incremental-verification.md)。

@@ -23,11 +23,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The only path to a side effect. It reconstructs the request from signed evidence, rules on it, records a signed
- * verdict and, when allowed, hands the request to the task's domain {@link Executor}. The gateway knows the
- * lifecycle (inline or follow-up, replay, staleness, revocation, live grant) but not what is written.
- */
+/** Reconstructs signed requests, enforces the grant and delegates allowed effects to the domain executor. */
 @Component
 public class CriticalGateway {
     private static final Logger log = LoggerFactory.getLogger(CriticalGateway.class);
@@ -94,6 +90,8 @@ public class CriticalGateway {
         var snapshot = telemetry.observe(
                 "agenttrust.trace.reconstruct", () -> traces.snapshot(task, eventId, target.eventNo()));
         var report = snapshot.report();
+        // A rolled-back database must not receive a fresh decision for an old pending request.
+        require(!report.integrity().anchorViolation());
         var request = report.current();
         require(request != null
                 && request.eventType() == EXEC_REQ

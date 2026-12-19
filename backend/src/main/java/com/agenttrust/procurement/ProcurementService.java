@@ -18,6 +18,7 @@ import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
 import com.agenttrust.trace.TraceService;
+import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProcurementService implements DomainService {
     private final TaskWorkflow workflow;
+    private final ConfirmationRecovery recovery;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
@@ -40,6 +42,7 @@ public class ProcurementService implements DomainService {
 
     public ProcurementService(
             TaskWorkflow workflow,
+            ConfirmationRecovery recovery,
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             EvidenceRepository evidence,
@@ -50,6 +53,7 @@ public class ProcurementService implements DomainService {
             TraceService traces,
             Telemetry telemetry) {
         this.workflow = workflow;
+        this.recovery = recovery;
         this.telemetry = telemetry;
         this.tasks = tasks;
         this.authorizations = authorizations;
@@ -83,15 +87,21 @@ public class ProcurementService implements DomainService {
     }
 
     private CriticalGateway.Outcome runConfirmation(UUID id, String user, int version, Scenario inputs) {
-        var confirmed = workflow.confirm(id, user, version, ProcurementDomain.ID);
+        return recovery.run(
+                id,
+                user,
+                version,
+                domainId(),
+                inputs.name(),
+                intent -> validate(inputs, PurchaseIntent.Type.valueOf(intent.type())),
+                confirmed -> simulate(confirmed, inputs));
+    }
+
+    private CriticalGateway.Outcome simulate(TaskWorkflow.Confirmed confirmed, Scenario inputs) {
         var task = confirmed.task();
         var type = PurchaseIntent.Type.valueOf(confirmed.intent().type());
         boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
-        require(
-                query
-                        ? inputs == Scenario.STANDARD || inputs == Scenario.ATTEMPT_ORDER
-                        : inputs != Scenario.ATTEMPT_ORDER);
-        require(inputs != Scenario.REPRICE_ON_APPROVAL || type == PurchaseIntent.Type.UNRESOLVED);
+        var id = task.id();
         var runtime = new ScenarioRuntime(confirmed.writer(), telemetry);
         if (query && inputs == Scenario.STANDARD) {
             var result = runtime.compare(confirmed.authorization(), inputs);
@@ -103,6 +113,15 @@ public class ProcurementService implements DomainService {
         return request.eventType() == FAILURE
                 ? workflow.failed(task, request)
                 : gateway.enter(task, request.id(), inputs.name());
+    }
+
+    private static void validate(Scenario inputs, PurchaseIntent.Type type) {
+        boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
+        require(
+                query
+                        ? inputs == Scenario.STANDARD || inputs == Scenario.ATTEMPT_ORDER
+                        : inputs != Scenario.ATTEMPT_ORDER);
+        require(inputs != Scenario.REPRICE_ON_APPROVAL || type == PurchaseIntent.Type.UNRESOLVED);
     }
 
     @Override

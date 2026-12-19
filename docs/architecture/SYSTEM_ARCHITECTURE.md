@@ -56,3 +56,19 @@ flowchart TD
 执行路径与授权表已在 [ADR 0008](../adr/0008-domain-neutral-gateway.md) 中领域中立化。仍偏向采购的地方：Outcome 的字段名和历史列表的“已付款”标记沿用采购含义。
 
 前端 app 中的 useWorkbench 负责查询和命令，useTraceSelection 负责报告匹配和定位。lib/graph.ts 投影事件并布局，features/setup 管理表单，features/trace 展示调用图、时间线及证据核对。见[模块边界](../adr/0012-module-boundaries.md)。
+
+## RECOVERY-21 确认恢复
+
+[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。普通确认会等待任务锁。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
+
+## PERF-22 重建成本
+
+[实测矩阵](../testing/TEST_STRATEGY.md#perf-22)区分目标前缀和完整历史。锁内全历史验签会放大同任务排队时间。暂保留完整验证，见 [ADR 0014](../adr/0014-reconstruction-cost.md)。
+
+## 独立核验和分析
+
+[TRUST-23](TRUST_MODEL.md#trust-23--可选历史下界) 由 HistoryWitness 在启动时核对独立清单，EvidenceVerifier 在重建时检查历史下界。可选[分析模块](AI_INTEGRATION.md)只依赖完成后的只读报告，单独保存建议。核心模块和网关不依赖分析模块。
+
+## Phase 6
+
+[增量验签](TRACE_RECONSTRUCTION.md#verify-25-增量验签)仅在 EvidenceVerifier 内复用成功的签名校验，TraceReport 和网关仍读取本次数据库快照。[锚点维护](ANCHOR_PUBLISHER.md)使用同一 JAR 的非 Web 启动方式。AnchorPublisher 取得文件锁后调用 HistoryWitness.inspect，事务内全量验签，事务结束后 AnchorJournal 发布。服务进程不写锚点。
