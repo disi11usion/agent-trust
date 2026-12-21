@@ -6,6 +6,14 @@
 
 [三分钟演示](docs/DEMO_GUIDE.md) · [系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [领域插件](docs/architecture/ACTION_DOMAIN.md) · [报告契约](docs/architecture/TRACE_REPORT.md) · [信任边界](docs/architecture/TRUST_MODEL.md) · [源码学习路线](docs/learning/README.md) · [实测记录](docs/testing/TEST_STRATEGY.md)
 
+## 公开演示
+
+[在线工作台](https://agenttrust.qifanwu.me/) · [正常比价](https://agenttrust.qifanwu.me/#standard) · [错选高价](https://agenttrust.qifanwu.me/#wrong) · [遗漏报价](https://agenttrust.qifanwu.me/#omission)
+
+[部署与回滚手册](docs/deployment/DEMO.md) · [隔离设计](docs/adr/0019-public-demo.md) · [本机演练](docs/learning/23-public-demo.md)
+
+专用 demo 配置支持同源 HTTPS 工作台、完整 Java 后端、独立 PostgreSQL 19 和每分钟过期清理。只输入模拟资料，按任务创建时间保留约 24 小时。静态展示页仅提供案例预选，实际结果由运行后的 TraceReport 给出。开发模式仍只用于本机。
+
 ## 追溯工作台
 
 新建任务时，修改商户数量或参会人，右侧的调用链预览随配置更新。点选节点可查看角色职责。预览只展示预期流程，不写入证据。确认运行后，从「核验结果」「参数来源」「事件详情」检查后端报告。历史列表超过三条时可按请求或任务编号搜索。
