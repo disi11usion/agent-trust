@@ -1,0 +1,19 @@
+# Only the reverse proxy can reach the demo container.
+server:
+  address: 127.0.0.1
+  forward-headers-strategy: none
+  tomcat:
+    threads:
+      max: 32
+    max-connections: 128
+    connection-timeout: 10s
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/${DEMO_DATABASE}
+    username: demo_app
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+agenttrust:
+  keys: /keys
+  demo-origin: ${DEMO_ORIGIN}

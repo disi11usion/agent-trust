@@ -1,5 +1,7 @@
 # 从付款申请逆向读源码
 
+公开演示复验见 [23 · 从公开案例到可信重建](23-public-demo.md)。
+
 建议先读[从确认意图到公钥复验](TRUSTED_TRACE_END_TO_END.md)，再按下表逐段调试。
 
 先按[演示指南](../DEMO_GUIDE.md)创建一次正常任务和一次 OMIT_B。固定观察同一申请的事件号、签名、决策输入与后续结果，再切换场景。类按功能分包，见[包结构](../architecture/SYSTEM_ARCHITECTURE.md#包结构)，[测试](../../backend/src/test/java/com/agenttrust/trace)提供反例。

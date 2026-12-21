@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -30,9 +31,15 @@ class TaskController {
     private final TaskWorkflow workflow;
     private final ConfirmationRecovery recovery;
     private final TaskRepository tasks;
+    private final boolean demo;
 
     TaskController(
-            List<DomainService> installed, TaskWorkflow workflow, ConfirmationRecovery recovery, TaskRepository tasks) {
+            List<DomainService> installed,
+            TaskWorkflow workflow,
+            ConfirmationRecovery recovery,
+            TaskRepository tasks,
+            Environment environment) {
+        this.demo = environment.matchesProfiles("demo");
         for (var service : installed) services.put(service.domainId(), service);
         this.workflow = workflow;
         this.recovery = recovery;
@@ -56,7 +63,7 @@ class TaskController {
             HttpServletResponse response) {
         String domain = input.domain() == null ? ProcurementDomain.ID : input.domain();
         if (!services.containsKey(domain)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown domain");
-        return workflow.submit(owner(OwnerCookie.ensure(token, response)), input.originalRequest(), domain);
+        return workflow.submit(owner(OwnerCookie.ensure(token, response, demo)), input.originalRequest(), domain);
     }
 
     @GetMapping("/tasks")

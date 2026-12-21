@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTraceSelection } from "./useTraceSelection";
 import type { TraceAction } from "../features/trace/TraceToolbar";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -11,9 +11,27 @@ import {
 import { api } from "../lib/api";
 import { defaultDraft, requestText } from "../features/setup/draft";
 
+// A public example can only preselect a scenario. Authorization still requires a click.
+function exampleScenario() {
+  if (import.meta.env.MODE !== "demo") return undefined;
+  switch (window.location.hash) {
+    case "#standard":
+      return "STANDARD";
+    case "#wrong":
+      return "WRONG_CHOICE";
+    case "#omission":
+      return "OMIT_B";
+  }
+}
+
 export function useWorkbench() {
+  const [example, setExample] = useState(exampleScenario);
+  useEffect(() => {
+    if (example)
+      window.history.replaceState(null, "", window.location.pathname);
+  }, [example]);
   const [active, setActive] = useState<string>();
-  const [creating, create] = useState(false);
+  const [creating, create] = useState(!!example);
   const [scenario, setScenario] = useState("STANDARD");
   const [draft, setDraft] = useState(defaultDraft);
   const tasks = useQuery({
@@ -42,7 +60,15 @@ export function useWorkbench() {
         });
         await tasks.refetch({ throwOnError: true });
         setActive(proposal.task.id);
-        setScenario("STANDARD");
+        setScenario(
+          example &&
+            draft.domain === defaultDraft.domain &&
+            draft.mode === defaultDraft.mode &&
+            draft.count === "三"
+            ? example
+            : "STANDARD",
+        );
+        setExample(undefined);
         create(false);
         reset();
         return;
@@ -79,6 +105,7 @@ export function useWorkbench() {
   const error = operation.error ?? tasks.error ?? graph.error;
   const pending = task?.status === "PENDING_CONFIRMATION";
   function navigate(id?: string) {
+    setExample(undefined);
     if (id) setActive(id);
     setScenario("STANDARD");
     create(!id);
