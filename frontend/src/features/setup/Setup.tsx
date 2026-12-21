@@ -123,11 +123,13 @@ export function Setup({
             </form>
             <p className="privacy">
               <LockKeyhole size={14} />
-              {task
-                ? meeting
-                  ? "仅模拟执行，不会写入真实日历。"
-                  : "仅模拟执行，不会产生真实扣款。"
-                : "授权确认后，智能体才会在本地模拟执行。"}
+              {import.meta.env.MODE === "demo"
+                ? "仅模拟执行，请勿输入真实信息。任务创建 24 小时后自动清理。"
+                : task
+                  ? meeting
+                    ? "仅模拟执行，不会写入真实日历。"
+                    : "仅模拟执行，不会产生真实扣款。"
+                  : "授权确认后，智能体才会在本地模拟执行。"}
             </p>
           </section>
           <FlowPreview
