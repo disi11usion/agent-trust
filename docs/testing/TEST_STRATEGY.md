@@ -1,5 +1,23 @@
 # 可信采集与重建验收记录
 
+## OPS-34
+
+2026-12-21，核对 Lightsail 规则，SSH 仅放行当前出口的单个 IPv4 地址，网页端口 80、443 保持原规则。更换后用固定的主机公钥验证两次独立 SSH 登录。云端 app.jar、compose.yaml、Caddyfile 和 domain.py 的 SHA-256 与本机既有发布文件一致。对外域名 HTTPS 返回 200，证书验证通过。未重新部署容器，未将私钥或个人出口地址写入版本库。
+
+## OPS-33
+
+2026-12-20，Namecheap 两台权威服务器及 Google、Cloudflare、Quad9 的 A 记录均指向工作台固定 IP。通过公共 DoH 严格校验证书，首页和匿名 API 返回 200。域名 HTTP 308、旧 IP 页面 302、管理入口 404。无效编号的只读重建请求在新 Origin 下进入参数校验并返回 400，旧 Origin 返回 403。没有写入线上任务。首次检查时本机解析器仍缓存 NXDOMAIN，临时 Chrome 指定已核实的 A 记录，1440 和 390 像素下工作台及流程预览均可见。
+
+## DEPLOY-27
+
+2026-12-20，[复现步骤](../deployment/DEMO.md)。本机 Java 25、PostgreSQL 19，Maven 214 项，失败、错误、跳过均为零，Spotless 通过。跨四个 JVM 重建和仅公钥复验通过。Bun 冻结锁文件安装、两种构建、Prettier、Vitest 8 项、Chrome 20 项通过。Flyway 提示只验证至 PostgreSQL 18，Vite 提示主要脚本超过 500 kB。
+
+- Docker 隔离测试栈只连接 agent_trust_test。HTTPS 校验、跨来源 403、过大请求 413、越权读取和执行 404、重复模拟付款、错选拒绝、预订、重启后重建、伪造地址头仍返回 429 均通过。将测试采购和排期任务回拨至 25 小时前后完整删除，未过期任务仍可核验。
+- 8 个工作线程读取同一份报告 24 次，最后一次本机演练 HTTPS 中位数 51.7 ms。仅为本机样本，不代表云上延迟或吞吐。演练备份解密后恢复至独立无网络容器，160 个事件和 160 个签名，密钥文件逐字节一致。未模拟整机故障。
+- V10 查询 `SELECT id FROM tasks WHERE created_at < now() - interval '24 hours' ORDER BY created_at,id LIMIT 100 FOR UPDATE SKIP LOCKED`。真实 EXPLAIN (ANALYZE, BUFFERS) 在小表使用顺序扫描；在演练事务中追加 10000 行、按分钟分散创建时间并 ANALYZE 后为 `Limit → LockRows → Index Scan using tasks_expiry_idx`，100 行，shared hit=104，执行 0.046 ms，已回滚。时间和 ID 组合支持有界顺序取数。
+- 首次浏览器检查误把最新待付款申请预期为已允许下单。修正为先核对付款尚未执行，再选下单申请重建。1440、390、320 像素键盘进入三个案例分别得到 ALLOW、DENY、DENY，没有自动付款。格式检查的换行问题经 Prettier 修正后复验。
+- 公网首次 ACME 订单等待授权，Caddy 自动重试成功。独立客户端校验受信 IP 证书、HTTP 308、HTTPS 200、匿名任务列表为空、Actuator 404，Chrome 在 1440、390 像素验证首页和预览。线上没有写入业务测试任务。远端 CI、全网线路、长期压测和自动续期未验证。
+
 ## REFACTOR-21
 
 2026-12-18，PostgreSQL 19，业务测试仅连接 agent_trust_test。复现命令从项目根目录开始。

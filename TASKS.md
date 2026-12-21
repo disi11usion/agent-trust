@@ -1,5 +1,15 @@
 # 可信采集与重建任务
 
+## Phase 7 · 个人作品演示
+
+2026-12-21，OPS-34 · .me 注册局已委派至 Cloudflare，工作台保持 DNS Only。更换 SSH 单一出口白名单后，使用专用密钥和严格主机公钥校验登录成功。三个容器健康，后端健康状态为 UP，外部 HTTPS 返回 200。独立静态展示页仍未发布。
+
+2026-12-20，DEPLOY-27、SECURITY-28、DATA-29、PERF-30、DEMO-31 完成本地演练。OPS-32 已发布到悉尼单机固定 IPv4，完成公网 HTTPS 和只读复核。OPS-33 已切换至 [agenttrust.qifanwu.me](https://agenttrust.qifanwu.me/)，旧 IP 跳转至 HTTPS 域名。Cloudflare 静态发布、长期告警和自动异地备份未启用。原有开发配置与签名验证保留。
+
+- DEPLOY-27 / OPS-32 · [运行手册](docs/deployment/DEMO.md)覆盖分包、首次启动、IP 证书、加密备份、恢复与回退。CI 仅增加隔离演练，未触发远端构建。
+- SECURITY-28 / DATA-29 · 限制写入来源、请求大小和频率，专用角色清理过期任务。V10 追加索引。见 [ADR 0019](docs/adr/0019-public-demo.md)。
+- PERF-30 / DEMO-31 · 8 个并发读者、三个静态入口、双主题及移动端，详见[本机实测](docs/testing/TEST_STRATEGY.md#deploy-27)和[学习资料](docs/learning/23-public-demo.md)。公网容量和证书实际续期尚未验证。
+
 ## Phase 6 · 增量验签与锚点维护
 
 [本轮总验收](docs/testing/TEST_STRATEGY.md#trust-26)通过 Maven 211 项、Vitest 8 项和 Chrome 20 项。未修改数据库结构、前端或模型接入。

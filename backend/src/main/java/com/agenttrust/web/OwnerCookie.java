@@ -23,7 +23,7 @@ final class OwnerCookie {
     }
 
     /** Returns the existing token, or issues a new one on the response. */
-    static String ensure(String token, HttpServletResponse response) {
+    static String ensure(String token, HttpServletResponse response, boolean demo) {
         if (token != null) return token;
         String issued = HexFormat.of().formatHex(new SecureRandom().generateSeed(32));
         response.addHeader(
@@ -31,8 +31,9 @@ final class OwnerCookie {
                 ResponseCookie.from(NAME, issued)
                         .path("/api")
                         .httpOnly(true)
+                        .secure(demo)
                         .sameSite("Strict")
-                        .maxAge(Duration.ofDays(7))
+                        .maxAge(Duration.ofDays(demo ? 1 : 7))
                         .build()
                         .toString());
         return issued;

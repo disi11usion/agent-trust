@@ -1,0 +1,48 @@
+@font-face {
+  font-family: Figtree;
+  src: url("fonts/figtree/latin.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+* { box-sizing: border-box; }
+body {
+  max-width: 1140px;
+  margin: auto;
+  padding: 36px clamp(20px, 5vw, 60px);
+  font: 16px/1.65 var(--font-body);
+  color: var(--foreground);
+  background: var(--background);
+}
+header { display: flex; align-items: center; gap: 10px; font-size: 23px; font-weight: 750; }
+h1 { margin: clamp(42px, 7vh, 80px) 0 18px; font-size: clamp(24px, 5.2vw, 60px); line-height: 1.22; }
+h1 span { color: var(--accent); font-size: 1.18em; }
+p, h2 { margin: 0; }
+main > p { font-size: clamp(16px, 1.8vw, 20px); color: var(--muted); }
+section { margin: 42px 0 24px; background: var(--surface); border-radius: var(--panel-radius); overflow: hidden; }
+.head, article {
+  display: grid;
+  grid-template-columns: 15% 16% 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 22px 28px;
+  border-top: 1px solid var(--border);
+}
+.head { background: var(--nav-current); padding-block: 12px; border: none; }
+.head, footer, article p { font-size: 15px; color: var(--muted); }
+h2 { font-size: 18px; }
+strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+b { display: block; color: var(--danger); font-size: 16px; }
+article:first-of-type b { color: var(--success); }
+a { padding: 10px 18px; border-radius: var(--radius); color: var(--accent); background: var(--tint); font-weight: 600; text-decoration: none; }
+a:hover, a:focus-visible { background: var(--accent); color: var(--accent-foreground); }
+@media (max-width: 760px) {
+  body { padding-block: 24px; }
+  .head { display: none; }
+  section { margin-top: 26px; }
+  article { padding: 18px; grid-template-columns: 1fr auto; }
+  article:first-of-type { border: none; }
+  strong { font-size: 20px; }
+  strong::before { content: "B 报价 "; font-size: 14px; font-weight: 400; color: var(--muted); }
+  article p, a { grid-column: 1/-1; }
+  a { text-align: center; }
+}

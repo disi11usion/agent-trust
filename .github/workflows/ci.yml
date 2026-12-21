@@ -76,6 +76,24 @@ jobs:
           google-chrome --version
           bun run test:e2e
 
+      - name: Rehearse the local HTTPS stack without publishing
+        run: |
+          (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
+          sh deploy/prepare.sh rehearsal
+          sh deploy/package.sh
+          docker compose --env-file deploy/private/rehearsal/runtime.env -p agent-trust-rehearsal -f deploy/compose.yaml up -d --wait --wait-timeout 120
+          python3 deploy/rehearse.py
+          bash deploy/check-backup.sh
+          (cd frontend && node check-demo.mjs)
+          python3 deploy/bundle.py
+
+      - name: Remove the isolated rehearsal stack
+        if: always()
+        run: |
+          if [ -f deploy/private/rehearsal/runtime.env ]; then
+            docker compose --env-file deploy/private/rehearsal/runtime.env -p agent-trust-rehearsal -f deploy/compose.yaml down -v
+          fi
+
       - name: Remove the disposable database
         if: always()
         run: docker rm -fv agent-trust-ci || true
