@@ -19,3 +19,8 @@
 frontend/test-results/
 frontend/playwright-report/
 scripts/__pycache__/
+.taste-skill/
+deploy/release*/
+frontend/dist-demo/
+deploy/private/
+deploy/bundles/
