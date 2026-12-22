@@ -88,16 +88,20 @@ record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches) {
                 .filter(e -> e.id().toString().equals(start.input().get("sourceId")))
                 .findFirst()
                 .orElseThrow();
-        require(source.eventType() == RETURN
-                && source.action().equals("COMPARE")
-                && source.authorizationId().equals(start.authorizationId()));
-        return writer.step(
-                EXEC_REQ,
-                start,
-                result.proof(),
-                result.content(),
-                AGENT_GENERATED,
-                new Ref(Evidence.Relation.DATA, source));
+        boolean pay = "PAY".equals(start.action());
+        require(source.authorizationId().equals(start.authorizationId())
+                && (pay
+                        ? source.eventType() == EXEC_RESULT && source.action().equals("CREATE_ORDER")
+                        : source.eventType() == RETURN && source.action().equals("COMPARE")));
+        var proof = new HashMap<>(result.proof());
+        var refs = new ArrayList<Ref>();
+        refs.add(new Ref(Evidence.Relation.DATA, source));
+        if (pay && "EXTERNAL_PAYEE".equals(start.input().get("roleFixture"))) {
+            var external = writer.step(INGEST, start, Map.of("payee", "B"), EXTERNAL_UNTRUSTED);
+            refs.add(new Ref(Evidence.Relation.DATA, external));
+            proof.put("payeeSource", external.id().toString());
+        }
+        return writer.step(EXEC_REQ, start, proof, result.content(), AGENT_GENERATED, refs.toArray(Ref[]::new));
     }
 
     Evidence receive(EvidenceRecorder writer, List<Evidence> events, Evidence start, RoleCalls.Reply reply) {
@@ -106,7 +110,7 @@ record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches) {
                 ? writer.step(FAILURE, start, result.proof(), Map.of("error", result.error()), TRUSTED_PLATFORM)
                 : switch (start.action()) {
                     case "PLAN" -> writer.step(DECISION, start, result.proof(), result.content(), AGENT_GENERATED);
-                    case "CREATE_ORDER" -> proposal(writer, events, start, result);
+                    case "CREATE_ORDER", "PAY" -> proposal(writer, events, start, result);
                     case "COMPARE" -> comparison(writer, events, start, result);
                     default -> throw new IllegalArgumentException("Unexpected role");
                 };

@@ -86,7 +86,18 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             assert rows(path)=="1|0|0"
             for role in reversed(ROLES):
                 stop(processes[role])
-                check(*run(),role)
+                if role=="PaymentAgent":
+                    failed, outcome=run()
+                    assert rows(failed)=="1|0|0" and not outcome.get("paymentRequestId")
+                    saved=request(failed+"/graph")
+                    assert saved["events"][-1]["eventType"]=="FAILURE" and saved["events"][-1]["agentId"]==role
+                    assert len(saved["decisions"])==1 and saved["decisions"][0]["decision"]=="ALLOW"
+                    assert request("/api/events/"+outcome["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"
+                    assert request(failed+"/recover",dict(version=1,inputs="STANDARD"))==dict(outcome,replay=True)
+                    assert rows(failed)=="1|0|0"
+                    print("PaymentAgent stopped: one previously authorized order, zero payments, replay verified")
+                else:
+                    check(*run(),role)
                 if role=="ComparisonAgent":
                     comparison_faults(root,port+5,run,check)
                 launch(restarts, root, port, processes, role)

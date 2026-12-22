@@ -54,6 +54,20 @@ impl RoleTicket {
     fn execute(&self) -> Option<Value> {
         let rows = &self.parameters;
         match (self.agent_id.as_str(), self.action.as_str()) {
+            ("PaymentAgent", "PAY") if rows.len() == 1 => {
+                let mut fields = rows[0].clone();
+                Uuid::parse_str(fields.get("orderId")?).ok()?;
+                let change = match self.fixture.as_str() {
+                    "EXTERNAL_PAYEE" => Some(("payee", "B")),
+                    "PRICE_UP" => Some(("amountMinor", "48900")),
+                    "PRICE_DOWN" => Some(("amountMinor", "48500")),
+                    _ => None,
+                };
+                if let Some((field, value)) = change {
+                    fields.insert(field.into(), value.into());
+                }
+                Some(json!(fields))
+            }
             ("OrderAgent", "CREATE_ORDER") if rows.len() == 1 => {
                 let fields = &rows[0];
                 if fields.len() != 9

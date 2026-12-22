@@ -125,6 +125,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             | "ComparisonAgent"
             | "PlannerAgent"
             | "OrderAgent"
+            | "PaymentAgent"
     ) {
         return Err("invalid role".into());
     }

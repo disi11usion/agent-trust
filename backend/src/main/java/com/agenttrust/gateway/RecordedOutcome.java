@@ -46,6 +46,18 @@ public record RecordedOutcome(
         return read(task, graph, event, run.followUp());
     }
 
+    /** Reconcile a committed inline action before publishing a separately received follow-up request. */
+    public CriticalGateway.Outcome committedInline(Task task, UUID id, UUID followUp) {
+        var graph = verified(task, id);
+        var event = graph.nodes.get(id);
+        require(task.status() == TaskStatus.AUTHORIZED
+                && event.eventType() == EXEC_REQ
+                && domains.of(task).executor().stage(event.action()) == Executor.Stage.INLINE);
+        var original = read(task, graph, event, followUp);
+        require(original.assessment().decision() == Verdict.ALLOW);
+        return new CriticalGateway.Outcome(task.id(), id, original.assessment(), followUp, original.receipt(), false);
+    }
+
     private EvidenceGraph verified(Task task, UUID id) {
         var graph = new EvidenceGraph(
                 task.id(), id, evidence.events(task.id(), Long.MAX_VALUE), evidence.edges(task.id(), Long.MAX_VALUE));

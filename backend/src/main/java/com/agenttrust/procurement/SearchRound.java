@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 record SearchRound(
         DispatchRepository dispatches,
         ProcurementRoles roles,
+        PaymentProposal payments,
         SearchTransport transport,
         TaskWorkflow workflow,
         TaskRepository tasks,
@@ -171,6 +172,7 @@ record SearchRound(
             Evidence start,
             com.agenttrust.remote.RoleCalls.Reply reply) {
         var result = roles.receive(writer, events, start, reply);
+        if (start.action().equals("PAY")) return payments.complete(task, events, result);
         if (result.eventType() == DECISION)
             return initial(
                     writer,
@@ -195,7 +197,7 @@ record SearchRound(
             ProcurementAgents agents,
             Evidence result) {
         if (result.eventType() == FAILURE) return new Done(workflow.failed(task, result));
-        if (result.eventType() == EXEC_REQ) return new Done(gateway.enter(task, result.id(), scenario.name()));
+        if (result.eventType() == EXEC_REQ) return payments.order(task, result, owner, scenario);
         if (PurchaseIntent.parse(task.originalRequest()).type() != PurchaseIntent.Type.SEARCH_PRODUCT
                 || scenario == Scenario.ATTEMPT_ORDER) {
             if (transport.enabled()) return roles.order(writer, owner, result, scenario);

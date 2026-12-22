@@ -75,17 +75,29 @@ public class CriticalGateway {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Outcome enter(Task task, UUID eventId, String inputs) {
-        return rule(task, eventId, Executor.Stage.INLINE, Objects.requireNonNull(inputs));
+        return rule(task, eventId, Executor.Stage.INLINE, Objects.requireNonNull(inputs), null);
+    }
+
+    /** Admit the next read-only proposal before committing the allowed inline effect. Never wait here. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Outcome enterAndDispatch(
+            Task task, UUID eventId, String inputs, java.util.function.BiConsumer<EvidenceRecorder, Evidence> enqueue) {
+        return rule(task, eventId, Executor.Stage.INLINE, inputs, Objects.requireNonNull(enqueue));
     }
 
     /** Rules on a pending follow-up request the user triggered, such as a payment. Replays a committed one. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Outcome execute(Task task, UUID eventId) {
         if (task.status() == TaskStatus.COMPLETED) return recorded.payment(task, eventId);
-        return rule(task, eventId, Executor.Stage.FOLLOW_UP, null);
+        return rule(task, eventId, Executor.Stage.FOLLOW_UP, null, null);
     }
 
-    private Outcome rule(Task task, UUID eventId, Executor.Stage stage, String inputs) {
+    private Outcome rule(
+            Task task,
+            UUID eventId,
+            Executor.Stage stage,
+            String inputs,
+            java.util.function.BiConsumer<EvidenceRecorder, Evidence> enqueue) {
         var domain = domains.of(task);
         var executor = domain.executor();
         var target = tasks.target(eventId, task.userId());
@@ -150,6 +162,12 @@ public class CriticalGateway {
         var result = writer.gateway(EXEC_RESULT, verdict, values);
         if (stage == Executor.Stage.FOLLOW_UP) {
             tasks.transition(task, TaskStatus.COMPLETED);
+            return new Outcome(task.id(), eventId, assessment, null, resource, false);
+        }
+        if (enqueue != null) {
+            require(task.status() == TaskStatus.AUTHORIZED);
+            enqueue.accept(writer, result);
+            tasks.transition(task, TaskStatus.AUTHORIZED);
             return new Outcome(task.id(), eventId, assessment, null, resource, false);
         }
         var next = executor.next(writer, result, inputs);
