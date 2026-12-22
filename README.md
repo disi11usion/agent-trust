@@ -135,7 +135,7 @@ python3 scripts/restart-test.py
 
 ### 影响过项目思路
 
-早期实验借鉴过这四篇，逐篇对照见[研究映射](docs/architecture/RESEARCH_MAPPING.md)。
+早期实验借鉴了以下四篇论文。
 
 - [Prefix Executability](https://arxiv.org/abs/2610.40444)：检查调用序列的每个前缀，而不只看最终成功。
 - [Task Success Is Not Enough](https://arxiv.org/abs/2610.34167)：关注任务完成之外的越权副作用。

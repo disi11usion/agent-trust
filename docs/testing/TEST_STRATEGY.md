@@ -38,7 +38,7 @@ git ls-files backend/src frontend/src frontend/e2e frontend/*.config.ts scripts 
 
 - Maven 160 项通过，失败、错误、跳过均为 0，Spotless 通过。保留原支付并发和六处进程崩溃断言。四进程重启通过，标准付款 27 事件、42 条边。额外使用本机旧构建 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py`，隔离 schema 内的旧图 31 个事件保持一致。
 - 前端首次类型检查发现将页面分支条件移入 Hook 后，TypeScript 无法确认任务存在。改为仅在已选择且无需确认的任务上构造工具栏参数。复跑格式、构建、Vitest 8 项、Chrome 20 项均通过，覆盖浅色和石墨、窄屏、键盘、错配响应及付款重建。手机场景使用 Chrome 模拟。Vite 仍提示主包 589.97 kB 超过 500 kB。
-- 比较 a4acafe 及重构后的自有样式。按入口顺序展开本地导入，忽略空白并合并拆开的相邻同条件媒体查询后，规则序列一致。文件范围和模块对照见[结构审查](../architecture/REVIEW.md#refactor-21)。
+- 比较 a4acafe 及重构后的自有样式。按入口顺序展开本地导入，忽略空白并合并拆开的相邻同条件媒体查询后，规则序列一致。拆分原则见 [ADR 0012](../adr/0012-module-boundaries.md)。
 
 ## RECOVERY-20
 

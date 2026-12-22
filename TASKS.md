@@ -22,7 +22,7 @@
 
 ## Phase 8 · 可信证据采集与决策溯源第一批
 
-2026-12-22 完成并已上线。当天从外部检查，[在线工作台](https://agenttrust.qifanwu.me/)已包含本批界面，首页和匿名 API 返回 200。未登录服务器核对 V11 迁移和部署记录。详见[交接与复现](docs/PHASE8.md)和[实测](docs/testing/TEST_STRATEGY.md#phase-8)。
+2026-12-22 完成并已上线。当天从外部检查，[在线工作台](https://agenttrust.qifanwu.me/)已包含本批界面，首页和匿名 API 返回 200。未登录服务器核对 V11 迁移和部署记录。详见[复现命令与实测](docs/testing/TEST_STRATEGY.md#phase-8)。
 
 |编号|可验证结果|决策|
 |---|---|---|
@@ -76,7 +76,7 @@
 
 ## REFACTOR-21 · 按职责拆分与关键步骤注释
 
-2026-12-18 完成。基线 dev a4acafe。项目自有代码中超过 200 行的文件从 26 个降至 0 个。采集、验签、历史授权、业务判断、工作台交互和测试按职责拆分，保留已有协议和事务边界。Maven 160 项、四进程复验、旧版迁移、Vitest 8 项和 Chrome 20 项通过。[模块对照](docs/architecture/REVIEW.md#refactor-21) · [验收记录](docs/testing/TEST_STRATEGY.md#refactor-21) · [ADR 0012](docs/adr/0012-module-boundaries.md)
+2026-12-18 完成。基线 dev a4acafe。项目自有代码中超过 200 行的文件从 26 个降至 0 个。采集、验签、历史授权、业务判断、工作台交互和测试按职责拆分，保留已有协议和事务边界。Maven 160 项、四进程复验、旧版迁移、Vitest 8 项和 Chrome 20 项通过。[验收记录](docs/testing/TEST_STRATEGY.md#refactor-21) · [ADR 0012](docs/adr/0012-module-boundaries.md)
 
 ## Phase 5 · 崩溃与恢复
 
@@ -92,7 +92,7 @@
 
 ## REFACTOR-18 · 工作台与证据核验拆分
 
-2026-12-18 完成。统一按任务和目标事件核对报告，修正排期场景说明。拆分工作台、样式、排期字段来源与集成测试。PostgreSQL 19 上 Maven 144 项、四进程重建、Vitest 8 项及 Chrome 20 项通过。[审查结果](docs/architecture/REVIEW.md#refactor-18) · [复现记录](docs/testing/TEST_STRATEGY.md#refactor-18)
+2026-12-18 完成。统一按任务和目标事件核对报告，修正排期场景说明。拆分工作台、样式、排期字段来源与集成测试。PostgreSQL 19 上 Maven 144 项、四进程重建、Vitest 8 项及 Chrome 20 项通过。[复现记录](docs/testing/TEST_STRATEGY.md#refactor-18)
 
 ## UI-17 · 蓝白浅色主题与状态色
 
@@ -125,7 +125,7 @@
 
 |编号|交付与验收|状态|
 |---|---|---|
-|FOCUS-01|[审查矩阵](docs/architecture/REVIEW.md)、依赖梳理、基线|完成|
+|FOCUS-01|代码审查、依赖梳理、基线|完成|
 |FOCUS-02|撤下评分与诊断 API，迁移恢复与台账安全断言|完成|
 |COLLECT-03|调用边界、版本化输入、工具失败、隔离与旧签名|完成|
 |RECON-04|统一快照、采购检查分离、字段多跳与前缀隔离|完成|

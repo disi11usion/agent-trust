@@ -75,4 +75,4 @@ flowchart TD
 
 ## Phase 8 · 查询与执行分工
 
-两领域通过 TracedInvocations 调度只读 Mock，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[流程图](../PHASE8.md)
+两领域通过 TracedInvocations 调度只读 Mock，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[报告与审计接口](TRACE_REPORT.md)

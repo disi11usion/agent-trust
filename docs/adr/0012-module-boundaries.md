@@ -12,4 +12,4 @@
 
 ## 影响
 
-文件数增加，跨职责调试需要跳转。通过[模块对照](../architecture/REVIEW.md#refactor-21)和[源码路线](../learning/README.md)定位。保留原有对外契约、签名编码、数据库结构与依赖。没有新增按行数阻断提交的检查。
+文件数增加，跨职责调试需要跳转。通过[包结构](../architecture/SYSTEM_ARCHITECTURE.md#包结构)和[源码路线](../learning/README.md)定位。保留原有对外契约、签名编码、数据库结构与依赖。没有新增按行数阻断提交的检查。

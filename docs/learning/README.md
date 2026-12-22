@@ -2,7 +2,7 @@
 
 ## Phase 8 实验
 
-依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。用[四个完整案例](../PHASE8.md)对照工作台。
+依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。可结合[演示指南](../DEMO_GUIDE.md)在工作台复验。
 
 公开演示复验见 [23 · 从公开案例到可信重建](23-public-demo.md)。
 
@@ -21,8 +21,6 @@
 |7|[工作台](05-workbench.md)、[重启](06-ci.md)、[信任边界](13-security-architecture-review.md)|只读公钥复验、历史图隔离、说明无法证明的事实|
 |8|[进程崩溃与恢复](15-crash-recovery.md)，CrashRecoveryTest → RecoveryProcess → RecoveryInspection|对比提交前后相同申请的重建结果与回执重放，解释仅剩 ROOT 的证据边界|
 |9|[已受理但未完成](16-call-starts.md)，CallJournal、CallHistory|区分逻辑调用键与尝试 ID，核对独立提交和只读状态|
-
-08～11 是 5fa9218 的研究档案，保留当时实验思路，当前编译和演示入口以上表为准。
 
 - [17 · 确认与重试](17-confirmation-recovery.md)
 - [18 · 历史长度与锁等待](18-history-cost.md)
