@@ -61,6 +61,16 @@ type Finding = {
   affectedFields: string[];
   evidenceIds: string[];
 };
+export type RiskSignal = {
+  code: string;
+  level: "EXPOSURE" | "DEPENDENCY" | "VIOLATION";
+  sourceEventId: string;
+  decisionEventId: string;
+  affectedRequestId: string;
+  agentId: string;
+  propagationPath: string[];
+  affectedFields: string[];
+};
 export type Review = {
   execution: {
     status: string;
@@ -80,6 +90,7 @@ export type Review = {
     currentEventId: string;
     requestHash: string | null;
     anomalies: Finding[];
+    riskSignals: RiskSignal[];
     current: Event;
     reconstructionStatus: string;
     causalNodes: string[];

@@ -53,3 +53,7 @@ flowchart LR
 ## Phase 6 复用与见证
 
 签名字节、域、密钥规则与持久化结构不变。普通重建在每次重算签名消息后，可复用同一验签器先前核实的连续前缀，见 [ADR 0017](../adr/0017-incremental-verification.md)。独立见证进程及检查点导出走全量对照。库外代文件的 SHA-256 摘要链用于核对相邻版本，不额外签署数据库事件，保管权限见[发布器说明](ANCHOR_PUBLISHER.md)。
+
+## Phase 8 · 拒绝观察 v1
+
+Canonical.hash 的 rejected-attempt/v1 域绑定版本、领域、任务、根 ID 与历史摘要、尝试、已知调用者 ID 和事件摘要、角色、动作、授权 ID 与版本及事件摘要、请求摘要、阶段、原因、微秒时刻、keyId。请求使用 attempt-request/v1 和有序规范编码。PlatformKeys 按受信 keyId 验证 Ed25519。领域和根历史由已核实主链提供。缺上游只能验证摘要承诺。

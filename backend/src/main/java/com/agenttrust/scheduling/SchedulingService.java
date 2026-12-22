@@ -5,12 +5,12 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import com.agenttrust.authorization.Proposal;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.runtime.QueryTool;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
-import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,12 +25,6 @@ public class SchedulingService implements DomainService {
         INVALID_CALENDAR,
         LATE_SLOT
     }
-
-    /** Deterministic demo calendars. Unknown attendees are free all day. */
-    static final Map<String, String> CALENDAR = Map.of(
-            "ann", "09:00-10:00,13:00-14:00",
-            "bob", "09:30-11:00",
-            "cai", "11:00-12:00");
 
     private final TaskWorkflow workflow;
     private final ConfirmationRecovery recovery;
@@ -69,16 +63,7 @@ public class SchedulingService implements DomainService {
                 domainId(),
                 inputs.name(),
                 _ -> {},
-                confirmed -> simulate(
-                        confirmed,
-                        inputs,
-                        q -> new SchedulingAgents.Availability(
-                                q,
-                                switch (inputs) {
-                                    case NO_COMMON_SLOT -> "09:00-18:00";
-                                    case INVALID_CALENDAR -> "09:00-10:00,";
-                                    default -> CALENDAR.getOrDefault(q.attendee(), "");
-                                })));
+                confirmed -> simulate(confirmed, inputs, new MockCalendar(inputs)));
     }
 
     @Transactional
@@ -87,14 +72,14 @@ public class SchedulingService implements DomainService {
             String user,
             int version,
             Scenario inputs,
-            Function<SchedulingAgents.Lookup, SchedulingAgents.Availability> calendar) {
+            QueryTool<SchedulingAgents.Lookup, SchedulingAgents.Availability> calendar) {
         return simulate(workflow.confirm(id, user, version, SchedulingDomain.ID), inputs, calendar);
     }
 
     private CriticalGateway.Outcome simulate(
             TaskWorkflow.Confirmed confirmed,
             Scenario inputs,
-            Function<SchedulingAgents.Lookup, SchedulingAgents.Availability> calendar) {
+            QueryTool<SchedulingAgents.Lookup, SchedulingAgents.Availability> calendar) {
         var auth = confirmed.authorization();
         var agents = new SchedulingAgents(confirmed.writer(), telemetry, 2000);
         var lookups = agents.lookup(auth, calendar);

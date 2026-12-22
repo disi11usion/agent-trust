@@ -33,7 +33,10 @@ public class CallHistory {
             Instant startedAt,
             Status status,
             UUID terminalEventId,
-            Evidence.Kind terminalKind) {}
+            Evidence.Kind terminalKind,
+            String toolName,
+            String requestDigest,
+            String toolStatus) {}
 
     private final TaskRepository tasks;
     private final DomainRegistry domains;
@@ -61,16 +64,73 @@ public class CallHistory {
     public List<Attempt> calls(UUID id, String user) {
         var task = tasks.owned(id, user);
         var records = starts.starts(id);
-        if (records.isEmpty()) return List.of();
+
+        var graph = verifiedHistory(task);
+        return attempts(records, graph, graph.timeline.getFirst(), domains.of(task));
+    }
+
+    public record Rejection(
+            RejectedAttempt attempt,
+            String rejectionStage,
+            String signatureStatus,
+            String callerStatus,
+            String authorizationStatus) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<Rejection> rejections(UUID id, String user) {
+        var task = tasks.owned(id, user);
+        var rows = starts.rejections(id);
+        if (rows.isEmpty()) return List.of();
+        var graph = verifiedHistory(task);
+        var root = graph.timeline.getFirst();
+        var domain = domains.of(task);
+        var grants = new HashMap<UUID, Evidence>();
+        for (var event : graph.timeline) if (event.eventType() == AUTHORIZE) grants.put(event.authorizationId(), event);
+        var results = new ArrayList<Rejection>();
+        for (var row : rows) {
+            if (!row.verified(root, domain.id(), keys)) throw new JournalConflict("INVALID_REJECTION_SIGNATURE");
+            var caller = row.callerEventId() == null ? null : graph.nodes.get(row.callerEventId());
+            var grant = grants.get(row.authorizationId());
+            if (caller != null && !caller.eventHash().equals(row.callerEventHash())
+                    || grant != null
+                            && (!grant.eventHash().equals(row.authorizationDigest())
+                                    || !grant.authorizationVersion().equals(row.authorizationVersion())))
+                throw invalid();
+            results.add(new Rejection(
+                    row,
+                    RejectedAttempt.STAGE,
+                    "VERIFIED",
+                    caller == null ? "UNKNOWN" : "VERIFIED",
+                    grant == null ? "UNKNOWN" : "VERIFIED"));
+        }
+        return List.copyOf(results);
+    }
+
+    private EvidenceGraph verifiedHistory(com.agenttrust.task.Task task) {
+        var id = task.id();
         var events = store.events(id, Long.MAX_VALUE);
         if (events.isEmpty()) throw invalid();
         var root = events.getFirst();
         var graph = new EvidenceGraph(id, root.id(), events, store.edges(id, Long.MAX_VALUE));
         var domain = domains.of(task);
-        if (!verifier.verify(graph, domain.id()).trusted()
+        var integrity = verifier.verify(graph, domain.id());
+        if (integrity.signatureValid()
+                && integrity.historyValid()
+                && integrity.hashDagValid()
+                && graph.errors.stream().anyMatch(error -> error.startsWith("REUSED_CALL:")))
+            throw new JournalConflict("CONFLICTING_CALL_HISTORY");
+        if (!integrity.trusted()
                 || !task.userId().equals(root.output().get("user"))
                 || !task.originalRequest().equals(root.output().get("request"))) throw invalid();
 
+        return graph;
+    }
+
+    private List<Attempt> attempts(
+            List<CallStart> records, EvidenceGraph graph, Evidence root, com.agenttrust.domain.ActionDomain domain) {
+        var events = graph.timeline;
+        var scope = domain.evidenceProfile().toolScope();
+        ToolCoverage.checkStarts(events, records, scope);
         var terminals = new HashMap<UUID, Evidence>();
         for (var event : events) {
             var kind = event.eventType();
@@ -78,7 +138,7 @@ public class CallHistory {
                     || kind == FAILURE
                     || kind == EXEC_REQ
                     || kind == DECISION && domain.decisionEndsCall(event.action())) {
-                if (terminals.put(event.attemptId(), event) != null) throw invalid();
+                if (terminals.put(event.attemptId(), event) != null) throw new JournalConflict("CONFLICTING_TERMINALS");
             }
         }
         var attempts = new ArrayList<Attempt>();
@@ -101,7 +161,12 @@ public class CallHistory {
                     start.startedAt().toInstant(),
                     status,
                     terminal == null ? null : terminal.id(),
-                    terminal == null ? null : terminal.eventType()));
+                    terminal == null ? null : terminal.eventType(),
+                    scope.action().equals(start.action()) ? scope.name() : null,
+                    accepted == null ? null : accepted.input().get("requestDigest"),
+                    scope.action().equals(start.action())
+                            ? ToolCoverage.status(accepted, terminal, graph, scope)
+                            : null));
         }
         return List.copyOf(attempts);
     }

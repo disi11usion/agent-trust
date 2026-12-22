@@ -35,6 +35,17 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
             print("Legacy signed history verified unchanged", len(old_graph["events"]))
 
         task = request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
+        denied = request("/api/tasks", {"originalRequest": "比较三家商户，仅查询同款机械键盘价格"})["task"]["id"]
+        rejection_path = f"/api/tasks/{denied}/rejected-attempts"
+        request(f"/api/tasks/{denied}/confirm", {"version": 1, "inputs": "ATTEMPT_PAY"})
+        rejections = request(rejection_path)
+        assert len(rejections) == 1 and rejections[0]["attempt"]["reasonCode"] == "ACTION_OUTSIDE_AUTHORIZATION"
+        tied = request("/api/tasks", {"originalRequest": "比较三家商户，购买最低价的同款机械键盘，预算500元"})["task"]["id"]
+        candidate = request(f"/api/tasks/{tied}/confirm", {"version": 1, "inputs": "TIED_EXPOSURE"})
+        risk_path = f"/api/events/{candidate['paymentRequestId']}/trace-report"
+        risk = request(risk_path)
+        assert risk["report"]["riskSignals"][0]["level"] == "EXPOSURE"
+        assert risk["historicalAssessment"]["decision"] == "ALLOW"
         calls_path = f"/api/tasks/{task}/calls"
         assert request(calls_path) == []
         order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
@@ -94,7 +105,7 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         assert history == request(f"/api/tasks/{task}/graph")
         foreign = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"}, foreign)
-        for endpoint in (calls_path, f"/api/events/{event}/trace-report"):
+        for endpoint in (rejection_path, calls_path, f"/api/events/{event}/trace-report"):
             try:
                 request(endpoint, browser=foreign)
             except urllib.error.HTTPError as error:
@@ -133,6 +144,9 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
     # The last process receives no signing key and must reconstruct from persisted evidence alone.
     with service(public_keys(keys), verify_only=True) as fourth:
         assert fourth != third
+        assert request(rejection_path) == rejections
+        assert request(risk_path) == risk
+        print("Verified signed rejection and exposure path in public-only JVM")
         try:
             request(f"/api/events/{event}/analysis", {})
         except urllib.error.HTTPError as error:

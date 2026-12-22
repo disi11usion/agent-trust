@@ -44,7 +44,7 @@ class CalendarFailureIntegrationTest extends SchedulingTestSupport {
                 }
                 case "EMPTY" -> null;
                 case "MALFORMED" -> new SchedulingAgents.Availability(q, "09:00-10:00,");
-                default -> new SchedulingAgents.Availability(new SchedulingAgents.Lookup("cai"), "");
+                default -> new SchedulingAgents.Availability(new SchedulingAgents.Lookup(null, "cai"), "");
             };
         });
         assertThat(tasks.owned(task.id(), user).status()).isEqualTo(TaskStatus.FAILED);

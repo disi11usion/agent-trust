@@ -1,4 +1,6 @@
 import { ShieldCheck } from "lucide-react";
+import { TaskAudit } from "./TaskAudit";
+import { RiskSignals } from "./RiskSignals";
 import { Verdict } from "./Verdict";
 import { ParameterPaths } from "./ParameterPaths";
 import { EventDetail } from "./EventDetail";
@@ -10,6 +12,8 @@ import {
 } from "../../lib/model";
 
 export function Inspector({
+  taskId,
+  traceRisk,
   graph,
   field,
   trace,
@@ -17,6 +21,8 @@ export function Inspector({
   event,
   select,
 }: {
+  taskId: string;
+  traceRisk: (path: string[], id: string) => void;
   graph: Graph;
   field?: string;
   trace: (field: string) => void;
@@ -60,6 +66,8 @@ export function Inspector({
       )}
 
       {review && <Verdict review={review} byId={byId} select={select} />}
+      {review && <RiskSignals review={review} byId={byId} trace={traceRisk} />}
+      <TaskAudit taskId={taskId} />
       {r?.current && Object.keys(r.parameterPaths).length > 0 && (
         <ParameterPaths
           report={r}

@@ -1,5 +1,15 @@
 # 可信采集与重建任务
 
+## Phase 8 · 可信证据采集与决策溯源第一批
+
+本地实现，未发布。详见[交接与复现](docs/PHASE8.md)和[实测](docs/testing/TEST_STRATEGY.md#phase-8)。
+
+|编号|可验证结果|决策|
+|---|---|---|
+|COLLECT-36|已提交 ROOT 下越权 PAY 随业务回滚仍可验签，缺失的父事件标 UNKNOWN|[0021](docs/adr/0021-rejected-attempts.md)|
+|LINEAGE-37|同价接触提示与实际字段违规分离，后者继续由原规则拒绝|[0022](docs/adr/0022-decision-exposure.md)|
+|COLLECT-38|采购和排期共用派发边界，工具状态与独立受理记录配对|[0023](docs/adr/0023-query-boundary.md)|
+
 ## Phase 7 · 个人作品演示
 
 2026-12-21，OPS-34 · .me 注册局已委派至 Cloudflare，工作台保持 DNS Only。更换 SSH 单一出口白名单后，使用专用密钥和严格主机公钥校验登录成功。三个容器健康，后端健康状态为 UP，外部 HTTPS 返回 200。独立静态展示页仍未发布。

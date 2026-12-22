@@ -214,3 +214,7 @@ confirmation_runs 每个任务仅一行，主键支持按 task_id 查找和条�
 ## V9 分析建议
 
 review_advice 按独立 UUID 追加，组合外键指向同任务目标事件，记录前缀摘要、LOCAL_MOCK、状态、复核标签和数据库时间。任务与事件组合索引支持查找该目标的记录。约束拒绝未注册的来源和标签。分析没有反向外键进入裁决或执行链，不充当签名证据。
+
+## V11 · 独立拒绝
+
+[迁移](../../backend/src/main/resources/db/migration/V11__rejected_attempts.sql)为 rejected_attempts 增加组合主键 (task_id, attempt_id)。同一尝试无法插入两个结论。组合外键仅指向同任务 ROOT 所在事件，读时再核验根身份。调用者 ID 与摘要、授权三元组分别全有或全无。按任务查找使用主键左前缀，再按时间和尝试排序。正常流程没有拒绝写入。查询不做逐行关联，读者批量载入主图。DemoRetention 先删拒绝表再删事件。独立表无补录、更新或删除 API。

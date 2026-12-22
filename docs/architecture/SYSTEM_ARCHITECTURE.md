@@ -72,3 +72,7 @@ flowchart TD
 ## Phase 6
 
 [增量验签](TRACE_RECONSTRUCTION.md#verify-25-增量验签)仅在 EvidenceVerifier 内复用成功的签名校验，TraceReport 和网关仍读取本次数据库快照。[锚点维护](ANCHOR_PUBLISHER.md)使用同一 JAR 的非 Web 启动方式。AnchorPublisher 取得文件锁后调用 HistoryWitness.inspect，事务内全量验签，事务结束后 AnchorJournal 发布。服务进程不写锚点。
+
+## Phase 8 · 查询与执行分工
+
+两领域通过 TracedInvocations 调度只读 Mock，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[流程图](../PHASE8.md)

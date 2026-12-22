@@ -26,3 +26,7 @@ sequenceDiagram
 Java 25 虚拟线程不共享 JDBC 事务。工作线程只做本地目录查找，主线程写证据，未使用 ThreadLocal 承载授权。RETRY 分配新 attemptId，RETRY_OF 指向失败。重启后可从已提交的 EXEC_REQ 恢复和验证，无法从进程中断的未提交搜索栈继续。
 
 traceId、spanId 和 parentSpanId 仍可为空，技术遥测关闭不影响取证。未来可通过 HTTP、MCP 或 A2A 传递自定义提示 `Intent-Chain: root=T001,head=sha256:...,version=1`。它不是 W3C 标准。接收端仍要从可信存储解析归属、加载版本并验签。
+
+## Phase 8 · 受理与派发
+
+AgentTraceContext.from(start) 绑定任务、ROOT、开始事件、attemptId、委托、授权及版本、角色、事件摘要。后者含动作、工具和参数摘要。ToolScope 对照授权中的主体集合及固定字段。claimTool 消耗当前 writer 的一次性资格。日历同名不能取代上下文。编排线程按提交顺序采集，显式重试开启新尝试。[ADR 0023](../adr/0023-query-boundary.md)

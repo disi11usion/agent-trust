@@ -54,6 +54,14 @@ public final class CallJournal implements AutoCloseable {
         transaction.executeWithoutResult(_ -> independentConfirmations.claim(run));
     }
 
+    void record(RejectedAttempt rejection) {
+        if (TransactionSynchronizationManager.hasResource(new PendingRoot(rejection.rootEventId()))) {
+            local.append(rejection);
+            return;
+        }
+        transaction.executeWithoutResult(_ -> independent.append(rejection));
+    }
+
     void record(CallStart start) {
         // A caller composing submission and confirmation in one transaction has no durable task yet.
         // Its starts must share the lifetime of the ROOT, never wait on its own uncommitted FK.

@@ -33,6 +33,11 @@ class TraceController {
         return new Checkpoint(witness.checkpoint(id, owner(token)).line());
     }
 
+    @GetMapping("/tasks/{id}/rejected-attempts")
+    List<CallHistory.Rejection> rejections(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
+        return calls.rejections(id, owner(token));
+    }
+
     @GetMapping("/tasks/{id}/calls")
     List<CallHistory.Attempt> calls(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
         return calls.calls(id, owner(token));
