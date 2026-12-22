@@ -54,6 +54,27 @@ impl RoleTicket {
     fn execute(&self) -> Option<Value> {
         let rows = &self.parameters;
         match (self.agent_id.as_str(), self.action.as_str()) {
+            ("OrderAgent", "CREATE_ORDER") if rows.len() == 1 => {
+                let fields = &rows[0];
+                if fields.len() != 9
+                    || ![
+                        "productId",
+                        "merchantId",
+                        "priceMinor",
+                        "shippingMinor",
+                        "discountMinor",
+                        "amountMinor",
+                        "currency",
+                        "quantity",
+                        "payee",
+                    ]
+                    .iter()
+                    .all(|name| fields.contains_key(*name))
+                {
+                    return None;
+                }
+                Some(json!(fields))
+            }
             ("PlannerAgent", "PLAN") if rows.len() == 1 => {
                 let fields = &rows[0];
                 let sources = fields.get("required")?;

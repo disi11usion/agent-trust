@@ -74,12 +74,39 @@ record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches) {
         return used;
     }
 
+    SearchRound.Remote order(EvidenceRecorder writer, UUID owner, Evidence comparison, Scenario scenario) {
+        var args = new HashMap<>(comparison.output());
+        args.put("sourceId", comparison.id().toString());
+        var values = List.of(comparison.output());
+        var start = writer.accept(
+                "OrderAgent", "CREATE_ORDER", comparison, RoleCalls.arguments(args, values, scenario.name()));
+        return new SearchRound.Remote(roles.issue(owner, start, values));
+    }
+
+    private Evidence proposal(EvidenceRecorder writer, List<Evidence> events, Evidence start, RoleCalls.Result result) {
+        var source = events.stream()
+                .filter(e -> e.id().toString().equals(start.input().get("sourceId")))
+                .findFirst()
+                .orElseThrow();
+        require(source.eventType() == RETURN
+                && source.action().equals("COMPARE")
+                && source.authorizationId().equals(start.authorizationId()));
+        return writer.step(
+                EXEC_REQ,
+                start,
+                result.proof(),
+                result.content(),
+                AGENT_GENERATED,
+                new Ref(Evidence.Relation.DATA, source));
+    }
+
     Evidence receive(EvidenceRecorder writer, List<Evidence> events, Evidence start, RoleCalls.Reply reply) {
         var result = roles.receive(start, reply);
         var terminal = result.error() != null
                 ? writer.step(FAILURE, start, result.proof(), Map.of("error", result.error()), TRUSTED_PLATFORM)
                 : switch (start.action()) {
                     case "PLAN" -> writer.step(DECISION, start, result.proof(), result.content(), AGENT_GENERATED);
+                    case "CREATE_ORDER" -> proposal(writer, events, start, result);
                     case "COMPARE" -> comparison(writer, events, start, result);
                     default -> throw new IllegalArgumentException("Unexpected role");
                 };

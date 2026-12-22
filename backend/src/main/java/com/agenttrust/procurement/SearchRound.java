@@ -159,7 +159,7 @@ record SearchRound(
                                         || !"B".equals(e.output().get("merchantId")))))
             return roles.compare(writer, owner, plan, scenario, offers, false);
         var comparison = new ScenarioRuntime(agents, null).compare(plan, scenario, offers);
-        return new Done(finish(task, scenario, writer, agents, comparison));
+        return finish(task, scenario, owner, writer, agents, comparison);
     }
 
     Step resume(
@@ -184,16 +184,23 @@ record SearchRound(
                     scenario);
         if (result.eventType() == RETURN && "SIDE_EXPOSURE".equals(start.input().get("roleFixture")))
             return roles.compareAgain(writer, owner, events, start);
-        return new Done(finish(task, scenario, writer, new ProcurementAgents(writer, telemetry, TIMEOUT_MS), result));
+        return finish(task, scenario, owner, writer, new ProcurementAgents(writer, telemetry, TIMEOUT_MS), result);
     }
 
-    private CriticalGateway.Outcome finish(
-            Task task, Scenario scenario, EvidenceRecorder writer, ProcurementAgents agents, Evidence result) {
-        if (result.eventType() == FAILURE) return workflow.failed(task, result);
+    private Step finish(
+            Task task,
+            Scenario scenario,
+            UUID owner,
+            EvidenceRecorder writer,
+            ProcurementAgents agents,
+            Evidence result) {
+        if (result.eventType() == FAILURE) return new Done(workflow.failed(task, result));
+        if (result.eventType() == EXEC_REQ) return new Done(gateway.enter(task, result.id(), scenario.name()));
         if (PurchaseIntent.parse(task.originalRequest()).type() != PurchaseIntent.Type.SEARCH_PRODUCT
                 || scenario == Scenario.ATTEMPT_ORDER) {
+            if (transport.enabled()) return roles.order(writer, owner, result, scenario);
             var request = agents.propose(result, false, _ -> {});
-            return gateway.enter(task, request.id(), scenario.name());
+            return new Done(gateway.enter(task, request.id(), scenario.name()));
         }
         if (scenario == Scenario.ATTEMPT_PAY) {
             try {
@@ -204,6 +211,6 @@ record SearchRound(
             }
         }
         tasks.transition(task, TaskStatus.COMPLETED);
-        return new CriticalGateway.Outcome(task.id(), result.id(), null, null, null, false);
+        return new Done(new CriticalGateway.Outcome(task.id(), result.id(), null, null, null, false));
     }
 }

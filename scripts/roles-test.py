@@ -81,6 +81,9 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             graph = request(path+"/graph")
             for role in ROLES:
                 assert any(e["agentId"]==role and "roleKeyId" in e["input"] for e in graph["events"]), role
+            order_requests = [e for e in graph["events"] if e["eventType"]=="EXEC_REQ" and e["action"]=="CREATE_ORDER"]
+            assert len(order_requests)==1 and "roleEnvelopeDigest" in order_requests[0]["input"]
+            assert rows(path)=="1|0|0"
             for role in reversed(ROLES):
                 stop(processes[role])
                 check(*run(),role)

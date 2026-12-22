@@ -12,7 +12,7 @@ import uuid
 from restart_fixture import generate_keys
 from search_fixture import binary, sign, stop, wire
 
-ROLES = ["ComparisonAgent", "PlannerAgent"]
+ROLES = ["ComparisonAgent", "PlannerAgent", "OrderAgent"]
 
 
 def workers(stack, root, base, processes):
