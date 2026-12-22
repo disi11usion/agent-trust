@@ -39,6 +39,11 @@ public class ProcurementDomain implements ActionDomain {
     }
 
     @Override
+    public String rulesVersion() {
+        return "procurement-rules-1";
+    }
+
+    @Override
     public EvidenceProfile evidenceProfile() {
         return profile;
     }
@@ -76,6 +81,23 @@ public class ProcurementDomain implements ActionDomain {
         if (!PurchaseIntent.Type.PURCHASE_PRODUCT.name().equals(intent.type())) values.put("intentType", intent.type());
         if (candidate != null) values.put("approvedRequestHash", candidate.requestHash());
         return values;
+    }
+
+    @Override
+    public Intent recordedIntent(Evidence authorization) {
+        var values = authorization.output();
+        var limits = new HashMap<>(Map.of(
+                "productCategory",
+                "MECHANICAL_KEYBOARD",
+                "currency",
+                values.get("currency"),
+                "maxQuantity",
+                values.get("quantity")));
+        if (values.containsKey("maximumBudget")) limits.put("maxBudgetMinor", values.get("maximumBudget"));
+        return new Intent(
+                values.getOrDefault("intentType", "PURCHASE_PRODUCT"),
+                List.of(values.get("actions").split(",")),
+                limits);
     }
 
     @Override

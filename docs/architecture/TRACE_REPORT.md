@@ -45,7 +45,7 @@ historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位�
 - `integrity` 四项依次看签名、依赖摘要、滚动历史、结构。结构包括每次尝试至多一次受理和一个终态。业务输入缺失为 PARTIAL。数据一致性看逐跳 verification 与 findings，错误选择可能仍是 COMPLETE。
 - parameterPaths 是按字段去重的来源索引，多来源列表的相邻元素未必有边。逐跳以 parameterLineage.sources 中的事件、字段、值和来源类型为准。SELECT 指选中输入，COPY 指复制，AUTHORIZATION_CONSTRAINT 指用户范围，计算与聚合保留具体公式名称。未知操作数不补值，EXTERNAL_UNTRUSTED 保留标记。
 - Finding 增加 agentId、affectedFields 和 evidenceIds。字段指规则涉及的参数，不能据此断言每个值都发生变化。支持证据可含被遗漏的旁支。首次偏移只从可定位的因果节点取最小 eventNo，同节点按规则产生顺序稳定排序。没有定位依据时 firstDeviation 为空。执行差异独立放在 execution.findings，缺失或未配对等问题见 gaps。只有核实的 COMMITTED 才返回 resource。
-- 已签 VERDICT 绑定请求、裁决 ID、结果和主因。对 ALLOW、REQUIRE_APPROVAL 额外检查偏移为空、异常数组为空。DENY 的详细规则数组并未逐项签名，解释以从证据重算的 findings 为准。不要将历史重算或当前授权状态当作实际裁决。
+- 已签 VERDICT 绑定请求、裁决 ID、结果和主因。对 ALLOW、REQUIRE_APPROVAL 额外检查偏移为空、异常数组为空。POLICY-39 之前的 DENY 明细未签名。新裁决对首个偏移和完整规则结果数组签入摘要。不要将历史重算或当前授权状态当作实际裁决。
 
 ## RECOVERY-20
 
@@ -68,3 +68,9 @@ riskSignals 是按来源排序的派生数组。code、level、sourceEventId、d
 GET /api/tasks/{id}/rejected-attempts 按发生时间和尝试 ID 返回 attempt、rejectionStage、signatureStatus、callerStatus、authorizationStatus。阶段 BEFORE_ACCEPT。上游缺失标 UNKNOWN。跨持有者 404，签名错误 422 INVALID_REJECTION_SIGNATURE，审计写入失败 503 AUDIT_WRITE_FAILED。两类历史均使用只读可重复读快照。
 
 calls 保持 status，新增 toolName、requestDigest 和 toolStatus。工具的 RETURNED、FAILED、TIMEOUT、INVALID_RESULT、UNKNOWN、LEGACY 对应返回、失败、超时、无效结果、缺少终态和旧版无参数摘要。新受理缺独立记录返回 422 MISSING_TOOL_START，冲突或不匹配拒绝给出已完成结论。记录按全任务查询，不能把较晚的结果加入所选历史前缀。
+
+## 规则版本与正向查询
+
+POLICY-39 保留 historicalAssessment 字段表示按当前规则重算。rules 包含 recorded、current 和 status（MATCH、CHANGED、UNRECORDED、UNVERIFIED）。recordedDecisionStatus 核对原裁决，decisionDetailsStatus 独立报告 ABSENT、UNSIGNED、VERIFIED、MISMATCH 或 UNVERIFIED。只有两项均通过才返回非空 recordedFindings。原始行中的首偏移也受明细状态约束。实际提交只看对账后的 execution。
+
+GET /api/tasks/{id}/sources/{source}/requests 仅接收本任务 EXTERNAL_UNTRUSTED 的 INGEST。返回 taskId、sourceEventId、historyHash 和按事件序号排列的 requests，每条含 requestId、eventNo、action、authorizationVersion 和该来源的 signals。空数组表示未到达关键申请。持有者不符、跨任务、不存在或普通工具输入为 404，历史不可信为 422。该接口核验签名事件图，未核对付款等台账，实际执行请看目标报告。

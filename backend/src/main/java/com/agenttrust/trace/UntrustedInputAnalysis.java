@@ -78,7 +78,7 @@ final class UntrustedInputAnalysis {
                 .toList();
     }
 
-    private static boolean external(Evidence e) {
+    static boolean external(Evidence e) {
         return e.eventType() == INGEST && e.sourceType() == Evidence.Source.EXTERNAL_UNTRUSTED;
     }
 

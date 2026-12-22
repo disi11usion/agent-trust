@@ -45,6 +45,7 @@ flowchart LR
 - 金额 486 元从哪里来？逐跳追到原价 450 + 运费 40 − 优惠 4。
 - 哪些结果取得了却没有被采用？
 - 智能体决策前是否接触过不可信内容？系统会区分“接触过”“引用过”和“字段被替换”。
+- 一条外部输入关联哪些关键申请？在证据检查器选择“外部输入”，可以按授权版本跳转到对应的申请，重新核验路径。
 - 有没有越权尝试？受理前被拒绝的动作也会留下独立的签名记录。
 - 进程中途崩溃时，哪些调用已经受理却没有结果？
 
@@ -111,7 +112,7 @@ python3 scripts/restart-test.py
 - 没有配置外部锚点时的整库回滚
 - 不可信内容是否真的左右了决策，系统只能证明接触或引用
 
-工具运行期间仍会占用任务锁，接入真实模型或慢速工具之前需要先拆分事务。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
+工具运行期间仍会占用任务锁，接入真实模型或慢速工具之前需要先拆分事务。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
 
 ## 项目结构与文档
 
@@ -149,7 +150,7 @@ python3 scripts/restart-test.py
 
 - [Path-based Access Control for Enterprise Networks](https://www.cs.columbia.edu/~angelos/Papers/2008/isc-store.pdf)（Burnside、Keromytis，ISC 2008）：服务先暂缓请求，等上游路径信息到达并核对节点和顺序后才放行。本项目的检查集中在执行网关，不在每个服务上。
 - [eMicro](https://arxiv.org/abs/2608.05300)（Putra 等，CCS 2026）：用 eBPF 追踪微服务的多跳请求，并按调用序列实时控制访问。本项目在应用层采集，看不到绕过平台的调用。
-- [in-toto](https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias)（Torres-Arias 等，USENIX Security 2019）：用签名保护软件供应链从立项到部署的各个步骤。本项目的流程规则仍写在代码里，固定规则版本还在[路线图](ROADMAP.md)中。
+- [in-toto](https://www.usenix.org/conference/usenixsecurity19/presentation/torres-arias)（Torres-Arias 等，USENIX Security 2019）：用签名保护软件供应链从立项到部署的各个步骤。本项目的流程规则写在代码里，版本和裁决明细摘要分别由 ROOT 和 VERDICT 保护。
 
 **调用者身份与委托链**
 

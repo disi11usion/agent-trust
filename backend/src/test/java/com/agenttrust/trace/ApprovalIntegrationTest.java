@@ -40,7 +40,9 @@ class ApprovalIntegrationTest extends AuthorizationTestSupport {
                         false,
                         original.requestPreview(),
                         "VERIFIED",
-                        original.execution()));
+                        original.execution(),
+                        original.rules(),
+                        original.decisionDetailsStatus()));
         var history = traces.history(task, user);
         var report = traces.review(approved.eventId(), user).report();
         assertThat(report.authorization().output())

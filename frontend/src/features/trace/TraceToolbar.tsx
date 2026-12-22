@@ -173,7 +173,9 @@ export function TraceToolbar({
                 <>
                   <Button
                     variant="secondary"
-                    isDisabled={busy}
+                    isDisabled={
+                      busy || (!!review && review.rules.status !== "MATCH")
+                    }
                     onPress={() => send("execute")}
                   >
                     <CreditCard size={16} />

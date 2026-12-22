@@ -1,5 +1,25 @@
 # 可信采集与重建任务
 
+## Phase 8 · 历史重放、正向溯源与慢速查询
+
+2026-12-22 本地验收。Maven 276 项，另跑全量验签专项 68 项。Vitest 8 项、Chrome 29 项、四进程复验、旧版升级、换钥与锚点回退通过。[复现命令与实测记录](docs/testing/TEST_STRATEGY.md#本轮完整回归)
+
+### 已提交结果重放
+
+付款和首次确认共用 RecordedOutcome。旧程序合成的十组签名历史已固定，仅附测试公钥。 [决策](docs/adr/0024-replay.md) · [练习](docs/learning/27-history.md)
+
+### POLICY-39 · 规则版本与裁决明细
+
+两领域保持原标识。新任务记录规则版本和明细摘要，跨 JVM 升级验证已通过。 [决策](docs/adr/0025-policy.md) · [练习](docs/learning/27-history.md)
+
+### RECON-40 · 外部输入正向溯源
+
+全图核验后按授权和申请前缀复用反查，工作台支持关联列表、键盘跳转与路径高亮。 [决策](docs/adr/0026-forward.md) · [练习](docs/learning/27-history.md)
+
+### 本地慢速搜索与并发撤销
+
+复用真实采购确认事务，仅注入本地商品搜索 Mock。三连接观测到任务锁等待，撤销阻止了后续付款。 [决策](docs/adr/0027-slow-search.md) · [练习](docs/learning/27-history.md)
+
 ## Phase 8 · 可信证据采集与决策溯源第一批
 
 2026-12-22 完成并已上线。当天从外部检查，[在线工作台](https://agenttrust.qifanwu.me/)已包含本批界面，首页和匿名 API 返回 200。未登录服务器核对 V11 迁移和部署记录。详见[交接与复现](docs/PHASE8.md)和[实测](docs/testing/TEST_STRATEGY.md#phase-8)。

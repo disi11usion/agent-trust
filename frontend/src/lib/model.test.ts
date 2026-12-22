@@ -62,9 +62,18 @@ test("only an active verified approval binds the reviewed event and hash", () =>
       decision: "REQUIRE_APPROVAL",
       reasonCode: "PURCHASE_CONFIRMATION_REQUIRED",
     },
+    rules: { recorded: "rules-1", current: "rules-1", status: "MATCH" },
+    decisionDetailsStatus: "VERIFIED",
     recordedDecisionStatus: "VERIFIED",
     authorizationActiveNow: true,
   } satisfies Review;
+  for (const status of ["CHANGED", "UNRECORDED", "UNVERIFIED"] as const)
+    expect(
+      approvalCandidate({ ...waiting, rules: { ...waiting.rules, status } }),
+    ).toBeUndefined();
+  expect(
+    approvalCandidate({ ...waiting, decisionDetailsStatus: "MISMATCH" }),
+  ).toBeUndefined();
   expect(approvalCandidate(waiting)?.confirmation).toEqual({
     version: 2,
     eventId: "first",

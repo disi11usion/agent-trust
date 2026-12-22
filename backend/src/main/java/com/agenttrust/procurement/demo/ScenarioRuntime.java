@@ -23,7 +23,11 @@ public final class ScenarioRuntime {
     }
 
     public ScenarioRuntime(EvidenceRecorder writer, Telemetry telemetry) {
-        this(new ProcurementAgents(writer, telemetry, 2000), null);
+        this(writer, telemetry, null);
+    }
+
+    public ScenarioRuntime(EvidenceRecorder writer, Telemetry telemetry, QueryTool<Query, Quote> catalog) {
+        this(new ProcurementAgents(writer, telemetry, 2000), catalog);
     }
 
     public ScenarioRuntime(ProcurementAgents calls, QueryTool<Query, Quote> catalog) {

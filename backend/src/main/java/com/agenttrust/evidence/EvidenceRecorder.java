@@ -26,7 +26,7 @@ public final class EvidenceRecorder {
         chain = new EvidenceChain(store, journal, keys, profile, task, verified);
     }
 
-    public Evidence root(String user, String request) {
+    public Evidence root(String user, String request, String rulesVersion) {
         return chain.append(
                 ROOT,
                 "User",
@@ -36,7 +36,7 @@ public final class EvidenceRecorder {
                 null,
                 UUID.randomUUID(),
                 "SUBMIT",
-                Map.of("user", user, "request", request),
+                Map.of("user", user, "request", request, "rulesVersion", rulesVersion),
                 TRUSTED_PLATFORM,
                 List.of());
     }

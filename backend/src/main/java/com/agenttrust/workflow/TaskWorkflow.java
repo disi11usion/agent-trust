@@ -74,7 +74,7 @@ public class TaskWorkflow {
         var task = tasks.create(user, request, domain.id());
         authorizations.appendIntent(task.id(), 1, intent);
         new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), task.id(), List.of())
-                .root(user, request);
+                .root(user, request, domain.rulesVersion());
         return Proposal.of(task, intent);
     }
 
@@ -101,6 +101,7 @@ public class TaskWorkflow {
                         .trusted()
                 && task.originalRequest().equals(root.output().get("request"))
                 && user.equals(root.output().get("user")));
+        com.agenttrust.domain.RulesVersion.requireCurrent(domain, root);
         Intent intent = domain.intent(task.originalRequest());
         require(tasks.fresh(root.occurredAt()) && authorizations.matchesIntent(id, version, intent));
         beforeGrant.accept(intent);
