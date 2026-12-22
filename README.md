@@ -10,7 +10,7 @@
 
 [在线工作台](https://agenttrust.qifanwu.me/) · [正常比价](https://agenttrust.qifanwu.me/#standard) · [错选高价](https://agenttrust.qifanwu.me/#wrong) · [遗漏报价](https://agenttrust.qifanwu.me/#omission)
 
-[部署与回滚手册](docs/deployment/DEMO.md) · [隔离设计](docs/adr/0019-public-demo.md) · [本机演练](docs/learning/23-public-demo.md)
+[部署与回滚手册](docs/deployment/DEMO.md) · [deployment 自动发布](docs/deployment/PULL.md) · [隔离设计](docs/adr/0019-public-demo.md) · [本机演练](docs/learning/23-public-demo.md)
 
 专用 demo 配置支持同源 HTTPS 工作台、完整 Java 后端、独立 PostgreSQL 19 和每分钟过期清理。只输入模拟资料，按任务创建时间保留约 24 小时。静态展示页仅提供案例预选，实际结果由运行后的 TraceReport 给出。开发模式仍只用于本机。
 

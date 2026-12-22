@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for AgentTrust releases every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+AccuracySec=5s
+Unit=agent-trust-pull.service
+
+[Install]
+WantedBy=timers.target

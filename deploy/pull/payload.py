@@ -1,0 +1,71 @@
+"""Validate the bundle without installing scripts or replacing host-managed files."""
+import hashlib
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+CONTROL = {"compose.yaml", "Caddyfile", "init-db.sh"}
+SCRIPTS = {"backup.sh", "domain.py", "prepare.sh", "public-ip.py"}
+STATIC = {"index.html", "theme.js", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt"}
+REQUIRED = CONTROL | SCRIPTS | {"release/app.jar"} | {"release/workbench/" + p for p in STATIC}
+ASSET = re.compile(r"release/workbench/assets/[a-zA-Z0-9_.-]+\.(js|css|woff2)")
+
+
+def unpack(bundle, stage, host):
+    seen = set()
+    total = 0
+    with tarfile.open(bundle, "r:gz") as archive:
+        for entry in archive:
+            path = entry.name
+            total += entry.size
+            if (not entry.isfile() or path in seen or not 0 < entry.size
+                    or total > 256 * 1024 * 1024 or len(seen) >= 4096
+                    or (path not in REQUIRED and not ASSET.fullmatch(path))):
+                raise ValueError("Invalid runtime bundle member")
+            seen.add(path)
+            if path in SCRIPTS:
+                continue
+            with archive.extractfile(entry) as source:
+                if path in CONTROL:
+                    if entry.size > 1024 * 1024 or source.read() != (host / path).read_bytes():
+                        raise ValueError(f"Manual infrastructure update required for {path}")
+                    continue
+                target = stage / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("xb") as out:
+                    shutil.copyfileobj(source, out)
+                target.chmod(0o644)
+    if not REQUIRED <= seen or not any(p.endswith(".js") and ASSET.fullmatch(p) for p in seen):
+        raise ValueError("Incomplete deployment bundle")
+    release = stage / "release"
+    # Container users must be able to traverse the bind mounts even with UMask=0077.
+    for directory in [release, *release.rglob("*")]:
+        if directory.is_dir():
+            directory.chmod(0o755)
+    return release
+
+
+def migrations(release):
+    prefix = "BOOT-INF/classes/db/migration/"
+    with ZipFile(release / "app.jar") as jar:
+        files = [p for p in jar.namelist() if p.startswith(prefix) and not p.endswith("/")]
+        if not files or len(files) != len(set(files)):
+            raise ValueError("Missing or duplicate migration resources")
+        return {p: hashlib.sha256(jar.read(p)).digest() for p in files}
+
+
+def same_schema(current, candidate):
+    previous, new = migrations(current), migrations(candidate)
+    if not previous.items() <= new.items():
+        raise ValueError("Existing Flyway migrations may not be replaced or removed")
+    return previous == new
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        migrations(unpack(Path(sys.argv[1]), Path(tmp), Path(__file__).resolve().parents[1]))
+    print("Runtime bundle verified")

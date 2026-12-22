@@ -1,5 +1,11 @@
 # 可信采集与重建验收记录
 
+## OPS-35
+
+2026-12-21，执行 `python3 -B -m unittest discover -s deploy/pull -v`，18 项通过。覆盖来源、重定向、摘要、归档边界、重复与过期发布、备份失败、迁移、回滚和暂停。两份安装脚本通过 bash -n，使用临时证书和模拟 SSH/SCP 核对导出的公钥证书。工作流 YAML 解析通过。前端冻结安装、标准和 demo 构建、Vitest 8 项通过，仍有大分块提示。临时目录使用原有 JAR 和本轮 demo 构建执行 package.sh、bundle.py 与 payload.py，运行包验证通过。
+
+真实库启动遇到已有共享内存占用，未清理现有进程。后端 `./mvnw verify` 遇到 PostgreSQL 连接被禁止，214 项中 8 项失败、188 项错误、0 跳过。Docker 套接字无访问权限。未验证真实 Actions 上传下载、定时器、线上切换或故障恢复。首次启用见[手册](../deployment/PULL.md)。
+
 ## OPS-34
 
 2026-12-21，核对 Lightsail 规则，SSH 仅放行当前出口的单个 IPv4 地址，网页端口 80、443 保持原规则。更换后用固定的主机公钥验证两次独立 SSH 登录。云端 app.jar、compose.yaml、Caddyfile 和 domain.py 的 SHA-256 与本机既有发布文件一致。对外域名 HTTPS 返回 200，证书验证通过。未重新部署容器，未将私钥或个人出口地址写入版本库。

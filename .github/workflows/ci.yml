@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, dev]
+    branches: [main, dev, deployment]
   workflow_dispatch:
 
 permissions:
@@ -76,6 +76,9 @@ jobs:
           google-chrome --version
           bun run test:e2e
 
+      - name: Verify deployment selection, integrity and recovery
+        run: python3 -B -m unittest discover -s deploy/pull -v
+
       - name: Rehearse the local HTTPS stack without publishing
         run: |
           (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
@@ -85,7 +88,6 @@ jobs:
           python3 deploy/rehearse.py
           bash deploy/check-backup.sh
           (cd frontend && node check-demo.mjs)
-          python3 deploy/bundle.py
 
       - name: Remove the isolated rehearsal stack
         if: always()
@@ -97,3 +99,19 @@ jobs:
       - name: Remove the disposable database
         if: always()
         run: docker rm -fv agent-trust-ci || true
+
+      - name: Bundle the verified runtime
+        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
+        run: |
+          python3 deploy/bundle.py
+          python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
+
+      - name: Publish the deployment artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: agent-trust-demo-${{ github.sha }}-${{ github.run_attempt }}
+          path: deploy/bundles/agent-trust-demo.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -24,3 +24,6 @@ deploy/release*/
 frontend/dist-demo/
 deploy/private/
 deploy/bundles/
+.codex/
+.cursor/
+.agents

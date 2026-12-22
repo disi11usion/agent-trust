@@ -2,6 +2,8 @@
 
 ## Phase 7 · 个人作品演示
 
+2026-12-21，OPS-35 · [工作台自动发布](docs/deployment/PULL.md)已完成本地配置。仅 deployment 的 push 通过测试后上传运行包，服务器每 5 分钟检查更新，备份后更新 api 与 edge。18 项模拟测试通过，完整验收受本机网络限制。未推送、未安装、未启用。见[复验记录](docs/testing/TEST_STRATEGY.md#ops-35)。
+
 2026-12-21，OPS-34 · .me 注册局已委派至 Cloudflare，工作台保持 DNS Only。更换 SSH 单一出口白名单后，使用专用密钥和严格主机公钥校验登录成功。三个容器健康，后端健康状态为 UP，外部 HTTPS 返回 200。独立静态展示页仍未发布。
 
 2026-12-20，DEPLOY-27、SECURITY-28、DATA-29、PERF-30、DEMO-31 完成本地演练。OPS-32 已发布到悉尼单机固定 IPv4，完成公网 HTTPS 和只读复核。OPS-33 已切换至 [agenttrust.qifanwu.me](https://agenttrust.qifanwu.me/)，旧 IP 跳转至 HTTPS 域名。Cloudflare 静态发布、长期告警和自动异地备份未启用。原有开发配置与签名验证保留。
