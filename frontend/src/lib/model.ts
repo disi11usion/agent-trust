@@ -72,6 +72,14 @@ export type RiskSignal = {
   affectedFields: string[];
 };
 export type Review = {
+  rules: {
+    recorded: string | null;
+    current: string;
+    status: "MATCH" | "CHANGED" | "UNRECORDED" | "UNVERIFIED";
+  };
+  decisionDetailsStatus:
+    "ABSENT" | "UNSIGNED" | "VERIFIED" | "MISMATCH" | "UNVERIFIED";
+  recordedFindings: Finding[];
   execution: {
     status: string;
     fullHistoryVerified: boolean;
@@ -135,7 +143,9 @@ export function matchesReview(review: Review, taskId: string, eventId: string) {
 
 export function approvalCandidate(review?: Review) {
   if (
-    review?.recordedDecisionStatus !== "VERIFIED" ||
+    review?.rules.status !== "MATCH" ||
+    review.decisionDetailsStatus !== "VERIFIED" ||
+    review.recordedDecisionStatus !== "VERIFIED" ||
     review.execution.status !== "WAITING_APPROVAL" ||
     review.report.current.schemaVersion !== 2 ||
     review.recordedDecision?.decision !== "REQUIRE_APPROVAL" ||

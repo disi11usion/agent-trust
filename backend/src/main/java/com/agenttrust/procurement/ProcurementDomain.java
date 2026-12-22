@@ -39,6 +39,11 @@ public class ProcurementDomain implements ActionDomain {
     }
 
     @Override
+    public String rulesVersion() {
+        return "procurement-rules-1";
+    }
+
+    @Override
     public EvidenceProfile evidenceProfile() {
         return profile;
     }

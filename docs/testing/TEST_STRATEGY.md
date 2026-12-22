@@ -454,3 +454,7 @@ ORDER BY occurred_at,attempt_id;
 ## 已提交结果重放
 
 2026-12-22，测试库切换规则后先复现 5 个 409。修复后在 backend 执行 `./mvnw test -Dtest=RuleReplayTest,ConfirmationRecoveryTest,FrozenEvidenceTest,PaymentConcurrencyIntegrationTest`，24 项通过。一次编译中间产物丢失，串行重跑恢复。旧样本按事件序号排列后可满足自引用外键，无需禁用约束。样本取自改动前本地 JAR，在隔离 schema 采集，保存 263 个事件、授权、台账、预期结果和公钥，未保存 Cookie、私钥。
+
+## POLICY-39 · 规则版本与裁决明细
+
+2026-12-22，在 backend 运行 `./mvnw test -Dtest=PolicyUpgradeTest,PolicyIntegrityTest,RuleReplayTest,FrozenEvidenceTest,ConfirmationRecoveryTest,ApprovalIntegrationTest,LegacyEvidenceIntegrationTest,EvidenceExecutionIntegrationTest`，43 项通过，含跨 JVM 改规则及旧版公钥样本。

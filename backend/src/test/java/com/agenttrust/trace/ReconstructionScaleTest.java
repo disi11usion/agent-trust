@@ -55,7 +55,7 @@ class ReconstructionScaleTest {
         var task = tasks.create(UUID.randomUUID().toString(), request, ProcurementDomain.ID);
         authorizations.appendIntent(task.id(), 1, intent);
         var writer = new EvidenceRecorder(store, journal, keys, procurement.evidenceProfile(), task.id(), List.of());
-        writer.root(task.userId(), task.originalRequest());
+        writer.root(task.userId(), task.originalRequest(), procurement.rulesVersion());
         var grant = authorizations.authorize(task, 1, intent);
         var parent = writer.authorize(
                 grant.id(),
@@ -92,7 +92,7 @@ class ReconstructionScaleTest {
         var task = tasks.create(owner, "比较两家商户，购买最低价的同款机械键盘，预算500元", ProcurementDomain.ID);
         authorizations.appendIntent(task.id(), 1, intent);
         var recorder = new EvidenceRecorder(store, journal, keys, procurement.evidenceProfile(), task.id(), List.of());
-        recorder.root(owner, task.originalRequest());
+        recorder.root(owner, task.originalRequest(), procurement.rulesVersion());
         var grant = authorizations.authorize(task, 1, intent);
         var auth = recorder.authorize(
                 grant.id(),

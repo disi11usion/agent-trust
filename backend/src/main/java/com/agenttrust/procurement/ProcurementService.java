@@ -148,7 +148,7 @@ public class ProcurementService implements DomainService {
                 && version == 2);
         var target = tasks.target(eventId, user);
         require(target.taskId().equals(id));
-        var snapshot = traces.snapshot(task, eventId, target.eventNo());
+        var snapshot = traces.executionSnapshot(task, eventId, target.eventNo());
         require(snapshot.trusted());
         var review = traces.review(task, snapshot);
         var report = review.report();

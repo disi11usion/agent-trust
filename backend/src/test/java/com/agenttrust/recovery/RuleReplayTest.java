@@ -47,10 +47,7 @@ class RuleReplayTest extends CallJournalTestSupport {
                 ? workflow.execute(first.paymentRequestId(), user)
                 : meeting ? scheduling.confirm(id, user, 1, scenario) : service.confirm(id, user, 1, scenario);
         assertThat(retry.replay()).isTrue();
-        assertThat(retry)
-                .usingRecursiveComparison()
-                .ignoringFields("replay", "assessment.findings", "assessment.firstDeviation")
-                .isEqualTo(original);
+        assertThat(retry).usingRecursiveComparison().ignoringFields("replay").isEqualTo(original);
         if (pay)
             assertThat(service.confirm(id, user, 1, scenario))
                     .usingRecursiveComparison()

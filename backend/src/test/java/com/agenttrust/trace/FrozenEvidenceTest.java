@@ -47,6 +47,18 @@ class FrozenEvidenceTest {
     @Autowired
     EvidenceVerifier verifier;
 
+    @Autowired
+    com.agenttrust.gateway.RecordedOutcome outcomes;
+
+    @Autowired
+    com.agenttrust.task.TaskRepository tasks;
+
+    @Autowired
+    ConfirmationRepository confirmations;
+
+    @Autowired
+    PlatformKeys keys;
+
     @Test
     void signedExamplesRemainReadable() throws Exception {
         var dir = Path.of("src/test/resources/pre-policy");
@@ -76,6 +88,20 @@ class FrozenEvidenceTest {
                     .as(name)
                     .isEqualTo(expected);
             assertThat(review.execution().gaps()).isEmpty();
+            assertThat(review.rules().status().name()).isEqualTo("UNRECORDED");
+            assertThat(review.decisionDetailsStatus().name())
+                    .isEqualTo(review.recordedDecision() == null ? "ABSENT" : "UNSIGNED");
+            var task = tasks.owned(r.taskId(), expected.user());
+            var claim = confirmations.find(task.id()).orElseThrow();
+            assertThat(outcomes.confirmation(task, claim, keys).eventId()).isEqualTo(claim.eventId());
+            if (name.equals("STANDARD"))
+                assertThat(outcomes.payment(task, expected.event()).receipt())
+                        .isEqualTo(review.execution().resource());
+            if (name.equals("PENDING"))
+                assertThatThrownBy(() -> traces.executionSnapshot(
+                                task, expected.event(), r.current().eventNo()))
+                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                        .hasMessageContaining("RULES_CHANGED");
             var history = traces.history(r.taskId(), expected.user());
             var graph = new EvidenceGraph(r.taskId(), expected.event(), history.events(), history.dependencies());
             assertThat(verifier.verifyFull(graph, name.equals("NO_COMMON_SLOT") ? "scheduling-v1" : "procurement-v1"))

@@ -123,3 +123,7 @@
 ## 已提交结果重放
 
 付款和首次确认共用 RecordedOutcome。旧程序合成的十组签名历史已固定，仅附测试公钥。 [决策](docs/adr/0024-replay.md) · [练习](docs/learning/27-history.md)
+
+## POLICY-39 · 规则版本与裁决明细
+
+两领域保持原标识。新任务记录规则版本和明细摘要，跨 JVM 升级验证已通过。 [决策](docs/adr/0025-policy.md) · [练习](docs/learning/27-history.md)

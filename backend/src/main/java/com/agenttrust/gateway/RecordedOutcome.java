@@ -94,7 +94,7 @@ public record RecordedOutcome(
             require(check.status() == ExecutionCheck.Phase.COMMITTED
                     && graph.timeline.getLast().id().equals(check.resultId()));
         }
-        var assessment = new Assessment(decision.decision(), decision.reasonCode(), null, List.of());
+        var assessment = decision.original(graph.nodes.get(check.verdictId()));
         return new CriticalGateway.Outcome(
                 task.id(), event.id(), assessment, next, next == null ? check.resource() : null, true);
     }

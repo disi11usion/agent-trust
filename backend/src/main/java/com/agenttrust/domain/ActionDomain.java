@@ -32,6 +32,9 @@ public interface ActionDomain {
         return evidenceProfile().id();
     }
 
+    /** Bump both domains for shared graph, authorization, provenance or policy changes. */
+    String rulesVersion();
+
     // Scope --------------------------------------------------------------------------------------------
 
     /** Parses a user request into the scope proposed for confirmation; rejects unsupported text. */

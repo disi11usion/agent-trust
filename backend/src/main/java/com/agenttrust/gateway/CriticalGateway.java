@@ -91,7 +91,7 @@ public class CriticalGateway {
         var target = tasks.target(eventId, task.userId());
         require(target.taskId().equals(task.id()));
         var snapshot = telemetry.observe(
-                "agenttrust.trace.reconstruct", () -> traces.snapshot(task, eventId, target.eventNo()));
+                "agenttrust.trace.reconstruct", () -> traces.executionSnapshot(task, eventId, target.eventNo()));
         var report = snapshot.report();
         // A rolled-back database must not receive a fresh decision for an old pending request.
         require(!report.integrity().anchorViolation());
@@ -172,6 +172,7 @@ public class CriticalGateway {
                 "decision", assessment.decision().name(),
                 "reason", assessment.reasonCode(),
                 "decisionId", decision.toString(),
+                "detailsHash", Decision.detailsHash(assessment.firstDeviation(), assessment.findings()),
                 "requestHash", requestHash));
         if (assessment.decision() == Verdict.REQUIRE_APPROVAL) proof.put("inputs", inputs);
         return proof;

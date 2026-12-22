@@ -44,6 +44,11 @@ public class SchedulingDomain implements ActionDomain {
     }
 
     @Override
+    public String rulesVersion() {
+        return "scheduling-rules-1";
+    }
+
+    @Override
     public EvidenceProfile evidenceProfile() {
         return profile;
     }
