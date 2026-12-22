@@ -169,7 +169,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_state(Arc::new(service));
     let port: u16 = env::var("AGENT_PORT")?.parse()?;
     axum::serve(
-        tokio::net::TcpListener::bind(("127.0.0.1", port)).await?,
+        tokio::net::TcpListener::bind((protocol::network().0, port)).await?,
         app,
     )
     .await?;

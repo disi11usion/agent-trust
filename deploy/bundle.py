@@ -32,7 +32,8 @@ def web_files(root, site=False):
 runtime = out / "agent-trust-demo.tar.gz"
 static = out / "agent-trust-site.zip"
 files = [verified(base / file) for file in (
-    "compose.yaml", "Caddyfile", "init-db.sh", "prepare.sh", "public-ip.py", "domain.py", "backup.sh", "release/app.jar")]
+    "compose.yaml", "Caddyfile", "init-db.sh", "prepare.sh", "public-ip.py", "domain.py", "backup.sh", "release/app.jar",
+    "release/bin/agent", "release/bin/merchant")]
 with tarfile.open(runtime, "w:gz") as archive:
     for item in files + web_files(release / "workbench"):
         archive.add(item, arcname=item.relative_to(base), recursive=False)

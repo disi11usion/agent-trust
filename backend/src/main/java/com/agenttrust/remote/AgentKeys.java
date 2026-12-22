@@ -32,6 +32,16 @@ public class AgentKeys {
 
     private final Map<String, Map<String, PublicKey>> pins = new HashMap<>();
     public static final String MERCHANT = "Merchant";
+
+    @Value("${agenttrust.container.network:false}")
+    private boolean containerNetwork;
+
+    String host(String role) {
+        if (MERCHANT.equals(role)) return containerNetwork ? "merchant" : "127.0.0.1";
+        if (offset(role) < 0) throw new IllegalArgumentException("Unknown role destination");
+        return containerNetwork ? identity(role).toLowerCase(Locale.ROOT) : "127.0.0.1";
+    }
+
     public final boolean remote;
     public final int basePort;
 

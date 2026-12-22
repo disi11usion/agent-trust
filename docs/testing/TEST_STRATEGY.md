@@ -1,5 +1,63 @@
 # 可信采集与重建验收记录
 
+## DIST-46
+
+2026-12-23，在 macOS ARM64、Docker Desktop、Compose v5.8.1 及 cgroup v2 本地验证。实际演练用 agent-trust-dist46，独立容器数据库为 agent_trust_test。本机初始化脚本另有项目库自检，业务测试仅用测试库。未使用线上密钥、域名或服务器。
+
+### 复现
+
+在仓库根执行，保留 backend/target/pre-policy.jar。依赖 Maven 生成文件的脚本串行执行。若已运行普通的 local.py start，可直接执行容器验收部分。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e && bun run build:demo)
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+python3 -B scripts/roles-test.py
+python3 -B scripts/search-test.py
+python3 -B scripts/payment-recovery-test.py
+sh deploy/linux.sh arm64
+sh deploy/linux.sh amd64
+python3 -B -m unittest discover -s deploy/pull -v
+python3 -B deploy/local.py start --built
+python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
+python3 -B deploy/rehearse.py
+python3 -B deploy/faults.py
+python3 -B deploy/rollback_test.py
+bash deploy/check-backup.sh
+(cd frontend && node check-demo.mjs)
+python3 -B deploy/local.py stop
+```
+
+### 第 7 节验收
+
+|检查|本地结果|
+|---|---|
+|单命令启停|start --built 和完整 start 均通过。stop 后本次项目容器数量为零，pgdata 卷仍在。旧演练目录未替换|
+|网络、密钥和权限|inspect_stack.py 对真实 Docker 元数据逐项核对 14 个健康容器、17 个网络、非 root、只读根文件系统、内存上限、角色私钥和公开端口。只有代理绑定 127.0.0.1:8088 和 8443，数据库网络仅含平台及 PostgreSQL|
+|Linux 构建和打包|两种架构的 agent 和 merchant 均生成静态 Linux ELF。ARM64 运行包实测启动，运行包解包校验及 SHA256SUMS 两项通过。x86_64 仅交叉构建并核对文件格式|
+|停止比价智能体|真实停止 comparisonagent，记录 ComparisonAgent 失败，0 单 0 付款|
+|停止模拟商户|A 和 B 各两次失败，0 单 0 付款，重启商户后原清单可查|
+|网络断开|断开 B 的派工网络，B 两次失败，0 单 0 付款。恢复连接后可创建新订单|
+|重启平台|HTTPS 回归覆盖购买、付款重放、预订、拒绝、会话隔离和过期清理。故障演练重放原订单后仍为 1 单 0 付款，原报告与商户清单一致|
+|版本回退|同一运行包构造首页异常的候选版本，真实调用本机 Compose 重建和更新器切换逻辑。13 个应用容器 ID 各变化两次，PostgreSQL ID 不变，恢复原首页、报告和商户清单，失败版本隔离|
+|备份和恢复|本地临时证书加密，平台密钥、角色私钥、公钥集合、读取凭据和商户日志还原后逐项比较。无网络的临时 PostgreSQL 19 还原 166 条事件，全部带签名|
+|CI 和回退保护|22 项 Python 更新器测试通过。覆盖错误架构、缺少程序、控制文件变化、内存门槛、迁移、回退失败与中断。CI 客户端在临时 PostgreSQL 19 容器实测查询、导出和还原。用历史提交 4157083 构建旧 JAR 后升级复验通过|
+
+### 内存与完整回归
+
+在两领域成功后，8 个并发读者完成 24 次读取，再采样所有容器。初次采样合计 358.42 MiB，各容器峰值之和 466.26 MiB。回退后再跑故障演练，分别为 336.73 和 451.66 MiB。计数含容器文件缓存，不含宿主机和 Docker 自身开销。各峰值可能出现在不同时刻。容器上限合计 3008 MiB，按目标 4 GiB 预算保留十个独立角色。Docker Desktop 虚拟机约有 16 GiB 可用总内存，本次没有在真实目标机测容量。
+
+- 后端 310 项通过，失败、错误、跳过均为 0。Spotless、Rust 格式和 Clippy 通过，Rust 6 项通过。四 JVM 重启、旧版升级、换钥、锚点回退、角色停机、独立商户和付款提议恢复通过。
+- 前端冻结安装、普通和 demo 构建、Vitest 8 项、Chrome 29 项通过。打包版 Chrome 1440、390、320 像素分别为 ALLOW、DENY、DENY。第二轮 HTTPS 24 次读取中位数 79.6 ms。Vite 仍提示主包超过 500 kB，Flyway 提示验证至 PostgreSQL 18。
+- 初始 Docker Desktop 未运行，启动本机引擎后通过。首次更新器单测因只读沙箱不能创建临时目录失败，转到可写临时目录后通过。GitHub Actions 只做工作流静态核对和本地等价检查，未触发远程发布、真实主机更新或跨机故障实验。
+
+[运行手册](../deployment/DEMO.md) · [设计决策](../adr/0032-single-host-compose.md) · [练习](../learning/32-single-host-compose.md)
+
 ## DIST-45
 
 2026-12-23，dev/dist，macOS arm64、Java 25.0.2、Rust 1.100.1、PostgreSQL 19、Bun。本机启动脚本带项目库自检，业务测试只使用 agent_trust_test。保留原有 backend/target/pre-policy.jar。各角色先运行 Rust 检查、Java 专项和独立进程实验再提交，最后按下列命令完整回归。专项与全量计数有重叠。

@@ -2,6 +2,10 @@
 
 平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三个搜索进程分别代表 A、B、C，用平台派工单访问同一个独立的 Rust 模拟商户。另有七个独立进程处理比价、规划、下单提议、付款提议、排期、预订提议和模拟日历。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
 
+## 单机容器
+
+运行 `python3 -B deploy/local.py start` 和 `python3 -B deploy/local.py stop` 可单独管理项目演练栈。构建机用 `sh deploy/linux.sh amd64` 或 `sh deploy/linux.sh arm64` 生成静态 Linux 程序。Compose 显式设置 AGENT_NETWORK=compose，绑定容器接口并通过内部服务名访问商户。不要在宿主机直接设置此变量。以下原生运行命令仍仅监听回环地址。
+
 ## 自动验收
 
 在仓库根目录执行。需要 Rustup、OpenSSL、Java 25 和本机项目 PostgreSQL。工具链固定为 Rust 1.100.1。

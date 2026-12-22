@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## DIST-46 · 单机多容器
+
+2026-12-23 在 dev/dist 完成本机验收。平台、PostgreSQL、Caddy、十个 Rust 角色和商户共 14 个容器。独立私网、按角色挂载密钥、非 root、只读根文件系统和内存上限已实测。两轮采样合计 358.42 MiB 和 336.73 MiB，保留全部独立角色。无跨机高可用。
+
+比价停机、商户停机、网络断开、平台重启、实际候选版本回退与加密恢复通过。Maven 310 项、Rust 6 项、更新器 22 项、Vitest 8 项和 Chrome 29 项通过。未触发远端 CI、推送或线上部署。
+
+[运行](docs/deployment/DEMO.md) · [决策](docs/adr/0032-single-host-compose.md) · [实测](docs/testing/TEST_STRATEGY.md#dist-46) · [学习](docs/learning/32-single-host-compose.md)
+
 ## DIST-45 · 迁移其余角色
 
 2026-12-23 在 dev/dist 本地验收。比价、规划、下单提议、付款提议、排期、预订提议、日历各自签名并单独提交，排期事务先行拆分。remote 共十个角色进程和一个独立模拟商户。默认 local，任务、申请、裁决和副作用仍由平台掌握。

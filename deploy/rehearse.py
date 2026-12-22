@@ -2,16 +2,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPSConnection
 import json
-import pathlib
 import ssl
 import subprocess
 import time
 import uuid
 
-ROOT = pathlib.Path(__file__).resolve().parent
+from local import HOST as ROOT, COMPOSE, guard
 BASE = "https://localhost:8443"
-COMPOSE = ["docker", "compose", "--env-file", "private/rehearsal/runtime.env",
-           "-p", "agent-trust-rehearsal", "-f", "compose.yaml"]
 
 
 def compose(*args):
@@ -65,7 +62,9 @@ def restart():
     compose("up", "-d", "--wait", "--wait-timeout", "120")
 
 
-if __name__ == "__main__":
+def connect():
+    global context
+    guard()
     if not __debug__:
         raise RuntimeError("Run without Python optimization")
     assert sql("SELECT current_database(),current_user") == "agent_trust_test|demo_app"
@@ -73,6 +72,11 @@ if __name__ == "__main__":
     assert compose("port", "edge", "443") == "127.0.0.1:8443"
     ca = compose("exec", "-T", "edge", "cat", "/data/caddy/pki/authorities/local/root.crt")
     context = ssl.create_default_context(cadata=ca)
+
+
+if __name__ == "__main__":
+    connect()
+    restart()
     assert b"AgentTrust" in request("/")
     request("/actuator/health", status=404)
     request("/api/tasks", {}, origin="https://wrong.invalid", status=403)
@@ -82,6 +86,7 @@ if __name__ == "__main__":
     assert [v["id"] for v in request("/api/tasks", cookie=visitor)] == [other]
     request(f"/api/tasks/{task}/graph", cookie=visitor, status=404)
     payment = confirm(task, owner)["paymentRequestId"]
+    assert [e["status"] for e in request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"]] == ["MATCH", "MATCH"]
     action = f"/api/events/{payment}/execute"
     report = f"/api/events/{payment}/trace-report"
     request(action, {}, visitor, status=404)
@@ -93,7 +98,8 @@ if __name__ == "__main__":
     keep = f"/api/events/{denied['eventId']}/trace-report"
     assert request(keep, cookie=visitor)["historicalAssessment"]["decision"] == "DENY"
     meeting, attendee = submit(True)
-    confirm(meeting, attendee)
+    assert confirm(meeting, attendee)["receipt"]
+    assert sql("SELECT count(*) FROM agent_exchanges WHERE response IS NOT NULL") != "0"
     assert sql(f"SELECT count(*) FROM meeting_bookings WHERE task_id='{meeting}'") == "1"
     print("PASS HTTPS, origin, size, secure sessions, isolation, payment replay, denial and booking")
     restart()

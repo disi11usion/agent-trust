@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Authenticated, bounded, loopback-only diagnostics. No redirects, retries or database access. */
+/** Authenticated, bounded, private diagnostics. No redirects, retries or database access. */
 @Component
 public final class MerchantClient implements AutoCloseable {
     record Call(MerchantReceipt receipt, String receiptDigest, long count) {}
@@ -53,7 +53,8 @@ public final class MerchantClient implements AutoCloseable {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MERCHANT_UNAVAILABLE");
         var nonce = UUID.randomUUID();
         try {
-            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/calls/" + task))
+            var request = HttpRequest.newBuilder(
+                            URI.create("http://" + keys.host(AgentKeys.MERCHANT) + ":" + port + "/v1/calls/" + task))
                     .timeout(Duration.ofMillis(1500))
                     .header("Authorization", "Bearer " + token)
                     .header("X-Request-Id", nonce.toString())

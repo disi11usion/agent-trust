@@ -7,14 +7,14 @@ import java.time.Duration;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** Only fixed loopback destinations. No redirects, proxies, cookies or application credentials. */
+/** Only fixed loopback or private Compose destinations. No redirects, proxies, cookies or application credentials. */
 @Component
 public final class AgentTransport implements AutoCloseable {
-    private final int port;
+    private final AgentKeys keys;
     private final HttpClient client;
 
     public AgentTransport(AgentKeys keys) {
-        port = keys.basePort;
+        this.keys = keys;
         client = keys.remote
                 ? HttpClient.newBuilder()
                         .version(HttpClient.Version.HTTP_1_1)
@@ -27,7 +27,7 @@ public final class AgentTransport implements AutoCloseable {
     public byte[] request(String role, UUID attempt, byte[] ticket) {
         int index = AgentKeys.offset(role);
         if (index < 0 || client == null) throw new IllegalStateException("Remote search disabled");
-        String base = "http://127.0.0.1:" + (port + index);
+        String base = "http://" + keys.host(role) + ":" + (keys.basePort + index);
         try {
             if (ticket != null) {
                 var post = HttpRequest.newBuilder(URI.create(base + "/v1/dispatch"))

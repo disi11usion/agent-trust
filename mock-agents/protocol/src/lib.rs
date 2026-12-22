@@ -11,6 +11,15 @@ pub struct Envelope {
     pub signature: String,
 }
 
+/// Only the explicit private-network profile changes the loopback defaults.
+pub fn network() -> (&'static str, &'static str) {
+    match std::env::var("AGENT_NETWORK").as_deref() {
+        Ok("compose") => ("0.0.0.0", "merchant"),
+        Err(std::env::VarError::NotPresent) | Ok("loopback") => ("127.0.0.1", "127.0.0.1"),
+        _ => panic!("invalid network mode"),
+    }
+}
+
 pub const TICKET: &str = "ticket";
 pub const RESULT: &str = "agent-result";
 

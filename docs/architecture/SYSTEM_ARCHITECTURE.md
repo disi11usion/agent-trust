@@ -64,6 +64,22 @@ MerchantReconciliation 从已验签的平台快照读取尝试，释放连接后
 
 MeetingConfirmation 先提交日历派工。CalendarAgent 独立处理每位参会人的日历，平台按派发顺序存证。SchedulerAgent 选时段，BookingAgent 返回预订申请。平台独立重算必要输入、共同空闲和最早时段。见 [ADR 0031](../adr/0031-remote-roles.md)。
 
+## DIST-46 · 单机容器网络
+
+```mermaid
+flowchart LR
+    B[浏览器] -->|HTTPS| E[Caddy]
+    E -->|api 私网| P[平台]
+    P -->|data| DB[(PostgreSQL)]
+    P -->|各自派工网络| S[三个搜索进程]
+    P -->|各自派工网络| A[另外七个角色进程]
+    S -->|三条独立报价网络| M[模拟商户]
+    P -->|audit 只读对账| M
+    M --> J[(商户日志)]
+```
+
+图中合并显示同类进程。每个角色独占一条与平台相连的内部网络，角色间没有共享网络。平台 HTTP 仅绑定代理侧 api-inlet，商户和智能体不发布宿主端口。数据库网络仅包含 PostgreSQL 和平台。仅边缘代理有外部网络。全部容器非 root、根文件系统只读，数据、证书、日志和临时文件按需单独挂载。[设计和运行限制](../adr/0032-single-host-compose.md)
+
 ## 包结构
 
 后端按功能分包，同属一个模块化单体。核心（evidence、trace、gateway、runtime）不认识任何具体业务，业务规则通过 [ActionDomain](ACTION_DOMAIN.md) 接口接入，每个任务记录自己的领域。现有采购和会议排期两个实现。

@@ -8,6 +8,8 @@
 
 [31 · 独立角色与副作用](31-remote-roles.md) 对照本地与远程的申请、裁决和停机结果。
 
+[32 · 从私网隔离到实际回退](32-single-host-compose.md) 说明如何核查容器边界和资源消耗。
+
 ## Phase 8 实验
 
 依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。可结合[演示指南](../DEMO_GUIDE.md)在工作台复验。

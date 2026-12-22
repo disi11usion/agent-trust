@@ -11,7 +11,12 @@ mkdir -p private
 origin=${WORKBENCH_URL:-https://localhost:8443}
 echo "$origin" | grep -Eq '^https://[a-z0-9.-]+(:[0-9]+)?$' || exit 2
 [ "$(printf %s "$origin" | wc -l)" -eq 0 ] || exit 2
+target=$(sh linux.sh "${DIST_ARCH:-$(uname -m)}")
 stage=$(mktemp -d ./release.XXXXXXXX)
+mkdir "$stage/bin"
+for binary in agent merchant; do
+  install -m 755 "../mock-agents/target/$target/release/$binary" "$stage/bin/$binary"
+done
 cp "$1" "$stage/app.jar"
 cp -R ../frontend/dist-demo "$stage/workbench"
 mkdir "$stage/site"

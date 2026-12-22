@@ -9,13 +9,14 @@ use tokio::net::TcpStream;
 // Forward the original signed ticket, never caller-provided URLs or unsigned parameters.
 pub async fn fetch(port: u16, ticket: Bytes) -> Option<Quote> {
     tokio::time::timeout(Duration::from_millis(800), async {
-        let socket = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+        let host = protocol::network().1;
+        let socket = TcpStream::connect((host, port)).await.ok()?;
         let (mut sender, connection) = http1::handshake(TokioIo::new(socket)).await.ok()?;
         // Drop the connection task on every return path, including the outer timeout.
         let mut driver = tokio::task::JoinSet::new();
         driver.spawn(connection);
         let request = Request::post("/v1/quotes")
-            .header("host", format!("127.0.0.1:{port}"))
+            .header("host", format!("{host}:{port}"))
             .header("content-type", "application/json")
             .header("connection", "close")
             .body(Full::new(ticket))

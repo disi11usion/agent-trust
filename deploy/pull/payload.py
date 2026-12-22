@@ -1,6 +1,7 @@
 """Validate the bundle without installing scripts or replacing host-managed files."""
 import hashlib
 import re
+import platform
 import shutil
 import sys
 import tarfile
@@ -8,11 +9,22 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
-CONTROL = {"compose.yaml", "Caddyfile", "init-db.sh"}
-SCRIPTS = {"backup.sh", "domain.py", "prepare.sh", "public-ip.py"}
+CONTROL = {"compose.yaml", "Caddyfile", "init-db.sh", "backup.sh"}
+BINARIES = {"release/bin/agent", "release/bin/merchant"}
+SCRIPTS = {"domain.py", "prepare.sh", "public-ip.py"}
 STATIC = {"index.html", "theme.js", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt"}
-REQUIRED = CONTROL | SCRIPTS | {"release/app.jar"} | {"release/workbench/" + p for p in STATIC}
+REQUIRED = CONTROL | SCRIPTS | BINARIES | {"release/app.jar"} | {"release/workbench/" + p for p in STATIC}
 ASSET = re.compile(r"release/workbench/assets/[a-zA-Z0-9_.-]+\.(js|css|woff2)")
+
+
+def verify_elf(path):
+    machine = {"x86_64": 62, "amd64": 62, "arm64": 183, "aarch64": 183}.get(platform.machine().lower())
+    with path.open("rb") as binary:
+        header = binary.read(64)
+    if (len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01"
+            or int.from_bytes(header[16:18], "little") not in (2, 3)
+            or int.from_bytes(header[18:20], "little") != machine):
+        raise ValueError("Expected a native Linux executable for this host")
 
 
 def unpack(bundle, stage, host):
@@ -38,7 +50,11 @@ def unpack(bundle, stage, host):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with target.open("xb") as out:
                     shutil.copyfileobj(source, out)
-                target.chmod(0o644)
+                if path in BINARIES:
+                    verify_elf(target)
+                    target.chmod(0o755)
+                else:
+                    target.chmod(0o644)
     if not REQUIRED <= seen or not any(p.endswith(".js") and ASSET.fullmatch(p) for p in seen):
         raise ValueError("Incomplete deployment bundle")
     release = stage / "release"
