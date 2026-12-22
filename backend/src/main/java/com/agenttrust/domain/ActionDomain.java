@@ -49,6 +49,9 @@ public interface ActionDomain {
      */
     Map<String, String> authorizationScope(String request, Intent intent, Grant grant, Evidence candidate);
 
+    /** Rebuild stored intent facts from a signed grant without parsing the request again. */
+    Intent recordedIntent(Evidence authorization);
+
     // Rules --------------------------------------------------------------------------------------------
 
     /** Actions whose requests must pass the gateway. */

@@ -66,6 +66,15 @@ public class SchedulingDomain implements ActionDomain {
     }
 
     @Override
+    public Intent recordedIntent(Evidence authorization) {
+        var values = authorization.output();
+        var limits = new HashMap<String, String>();
+        for (var field : List.of("attendees", "durationMinutes", "windowStart", "windowEnd"))
+            limits.put(field, values.get(field));
+        return new Intent("BOOK_MEETING", List.of(values.get("actions").split(",")), limits);
+    }
+
+    @Override
     public Set<String> sideEffectActions() {
         return Set.of("BOOK_MEETING");
     }

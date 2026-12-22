@@ -450,3 +450,7 @@ ORDER BY occurred_at,attempt_id;
 ```
 
 观察到 Index Scan using rejected_attempts_pkey，Index Searches 1，返回 1 行，quicksort 25 kB。含样本选取的执行时间 0.102 ms。当前没有为每任务少量拒绝另加排序索引，不据此推断大任务吞吐。
+
+## 已提交结果重放
+
+2026-12-22，测试库切换规则后先复现 5 个 409。修复后在 backend 执行 `./mvnw test -Dtest=RuleReplayTest,ConfirmationRecoveryTest,FrozenEvidenceTest,PaymentConcurrencyIntegrationTest`，24 项通过。一次编译中间产物丢失，串行重跑恢复。旧样本按事件序号排列后可满足自引用外键，无需禁用约束。样本取自改动前本地 JAR，在隔离 schema 采集，保存 263 个事件、授权、台账、预期结果和公钥，未保存 Cookie、私钥。

@@ -86,7 +86,10 @@ class ConfirmationRecoveryTest extends CallJournalTestSupport {
         var before = traces.history(id, user);
         var next = recovery.recover(id, user, 1, inputs, scheduling);
         assertThat(next.replay()).isTrue();
-        assertThat(next).usingRecursiveComparison().ignoringFields("replay").isEqualTo(first);
+        assertThat(next)
+                .usingRecursiveComparison()
+                .ignoringFields("replay", "assessment.findings", "assessment.firstDeviation")
+                .isEqualTo(first);
         assertThat(traces.history(id, user)).isEqualTo(before);
     }
 

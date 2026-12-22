@@ -30,3 +30,5 @@
 - [20 · 模型能否改变硬拒绝](20-model-boundary.md)
 - [21 · 增量验签](21-incremental-verification.md)
 - [22 · 独立发布与回退](22-automatic-anchors.md)
+
+[27 · 复验历史与观察并发](27-history.md)

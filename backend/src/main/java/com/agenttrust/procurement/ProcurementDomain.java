@@ -79,6 +79,23 @@ public class ProcurementDomain implements ActionDomain {
     }
 
     @Override
+    public Intent recordedIntent(Evidence authorization) {
+        var values = authorization.output();
+        var limits = new HashMap<>(Map.of(
+                "productCategory",
+                "MECHANICAL_KEYBOARD",
+                "currency",
+                values.get("currency"),
+                "maxQuantity",
+                values.get("quantity")));
+        if (values.containsKey("maximumBudget")) limits.put("maxBudgetMinor", values.get("maximumBudget"));
+        return new Intent(
+                values.getOrDefault("intentType", "PURCHASE_PRODUCT"),
+                List.of(values.get("actions").split(",")),
+                limits);
+    }
+
+    @Override
     public Set<String> sideEffectActions() {
         return Set.of("CREATE_ORDER", "PAY");
     }

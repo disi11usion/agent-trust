@@ -119,3 +119,7 @@
 [阶段 2 验收](docs/testing/TEST_STRATEGY.md)通过后端 92 项、前端 5 项、Chrome 10 项，含旧 JAR 兼容和独立公钥重建。开发库未升级，远端 CI 结果另查。演示见[指南](docs/DEMO_GUIDE.md)，学习从[源码路线](docs/learning/README.md)开始。
 
 按 Git 基线和工作树同口径统计行数，含注释和空行。后端主 Java 27 文件 2577 行 → 25 文件 2373 行。frontend/src（含 CSS 和单测）11 文件 3415 行 → 10 文件 3224 行。后端测试 1388 → 1437 行，浏览器测试 257 → 259 行。Maven、Bun 依赖与锁文件未变。数据库仅新增 Flyway V3。
+
+## 已提交结果重放
+
+付款和首次确认共用 RecordedOutcome。旧程序合成的十组签名历史已固定，仅附测试公钥。 [决策](docs/adr/0024-replay.md) · [练习](docs/learning/27-history.md)
