@@ -2,7 +2,7 @@
 
 ## Phase 8 · 可信证据采集与决策溯源第一批
 
-本地实现，未发布。详见[交接与复现](docs/PHASE8.md)和[实测](docs/testing/TEST_STRATEGY.md#phase-8)。
+2026-12-22 完成并已上线。当天从外部检查，[在线工作台](https://agenttrust.qifanwu.me/)已包含本批界面，首页和匿名 API 返回 200。未登录服务器核对 V11 迁移和部署记录。详见[交接与复现](docs/PHASE8.md)和[实测](docs/testing/TEST_STRATEGY.md#phase-8)。
 
 |编号|可验证结果|决策|
 |---|---|---|
@@ -12,7 +12,7 @@
 
 ## Phase 7 · 个人作品演示
 
-2026-12-21，OPS-35 · [工作台自动发布](docs/deployment/PULL.md)已完成本地配置。仅 deployment 的 push 通过测试后上传运行包，服务器每 5 分钟检查更新，备份后更新 api 与 edge。18 项模拟测试通过，完整验收受本机网络限制。未推送、未安装、未启用。见[复验记录](docs/testing/TEST_STRATEGY.md#ops-35)。
+2026-12-21，OPS-35 · [工作台自动发布](docs/deployment/PULL.md)已完成本地配置。仅 deployment 的 push 通过测试后上传运行包，服务器每 5 分钟检查更新，备份后更新 api 与 edge。18 项模拟测试通过。2026-12-22，`deployment` 提交 0585736 的 CI 通过并上传运行包，线上页面随后更新。服务器上的定时器状态和 `current` 记录尚未核对。见[复验记录](docs/testing/TEST_STRATEGY.md#ops-35)。
 
 2026-12-21，OPS-34 · .me 注册局已委派至 Cloudflare，工作台保持 DNS Only。更换 SSH 单一出口白名单后，使用专用密钥和严格主机公钥校验登录成功。三个容器健康，后端健康状态为 UP，外部 HTTPS 返回 200。独立静态展示页仍未发布。
 
@@ -84,7 +84,7 @@
 
 ## UI-15 · 工作台与调用图重设计
 
-2026-12-18 完成。安装两项[项目级设计技能](.agents/skills/README.md)，新建页增加交互流程示意，历史栏支持搜索，运行后的证据图与检查器联动。保留 UI-14 的核验边界。前端构建、Prettier、Vitest 7 项、Chrome 16 项通过。[演示方法](docs/DEMO_GUIDE.md) · [验证记录](docs/testing/TEST_STRATEGY.md#ui-15)
+2026-12-18 完成。安装两项项目级设计技能（仅存本机 `.agents/skills`），新建页增加交互流程示意，历史栏支持搜索，运行后的证据图与检查器联动。保留 UI-14 的核验边界。前端构建、Prettier、Vitest 7 项、Chrome 16 项通过。[演示方法](docs/DEMO_GUIDE.md) · [验证记录](docs/testing/TEST_STRATEGY.md#ui-15)
 
 ## Phase 4 — Trusted Evidence Collection & Reconstruction
 

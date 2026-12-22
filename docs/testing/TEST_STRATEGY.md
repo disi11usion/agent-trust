@@ -130,7 +130,7 @@ python3 scripts/restart-test.py
 - 新增桌面和窄屏主题测试。键盘切换、刷新恢复、选中事件与裁决不变、连线换色、320px 下禁止本地存储和抽屉开关均通过。
 - 首次构建发现 HeroUI Button 不支持 title 属性，改用可见文案和 aria-label。首轮截图发现 React Flow 内置 light 类会覆盖外层主题，节点和工具栏出现反色。修复继承后加入实际计算样式断言。
 - Hallmark sloplint 使用 app 范围检查前端源码和本地默认浅色首页。初次预算框边界对比度低于工具要求，调整后为 0 FAIL、0 REFLEX、3 WARN。两项提示将导航图标按钮视作内容槽，另一项比较导航文字与白色面板。截图确认按钮为紧凑控件，导航文字实际位于深色背景上。石墨主题另以 Chrome 截图和断言检查。未进行真机或屏幕阅读器测试。
-- 复现时在项目根运行 `node .agents/skills/hallmark/scripts/sloplint.mjs frontend/src --scope app --genre modern-minimal --render --url http://127.0.0.1:5173/`，需已启动本机工作台、Chrome 和可解析的 puppeteer-core。仅本次检查在私有目录使用临时依赖，无需将它加入应用。
+- 复现依赖仅存于本机的 `.agents` 目录，在项目根运行 `node .agents/skills/hallmark/scripts/sloplint.mjs frontend/src --scope app --genre modern-minimal --render --url http://127.0.0.1:5173/`，需已启动本机工作台、Chrome 和可解析的 puppeteer-core。仅本次检查在私有目录使用临时依赖，无需将它加入应用。
 
 ## UI-15
 

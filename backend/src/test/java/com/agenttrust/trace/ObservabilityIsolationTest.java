@@ -125,13 +125,25 @@ class ObservabilityIsolationTest {
                     .findFirst()
                     .orElseThrow();
             var tools = spans.stream()
-                    .filter(s -> s.getName().equals(Telemetry.SEARCH)
+                    .filter(s -> s.getName().equals(Telemetry.TOOL + "catalog_search")
                             && s.getParentSpanId().equals(search.getSpanId()))
                     .toList();
             assertThat(tools).hasSize(3).allMatch(s -> s.getTraceId().equals(workflow.getTraceId()));
             assertThat(tools).extracting(SpanData::getSpanId).doesNotHaveDuplicates();
         }
         assertThat(Span.current().getSpanContext().isValid()).isFalse();
+    }
+
+    @Test
+    void toolSpansCarryTheirOwnToolName() throws Exception {
+        var memory = InMemorySpanExporter.create();
+        try (var local = new Telemetry(true, 1, memory)) {
+            assertThat(local.tool("calendar_freebusy", () -> "free").call()).isEqualTo("free");
+            local.flush().join(5, TimeUnit.SECONDS);
+            assertThat(memory.getFinishedSpanItems())
+                    .extracting(SpanData::getName)
+                    .containsExactly("execute_tool calendar_freebusy");
+        }
     }
 
     @Test
