@@ -139,3 +139,11 @@ class PodmanTest(unittest.TestCase):
             engine.wait("api")
             self.assertEqual(run.call_count, 2)
             self.assertEqual(run.call_args.args[0], ["podman", "healthcheck", "run", "owned"])
+
+    def test_origin_renewal_and_detached_monitors(self):
+        config = (engine.BASE / "host/agent-trust.conf").read_text()
+        self.assertIn("location ^~ /.well-known/acme-challenge/", config)
+        self.assertIn("location / { return 308 https://agenttrust.qifanwu.me$request_uri; }", config)
+        for task in ("backup", "pull"):
+            unit = (engine.BASE / f"pull/agent-trust-{task}.service").read_text()
+            self.assertIn("KillMode=process", unit.splitlines())

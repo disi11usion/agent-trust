@@ -11,6 +11,8 @@
 |DIST-51|CI 使用固定摘要 Podman，恢复 deployment push，产物携带控制文件摘要|
 |DIST-52|用户单元、定时拉取和备份、失败隔离。真实演练重建 13 个应用 Pod，保留数据库|
 
+首轮已合并并上线，源站证书使用 Let’s Encrypt，保留 Cloudflare 代理。用户级备份和更新的进程退出策略已在主机验证，安装模板同步修正。单域严格验证仍受 Cloudflare 权限限制。
+
 见 [ADR 0036](docs/adr/0036-podman-release.md)、[自动部署](docs/deployment/PULL.md)与[实测记录](docs/testing/TEST_STRATEGY.md)。以下为历次阶段记录。
 
 ## CI 并行验收

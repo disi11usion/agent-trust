@@ -26,9 +26,20 @@ python3 -B deploy/local.py stop
 
 ## DIST-49 · Cloudflare 代理与源站 TLS
 
-保留 agenttrust.qifanwu.me 已代理的 A 记录。浏览器到 Cloudflare 用边缘证书，Cloudflare 到主机的 Nginx 用仅绑定该域名的 Origin CA 证书。目标是仅对此主机应用 Full (strict)，不要更改其他域名。源站私钥在主机生成，Cloudflare 只接收 CSR。记录有效期并在到期前更换。Origin CA 不受普通浏览器直接信任。
+保留 agenttrust.qifanwu.me 已代理的 A 记录。浏览器到 Cloudflare 用边缘证书，Cloudflare 到主机 Nginx 用 Let’s Encrypt 公共证书。当前区域为 Full。仅该子域的 Full (strict) 配置需要 Cloudflare 配置规则写权限，首次上线连接器无此权限，未改变全域模式。Full 不验证源站证书，生产建议单独启用严格验证。
 
-仅在专用空主机安装 Ubuntu nginx。禁用其默认站点，使用 [源站配置](../../deploy/host/agent-trust.conf)。证书放在 /etc/agent-trust/origin.crt，私钥 origin.key 仅 root 可读。核对 Cloudflare 官方 /ips 的 IPv4 列表后运行 `sudo nginx -t` 再加载。当前只有 A 记录。IP 段变更需复核配置。80 只重定向，443 只信任 Cloudflare 来源。Nginx 覆盖代理头并转到 127.0.0.1:8088，Caddy 再写入 X-Demo-Client。主机上的本地用户属于信任边界。API 禁止缓存，保留 Origin、Secure Cookie、限流和访客隔离。数据库、API、控制端口不发布。仅使用合成数据和模拟执行。
+仅在专用空主机安装 Ubuntu nginx 和 certbot。禁用默认站点，首次签发时仅让 80 的 /.well-known/acme-challenge/ 映射到 /var/www/agenttrust-acme，其他请求返回 404。先放置临时标记从域名检查回源，移除标记后执行：
+
+~~~sh
+sudo certbot certonly --webroot -w /var/www/agenttrust-acme -d agenttrust.qifanwu.me --cert-name agenttrust.qifanwu.me
+sudo install -d -m 700 /etc/agent-trust
+sudo ln -s /etc/letsencrypt/live/agenttrust.qifanwu.me/fullchain.pem /etc/agent-trust/origin.crt
+sudo ln -s /etc/letsencrypt/live/agenttrust.qifanwu.me/privkey.pem /etc/agent-trust/origin.key
+~~~
+
+部署[源站配置](../../deploy/host/agent-trust.conf)到 sites-available/agent-trust 并链接至 sites-enabled。核对 Cloudflare 官方 /ips 的 IPv4 列表，执行 sudo nginx -t 再重载。仅配置 A 记录。80 保留验证路径，其余请求转到 HTTPS。443 仅接受 Cloudflare 网段。Certbot 的 renewal-hooks/deploy/agent-trust 仅在 RENEWED_LINEAGE 对应该站点时执行 nginx -t 和 systemctl reload nginx。用 sudo certbot renew --cert-name agenttrust.qifanwu.me --dry-run --run-deploy-hooks 验证。检查 certbot.timer 与到期日，签发时可登记通知邮箱。
+
+Nginx 覆盖代理头并转到 127.0.0.1:8088，Caddy 再写入 X-Demo-Client。主机上的本地用户属于信任边界。API 禁止缓存，保留 Origin、Secure Cookie、限流和访客隔离。数据库、API、控制端口不发布。仅使用合成数据和模拟执行。
 
 ## DIST-50 · 备份恢复
 
