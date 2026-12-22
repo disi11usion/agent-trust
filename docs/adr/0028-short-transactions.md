@@ -4,7 +4,7 @@
 
 ## 基线核对
 
-对照 main f8eb4b1，设计第 2 节的主路径成立。以下细节影响实现。
+在 main 的 f8eb4b1 基线上，采购首次确认在同一事务内完成授权、搜索和网关裁决。拆分事务前核对了以下细节。
 
 - RUNNING 在 TaskHistory 的实际文案是“待执行”，采购中对应待付款。只增加 AUTHORIZED 的“执行中”。
 - ConfirmationRecovery.run 的 events(id, 1) 只取首事件。真正要求整段只有 ROOT 的是 TaskWorkflow.confirm。已完成的签名结果走 RecordedOutcome，不能重跑当前规则。ApiExceptionHandler 只显式序列化 RULES_CHANGED，还需为 IN_FLIGHT 和 REVOKED 输出 code。

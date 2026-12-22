@@ -42,7 +42,7 @@ Maven 311 项、Rust 6 项、Vitest 8 项和 Chrome 29 项通过。两种模式�
 
 2026-12-23 在 dev/dist 本地验收。独立商户核验平台派工，签发回执并同步追加调用日志。规则 4 的远程报价须核对搜索与商户两方签名，才标 TRUSTED_TOOL。持有者可以按任务核对签名清单，区分一致、平台缺失、商户缺失和内容不符。
 
-三搜索进程和商户联测覆盖 14 个采购场景、10 种拒收、跨重启幂等计数、四类对账和离线复验。Maven 308 项、Rust 5 项、Vitest 8 项、Chrome 29 项及第 8 节四个 Python 回归脚本通过。未迁移其他角色或部署。
+三搜索进程和商户联测覆盖 14 个采购场景、10 种拒收、跨重启幂等计数、四类对账和离线复验。Maven 308 项、Rust 5 项、Vitest 8 项、Chrome 29 项及重启、规则升级、换钥和锚点回归通过。未迁移其他角色或部署。
 
 [决策](docs/adr/0030-merchant-reconciliation.md) · [本机演示](mock-agents/README.md) · [验收](docs/testing/TEST_STRATEGY.md#dist-44) · [学习](docs/learning/30-merchant-reconciliation.md)
 

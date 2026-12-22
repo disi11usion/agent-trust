@@ -6,6 +6,6 @@
 2. 运行 `python3 -B deploy/faults.py`。停止比价、停止商户和断开 B 的派工网络会产生不同的失败事件。对照实际订单及付款表，再验证恢复后原订单可以重放。检查商户日志能否在进程重启后继续对账。
 3. 观察 cgroup v2 的 memory.current 和 memory.peak。前者是这一轮采样读到的用量，后者记录单个容器的历史峰值。求和时不能把不同时间出现的峰值之和当成整机瞬时峰值。另用 podman stats 采样基础容器开销。操作系统和虚拟机自身的开销还需另计。
 4. 运行 `python3 -B deploy/rollback_test.py`。候选版本来自实际运行包，测试将候选首页替换成失败标记。看两次切换前后十三个应用容器的 ID 和数据库 ID。比对原报告、商户对账和台账，确认没有重复购买。自动回退不包含数据库降级。
-5. 用 `bash deploy/check-backup.sh` 核对加密还原，再执行 `python3 -B deploy/local.py stop`。卷和签名材料会保留。单机演练没有覆盖整机丢失，不能据此推断可跨机接管。
+5. 用 `python3 -B deploy/check_backup.py` 核对加密还原，再执行 `python3 -B deploy/local.py stop`。卷和签名材料会保留。单机演练没有覆盖整机丢失，不能据此推断可跨机接管。
 
 [运行前提](../deployment/DEMO.md) · [决策](../adr/0035-podman-rehearsal.md) · [测试记录](../testing/TEST_STRATEGY.md#podman)

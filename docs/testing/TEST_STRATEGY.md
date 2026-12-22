@@ -61,7 +61,7 @@
 
 ### 复现
 
-在仓库根执行，保留 backend/target/pre-policy.jar。依赖 Maven 生成文件的脚本串行执行。若已运行普通的 local.py start，可直接执行容器验收部分。
+以下命令按当前 [Podman 运行手册](../deployment/DEMO.md#本机复现) 更新，后面的表格保留当时的 Docker 实测数据。在仓库根执行，保留 backend/target/pre-policy.jar。依赖 Maven 生成文件的脚本串行执行。
 
 ```sh
 ./scripts/local-db.sh start
@@ -83,12 +83,12 @@ python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
 python3 -B deploy/rehearse.py
 python3 -B deploy/faults.py
 python3 -B deploy/rollback_test.py
-bash deploy/check-backup.sh
+python3 -B deploy/check_backup.py
 (cd frontend && node check-demo.mjs)
 python3 -B deploy/local.py stop
 ```
 
-### 第 7 节验收
+### 单机容器部署与故障恢复验收
 
 |检查|本地结果|
 |---|---|
@@ -267,7 +267,7 @@ SearchLoadTest.poolPressure 同时发起 32 个不同任务的确认。每个任
 
 两版均完成 32 个确认，读取和撤销均成功。基线只加入测量夹具，测量后增加峰值和场景断言。重测原版时在独立的 f8eb4b1 检出中复用 SearchLoadTest，峰值断言会按设计失败，指标在断言之前输出。建议在 agent_trust_test 的独立 schema 先测旧版再跑 V12。
 
-### 第 3.8 节验收
+### 采购首次确认短事务验收
 
 |场景|测试与检查结果|
 |---|---|
@@ -288,7 +288,7 @@ SearchLoadTest.poolPressure 同时发起 32 个不同任务的确认。每个任
 - 中途 target 混有不同编译器的 class，出现缺类、JUnit 发现失败和工具常量池断言失败。将 classes 和 test-classes 移至 target 下的保留目录后使用 Maven javac 重新编译，未修改架构断言。重试提交点首次触发了旧报价顺序假设，逐项修订理由见 [ADR 0028](../adr/0028-short-transactions.md)。
 - 最终 Maven 303 项，失败、错误和跳过均为 0，Spotless 通过，包含十组冻结历史、付款并发与 V12。派工索引实测见[执行计划](../database/DATABASE_DESIGN.md#v12)。
 - 四 JVM 复验 27 事件 42 边。pre-policy.jar 升级后五份图未变、三处 RULES_CHANGED、两次撤销。另用改前 V11 JAR 生成 RETRY_A 订单并迁移至 V12，原结果可重放，图未变，旧任务确认和付款都被 RULES_CHANGED 拒绝。换钥、锚点并发发布、清单回退、数据库回退和热读拒绝均通过。
-- 前端冻结安装与构建通过，Vitest 8 项、Chrome 29 项通过。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包 599.82 kB 超过 500 kB 提示线。第 8 节第一步没有省略的检查。未做跨机器、真实商户、模型、线上容量或发布验证。
+- 前端冻结安装与构建通过，Vitest 8 项、Chrome 29 项通过。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包 599.82 kB 超过 500 kB 提示线。DIST-42 的本地检查全部执行。未做跨机器、真实商户、模型、线上容量或发布验证。
 
 ## OPS-35
 

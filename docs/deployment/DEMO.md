@@ -18,7 +18,7 @@ python3 -B deploy/local.py start
 python3 -B deploy/rehearse.py
 python3 -B deploy/faults.py
 python3 -B deploy/rollback_test.py
-bash deploy/check-backup.sh
+python3 -B deploy/check_backup.py
 (cd frontend && node check-demo.mjs)
 python3 -B deploy/local.py stop
 ```
