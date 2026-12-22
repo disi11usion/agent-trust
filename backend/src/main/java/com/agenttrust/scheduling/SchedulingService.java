@@ -1,7 +1,5 @@
 package com.agenttrust.scheduling;
 
-import static com.agenttrust.evidence.Evidence.Kind.*;
-
 import com.agenttrust.authorization.Proposal;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.runtime.QueryTool;

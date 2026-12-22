@@ -1,9 +1,7 @@
 package com.agenttrust.recovery;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.gateway.ExecutionCheck.Phase.*;
 import static com.agenttrust.recovery.CrashPoint.*;
-import static com.agenttrust.task.TaskStatus.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.agenttrust.evidence.Evidence;
