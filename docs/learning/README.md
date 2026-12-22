@@ -6,6 +6,8 @@
 
 [30 · 回执和对账](30-merchant-reconciliation.md) 解释同一尝试重复调用、商户重启和四种诊断结论。
 
+[31 · 独立角色与副作用](31-remote-roles.md) 对照本地与远程的申请、裁决和停机结果。
+
 ## Phase 8 实验
 
 依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。可结合[演示指南](../DEMO_GUIDE.md)在工作台复验。

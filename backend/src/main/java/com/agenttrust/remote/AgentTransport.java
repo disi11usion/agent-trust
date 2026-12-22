@@ -39,6 +39,8 @@ public final class AgentTransport implements AutoCloseable {
                     var response = send(post);
                     if (response.statusCode() == 200) return response.body();
                     if (response.statusCode() / 100 == 4) return new byte[0];
+                } catch (HttpTimeoutException timeout) {
+                    if ("ComparisonAgent".equals(role)) return null;
                 } catch (IOException lost) {
                     /* A dropped response may have been cached by the agent. */
                 }

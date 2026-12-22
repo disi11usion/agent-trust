@@ -21,4 +21,5 @@ Phase 4 已覆盖采购和会议排期，两领域继续作为固定实验。签
 2. RECON-40 已实现单任务外部输入正向查询和工作台跳转。保留逐申请反查对照，有规模数据后再评估索引。
 3. DIST-42 限于采购首次确认的短事务、撤销和租约恢复，见 [ADR 0028](docs/adr/0028-short-transactions.md)。
 4. [DIST-43](docs/adr/0029-remote-search.md) 已拆分补充确认，支持同机三个 Rust 搜索进程。
-5. [DIST-44](docs/adr/0030-merchant-reconciliation.md) 增加独立模拟商户、签名回执和只读对账。其他角色迁移和容器化均未实施。暂缓 AUTH-41、跨机部署和真实模型。
+5. [DIST-44](docs/adr/0030-merchant-reconciliation.md) 增加独立模拟商户、签名回执和只读对账。
+6. [DIST-45](docs/adr/0031-remote-roles.md) 已迁移其余采购角色、排期、预订提议及模拟日历。容器化尚未实施。暂缓 AUTH-41、跨机部署和真实模型。

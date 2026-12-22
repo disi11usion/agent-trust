@@ -36,7 +36,8 @@ public final class MerchantClient implements AutoCloseable {
                 && (!token.matches("[a-f0-9]{64}")
                         || port < 1024
                         || port > 65535
-                        || port >= keys.basePort && port < keys.basePort + 3))
+                        || port >= keys.basePort && port < keys.basePort + 3
+                        || port >= keys.basePort + 5 && port < keys.basePort + 5 + AgentKeys.WORKERS.size()))
             throw new IllegalArgumentException("Invalid merchant reader configuration");
         client = token == null
                 ? null

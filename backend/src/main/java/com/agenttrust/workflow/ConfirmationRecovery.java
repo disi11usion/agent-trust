@@ -12,13 +12,11 @@ import com.agenttrust.trace.CallHistory;
 import java.util.*;
 import java.util.function.*;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Only deterministic, local mocks may opt in. An independent start is never authority to run a tool. */
+/** Only deterministic read-only calls may opt in. An independent start is never authority to run a tool. */
 @Service
 public class ConfirmationRecovery {
     private final TaskWorkflow workflow;
-    private final TaskRepository tasks;
     private final ConfirmationRepository runs;
     private final EvidenceRepository store;
     private final CallJournal journal;
@@ -28,7 +26,6 @@ public class ConfirmationRecovery {
 
     public ConfirmationRecovery(
             TaskWorkflow workflow,
-            TaskRepository tasks,
             ConfirmationRepository runs,
             EvidenceRepository store,
             CallJournal journal,
@@ -36,7 +33,6 @@ public class ConfirmationRecovery {
             RecordedOutcome recorded,
             CallHistory calls) {
         this.workflow = workflow;
-        this.tasks = tasks;
         this.runs = runs;
         this.store = store;
         this.journal = journal;
@@ -49,28 +45,6 @@ public class ConfirmationRecovery {
     public Outcome recover(UUID id, String user, int version, String inputs, DomainService service) {
         keys.requireSigner();
         return service.recover(id, user, version, inputs);
-    }
-
-    public void requireClaim(UUID id, String user, String domain) {
-        var task = tasks.tryRecoveryLock(id, user);
-        require(task.domainId().equals(domain) && runs.find(id).isPresent());
-    }
-
-    @Transactional
-    public Outcome run(
-            UUID id,
-            String user,
-            int version,
-            String domain,
-            String inputs,
-            Consumer<Intent> validate,
-            Function<TaskWorkflow.Confirmed, Outcome> simulate) {
-        keys.requireSigner();
-        var task = tasks.lock(id, user);
-        var entry = begin(task, version, domain, inputs, false, validate);
-        if (entry.replay() != null) return entry.replay();
-        require(entry.confirmed() != null);
-        return complete(entry.claim(), simulate.apply(entry.confirmed()));
     }
 
     public record Entry(Run claim, TaskWorkflow.Confirmed confirmed, Outcome replay) {}

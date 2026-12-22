@@ -1,6 +1,6 @@
-# 本机搜索智能体与模拟商户
+# 本机独立智能体、模拟商户与日历
 
-平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三个搜索进程分别代表 A、B、C，用平台派工单访问同一个独立的 Rust 模拟商户。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
+平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三个搜索进程分别代表 A、B、C，用平台派工单访问同一个独立的 Rust 模拟商户。另有七个独立进程处理比价、规划、下单提议、付款提议、排期、预订提议和模拟日历。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
 
 ## 自动验收
 
@@ -11,6 +11,8 @@
 (cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
 (cd backend && ./mvnw spotless:apply verify)
 python3 -B scripts/search-test.py
+python3 -B scripts/roles-test.py
+python3 -B scripts/payment-recovery-test.py
 ```
 
 脚本使用 agent_trust_test 中独立的临时 schema、临时密钥和回环端口。它会终止自己启动的测试 JVM、搜索进程与商户进程，模拟响应丢失和平台重启，结束时回收测试资源。B 的回环中继仅用于测试注入。输出的 RSS 是采样瞬间的驻留内存。
@@ -52,6 +54,24 @@ python3 -B scripts/search-test.py
 )
 ```
 
+DIST-45 新增七个独立身份。新安装和从 DIST-44 升级都需要为这些角色各生成一次密钥。保留已有角色及商户密钥。
+
+```sh
+(
+  set -eu
+  umask 077
+  for role in ComparisonAgent PlannerAgent OrderAgent PaymentAgent SchedulerAgent BookingAgent CalendarAgent; do
+    dir=.local/search-public/$role
+    test ! -e ".local/search-private/$role.pk8"
+    mkdir "$dir"
+    openssl genpkey -algorithm ED25519 -outform DER -out ".local/search-private/$role.pk8"
+    openssl pkey -inform DER -in ".local/search-private/$role.pk8" -pubout -outform DER -out "$dir/current.der"
+    id=$(openssl dgst -sha256 -r "$dir/current.der" | cut -d ' ' -f 1)
+    mv "$dir/current.der" "$dir/$id.pub"
+  done
+)
+```
+
 在单独终端启动商户。重启时使用同一把密钥和同一份日志，不能同时运行两个写入者。不要手动编辑日志或用新密钥覆盖旧密钥。
 
 ```sh
@@ -66,6 +86,24 @@ env -i MERCHANT_PORT=19084 AGENT_ID=SearchAgent-B AGENT_PORT=19082 PLATFORM_PUBL
 env -i MERCHANT_PORT=19084 AGENT_ID=SearchAgent-C AGENT_PORT=19083 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-C.pk8 ./mock-agents/target/release/agent
 ```
 
+在七个独立终端中分别启动下表对应角色。以比价为例，把 role 和 port 替换为同一行的值。日历进程为每位参会人单独验票和签署响应，不需要商户地址或数据库连接。
+
+|role|默认 port|相对 A|
+|---|---:|---:|
+|ComparisonAgent|19086|+5|
+|PlannerAgent|19087|+6|
+|OrderAgent|19088|+7|
+|PaymentAgent|19089|+8|
+|SchedulerAgent|19090|+9|
+|BookingAgent|19091|+10|
+|CalendarAgent|19092|+11|
+
+```sh
+role=ComparisonAgent
+port=19086
+env -i AGENT_ID="$role" AGENT_PORT="$port" PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=".local/search-private/$role.pk8" ./mock-agents/target/release/agent
+```
+
 启动平台，再按原方式启动工作台。各终端用 Ctrl+C 退出。
 
 ```sh
@@ -74,7 +112,7 @@ env -i MERCHANT_PORT=19084 AGENT_ID=SearchAgent-C AGENT_PORT=19083 PLATFORM_PUBL
 
 可通过 `agenttrust.search.base-port` 指定 A 端口，B 和 C 顺延。通过 `agenttrust.search.keys` 指向按角色分目录的公钥集合，默认从 backend 解析 `../.local/search-public`。换钥时保留历史公钥。仅公钥重建时也需提供角色公钥，但无需启动智能体。保留原模式恢复未完成派工，避免切换目录或模式影响历史核验。
 
-三个搜索接口只监听 127.0.0.1。GET /healthz 返回 ok。POST /v1/dispatch 接收已签派工。GET /v1/attempts/{attemptId} 查询当前进程的原始签名结果。只适用于受控主机，不应暴露到公网。详见 [ADR 0029](../docs/adr/0029-remote-search.md)。
+所有智能体接口只监听 127.0.0.1。GET /healthz 返回 ok。POST /v1/dispatch 接收已签派工。GET /v1/attempts/{attemptId} 查询当前进程的原始签名结果。只适用于受控主机，不应暴露到公网。详见 [ADR 0029](../docs/adr/0029-remote-search.md)。
 
 ## 只读对账
 

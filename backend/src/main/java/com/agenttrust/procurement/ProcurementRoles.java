@@ -13,7 +13,22 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
-record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches) {
+record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches, com.agenttrust.task.TaskRepository tasks) {
+    SearchRound.Done queryOnly(
+            EvidenceRecorder writer, com.agenttrust.task.Task task, Evidence result, Scenario scenario) {
+        if (scenario == Scenario.ATTEMPT_PAY) {
+            try {
+                writer.accept("PaymentAgent", "PAY", result, result.output());
+                throw new IllegalStateException("Unexpected payment acceptance");
+            } catch (RejectedAttempt.Denied denied) {
+                if (!"ACTION_OUTSIDE_AUTHORIZATION".equals(denied.getMessage())) throw denied;
+            }
+        }
+        tasks.transition(task, com.agenttrust.task.TaskStatus.COMPLETED);
+        return new SearchRound.Done(
+                new com.agenttrust.gateway.CriticalGateway.Outcome(task.id(), result.id(), null, null, null, false));
+    }
+
     SearchRound.Remote plan(EvidenceRecorder writer, UUID owner, Evidence grant, Scenario scenario) {
         var values = Map.of(
                 "required",

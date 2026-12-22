@@ -95,7 +95,11 @@ class Relay(BaseHTTPRequestHandler):
 
     def relay(self, body=None):
         fixture = self.server
-        raw = wire(fixture.upstream, self.path, body)
+        try:
+            raw = wire(fixture.upstream, self.path, body)
+        except urllib.error.URLError:
+            self.send_error(503)
+            return
         if body is None:
             fixture.lookups += 1
         elif fixture.mode == "pause":

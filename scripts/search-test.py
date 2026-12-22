@@ -1,4 +1,4 @@
-"""DIST-44 real platform, merchant and three Rust search processes in a disposable test schema."""
+"""Exercise the remote catalog and merchant through the complete signed workflow."""
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -122,7 +122,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
             faults(relay)
             for name, proc in processes.items():
                 rss = subprocess.check_output(["ps", "-o", "rss=", "-p", str(proc.pid)], text=True)
-                print("SearchAgent-" + name, "RSS KiB", int(rss))
+                print("SearchAgent-" + name if name in ("A", "B", "C") else name, "RSS KiB", int(rss))
             print("Merchant RSS KiB", int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(merchant.process.pid)], text=True)))
             relay.mode = "pause"
             pending = create()

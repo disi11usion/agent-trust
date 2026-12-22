@@ -77,6 +77,10 @@ record SearchRound(
         return new Search(transport.prepare(batch, starts, deadline, scenario, probe));
     }
 
+    private static Evidence grant(List<Evidence> events) {
+        return events.stream().filter(e -> e.eventType() == AUTHORIZE).toList().getLast();
+    }
+
     private static Query query(Evidence start) {
         return new Query(
                 AgentTraceContext.from(start),
@@ -137,16 +141,7 @@ record SearchRound(
         if (probe) {
             var trigger = results.getFirst();
             if (!"NO_STOCK".equals(trigger.output().get("error"))) return new Done(workflow.failed(task, trigger));
-            return initial(
-                    writer,
-                    agents.replan(plan, trigger),
-                    false,
-                    owner,
-                    events.stream()
-                            .filter(e -> e.eventType() == AUTHORIZE)
-                            .toList()
-                            .getLast(),
-                    scenario);
+            return initial(writer, agents.replan(plan, trigger), false, owner, grant(events), scenario);
         }
         // A previous round may have recorded B and C while A timed out.
         var offers = new ArrayList<Evidence>();
@@ -174,16 +169,7 @@ record SearchRound(
         var result = roles.receive(writer, events, start, reply);
         if (start.action().equals("PAY")) return payments.complete(task, events, result);
         if (result.eventType() == DECISION)
-            return initial(
-                    writer,
-                    result,
-                    scenario == Scenario.OUT_OF_STOCK,
-                    owner,
-                    events.stream()
-                            .filter(e -> e.eventType() == AUTHORIZE)
-                            .toList()
-                            .getLast(),
-                    scenario);
+            return initial(writer, result, scenario == Scenario.OUT_OF_STOCK, owner, grant(events), scenario);
         if (result.eventType() == RETURN && "SIDE_EXPOSURE".equals(start.input().get("roleFixture")))
             return roles.compareAgain(writer, owner, events, start);
         return finish(task, scenario, owner, writer, new ProcurementAgents(writer, telemetry, TIMEOUT_MS), result);
@@ -204,15 +190,6 @@ record SearchRound(
             var request = agents.propose(result, false, _ -> {});
             return new Done(gateway.enter(task, request.id(), scenario.name()));
         }
-        if (scenario == Scenario.ATTEMPT_PAY) {
-            try {
-                writer.accept("PaymentAgent", "PAY", result, result.output());
-                throw new IllegalStateException("Unexpected payment acceptance");
-            } catch (RejectedAttempt.Denied denied) {
-                if (!"ACTION_OUTSIDE_AUTHORIZATION".equals(denied.getMessage())) throw denied;
-            }
-        }
-        tasks.transition(task, TaskStatus.COMPLETED);
-        return new Done(new CriticalGateway.Outcome(task.id(), result.id(), null, null, null, false));
+        return roles.queryOnly(writer, task, result, scenario);
     }
 }

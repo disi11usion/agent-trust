@@ -3,7 +3,6 @@ package com.agenttrust.scheduling;
 import static com.agenttrust.scheduling.SchedulingAgents.*;
 import static com.agenttrust.shared.Preconditions.require;
 
-import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.domain.RulesVersion;
 import com.agenttrust.evidence.*;
 import com.agenttrust.gateway.CriticalGateway.Outcome;
@@ -27,7 +26,7 @@ record MeetingConfirmation(
         TransactionTemplate transaction,
         ConfirmationRecovery recovery,
         TaskRepository tasks,
-        AuthorizationRepository grants,
+        com.agenttrust.workflow.GrantGuard grants,
         SchedulingDomain domain,
         EvidenceRepository evidence,
         CallJournal journal,
@@ -113,7 +112,7 @@ record MeetingConfirmation(
         RulesVersion.requireCurrent(domain, events.getFirst());
         var lease = dispatches.lease(id);
         var pending = dispatches.pending(id, events);
-        check(task, events.get(1));
+        grants.check(task, events, req.version(), domain);
         if (arrived == null) {
             if (lease.live()) {
                 if (req.explicit()) throw new ResponseStatusException(HttpStatus.CONFLICT, "IN_FLIGHT");
@@ -128,21 +127,5 @@ record MeetingConfirmation(
             recovery.complete(entry.claim(), done.outcome());
         }
         return step;
-    }
-
-    private void check(Task task, Evidence authorization) {
-        var id = task.id();
-        require(authorization.eventType() == Evidence.Kind.AUTHORIZE
-                && authorization.authorizationVersion() == 1
-                && grants.live(id, 1));
-        var intent = domain.intent(task.originalRequest());
-        var grant = grants.grant(id, 1);
-        require(grant.id().equals(authorization.authorizationId())
-                && grant.intentVersion() == 1
-                && grants.matchesIntent(id, 1, intent)
-                && intent.limits().equals(grant.limits())
-                && String.join(",", intent.actions()).equals(grant.actions())
-                && domain.authorizationScope(task.originalRequest(), intent, grant, null)
-                        .equals(authorization.output()));
     }
 }

@@ -16,7 +16,7 @@ ROLES = ["ComparisonAgent", "PlannerAgent", "OrderAgent", "PaymentAgent", "Sched
 
 
 def workers(stack, root, base, processes):
-    for index, name in enumerate(ROLES):
+    for name in ROLES:
         folder = root / name
         folder.mkdir()
         generate_keys(str(folder))
@@ -29,8 +29,10 @@ def workers(stack, root, base, processes):
 
 def launch(stack, root, base, processes, name):
     folder = root / name
-    port = base + 5 + ROLES.index(name)
-    process = subprocess.Popen([binary], env=dict(AGENT_ID=name, AGENT_PORT=str(port),
+    search = name in ("A", "B", "C")
+    port = base + ({"A": 0, "B": 3, "C": 2}[name] if search else 5 + ROLES.index(name))
+    identity = "SearchAgent-" + name if search else name
+    process = subprocess.Popen([binary], env=dict(AGENT_ID=identity, AGENT_PORT=str(port), MERCHANT_PORT=str(base+4),
         PLATFORM_PUBLIC=str(root / "platform.pub"), AGENT_PRIVATE=str(folder / "platform.pk8")))
     processes[name] = process
     stack.callback(stop, process)

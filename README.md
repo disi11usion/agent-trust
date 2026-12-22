@@ -60,7 +60,7 @@ flowchart LR
 
 ## 本机运行
 
-默认使用进程内搜索。可按[独立搜索演示](mock-agents/README.md)运行三个 Rust 搜索进程和一个独立模拟商户。远程模式没有本地回退，公钥按角色单独登记。
+默认使用进程内模拟。按[独立进程演示](mock-agents/README.md)可运行十个 Rust 角色进程和一个模拟商户。远程模式没有本地回退，公钥按角色单独登记。
 
 需要 JDK 25、PostgreSQL 19 命令行工具、OpenSSL、Bun 和 Node.js，并确认 `JAVA_HOME` 指向 JDK 25。从仓库根目录启动后端：
 
@@ -114,7 +114,7 @@ python3 scripts/restart-test.py
 - 没有配置外部锚点时的整库回滚
 - 不可信内容是否真的左右了决策，系统只能证明接触或引用
 
-采购首次确认已改为[短事务](docs/adr/0028-short-transactions.md)。等待搜索时可通过原接口撤销。补充确认也采用短事务，排期仍在事务内等待。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
+采购首次确认已改为[短事务](docs/adr/0028-short-transactions.md)。等待搜索时可通过原接口撤销。补充确认和排期也采用短事务。远程付款提议在订单提交后获取，仍需用户触发付款。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
 
 ## 项目结构与文档
 

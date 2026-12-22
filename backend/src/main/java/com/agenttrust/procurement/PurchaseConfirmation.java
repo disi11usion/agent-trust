@@ -4,7 +4,6 @@ import static com.agenttrust.procurement.ProcurementAgents.*;
 import static com.agenttrust.procurement.SearchRound.*;
 import static com.agenttrust.shared.Preconditions.require;
 
-import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.domain.RulesVersion;
 import com.agenttrust.evidence.*;
 import com.agenttrust.gateway.CriticalGateway.Outcome;
@@ -28,7 +27,7 @@ record PurchaseConfirmation(
         TransactionTemplate transaction,
         ConfirmationRecovery recovery,
         TaskRepository tasks,
-        AuthorizationRepository grants,
+        com.agenttrust.workflow.GrantGuard grants,
         ProcurementDomain domain,
         EvidenceRepository evidence,
         CallJournal journal,
@@ -138,7 +137,7 @@ record PurchaseConfirmation(
         var lease = dispatches.lease(id);
         if (arriving) require(lease.live() && owner.equals(lease.owner()));
         var pending = dispatches.pending(id, events);
-        checkGrant(task, events, request.version());
+        grants.check(task, events, request.version(), domain);
         if (!arriving) {
             if (lease.live()) {
                 if (request.explicit()) throw conflict("IN_FLIGHT");
@@ -158,29 +157,6 @@ record PurchaseConfirmation(
             if (!replacement) recovery.complete(entry.claim(), done.outcome());
         }
         return next;
-    }
-
-    private void checkGrant(Task task, List<Evidence> events, int version) {
-        var authorization = events.stream()
-                .filter(e -> e.eventType() == Evidence.Kind.AUTHORIZE)
-                .toList()
-                .getLast();
-        var candidate = version == 1 ? null : events.get(events.indexOf(authorization) - 3);
-        var id = task.id();
-        var intent = candidate == null
-                ? domain.intent(task.originalRequest())
-                : domain.approvedIntent(task.originalRequest(), candidate).orElseThrow();
-        require(authorization.eventType() == Evidence.Kind.AUTHORIZE
-                && authorization.authorizationVersion() == version
-                && grants.live(id, version));
-        var grant = grants.grant(id, version);
-        require(grant.id().equals(authorization.authorizationId())
-                && grant.intentVersion() == version
-                && grants.matchesIntent(id, version, intent)
-                && intent.limits().equals(grant.limits())
-                && String.join(",", intent.actions()).equals(grant.actions())
-                && domain.authorizationScope(task.originalRequest(), intent, grant, candidate)
-                        .equals(authorization.output()));
     }
 
     private void discard(Answer<Query, Quote> answer) {

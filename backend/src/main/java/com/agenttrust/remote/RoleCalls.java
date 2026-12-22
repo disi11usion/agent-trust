@@ -13,7 +13,18 @@ public record RoleCalls(AgentProofs proofs, AgentTransport http, DispatchReposit
         return proofs.keys().remote;
     }
 
-    public record Job(AgentTraceContext context, byte[] ticket) {}
+    /** Only the issuing transaction can create a dispatch. A takeover creates a lookup-only job. */
+    public static final class Job {
+        private final AgentTraceContext context;
+        private final byte[] ticket;
+        private final java.util.concurrent.atomic.AtomicBoolean consumed =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        private Job(AgentTraceContext context, byte[] ticket) {
+            this.context = context;
+            this.ticket = ticket;
+        }
+    }
 
     public record Reply(AgentTraceContext context, byte[] raw) {}
 
@@ -59,8 +70,9 @@ public record RoleCalls(AgentProofs proofs, AgentTransport http, DispatchReposit
 
     public Reply send(Job job) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
-        var ctx = job.context();
-        return new Reply(ctx, http.request(ctx.agentId(), ctx.attemptId(), job.ticket()));
+        require(job.consumed.compareAndSet(false, true));
+        var ctx = job.context;
+        return new Reply(ctx, http.request(ctx.agentId(), ctx.attemptId(), job.ticket));
     }
 
     public List<Result> results(List<Evidence> starts, List<Reply> replies) {

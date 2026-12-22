@@ -1,18 +1,20 @@
 # 从可信采集到独立重建
 
-## 采购确认的提交顺序
+## 远程采购确认的提交顺序
 
 ```mermaid
 flowchart TD
-    S[锁任务，授权、签名并写派工] -->|提交 AUTHORIZED| B[TracedInvocations 事务外搜索]
+    S[锁任务，授权、签名并写派工] -->|提交 AUTHORIZED| B[事务外派发或查回结果]
     B --> R[重新锁任务，核验历史、授权和派工]
     R -->|已撤销| D[只存迟到摘要，返回 REVOKED]
     R -->|租约和尝试匹配| W[EvidenceRecorder 按派发顺序写结果]
-    W -->|重试或重规划| N[同一事务写下一轮派工]
-    N -->|提交| B
+    W -->|同一事务提交下一轮派工| B
     W -->|下单申请| G[CriticalGateway 独立重建与裁决]
-    G --> F[同一事务提交裁决、允许的副作用和完成记录]
-    W -->|仅查询或搜索失败| Q[提交确认结果，无订单]
+    G -->|允许| F[提交裁决、订单、结果与付款派工]
+    F --> B
+    W -->|付款提议| P[提交付款申请，等待用户触发]
+    W -->|查询结束或提议失败| Q[提交本轮状态]
+    G -->|拒绝或待确认| Q
 ```
 
 ## 从同一数据库快照重建
@@ -40,7 +42,7 @@ flowchart TD
 
 ## DIST-42 · 采购首次确认
 
-[PurchaseConfirmation](../../backend/src/main/java/com/agenttrust/procurement/PurchaseConfirmation.java) 用 REQUIRED 划分事务。[SearchRound](../../backend/src/main/java/com/agenttrust/procurement/SearchRound.java) 通过签名计划和场景区分库存探测、新计划和重试。授权和首轮派工一起提交，下一轮派工与本轮结果一起提交。最后一轮在原事务调用 MANDATORY 网关。每次继续都重新核对独立日志、完整历史、派工、租约和授权。DIST-43 将补充确认接入同一执行循环，排期仍沿用同步入口。
+[PurchaseConfirmation](../../backend/src/main/java/com/agenttrust/procurement/PurchaseConfirmation.java) 用 REQUIRED 划分事务。[SearchRound](../../backend/src/main/java/com/agenttrust/procurement/SearchRound.java) 通过签名计划和场景区分库存探测、新计划和重试。授权和首轮派工一起提交，下一轮派工与本轮结果一起提交。最后一轮在原事务调用 MANDATORY 网关。每次继续都重新核对独立日志、完整历史、派工、租约和授权。DIST-43 将补充确认接入同一执行循环，DIST-45 将排期也拆为短事务。
 
 [撤销和接管规则](../adr/0028-short-transactions.md) · [运行表](../database/DATABASE_DESIGN.md#v12) · [实测](../testing/TEST_STRATEGY.md#dist-42)
 
@@ -55,6 +57,12 @@ ApprovalPreparation 将版本二授权和首轮派工一并提交，保留版本
 搜索进程转交平台签名的派工单。merchant 校验受理范围，读取模拟目录，签发回执并同步追加本地文件。搜索进程签署包含回执的结果。平台核对两个签名、派工及原始内容后，才能按 TRUSTED_TOOL 记录报价。平台是唯一数据库访问者，商户不调用平台网关。
 
 MerchantReconciliation 从已验签的平台快照读取尝试，释放连接后向回环商户请求独立签名清单。诊断只比较两侧数据。只读 TraceReport 始终使用已存信封与公钥，不访问商户。[协议与限制](../adr/0030-merchant-reconciliation.md)
+
+## DIST-45 · 其余角色
+
+平台独立记录各次受理和派工，事务外等待后按任务重读。比价只在已签候选编号中选取；下单、付款和预订角色只提议，平台写 EXEC_REQ，CriticalGateway 重新构造报告并裁决。远程订单事务内提交付款提议的受理和派工，确认请求在下一轮返回付款申请。用户的 execute 请求另行裁决。未取得付款提议时保留已批准的订单，不产生付款。
+
+MeetingConfirmation 先提交日历派工。CalendarAgent 独立处理每位参会人的日历，平台按派发顺序存证。SchedulerAgent 选时段，BookingAgent 返回预订申请。平台独立重算必要输入、共同空闲和最早时段。见 [ADR 0031](../adr/0031-remote-roles.md)。
 
 ## 包结构
 
@@ -83,7 +91,7 @@ MerchantReconciliation 从已验签的平台快照读取尝试，释放连接后
 
 ## RECOVERY-21 确认恢复
 
-[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。采购首次确认遇有效租约时，普通同参请求在事务外短暂休眠并重新检查。排期仍等待任务锁。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
+[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。采购首次确认遇有效租约时，普通同参请求在事务外短暂休眠并重新检查。排期也在轮询间隔释放连接。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
 
 ## PERF-22 重建成本
 

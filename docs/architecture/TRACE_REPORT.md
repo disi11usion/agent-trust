@@ -84,3 +84,9 @@ DIST-42 中，未返回的搜索受理为 INCOMPLETE，租约接管后原尝试�
 ## DIST-44
 
 新远程报价只在验明独立商户回执后标为 TRUSTED_TOOL。缺少商户公钥时不能核实历史。持有者通过 GET /api/tasks/{id}/reconciliation 独立诊断。返回 taskId 与 entries，每条含 attemptId、agentId、status、merchantCount。四类含义见 [ADR 0030](../adr/0030-merchant-reconciliation.md)。清单离线或验签失败返回 502，未配置读取凭据返回 503，跨持有者 404。诊断不改变历史报告或既有裁决。
+
+## DIST-45
+
+对外接口保持原样。新角色受理的 input 包含 roleDigest 和 roleFixture。结果事件中的 roleTicketDigest、roleEnvelopeDigest、roleKeyId 和 roleOutputDigest 分别绑定派工、原始结果信封、签名密钥与结构化输出。未收到响应时只记录派工摘要和失败原因。已有远程搜索继续使用前一版字段。
+
+远程付款提议失败时，确认结果可包含已经提交的下单 eventId、ALLOW 和订单 receipt，但 paymentRequestId 为空，任务为 FAILED。以付款申请及其后续执行证明判断是否付款。只读查询不会补发任何申请。

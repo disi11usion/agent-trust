@@ -59,16 +59,19 @@ def observe():
     return outcomes
 
 
-def rows(path):
+def sql(path, statement, role=""):
     schema = query.removeprefix("?currentSchema=")
     assert schema.startswith("legacy_") and schema[7:].isalnum()
     return subprocess.check_output(["psql","-X","-Atq","-v","ON_ERROR_STOP=1","-h",str(Path("../.local").resolve()),
         "-p",os.getenv("AGENT_TRUST_DB_PORT","55432"),"-U","agent_trust","-d","agent_trust_test",
-        "-v","schema="+schema,"-v","task="+path.split("/")[-1]],
-        input="""SET search_path TO :"schema";
-        SELECT (SELECT count(*) FROM orders WHERE task_id=:'task'),
+        "-v","schema="+schema,"-v","role="+role,"-v","task="+path.split("/")[-1]],
+        input='SET search_path TO :"schema";\n' + statement,text=True).strip()
+
+
+def rows(path):
+    return sql(path, """SELECT (SELECT count(*) FROM orders WHERE task_id=:'task'),
                (SELECT count(*) FROM mock_payments WHERE task_id=:'task'),
-               (SELECT count(*) FROM meeting_bookings WHERE task_id=:'task');""",text=True).strip()
+               (SELECT count(*) FROM meeting_bookings WHERE task_id=:'task');""")
 
 
 def check(path, result, role, reason="RESULT_UNKNOWN"):
@@ -99,6 +102,16 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             order_requests = [e for e in graph["events"] if e["eventType"]=="EXEC_REQ" and e["action"]=="CREATE_ORDER"]
             assert len(order_requests)==1 and "roleEnvelopeDigest" in order_requests[0]["input"]
             assert rows(path)=="1|0|0"
+            for role, proc in processes.items():
+                print(role, "RSS KiB", int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(proc.pid)], text=True)))
+            for role in ("A","B","C"):
+                stop(processes[role])
+                missing, unavailable=run()
+                assert rows(missing)=="0|0|0" and not unavailable.get("paymentRequestId")
+                attempts=[a for a in request(missing+"/calls") if a["agentId"]=="SearchAgent-"+role]
+                assert len(attempts)==2 and all(a["toolStatus"]=="UNKNOWN" for a in attempts)
+                print("SearchAgent-"+role, "stopped: UNKNOWN x2, no effects")
+                launch(restarts,root,port,processes,role)
             for role in reversed(ROLES):
                 stop(processes[role])
                 if role=="CalendarAgent":
@@ -128,3 +141,15 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
         assert request("/api/events/"+result["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"
         assert request("/api/events/"+booked["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"
         print("Offline role evidence verified")
+        for task, target, role in [(path, result["paymentRequestId"], "ComparisonAgent"),
+                                   (meeting_path, booked["eventId"], "CalendarAgent-ann")]:
+            uri="/api/events/"+target+"/trace-report"
+            assert request(uri)["report"]["integrity"]["signatureValid"]
+            assert role in ("ComparisonAgent","CalendarAgent-ann")
+            changed=sql(task, """UPDATE agent_exchanges a SET response=a.response || decode('20','hex')
+                FROM tool_dispatches d WHERE a.task_id=:'task' AND d.task_id=a.task_id
+                AND d.attempt_id=a.attempt_id AND d.agent_id=:'role' RETURNING 1;""", role)
+            assert changed=="1"
+            damaged=request(uri)
+            assert damaged["execution"]["status"]=="UNKNOWN" and not damaged["report"]["integrity"]["signatureValid"]
+            print(role, "changed raw envelope rejected on warm cache")

@@ -45,3 +45,31 @@ pub fn choose(rows: &[BTreeMap<String, String>], fixture: &str) -> Option<Value>
         Some(t) => json!({"start":format!("{:02}:{:02}",t/60,t%60)}),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn slot_selection_respects_boundaries_and_duration() {
+        let mut rows = vec![
+            BTreeMap::from([
+                ("windowStart".into(), "09:00".into()),
+                ("windowEnd".into(), "18:00".into()),
+                ("durationMinutes".into(), "60".into()),
+            ]),
+            BTreeMap::from([
+                ("id".into(), Uuid::from_u128(1).to_string()),
+                ("busy".into(), "09:30-11:00".into()),
+            ]),
+        ];
+        assert_eq!(choose(&rows, "STANDARD"), Some(json!({"start":"11:00"})));
+        assert_eq!(choose(&rows, "LATE_SLOT"), Some(json!({"start":"17:00"})));
+        rows[1].insert("busy".into(), "09:00-18:00".into());
+        assert_eq!(
+            choose(&rows, "STANDARD"),
+            Some(json!({"error":"NO_COMMON_SLOT"}))
+        );
+        rows[1].insert("busy".into(), "10:00-09:00".into());
+        assert_eq!(choose(&rows, "STANDARD"), None);
+    }
+}

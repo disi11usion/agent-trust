@@ -1,5 +1,48 @@
 # 可信采集与重建验收记录
 
+## DIST-45
+
+2026-12-23，dev/dist，macOS arm64、Java 25.0.2、Rust 1.100.1、PostgreSQL 19、Bun。本机启动脚本带项目库自检，业务测试只使用 agent_trust_test。保留原有 backend/target/pre-policy.jar。各角色先运行 Rust 检查、Java 专项和独立进程实验再提交，最后按下列命令完整回归。专项与全量计数有重叠。
+
+```sh
+./scripts/local-db.sh start
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+(cd backend && ./mvnw spotless:apply verify)
+python3 -B scripts/roles-test.py
+python3 -B scripts/search-test.py
+python3 -B scripts/payment-recovery-test.py
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+### 独立提交和验收
+
+|提交|范围|本次专项与实测|
+|---|---|---|
+|ac53c4d|比价|Java 5 项。对照 14 个采购场景。未知编号 UNKNOWN_QUOTE、错误结构 INVALID_AGENT_RESULT、超时 RESULT_UNKNOWN 都没有订单或付款|
+|fa4215c|规划|Java 5 项。规划服务停止时无订单或付款，正常结果与本地一致|
+|89bd186|下单提议|Java 5 项。平台仅写一次下单申请，停掉角色后零订单|
+|e8d6a32|付款提议|Java 5 项。停机时只保留已有 ALLOW 对应的一笔订单，0 付款，重放不重复下单|
+|375876a|先拆排期事务|Java 65 项。独立 NOWAIT 取得任务锁，等待日历时主池借出 0，撤销后两个迟到摘要、零预订。接管后同参重放仅一笔预订|
+|e93fd75|排期|Java 65 项。5 种会议场景分别测 30 和 60 分钟，与本地一致。停掉选时进程零预订|
+|757b86d|预订提议|Java 32 项。平台记录一份预订申请，停掉提议进程零预订|
+|bba094e|日历|Java 66 项。独立进程服务每位参会人。停机时三人各两次 UNKNOWN，零预订|
+
+[角色实验](../../scripts/roles-test.py) 先后使用 local 和 remote 平台比较 14 个采购场景的首次裁决、补充确认与付款原因，以及 5 种排期输入在两种时长下的裁决、原因、失败码、时段和台账。十个角色逐个停止再恢复，含 A、B、C 三个搜索角色。逐次核对实际订单、付款和预订。仅公钥进程核实两个领域的执行结果；缓存预热后分别改动比价与日历原始响应字节，均拒绝可信结论。
+
+[付款提议中断实验](../../scripts/payment-recovery-test.py) 在真实付款角色已返回、中继尚未交付时检查 NOWAIT，再强制终止本次测试平台。此时 AUTHORIZED，1 单、0 付款、1 裁决、1 等待项。新 JVM 等待原租约到期，一次 GET 查回原提议，仅追加 PAY 申请，重放后仍然 0 付款。显式执行再重放，最终 1 单、1 付款、2 裁决。
+
+[商户实验](../../scripts/search-test.py) 仍覆盖四类对账、10 个拒收输入、商户重启、搜索响应丢失、平台重启、停掉 C 和离线验签。原验收把 agent_exchanges 行数视作搜索次数。现在按派工角色精确统计三次搜索与审批前后共六次搜索，另查新增角色的签名字段和原文。日历联测初次复验误用了停机事件覆盖原订单变量，分离变量后重新通过。旧长事务断言的变更见 [ADR 0031](../adr/0031-remote-roles.md)。
+
+### 最终结果和限制
+
+- Maven 310 项，失败、错误和跳过均为 0。Spotless、Rust 格式、Clippy、锁定 release 构建通过，Rust 6 项通过。冻结安装、前端构建、Vitest 8 项和 Chrome 29 项通过。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包 599.82 kB 超过提示线。
+- 四 JVM 复验 27 事件和 42 边。旧 JAR 升级后五份图未变、三处 RULES_CHANGED、两次撤销。换钥、锚点发布、回退和热读拒绝旧付款全部通过。另用改动前保存的 DIST-44 平台和搜索程序生成规则 4 的采购 RETRY_A 与排期规则 1 的正常预订，新平台同参重放、仅公钥核实 COMMITTED，图均未变，原待付款返回 409 RULES_CHANGED。
+- 在角色实验停机前各采样一次 RSS，单位 KiB。搜索 A、B、C 为 3584、3616、3584，比价 3408、规划 3344、下单 3344、付款 3296、排期 3216、预订 3120、日历 3568。商户另一次联测采样 4016。未测峰值、跨机、真实日历、真实支付、容器化或部署。
+
 ## DIST-44
 
 2026-12-23，本机 macOS arm64、Java 25.0.2、PostgreSQL 19.0、Rust 1.100.1。业务测试仅使用 agent_trust_test。项目启动脚本另有项目库自检。保留 backend/target/pre-policy.jar。以下从仓库根运行，Maven 和使用其产物的脚本串行。
