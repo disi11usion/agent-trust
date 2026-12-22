@@ -130,3 +130,12 @@ class PodmanTest(unittest.TestCase):
                 patch.object(engine, "output", side_effect=["podman version 6.2.1", "4.9.3"]):
             with self.assertRaisesRegex(RuntimeError, "6.2.1"):
                 engine.configure()
+
+    def test_linux_requires_a_fresh_success_even_if_cached_healthy(self):
+        from subprocess import CompletedProcess
+        with patch("sys.platform", "linux"), patch.object(engine, "container", return_value="owned"), \
+                patch.object(engine, "output", return_value="api running healthy"), patch("time.sleep"), \
+                patch("subprocess.run", side_effect=[CompletedProcess([], 1), CompletedProcess([], 0)]) as run:
+            engine.wait("api")
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args.args[0], ["podman", "healthcheck", "run", "owned"])

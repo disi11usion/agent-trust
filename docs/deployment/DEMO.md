@@ -6,6 +6,8 @@ macOS 客户端与 Podman Machine、Ubuntu 24.04 amd64 运行器、悉尼 Lights
 
 Linux 安装取 [podman-static v6.2.1](https://github.com/mgoltzsche/podman-static/releases/tag/v6.2.1) 的 amd64 完整包。它是第三方构建，官方 remote 客户端不能单独运行容器。核对 [CI 脚本](../../deploy/tests/install-ci.sh) 固定的 SHA-256 与发布者指纹 `0CCF102C4F95D89E583FF1D4F8B5AF50344BB503`。运行时使用包内 runc、conmon、Netavark 和 Aardvark，Ubuntu 的 AppArmor 仅为指定 Podman 路径开放用户命名空间。主程序位于 /usr/local/bin，辅助程序位于 /usr/local/lib/podman。静态包需人工更新，不能依靠 apt 升级。CI 安装脚本仅用于一次性运行器，禁止在有业务数据的主机执行。
 
+实测该 Linux 构建未自动创建健康检查定时器。启动、重建、状态和拉取预检主动调用 podman healthcheck run，需要本轮成功且状态健康。两次检查之间没有持续健康监控。
+
 静态 crun 缺少 systemd 支持，Ubuntu 随附的 crun 1.14.1 未能启动新版 OCI 容器。现场选用 runc 1.5.3、systemd、文件锁。旧共享内存锁下出现过 exec 输出后无法退出的问题。变更锁类型需要完整停机并在同一用户下运行 `podman system renumber`，之后验证 exec、stop、rm 和临时卷读写。
 
 ## 本地复现

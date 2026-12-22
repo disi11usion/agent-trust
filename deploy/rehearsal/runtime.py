@@ -146,16 +146,24 @@ def guard():
         raise RuntimeError("Restore the original configuration before reusing project data")
 
 
+def probe(service):
+    # The static Linux build has no systemd health timer. Execute the manifest probe directly.
+    result = subprocess.run(["podman", "healthcheck", "run", container(service)],
+                            stdout=subprocess.DEVNULL, timeout=15)
+    return result.returncode == 0
+
+
 def wait(*services):
     deadline = time.monotonic() + 150
     while True:
+        fresh = all([probe(s) for s in services]) if sys.platform == "linux" else True
         states = output("inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.Health.Status}}",
                         *map(name, services)).splitlines()
-        if len(states) == len(services) and all(s.endswith(" running healthy") for s in states):
+        if fresh and len(states) == len(services) and all(s.endswith(" running healthy") for s in states):
             return
-        if time.monotonic() > deadline or any(" exited " in s or s.endswith(" unhealthy") for s in states):
+        if time.monotonic() > deadline or any(" exited " in s for s in states):
             raise RuntimeError("Readiness failed: " + ", ".join(states))
-        time.sleep(1)
+        time.sleep(3)
 
 
 def stop(*services):

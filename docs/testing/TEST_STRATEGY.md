@@ -2,7 +2,7 @@
 
 ## DIST-47 到 DIST-52
 
-本地 Podman 6.2.1，五份模板与 17 个网络。Python 37 项、Java 320 项零跳过、Rust 7 项、Vitest 8 项通过。首次增量编译的 ToolArchitectureTest 失败，clean verify 后通过，再次 verify 通过。原 PR 的 SearchLoadTest 在 500 ms 内只重叠 22 个请求，现用 32 路屏障验证等待时历史查询和撤销可完成，实测峰值 32。新测试的吞吐与旧固定延时样本不可直接比较。
+本地 Podman 6.2.1，五份模板与 17 个网络。Python 38 项、Java 320 项零跳过、Rust 7 项、Vitest 8 项通过。首次增量编译的 ToolArchitectureTest 失败，clean verify 后通过，再次 verify 通过。原 PR 的 SearchLoadTest 在 500 ms 内只重叠 22 个请求，现用 32 路屏障验证等待时历史查询和撤销可完成，实测峰值 32。新测试的吞吐与旧固定延时样本不可直接比较。
 
 运行 [演练流程](../deployment/DEMO.md)。实际故障注入、13 个 Pod 两轮重建、回退、支付重放、角色网络隔离、加密恢复和 1440/390/320 浏览器检查通过。本次隔离恢复事件与签名计数均为 1037。一次内存采样应用 380.67 MiB、基础容器 2.66 MiB。回环入口缺少代理头返回 403，带合成代理头的空会话返回 200、空数组与 no-store。公网证书、Linux CI 和主机定时器需独立验收。
 
