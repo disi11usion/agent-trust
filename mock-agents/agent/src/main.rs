@@ -25,6 +25,7 @@ use uuid::Uuid;
 struct Service {
     role: String,
     platform: VerifyingKey,
+    merchant_port: u16,
     signer: SigningKey,
     results: Mutex<HashMap<Uuid, (String, Bytes)>>,
 }
@@ -51,15 +52,35 @@ async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
         return Err(StatusCode::FORBIDDEN);
     }
     let hash = digest(&payload);
+    {
+        let cache = service
+            .results
+            .lock()
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if let Some((old, bytes)) = cache.get(&ticket.attempt_id) {
+            if old != &hash {
+                return Err(StatusCode::CONFLICT);
+            }
+            return reply(bytes.clone());
+        }
+        if cache.len() >= 16384 {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+    }
+    // No cache lock crosses an HTTP wait. A concurrent duplicate must reuse the winning result.
+    let quote = catalog::fetch(service.merchant_port, body)
+        .await
+        .ok_or(StatusCode::BAD_GATEWAY)?;
     let mut cache = service
         .results
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if let Some((old, bytes)) = cache.get(&ticket.attempt_id) {
-        if old != &hash {
-            return Err(StatusCode::CONFLICT);
-        }
-        return reply(bytes.clone());
+        return if old == &hash {
+            reply(bytes.clone())
+        } else {
+            Err(StatusCode::CONFLICT)
+        };
     }
     if cache.len() >= 16384 {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
@@ -68,7 +89,9 @@ async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
     if completed >= ticket.expires_at {
         return Err(StatusCode::FORBIDDEN);
     }
-    let result = catalog::answer(&ticket, &hash, completed);
+    let result = serde_json::json!({"version":2,"ticketDigest":hash,"attemptId":ticket.attempt_id,
+          "agentId":ticket.agent_id,"status":quote.status,"content":quote.content,
+          "merchantReceipt":quote.merchant_receipt,"completedAt":completed});
     let signed = Envelope::sign(
         RESULT,
         &serde_json::to_vec(&result).expect("result"),
@@ -98,6 +121,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let service = Service {
         role,
+        merchant_port: env::var("MERCHANT_PORT")?.parse()?,
         platform: VerifyingKey::from_public_key_der(&fs::read(env::var("PLATFORM_PUBLIC")?)?)?,
         signer: SigningKey::from_pkcs8_der(&fs::read(env::var("AGENT_PRIVATE")?)?)?,
         results: Mutex::default(),

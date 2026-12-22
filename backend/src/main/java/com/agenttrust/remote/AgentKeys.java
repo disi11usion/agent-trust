@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 public class AgentKeys {
     public static final List<String> ROLES = List.of("SearchAgent-A", "SearchAgent-B", "SearchAgent-C");
     private final Map<String, Map<String, PublicKey>> pins = new HashMap<>();
+    public static final String MERCHANT = "Merchant";
     public final boolean remote;
     public final int basePort;
 
@@ -28,7 +29,9 @@ public class AgentKeys {
         basePort = port;
         var seen = new HashSet<String>();
         var factory = KeyFactory.getInstance("Ed25519");
-        for (String role : ROLES) {
+        var identities = new ArrayList<>(ROLES);
+        identities.add(MERCHANT);
+        for (String role : identities) {
             var path = Path.of(directory, role);
             var keys = new HashMap<String, PublicKey>();
             if (Files.exists(path))

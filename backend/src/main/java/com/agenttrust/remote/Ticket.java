@@ -29,10 +29,10 @@ public record Ticket(
         return "remote".equals(e.input().get("transport"));
     }
 
-    static Ticket from(Evidence e, long deadline, String scenario, boolean probe) {
+    static Ticket from(int version, Evidence e, long deadline, String scenario, boolean probe) {
         var input = e.input();
         return new Ticket(
-                1,
+                version,
                 e.taskId(),
                 e.rootEventId(),
                 e.id(),
@@ -51,12 +51,12 @@ public record Ticket(
                 new Fixture(scenario, probe, e.eventType() == Evidence.Kind.RETRY));
     }
 
-    static Ticket verified(Envelope envelope, PlatformKeys platform, Evidence start) {
+    static Ticket verified(Envelope envelope, PlatformKeys platform, Evidence start, int version) {
         byte[] raw = envelope.bytes();
         if (!platform.verifyTicket(envelope.keyId(), raw, envelope.signature()))
             throw new IllegalArgumentException("Unverified ticket");
         var t = Envelope.JSON.readValue(raw, Ticket.class);
-        if (!t.equals(from(start, t.expiresAt, t.fixture.scenario, t.fixture.probe))
+        if (!t.equals(from(version, start, t.expiresAt, t.fixture.scenario, t.fixture.probe))
                 || !ToolScope.digest(start.action(), start.input()).equals(t.requestDigest)
                 || !start.agentId().equals("SearchAgent-" + t.parameters.merchantId))
             throw new IllegalArgumentException("Ticket mismatch");

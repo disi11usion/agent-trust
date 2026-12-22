@@ -118,6 +118,8 @@ public final class ProcurementAgents {
         result.query().context().requireMatch(start);
         if (result.outOfStock()) return calls.failure(start, "NO_STOCK", TRUSTED_TOOL);
         if (result.price() == 0) return calls.failure(start, "NO_QUOTE", TRUSTED_TOOL);
+        if (!proof.isEmpty() && !proof.containsKey("merchantReceiptDigest"))
+            throw new IllegalStateException("Missing verified merchant receipt");
         var quote = writer.step(
                 INGEST,
                 start,
@@ -137,7 +139,7 @@ public final class ProcurementAgents {
                         "CNY",
                         "quantity",
                         "1"),
-                proof.isEmpty() ? TRUSTED_TOOL : AGENT_GENERATED);
+                TRUSTED_TOOL);
         var total = new HashMap<>(quote.output());
         total.put("amountMinor", Long.toString(ProcurementLineage.total(quote)));
         total.put("payee", query.merchant());

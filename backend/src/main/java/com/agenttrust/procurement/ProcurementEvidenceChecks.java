@@ -109,8 +109,9 @@ public final class ProcurementEvidenceChecks {
     private static boolean validRetry(EvidenceGraph graph, Evidence retry, Evidence failure) {
         var error = failure.output().get("error");
         var rules = graph.timeline.getFirst().output().get("rulesVersion");
-        if (!"procurement-rules-2".equals(rules) && !"procurement-rules-3".equals(rules))
-            return "TIMEOUT".equals(error);
+        if (!"procurement-rules-2".equals(rules)
+                && !"procurement-rules-3".equals(rules)
+                && !"procurement-rules-4".equals(rules)) return "TIMEOUT".equals(error);
         var start = graph.nodes.get(failure.parentEventId());
         return start != null
                 && start.eventType() == ACCEPT

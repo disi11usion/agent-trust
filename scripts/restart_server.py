@@ -24,7 +24,7 @@ def request(path, body=None, browser=client):
 
 @contextmanager
 def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False, schema_query="", anchors=None, guard=None,
-            search_keys=None, search_port=None):
+            search_keys=None, search_port=None, merchant_port=None, merchant_reader=None):
     global base
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -39,6 +39,8 @@ def service(directory, telemetry=False, rate=1, artifact=jar, verify_only=False,
             f"--spring.datasource.hikari.read-only={str(verify_only).lower()}",
             *([f"--agenttrust.search.keys={search_keys}"] if search_keys else []),
             *(["--agenttrust.search.mode=remote", f"--agenttrust.search.base-port={search_port}"] if search_port else []),
+            *([f"--agenttrust.merchant.port={merchant_port}", f"--agenttrust.merchant.reader={merchant_reader}"]
+              if merchant_port and merchant_reader else []),
             *([f"--agenttrust.anchors={anchors}"] if anchors else []),
             *([f"--agenttrust.anchor-guard={guard}"] if guard else []),
             "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test" + schema_query

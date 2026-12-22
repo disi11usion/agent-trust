@@ -1,5 +1,49 @@
 # 可信采集与重建验收记录
 
+## DIST-44
+
+2026-12-23，本机 macOS arm64、Java 25.0.2、PostgreSQL 19.0、Rust 1.100.1。业务测试仅使用 agent_trust_test。项目启动脚本另有项目库自检。保留 backend/target/pre-policy.jar。以下从仓库根运行，Maven 和使用其产物的脚本串行。
+
+```sh
+./scripts/local-db.sh start
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+(cd backend && ./mvnw spotless:apply verify)
+python3 -B scripts/search-test.py
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+### 商户回执和对账
+
+[真实进程实验](../../scripts/search-test.py) 启动独立 Java 平台、三个 Rust 搜索角色和一个 Rust 商户，使用临时密钥、独立测试 schema 和本地回环 HTTP。[商户测试夹具](../../scripts/merchant_fixture.py) 在每次成功对账前后逐项比较原证据图。
+
+|验收|方法和实测|
+|---|---|
+|独立报价|三种角色公钥与商户公钥分别核实。三个有效 INGEST 均为 TRUSTED_TOOL，带回执摘要和商户密钥标识。原三个尝试均为 MATCH，次数各 1|
+|搜索进程改价|中继用 B 的测试私钥签署改价结果，平台返回 MERCHANT_CONTENT，B 为 CONTENT_MISMATCH，0 单 0 付款|
+|伪造、挪用、缺失回执|分别为 MERCHANT_INVALID、MERCHANT_BINDING、MERCHANT_RECEIPT_MISSING。三种情况均拒绝并保留证据，0 单 0 付款|
+|直接查询|空 JSON 400，非平台签名 401，错误动作、工具、请求摘要、商品或过期 403。逐字节核实日志未追加。未提供清单凭据 401，其他持有者对账 404|
+|平台漏记|用临时平台私钥为同一任务签发一份额外派工并单独交给商户。对账返回 1 条 PLATFORM_MISSING，另外 3 条仍一致|
+|重复和重启|相同派工在商户重启前查两次，重启后再查一次，响应字节相同，次数 3。同一尝试改内容 409，不增加计数|
+|商户漏记|同一测试商户改用空日志返回 3 条 MERCHANT_MISSING，切回原文件后结论恢复。商户不可达时返回 502，不伪造缺失结论|
+|清单防转用|MerchantClientTest 拒绝其他任务、旧随机数、错误签名域和重复尝试。AgentKeysTest 检查公钥不可跨角色复用|
+|离线重建|停止所有角色和商户后，只有角色公钥而缺商户公钥时报告 INVALID。提供齐全公钥后报告相同。热缓存下修改原始信封后报告 INVALID、执行 UNKNOWN|
+|旧证据|额外用本地保留的 DIST-43 JAR 和搜索程序生成规则 3 的 RETRY_A 订单。规则 4 平台原样重放，仅公钥进程核实 COMMITTED，旧图逐项相同，旧付款返回 409 RULES_CHANGED|
+
+14 个远程采购场景、两个补充确认结果及 10 种拒收用例均通过。平台断线后通过 GET 取回原响应，终止平台 JVM 后恢复原三次尝试，无重派。关闭 C 后任务 FAILED，0 单 0 付款。故障注入后单次 RSS 采样为 A 3776 KiB、B 3696 KiB、C 3696 KiB、商户 4000 KiB，不代表峰值。
+
+### 完整回归
+
+- Maven 308 项通过，零失败、零错误、零跳过，含 15 个 JVM 退出点，Spotless 通过。Rust 格式和 Clippy 通过，3 项协议测试和 2 项商户测试通过，锁定 release 构建成功。
+- 四 JVM 复验 27 事件 42 边。旧 JAR 升级后 5 份图不变、3 处 RULES_CHANGED、2 次撤销。换钥、并发锚点发布、回退和热读拒绝旧付款均通过。
+- 冻结安装、前端构建、Vitest 8 项和 Chrome 29 项通过。Flyway 仍提示验证至 PostgreSQL 18，Vite 提示主包 599.82 kB。
+- 首次专项遇到编译产物缺类，隔离输出并用 Maven 串行重编后通过。拆出测试派工生成函数时遗留两个局部变量引用，修正后完整重跑。未修改冻结样本或已应用的迁移。未进行跨机、容器、真实商户或部署验证。
+
+[设计和限制](../adr/0030-merchant-reconciliation.md) · [学习实验](../learning/30-merchant-reconciliation.md)
+
 ## DIST-43
 
 2026-12-23，macOS arm64、PostgreSQL 19.0、Java 25.0.2、Rust 1.100.1。只用项目测试库 agent_trust_test。启动脚本另含项目库自检。执行命令从仓库根开始，Maven 与依赖其输出的脚本串行。

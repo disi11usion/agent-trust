@@ -14,6 +14,21 @@ record AgentResult(
         long completedAt) {
     record Content(String productId, String merchantId, int priceMinor) {}
 
+    // Separate strict wire shapes prevent removal of a receipt from downgrading a v2 response.
+    record Attested(
+            int version,
+            String ticketDigest,
+            UUID attemptId,
+            String agentId,
+            String status,
+            Content content,
+            long completedAt,
+            Envelope merchantReceipt) {
+        AgentResult observation() {
+            return new AgentResult(version, ticketDigest, attemptId, agentId, status, content, completedAt);
+        }
+    }
+
     record Checked(String error, int price, Map<String, String> proof) {}
 
     static Checked check(Ticket ticket, String digest, byte[] raw, AgentKeys keys) {
@@ -28,8 +43,10 @@ record AgentResult(
             proof.put("agentKeyId", env.keyId());
             var key = keys.get(ticket.agentId(), env.keyId());
             if (key == null) return new Checked("AGENT_KEY", 0, proof);
-            var result = Envelope.JSON.readValue(env.open("agent-result", key), AgentResult.class);
-            if (result.version != 1
+            byte[] bytes = env.open("agent-result", key);
+            var signed = ticket.version() == 2 ? Envelope.JSON.readValue(bytes, Attested.class) : null;
+            var result = signed == null ? Envelope.JSON.readValue(bytes, AgentResult.class) : signed.observation();
+            if (result.version != ticket.version()
                     || !digest.equals(result.ticketDigest)
                     || !ticket.attemptId().equals(result.attemptId)
                     || !ticket.agentId().equals(result.agentId)
@@ -38,14 +55,19 @@ record AgentResult(
                 return new Checked("AGENT_BINDING", 0, proof);
             if (result.completedAt < ticket.issuedAt() || result.completedAt >= ticket.expiresAt())
                 return new Checked("AGENT_EXPIRED", 0, proof);
-            if (!result.expected(ticket)) return new Checked("AGENT_CONTENT", 0, proof);
+            if (signed == null) {
+                if (!result.expected(ticket)) return new Checked("AGENT_CONTENT", 0, proof);
+            } else {
+                var error = MerchantReceipt.check(signed.merchantReceipt(), ticket, result, keys, proof);
+                if (error != null) return new Checked(error, 0, proof);
+            }
             return new Checked("OK".equals(result.status) ? null : result.status, result.content.priceMinor, proof);
         } catch (RuntimeException invalid) {
             return new Checked("AGENT_INVALID", 0, proof);
         }
     }
 
-    // Until merchant receipts exist, only the independently specified demo catalog is admissible.
+    // Preserve the original verification rules for signed DIST-43 history only.
     private boolean expected(Ticket ticket) {
         String scenario = ticket.fixture().scenario();
         String merchant = content.merchantId();

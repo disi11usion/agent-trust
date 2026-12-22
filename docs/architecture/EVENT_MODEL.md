@@ -11,7 +11,7 @@
 |FAILURE、RETRY、REPLAN|工具失败、重试和换计划。冷启动演示使用确定性输入模拟失败|
 |REVOKE、CANCEL|REVOKE 用于搜索中撤销、付款前撤销、待确认撤销及换版，换版标记 REPLACED。CANCEL 事件预留|
 
-来源取 USER_CONFIRMED、TRUSTED_PLATFORM、TRUSTED_TOOL、EXTERNAL_UNTRUSTED、AGENT_GENERATED、DERIVED 或 UNKNOWN。TRUSTED_TOOL 在示例里只指平台控制的本地目录或模拟日历。事件摘要使用白名单扁平字符串对象，金额为规范整数字符串，数据库订单与台账为 BIGINT。V1 中未签记录不能升级为可信证据。
+来源取 USER_CONFIRMED、TRUSTED_PLATFORM、TRUSTED_TOOL、EXTERNAL_UNTRUSTED、AGENT_GENERATED、DERIVED 或 UNKNOWN。TRUSTED_TOOL 包括本地目录、模拟日历以及已核实独立商户回执的新版远程报价。事件摘要使用白名单扁平字符串对象，金额为规范整数字符串，数据库订单与台账为 BIGINT。V1 中未签记录不能升级为可信证据。
 
 ## schema 2 的一次调用
 
@@ -57,4 +57,8 @@ LOOKUP 的 ACCEPT 记录 attendee 和 tool，INGEST 保存该人的忙碌区间�
 
 ## DIST-43 · 远程查询
 
-远程模式的 SEARCH 受理在签名输入中增加 transport=remote，参数摘要使用跨语言的限定字段格式，详见 [ADR 0029](../adr/0029-remote-search.md)。报价由角色签名，平台复核后按 AGENT_GENERATED 记录 INGEST，再写派生 RETURN。拒绝记录使用平台 FAILURE。原始字节单独保存在 agent_exchanges，不复制到事件正文。独立开始记录、签名事件链、角色信封承担不同的核对职责。
+远程模式的 SEARCH 受理在签名输入中增加 transport=remote，参数摘要使用跨语言的限定字段格式，详见 [ADR 0029](../adr/0029-remote-search.md)。DIST-43 的报价由角色签名，平台复核后按 AGENT_GENERATED 记录 INGEST，再写派生 RETURN。拒绝记录使用平台 FAILURE。原始字节单独保存在 agent_exchanges，不复制到事件正文。独立开始记录、签名事件链、角色信封承担不同的核对职责。
+
+## DIST-44 · 商户回执
+
+派工和结果 payload 使用版本 2。搜索角色将原始票据交给商户，返回结果包含 merchantReceipt。核验成功的远程 INGEST 使用 TRUSTED_TOOL，并在签名输入中绑定 merchantKeyId、merchantIssuedAt、merchantReceiptDigest、responseDigest。已验证的无货、无报价或超时也保存回执绑定，仍是 FAILURE。无效回执只能产生拒收证据。V14 已保留原始结果信封，内嵌回执无需另建表。

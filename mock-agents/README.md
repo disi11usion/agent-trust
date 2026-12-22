@@ -1,6 +1,6 @@
-# 本机搜索智能体
+# 本机搜索智能体与模拟商户
 
-平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三家目录分别由独立的 Rust 进程提供。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
+平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三个搜索进程分别代表 A、B、C，用平台派工单访问同一个独立的 Rust 模拟商户。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
 
 ## 自动验收
 
@@ -13,7 +13,7 @@
 python3 -B scripts/search-test.py
 ```
 
-脚本使用 agent_trust_test 中独立的临时 schema、临时密钥和回环端口。它会终止自己启动的测试 JVM 和搜索进程，模拟响应丢失和平台重启，结束时回收测试资源。B 的回环中继仅用于测试注入。输出的 RSS 是采样瞬间的驻留内存。
+脚本使用 agent_trust_test 中独立的临时 schema、临时密钥和回环端口。它会终止自己启动的测试 JVM、搜索进程与商户进程，模拟响应丢失和平台重启，结束时回收测试资源。B 的回环中继仅用于测试注入。输出的 RSS 是采样瞬间的驻留内存。
 
 ## 手动运行远程演示
 
@@ -36,20 +36,48 @@ python3 -B scripts/search-test.py
 )
 ```
 
-在三个独立的终端中各自执行一条命令。每个进程只需本角色的 PKCS#8 DER 私钥和平台 X.509 DER 公钥。不要把角色公钥放进平台的 trusted 目录。
+从 DIST-43 升级时沿用上述搜索密钥。首次增加商户时，在仓库根执行下列命令。商户公钥与三个角色和平台公钥都必须不同。reader 文件只给商户和平台读取，不交给搜索进程。
 
 ```sh
-env -i AGENT_ID=SearchAgent-A AGENT_PORT=19081 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-A.pk8 ./mock-agents/target/release/agent
-env -i AGENT_ID=SearchAgent-B AGENT_PORT=19082 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-B.pk8 ./mock-agents/target/release/agent
-env -i AGENT_ID=SearchAgent-C AGENT_PORT=19083 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-C.pk8 ./mock-agents/target/release/agent
+(
+  set -eu
+  umask 077
+  mkdir .local/merchant
+  mkdir .local/search-public/Merchant
+  openssl genpkey -algorithm ED25519 -outform DER -out .local/merchant/signing.pk8
+  openssl pkey -inform DER -in .local/merchant/signing.pk8 -pubout -outform DER -out .local/merchant/public.der
+  id=$(openssl dgst -sha256 -r .local/merchant/public.der | cut -d ' ' -f 1)
+  mv .local/merchant/public.der ".local/search-public/Merchant/$id.pub"
+  openssl rand -hex 32 > .local/merchant/reader
+)
+```
+
+在单独终端启动商户。重启时使用同一把密钥和同一份日志，不能同时运行两个写入者。不要手动编辑日志或用新密钥覆盖旧密钥。
+
+```sh
+env -i MERCHANT_PORT=19084 MERCHANT_PRIVATE=.local/merchant/signing.pk8 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub MERCHANT_READER_FILE=.local/merchant/reader MERCHANT_JOURNAL=.local/merchant/calls.jsonl ./mock-agents/target/release/merchant
+```
+
+在另外三个终端中各自执行一条命令。每个进程只需本角色的 PKCS#8 DER 私钥和平台 X.509 DER 公钥。不要把角色公钥放进平台的 trusted 目录。
+
+```sh
+env -i MERCHANT_PORT=19084 AGENT_ID=SearchAgent-A AGENT_PORT=19081 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-A.pk8 ./mock-agents/target/release/agent
+env -i MERCHANT_PORT=19084 AGENT_ID=SearchAgent-B AGENT_PORT=19082 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-B.pk8 ./mock-agents/target/release/agent
+env -i MERCHANT_PORT=19084 AGENT_ID=SearchAgent-C AGENT_PORT=19083 PLATFORM_PUBLIC=.local/evidence-keys/platform.pub AGENT_PRIVATE=.local/search-private/SearchAgent-C.pk8 ./mock-agents/target/release/agent
 ```
 
 启动平台，再按原方式启动工作台。各终端用 Ctrl+C 退出。
 
 ```sh
-(cd backend && java -jar target/agent-trust-0.1.0-SNAPSHOT.jar --agenttrust.search.mode=remote)
+(cd backend && java -jar target/agent-trust-0.1.0-SNAPSHOT.jar --agenttrust.search.mode=remote --agenttrust.merchant.port=19084 --agenttrust.merchant.reader=../.local/merchant/reader)
 ```
 
 可通过 `agenttrust.search.base-port` 指定 A 端口，B 和 C 顺延。通过 `agenttrust.search.keys` 指向按角色分目录的公钥集合，默认从 backend 解析 `../.local/search-public`。换钥时保留历史公钥。仅公钥重建时也需提供角色公钥，但无需启动智能体。保留原模式恢复未完成派工，避免切换目录或模式影响历史核验。
 
-三个接口只监听 127.0.0.1。GET /healthz 返回 ok。POST /v1/dispatch 接收已签派工。GET /v1/attempts/{attemptId} 查询当前进程的原始签名结果。只适用于受控主机，不应暴露到公网。详见 [ADR 0029](../docs/adr/0029-remote-search.md)。
+三个搜索接口只监听 127.0.0.1。GET /healthz 返回 ok。POST /v1/dispatch 接收已签派工。GET /v1/attempts/{attemptId} 查询当前进程的原始签名结果。只适用于受控主机，不应暴露到公网。详见 [ADR 0029](../docs/adr/0029-remote-search.md)。
+
+## 只读对账
+
+商户的 POST /v1/quotes 接收原始已签派工单。GET /v1/calls/{taskId} 仅在回环接口提供，要求独立读取凭据和请求随机数。平台从自己的配置加载凭据，持有者只需在原会话中访问 `GET /api/tasks/{id}/reconciliation`。返回值中的 entries 按尝试列出 MATCH、PLATFORM_MISSING、MERCHANT_MISSING 或 CONTENT_MISMATCH，以及商户实际次数 merchantCount。未配置读取凭据时不可对账，离线报告验签不需要该凭据。
+
+商户日志逐次追加，随请求数增长。对账不修复证据，也无法发现智能体与商户串通或商户自己隐瞒的调用。详见 [ADR 0030](../docs/adr/0030-merchant-reconciliation.md)。

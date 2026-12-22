@@ -47,7 +47,7 @@ impl Ticket {
             "AgentTrust/search-params/v1\nSEARCH\ncatalog_search\n{}\n{}\n{}",
             p.plan_id, p.merchant_id, p.product_id
         );
-        self.version == 1
+        self.version == 2
             && self.agent_id == role
             && self.agent_id == format!("SearchAgent-{}", p.merchant_id)
             && matches!(p.merchant_id.as_str(), "A" | "B" | "C")
@@ -84,7 +84,7 @@ mod tests {
         let id = Uuid::from_u128(42);
         let params = format!("AgentTrust/search-params/v1\nSEARCH\ncatalog_search\n{id}\nA\nKB-1");
         Ticket {
-            version: 1,
+            version: 2,
             task_id: id,
             root_event_id: id,
             start_event_id: id,

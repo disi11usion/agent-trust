@@ -13,7 +13,7 @@ public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeReposit
     public Map<UUID, byte[]> issue(List<Evidence> starts, String scenario, boolean probe, long deadline) {
         var tickets = new HashMap<UUID, byte[]>();
         for (var e : starts) {
-            var bytes = Envelope.issue(Ticket.from(e, deadline, scenario, probe), platform);
+            var bytes = Envelope.issue(Ticket.from(2, e, deadline, scenario, probe), platform);
             store.issue(e.taskId(), e.attemptId(), bytes);
             tickets.put(e.attemptId(), bytes);
         }
@@ -30,7 +30,7 @@ public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeReposit
             var row = rows.get(e.attemptId());
             require(row != null && row.response() == null);
             var envelope = Envelope.JSON.readValue(row.ticket(), Envelope.class);
-            var ticket = Ticket.verified(envelope, platform, e);
+            var ticket = Ticket.verified(envelope, platform, e, 2);
             require(scenario.equals(ticket.fixture().scenario())
                     && probe == ticket.fixture().probe());
             var raw = responses.get(e.attemptId());
@@ -44,6 +44,8 @@ public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeReposit
     public boolean verify(EvidenceGraph graph) {
         try {
             var rows = store.load(graph.taskId);
+            boolean merchant = "procurement-rules-4"
+                    .equals(graph.timeline.getFirst().output().get("rulesVersion"));
             var tickets = new HashMap<UUID, Ticket>();
             var digests = new HashMap<UUID, String>();
             for (var e : graph.timeline) {
@@ -51,7 +53,7 @@ public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeReposit
                     var row = rows.get(e.attemptId());
                     if (row == null) return false;
                     var env = Envelope.JSON.readValue(row.ticket(), Envelope.class);
-                    tickets.put(e.id(), Ticket.verified(env, platform, e));
+                    tickets.put(e.id(), Ticket.verified(env, platform, e, merchant ? 2 : 1));
                     digests.put(e.id(), Canonical.sha256(env.bytes()));
                 }
                 if (e.eventType() != INGEST && e.eventType() != FAILURE) continue;
@@ -67,7 +69,7 @@ public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeReposit
                     if (checked.error() == null
                             || !checked.error().equals(e.output().get("error"))) return false;
                 } else if (checked.error() != null
-                        || e.sourceType() != Evidence.Source.AGENT_GENERATED
+                        || e.sourceType() != (merchant ? Evidence.Source.TRUSTED_TOOL : Evidence.Source.AGENT_GENERATED)
                         || !Integer.toString(checked.price()).equals(e.output().get("priceMinor"))
                         || !ticket.parameters().merchantId().equals(e.output().get("merchantId"))
                         || !ticket.parameters().productId().equals(e.output().get("productId"))) return false;

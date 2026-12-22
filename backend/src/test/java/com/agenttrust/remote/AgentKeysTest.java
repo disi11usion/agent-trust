@@ -25,6 +25,10 @@ class AgentKeysTest {
                 .isInstanceOf(InvalidKeyException.class);
         for (var role : AgentKeys.ROLES)
             pin(pins, role, factory.generateKeyPair().getPublic());
+        assertThatThrownBy(() -> new AgentKeys(platform, "remote", pins.toString(), 19081))
+                .isInstanceOf(InvalidKeyException.class);
+        var merchant = factory.generateKeyPair().getPublic();
+        pin(pins, AgentKeys.MERCHANT, merchant);
         var old = factory.generateKeyPair().getPublic();
         pin(pins, "SearchAgent-A", old);
         var registry = new AgentKeys(platform, "remote", pins.toString(), 19081);
@@ -32,6 +36,13 @@ class AgentKeysTest {
         assertThat(registry.get("SearchAgent-A", id)).isEqualTo(old);
         assertThat(registry.get("SearchAgent-B", id)).isNull();
         assertThat(platform.trusts(id)).isFalse();
+        assertThat(registry.get(AgentKeys.MERCHANT, Canonical.sha256(merchant.getEncoded())))
+                .isEqualTo(merchant);
+        var overlap = work.resolve("overlap");
+        pin(overlap, AgentKeys.MERCHANT, old);
+        pin(overlap, "SearchAgent-A", old);
+        assertThatThrownBy(() -> new AgentKeys(platform, "local", overlap.toString(), 19081))
+                .isInstanceOf(InvalidKeyException.class);
         pin(pins, "SearchAgent-B", old);
         assertThatThrownBy(() -> new AgentKeys(platform, "remote", pins.toString(), 19081))
                 .isInstanceOf(InvalidKeyException.class);

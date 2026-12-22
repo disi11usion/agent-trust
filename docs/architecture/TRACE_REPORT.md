@@ -79,4 +79,8 @@ DIST-42 中，未返回的搜索受理为 INCOMPLETE，租约接管后原尝试�
 
 ## DIST-43
 
-远程 SEARCH 受理的 input.transport 为 remote。有效 INGEST 的 sourceType 为 AGENT_GENERATED，input 中的 ticketDigest、envelopeDigest、agentKeyId 可随现有 graph 和 trace-report 查看。错误密钥、签名或绑定等留下 FAILURE，拒收记录不当作有效报价。失联时先查原尝试，最终结果未知仍显示 UNKNOWN。无法复验远程原文时，integrity.unverifiedSegments 包含 AGENT_PROOF。历史接口不返回私钥或完整信封。
+远程 SEARCH 受理的 input.transport 为 remote。DIST-43 有效 INGEST 的 sourceType 为 AGENT_GENERATED，input 中的 ticketDigest、envelopeDigest、agentKeyId 可随现有 graph 和 trace-report 查看。错误密钥、签名或绑定等留下 FAILURE，拒收记录不当作有效报价。失联时先查原尝试，最终结果未知仍显示 UNKNOWN。无法复验远程原文时，integrity.unverifiedSegments 包含 AGENT_PROOF。历史接口不返回私钥或完整信封。
+
+## DIST-44
+
+新远程报价只在验明独立商户回执后标为 TRUSTED_TOOL。缺少商户公钥时不能核实历史。持有者通过 GET /api/tasks/{id}/reconciliation 独立诊断。返回 taskId 与 entries，每条含 attemptId、agentId、status、merchantCount。四类含义见 [ADR 0030](../adr/0030-merchant-reconciliation.md)。清单离线或验签失败返回 502，未配置读取凭据返回 503，跨持有者 404。诊断不改变历史报告或既有裁决。

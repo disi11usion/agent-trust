@@ -24,7 +24,7 @@ def ports():
     for _ in range(100):
         with ExitStack() as stack:
             try:
-                for offset in range(4):
+                for offset in range(5):
                     sock = stack.enter_context(socket.socket())
                     sock.bind(("127.0.0.1", start + offset if offset else 0))
                     if not offset:
@@ -58,28 +58,32 @@ def sign(folder, value, kind="ticket"):
                            keyId=sha256((folder / "platform.pub").read_bytes()).hexdigest())).encode()
 
 
-def protocol_checks(root, port):
+def sample_ticket():
     new = lambda: str(uuid.uuid4())
     now = int(time.time() * 1000)
     plan = new()
     digest = sha256(f"AgentTrust/search-params/v1\nSEARCH\ncatalog_search\n{plan}\nA\nKB-1".encode()).hexdigest()
-    ticket = dict(version=1, taskId=new(), rootEventId=new(), startEventId=new(), startHash="a"*64,
+    return dict(version=2, taskId=new(), rootEventId=new(), startEventId=new(), startHash="a"*64,
                   attemptId=new(), delegationId=new(), authorizationId=new(), authorizationVersion=1,
                   agentId="SearchAgent-A", action="SEARCH", tool="catalog_search",
                   parameters=dict(planId=plan, merchantId="A", productId="KB-1"), requestDigest=digest,
                   issuedAt=now, expiresAt=now+2000, fixture=dict(scenario="STANDARD", probe=False, retry=False))
+
+
+def protocol_checks(root, port):
+    ticket = sample_ticket()
     path = "/v1/dispatch"
     lookup = "/v1/attempts/" + ticket["attemptId"]
     wire(port, lookup, expected=404)
     signed = sign(root, ticket)
     first = wire(port, path, signed)
     assert first == wire(port, path, signed) == wire(port, lookup)
-    wire(port, path, sign(root, dict(ticket, taskId=new())), 409)
+    wire(port, path, sign(root, dict(ticket, taskId=str(uuid.uuid4()))), 409)
     wire(port+2, path, signed, 403)
     wire(port, path, sign(root, ticket, "agent-result"), 401)
     wire(port, path, sign(root / "B", ticket), 401)
     wire(port, path, sign(root, dict(ticket, requestDigest="0"*64)), 403)
-    wire(port, path, sign(root, dict(ticket, issuedAt=now-3000, expiresAt=now-1000)), 403)
+    wire(port, path, sign(root, dict(ticket, issuedAt=1, expiresAt=2)), 403)
     wire(port, path, b"x"*16385, 413)
     print("Ticket signature, recipient, digest, expiry, idempotency, conflict, size and lookup verified")
 
@@ -108,6 +112,12 @@ class Relay(BaseHTTPRequestHandler):
                 result["completedAt"] = 1
             if fixture.mode == "price":
                 result["content"]["priceMinor"] = 1
+            if fixture.mode == "forge":
+                result["merchantReceipt"] = json.loads(sign(fixture.root / "B", {}, "merchant-receipt"))
+            if fixture.mode == "omit":
+                result["merchantReceipt"] = None
+            if fixture.mode == "swap":
+                result["merchantReceipt"] = json.loads(b64decode(json.loads(fixture.previous)["payload"]))["merchantReceipt"]
             if fixture.mode == "digest":
                 result["ticketDigest"] = "1"*64
             raw = sign(fixture.root / ("A" if fixture.mode == "impostor" else "B"), result,
@@ -151,7 +161,7 @@ def agents(root, base):
             pins.mkdir(parents=True)
             (pins / (sha256(public).hexdigest() + ".pub")).write_bytes(public)
             process = subprocess.Popen([binary], env=dict(AGENT_ID=name, AGENT_PORT=str(base+offset),
-                PLATFORM_PUBLIC=str(root / "platform.pub"), AGENT_PRIVATE=str(folder / "platform.pk8")))
+                MERCHANT_PORT=str(base+4), PLATFORM_PUBLIC=str(root / "platform.pub"), AGENT_PRIVATE=str(folder / "platform.pk8")))
             processes[role] = process
             stack.callback(stop, process)
             for _ in range(100):

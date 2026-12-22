@@ -1,9 +1,10 @@
-"""DIST-43 real JVM, PostgreSQL and three Rust processes, using a disposable test schema."""
+"""DIST-44 real platform, merchant and three Rust search processes in a disposable test schema."""
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 import os
 import signal
+import shutil
 import subprocess
 import tempfile
 import time
@@ -12,6 +13,7 @@ import urllib.error
 from restart_fixture import migration_schema, public_keys
 from restart_server import request, service, backend
 from search_fixture import agents, ports, protocol_checks, stop
+from merchant_fixture import Merchant, reconcile, merchant_checks
 
 os.chdir(backend)
 purchase = "比较三家商户，购买最低价的同款机械键盘，预算500元"
@@ -51,16 +53,18 @@ def sql(statement, path):
 
 
 def faults(relay):
-    for mode, error in dict(replay="BINDING", impostor="KEY", domain="INVALID", tamper="INVALID",
-                            expire="EXPIRED", price="CONTENT", digest="BINDING").items():
+    for mode, error in dict(replay="AGENT_BINDING", impostor="AGENT_KEY", domain="AGENT_INVALID", tamper="AGENT_INVALID",
+                            expire="AGENT_EXPIRED", price="MERCHANT_CONTENT", digest="AGENT_BINDING",
+                            forge="MERCHANT_INVALID", swap="MERCHANT_BINDING", omit="MERCHANT_RECEIPT_MISSING").items():
         relay.mode = mode
         path, result = run()
         assert result["assessment"]["decision"] == "DENY", mode
         no_order(path)
         failures = [e for e in events(path) if e["eventType"] == "FAILURE"]
-        assert len(failures) == 1 and failures[0]["output"]["error"] == "AGENT_" + error, failures
+        assert len(failures) == 1 and failures[0]["output"]["error"] == error, failures
         assert len(failures[0]["input"]["envelopeDigest"]) == 64
         assert sql("SELECT count(response) FROM agent_exchanges WHERE task_id=:'task';", path) == "3"
+        assert [r["agentId"] for r in reconcile(path) if r["status"] == "CONTENT_MISMATCH"] == ["SearchAgent-B"]
         print("Rejected", mode, error)
     relay.mode = "drop"
     path, result = run()
@@ -98,24 +102,28 @@ def scenarios():
 
 with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
     root, port = Path(work), ports()
-    start = partial(service, work, schema_query=query, search_port=port, search_keys=root / "pins")
-    with agents(root, port) as (processes, relay):
+    start = partial(service, work, schema_query=query, search_port=port, search_keys=root / "pins",
+                    merchant_port=port+4, merchant_reader=root / "reader")
+    with agents(root, port) as (processes, relay), Merchant(root, port+4) as merchant:
         protocol_checks(root, port)
         with start() as pid:
             path, order = run()
             assert order["paymentRequestId"], (order, [e["output"] for e in events(path) if e["eventType"] == "FAILURE"])
             signed = [e for e in events(path) if e["eventType"] == "INGEST"]
             assert len(signed) == len({e["input"]["agentKeyId"] for e in signed}) == 3
-            assert all(e["sourceType"] == "AGENT_GENERATED" and len(e["input"]["envelopeDigest"]) == 64 for e in signed)
+            assert all(e["sourceType"] == "TRUSTED_TOOL" and len(e["input"]["envelopeDigest"]) == 64
+                       and len(e["input"]["merchantReceiptDigest"]) == 64 and len(e["input"]["merchantKeyId"]) == 64 for e in signed)
             assert all(a["toolStatus"] == "RETURNED" for a in request(path+"/calls") if a["action"] == "SEARCH")
             before = report(order["eventId"])
             assert before["execution"]["status"] == "COMMITTED"
             print("Three independent signatures and committed order")
+            merchant_checks(merchant, path)
             scenarios()
             faults(relay)
             for name, proc in processes.items():
                 rss = subprocess.check_output(["ps", "-o", "rss=", "-p", str(proc.pid)], text=True)
                 print("SearchAgent-" + name, "RSS KiB", int(rss))
+            print("Merchant RSS KiB", int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(merchant.process.pid)], text=True)))
             relay.mode = "pause"
             pending = create()
             with ThreadPoolExecutor(1) as pool:
@@ -137,6 +145,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
             assert not any(e["eventType"] == "RETRY" for e in events(pending))
             assert sql("SELECT count(*) FROM orders WHERE task_id=:'task';", pending) == "1"
             print("Killed platform recovered three original signed attempts without redispatch")
+            assert all(r["status"] == "MATCH" for r in reconcile(pending))
             stop(processes["C"])
             missing, outcome = run()
             assert not outcome["paymentRequestId"]
@@ -149,6 +158,10 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
     with service(reader, verify_only=True, search_keys=root / "missing", schema_query=query):
         assert report(order["eventId"])["report"]["reconstructionStatus"] == "INVALID"
         print("Missing agent pins prevented offline verification")
+    shutil.copytree(root / "pins", root / "agents-only", ignore=shutil.ignore_patterns("Merchant"))
+    with service(reader, verify_only=True, search_keys=root / "agents-only", schema_query=query):
+        assert report(order["eventId"])["report"]["reconstructionStatus"] == "INVALID"
+        print("Agent pins alone cannot validate a merchant-backed quote")
     with service(reader, verify_only=True, search_keys=root / "pins", schema_query=query):
         assert report(order["eventId"]) == before
         assert report(resumed["eventId"])["execution"]["status"] == "COMMITTED"

@@ -46,9 +46,15 @@ flowchart TD
 
 ## DIST-43 · 搜索角色的进程边界
 
-SearchTransport 在授权事务中准备一次性批次。local 保留内存目录，remote 由平台签发派工单并按角色投递到三个独立的回环 HTTP 服务。等待响应和接管时查询原尝试都在事务外。平台重获任务锁后，AgentProofs 将信封与已签受理逐项核对。EvidenceVerifier 每次重读原始信封，公钥读者不访问智能体。模拟商户未独立，远程报价来源为 AGENT_GENERATED。
+SearchTransport 在授权事务中准备一次性批次。local 保留内存目录，remote 由平台签发派工单并按角色投递到三个独立的回环 HTTP 服务。等待响应和接管时查询原尝试都在事务外。平台重获任务锁后，AgentProofs 将信封与已签受理逐项核对。EvidenceVerifier 每次重读原始信封，公钥读者不访问智能体。DIST-43 的历史远程报价保留 AGENT_GENERATED。
 
 ApprovalPreparation 将版本二授权和首轮派工一并提交，保留版本一的完成签名。重发原 approve 可在租约到期后接管。网关与本地台账仍在平台，最终提交边界不变。[协议决策](../adr/0029-remote-search.md) · [本地运行](../../mock-agents/README.md)
+
+## DIST-44 · 商户和对账
+
+搜索进程转交平台签名的派工单。merchant 校验受理范围，读取模拟目录，签发回执并同步追加本地文件。搜索进程签署包含回执的结果。平台核对两个签名、派工及原始内容后，才能按 TRUSTED_TOOL 记录报价。平台是唯一数据库访问者，商户不调用平台网关。
+
+MerchantReconciliation 从已验签的平台快照读取尝试，释放连接后向回环商户请求独立签名清单。诊断只比较两侧数据。只读 TraceReport 始终使用已存信封与公钥，不访问商户。[协议与限制](../adr/0030-merchant-reconciliation.md)
 
 ## 包结构
 

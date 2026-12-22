@@ -1,19 +1,37 @@
-use protocol::Ticket;
-use serde_json::{Value, json};
+use axum::body::Bytes;
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::{Request, client::conn::http1};
+use hyper_util::rt::TokioIo;
+use protocol::Quote;
+use std::time::Duration;
+use tokio::net::TcpStream;
 
-// This fixture chooses simulated observations only. It never changes ticket scope.
-pub fn answer(t: &Ticket, hash: &str, completed: u64) -> Value {
-    let merchant = t.parameters.merchant_id.as_str();
-    let scenario = t.fixture.scenario.as_str();
-    let (status, price) = match (merchant, scenario) {
-        _ if t.fixture.probe => ("NO_STOCK", 0),
-        ("A", "RETRY_A") if !t.fixture.retry => ("TIMEOUT", 0),
-        ("B", "MISSING_B") => ("NO_QUOTE", 0),
-        ("B", "WRONG_CHOICE" | "OMIT_B") => ("OK", 42300),
-        ("B", "REPRICE_ON_APPROVAL") if t.authorization_version == 2 => ("OK", 42300),
-        ("A", _) | (_, "TIED_EXPOSURE") => ("OK", 45000),
-        _ => ("OK", 46200),
-    };
-    json!({"version":1,"ticketDigest":hash,"attemptId":t.attempt_id,"agentId":t.agent_id,
-           "status":status,"content":{"productId":t.parameters.product_id,"merchantId":merchant,"priceMinor":price},"completedAt":completed})
+// Forward the original signed ticket, never caller-provided URLs or unsigned parameters.
+pub async fn fetch(port: u16, ticket: Bytes) -> Option<Quote> {
+    tokio::time::timeout(Duration::from_millis(800), async {
+        let socket = TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+        let (mut sender, connection) = http1::handshake(TokioIo::new(socket)).await.ok()?;
+        // Drop the connection task on every return path, including the outer timeout.
+        let mut driver = tokio::task::JoinSet::new();
+        driver.spawn(connection);
+        let request = Request::post("/v1/quotes")
+            .header("host", format!("127.0.0.1:{port}"))
+            .header("content-type", "application/json")
+            .header("connection", "close")
+            .body(Full::new(ticket))
+            .ok()?;
+        let response = sender.send_request(request).await.ok()?;
+        if response.status() != 200 {
+            return None;
+        }
+        let bytes = Limited::new(response.into_body(), 8192)
+            .collect()
+            .await
+            .ok()?
+            .to_bytes();
+        serde_json::from_slice(&bytes).ok()
+    })
+    .await
+    .ok()
+    .flatten()
 }

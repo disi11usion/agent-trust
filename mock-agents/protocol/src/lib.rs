@@ -44,7 +44,9 @@ impl Envelope {
         Some(payload)
     }
 }
+mod merchant;
 mod ticket;
+pub use merchant::{CALLS, Content, Quote, RECEIPT, Receipt};
 pub use ticket::Ticket;
 
 #[cfg(test)]
