@@ -1,5 +1,11 @@
 # 可信采集与重建验收记录
 
+## CI 并行验收
+
+[工作流](../../.github/workflows/ci.yml)在目标为 main 或 deployment 的 PR、手动运行时触发。frontend、rust、backend、integration、e2e 并行。后三项各自创建和清理 PostgreSQL 19。只有 integration 拉取完整历史，用于构建升级前的 JAR。verify 保留原检查名，前置检查失败或跳过时显式失败，全部通过才执行部署测试和 Podman 演练。当前未监听 push，上传条件不会命中。
+
+本地 actionlint 1.7.12 通过，1.7.9 无法识别步骤别名。展开 YAML 后用 bash -n 检查 24 个脚本步骤，并对照原工作流核对命令、触发器和权限。部署 Python 单测 30 项通过。未运行远端 Actions 或整套 Linux 演练，未测耗时。
+
 ## 部署目录整理
 
 2026-12-23，dev/dist。按[运行手册](../deployment/DEMO.md#在仓库中找部署文件)核对构建和验收入口。工作目录与包内路径分别验证。

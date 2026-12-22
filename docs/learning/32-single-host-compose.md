@@ -9,3 +9,7 @@
 5. 用 `python3 -B deploy/rehearse.py backup` 核对加密还原，再执行 `python3 -B deploy/local.py stop`。卷和签名材料会保留。单机演练没有覆盖整机丢失，不能据此推断可跨机接管。
 
 [运行前提](../deployment/DEMO.md) · [决策](../adr/0035-podman-rehearsal.md) · [测试记录](../testing/TEST_STRATEGY.md#podman)
+
+### 为什么部署演练要重新打包
+
+[CI 工作流](../../.github/workflows/ci.yml)中，每个任务使用独立的运行器。即使 verify 等到了 backend 成功，也拿不到它的 target 目录。这里选择在各自的运行器上重新打包，代价是重复编译。排查时先看 backend 的完整 Maven 验证，再看 verify 的演示包构建和容器日志。只有前者执行后端全量测试。
