@@ -5,8 +5,9 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from local import BASE, COMPOSE, HOST
-from rehearse import compose, connect, confirm, request, sql, submit, verify_quotes
+from rehearsal_engine import BASE, HOST, SERVICES, container
+from podman_run import recreate
+from rehearse import connect, confirm, request, sql, submit, verify_quotes
 from inspect_stack import topology
 
 sys.path.insert(0, str(BASE / "pull"))
@@ -27,17 +28,18 @@ def verify():
     before = request(report, cookie=owner)
     landing = request("/")
     assert b"AgentTrust" in landing
-    db = compose("ps", "-q", "postgres")
-    ids = {s: compose("ps", "-q", s) for s in [*update.WORKERS, "api", "edge"]}
+    db = container("postgres")
+    assert set(SERVICES[1:]) == {*update.WORKERS, "api", "edge"}
+    ids = {s: container(s) for s in SERVICES[1:]}
     versions = []
 
     def restart_local():
-        update.recreate(COMPOSE)
-        assert db == compose("ps", "-q", "postgres")
+        recreate()
+        assert db == container("postgres")
         assert request("/api/tasks") == []
         page = request("/")
         for service, previous in ids.items():
-            current = compose("ps", "-q", service)
+            current = container(service)
             assert current and current != previous, service
             ids[service] = current
         if page == b"rehearsal-failed-candidate":
@@ -46,7 +48,7 @@ def verify():
         assert page == landing
         versions.append("restored")
 
-    # Only substitute the local Compose endpoint. Run the production rename and recovery path.
+    # Substitute native Podman for the host restart. Run the production rename and recovery path.
     with tempfile.TemporaryDirectory(dir=update.STATE) as tmp:
         candidate = unpack(BASE / "bundles/agent-trust-demo.tar.gz", Path(tmp), HOST)
         assert same_schema(update.ACTIVE, candidate)

@@ -4,7 +4,7 @@
 
 ## 单机容器
 
-运行 `python3 -B deploy/local.py start` 和 `python3 -B deploy/local.py stop` 可单独管理项目演练栈。构建机用 `sh deploy/linux.sh amd64` 或 `sh deploy/linux.sh arm64` 生成静态 Linux 程序。Compose 显式设置 AGENT_NETWORK=compose，绑定容器接口并通过内部服务名访问商户。不要在宿主机直接设置此变量。以下原生运行命令仍仅监听回环地址。
+运行 `python3 -B deploy/local.py start` 和 `python3 -B deploy/local.py stop` 可单独管理项目演练栈。构建机用 `sh deploy/linux.sh amd64` 或 `sh deploy/linux.sh arm64` 生成静态 Linux 程序。本地通过 Podman 原生 [Pod 模板](../deploy/podman/agent.yaml) 启动。AGENT_NETWORK=compose 是现有程序选择容器网络与内部服务名的开关，无需运行 Compose。不要在宿主机直接设置此变量。以下原生运行命令仍仅监听回环地址。
 
 ## 自动验收
 

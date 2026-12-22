@@ -1,10 +1,16 @@
 # 可信采集与重建任务
 
+## DIST-46 · 本地 Podman 原生演练
+
+2026-12-23，dev/dist。本地用五份 Pod 模板、podman kube play 和 17 个网络管理 14 个独立服务。已补跑 HTTPS、角色与商户停机、断网、平台重启、实际候选回退、加密还原和三种宽度的 Chrome 验收。第二次还原核对 574 条事件和 574 份签名。停止后卷与密钥保留。未发布。
+
+[本机运行](docs/deployment/DEMO.md#本机复现) · [决策](docs/adr/0035-podman-rehearsal.md) · [实测](docs/testing/TEST_STRATEGY.md#podman) · [学习](docs/learning/32-single-host-compose.md)
+
 ## 分布式改造复核
 
 2026-12-23，对照本地 main 检查 dev/dist。限制首次确认与审批的入口，审批每轮复核首次签名，派工续租与执行收尾校验租约时效。收紧跨语言字段类型和付款输入，复用签名结果缓存逻辑。更新预检按服务身份核对完整性。
 
-Maven 320 项、Rust 7 项、更新器 23 项、Vitest 8 项和 Chrome 29 项通过。原生独立进程、故障恢复与离线打包通过。当前无 Docker 运行时，仅完成 Compose 静态核对，容器演练未复跑。
+Maven 320 项、Rust 7 项、更新器 23 项、Vitest 8 项和 Chrome 29 项通过。原生独立进程、故障恢复与离线打包通过。当时缺少 Docker 运行时，仅完成 Compose 静态核对。容器演练已在上方 Podman 复验中补齐。
 
 [决策](docs/adr/0034-distributed-review.md) · [验收](docs/testing/TEST_STRATEGY.md#分布式改造复核) · [补充确认](docs/learning/29-remote-search.md)
 

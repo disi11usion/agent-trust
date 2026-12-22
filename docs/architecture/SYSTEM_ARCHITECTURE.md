@@ -66,6 +66,8 @@ MeetingConfirmation 先提交日历派工。CalendarAgent 独立处理每位参�
 
 ## DIST-46 · 单机容器网络
 
+本地用 [Podman 原生 YAML](../../deploy/podman/) 管理 14 个独立 Pod。每个 Pod 的基础容器承载网络，应用容器负责业务。故障注入、端口与内存检查分别定位两者。17 个网络中只有 edge 可以对外连接。详见 [ADR 0035](../adr/0035-podman-rehearsal.md)。
+
 ```mermaid
 flowchart LR
     B[浏览器] -->|HTTPS| E[Caddy]
@@ -78,7 +80,7 @@ flowchart LR
     M --> J[(商户日志)]
 ```
 
-图中合并显示同类进程。每个角色独占一条与平台相连的内部网络，角色间没有共享网络。平台 HTTP 仅绑定代理侧 api-inlet，商户和智能体不发布宿主端口。数据库网络仅包含 PostgreSQL 和平台。仅边缘代理有外部网络。全部容器非 root、根文件系统只读，数据、证书、日志和临时文件按需单独挂载。[设计和运行限制](../adr/0032-single-host-compose.md)
+图中合并显示同类进程。每个角色独占一条与平台相连的内部网络，角色间没有共享网络。平台 HTTP 仅绑定代理侧 api-inlet，商户和智能体不发布宿主端口。数据库网络仅包含 PostgreSQL 和平台。仅边缘代理有外部网络。全部应用容器非 root、根文件系统只读，数据、证书、日志和临时文件按需单独挂载。[设计和运行限制](../adr/0032-single-host-compose.md)
 
 ## 包结构
 

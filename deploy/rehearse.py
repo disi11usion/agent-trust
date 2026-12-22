@@ -1,22 +1,17 @@
-"""Only operate on the dedicated local Compose rehearsal and synthetic test data."""
+"""Only operate on the dedicated local Podman rehearsal and synthetic test data."""
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPSConnection
 import json
 import ssl
-import subprocess
 import time
 import uuid
 
-from local import HOST as ROOT, COMPOSE, guard
+from rehearsal_engine import container, guard, output, wait
 BASE = "https://localhost:8443"
 
 
-def compose(*args):
-    return subprocess.check_output(COMPOSE + list(args), cwd=ROOT, text=True).strip()
-
-
 def sql(statement):
-    return compose("exec", "-T", "postgres", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+    return output("exec", container("postgres"), "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
                    "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
 
 
@@ -64,19 +59,17 @@ def verify_quotes(task, owner):
 
 
 def restart():
-    compose("restart", "api")
-    compose("up", "-d", "--wait", "--wait-timeout", "120")
+    output("restart", container("api"))
+    wait("api", "edge")
 
 
 def connect():
     global context
     guard()
-    if not __debug__:
-        raise RuntimeError("Run without Python optimization")
     assert sql("SELECT current_database(),current_user") == "agent_trust_test|demo_app"
-    assert compose("exec", "-T", "api", "printenv", "DEMO_DATABASE") == "agent_trust_test"
-    assert compose("port", "edge", "443") == "127.0.0.1:8443"
-    ca = compose("exec", "-T", "edge", "cat", "/data/caddy/pki/authorities/local/root.crt")
+    assert output("exec", container("api"), "printenv", "DEMO_DATABASE") == "agent_trust_test"
+    assert output("port", container("edge"), "443/tcp") == "127.0.0.1:8443"
+    ca = output("exec", container("edge"), "cat", "/data/caddy/pki/authorities/local/root.crt")
     context = ssl.create_default_context(cadata=ca)
 
 

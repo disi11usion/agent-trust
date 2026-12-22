@@ -60,9 +60,11 @@ flowchart LR
 
 ## 单机多容器演练
 
-已启动本地 Docker 并安装 JDK 25、Bun、Rustup、OpenSSL 和 Python 3.11+ 时，可从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个容器。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
+准备 rootless Podman、JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。
 
-只有代理发布回环端口。独立测试库使用容器卷，与本机 PostgreSQL 分开。[演练、备份和回退](docs/deployment/DEMO.md) · [实测](docs/testing/TEST_STRATEGY.md#dist-46)。单机方案无法承受整机故障。
+从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
+
+只有代理发布回环端口。独立测试库使用容器卷，与本机 PostgreSQL 分开。[演练、备份和回退](docs/deployment/DEMO.md) · [实测](docs/testing/TEST_STRATEGY.md#podman)。单机方案无法承受整机故障。
 
 ## 本机运行
 

@@ -1,9 +1,8 @@
 """Inject faults only into the local DIST-46 stack; always restore the affected service or link."""
 from concurrent.futures import ThreadPoolExecutor
-import subprocess
 from inspect_stack import topology, memory
-from local import PROJECT
-from rehearse import compose, connect, restart, request, submit, confirm, sql, verify_quotes
+from rehearsal_engine import PROJECT, infra, run as podman, start, stop
+from rehearse import connect, restart, request, submit, confirm, sql, verify_quotes
 
 
 def verify_blocked(name, expected):
@@ -20,21 +19,21 @@ def verify_blocked(name, expected):
 
 
 def stopped(name):
-    compose("stop", name)
+    stop(name)
     try:
         verify_blocked(name, {"ComparisonAgent"} if name == "comparisonagent" else {"SearchAgent-A", "SearchAgent-B"})
     finally:
-        compose("up", "-d", "--no-deps", "--wait", "--wait-timeout", "60", name)
+        start(name)
 
 
 def disconnected():
-    container = compose("ps", "-q", "searchagent-b")
+    target = infra("searchagent-b")
     network = PROJECT + "_searchagent-b"
-    subprocess.run(["docker", "network", "disconnect", network, container], check=True)
+    podman("network", "disconnect", network, target)
     try:
         verify_blocked("network partition B", {"SearchAgent-B"})
     finally:
-        subprocess.run(["docker", "network", "connect", "--alias", "searchagent-b", network, container], check=True)
+        podman("network", "connect", "--alias", "searchagent-b", network, target)
 
 
 def run():

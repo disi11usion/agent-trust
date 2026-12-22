@@ -4,13 +4,15 @@
 
 ## 本机复现
 
-从仓库根以普通用户运行。准备 Java 25、Rustup、Bun、Python 3.11+、OpenSSL 3+、本机 Docker Engine 与 Compose。Chrome 仅用于浏览器复验，内存统计需 Linux cgroup v2。Docker Desktop 须已启动并选中本地 Unix 套接字。
+本地使用 rootless Podman、Java 25、Rustup、Bun、Python 3.11+ 和 OpenSSL 3+。内存统计需要 Linux cgroup v2，浏览器验收需要 Chrome。macOS 先用 `podman machine list` 检查默认虚拟机，首次未创建时运行 `podman machine init`，已停止时运行 `podman machine start`。项目目录需在虚拟机共享路径内。脚本不负责创建或停止虚拟机。
+
+从仓库根以普通用户执行。启动器将[五份原生 Pod 模板](../../deploy/podman/)经标准输入交给 `podman kube play`。本地无需 Docker 或 Compose 提供程序。
 
 ```sh
 python3 -B deploy/local.py start
 ```
 
-命令构建 Java 包、工作台和当前架构的 Linux Rust 程序，校验运行包，在 deploy/private/dist46 中生成演练专属配置并启动 agent-trust-dist46。已有演练会重建，保留数据卷。该入口只构建运行包，不替代单元测试。使用 `start --built` 时复用已构建的 JAR 和 dist-demo。不会使用旧的 deploy/private/rehearsal 或开发证据密钥。只在 127.0.0.1 发布 8088 和 8443。访问 https://localhost:8443，使用本地证书。不要将测试根证书安装到系统。
+命令构建 Java 包、工作台和当前架构的 Linux Rust 程序，校验运行包，在 deploy/private/dist46-podman 中生成专用配置并启动 14 个 Pod，资源名以前缀 agent-trust-dist46 标识。已有演练会重建，保留数据卷。该入口只构建运行包，不替代单元测试。使用 `start --built` 时复用已构建的 JAR 和 dist-demo。原 Docker 演练目录、卷和开发证据密钥不会自动迁入。只在 127.0.0.1 发布 8088 和 8443。访问 https://localhost:8443，使用本地证书。不要将测试根证书安装到系统。
 
 ```sh
 python3 -B deploy/rehearse.py
@@ -21,7 +23,7 @@ bash deploy/check-backup.sh
 python3 -B deploy/local.py stop
 ```
 
-停止命令仅操作本检出的演练项目，不删除数据库卷、密钥、证书和商户日志。保留整个演练目录并配套保留卷。演练会创建合成测试任务、改变指定测试任务的过期时间、断开私网、重启服务、替换和还原演练包。单独采样可运行 `python3 -B deploy/inspect_stack.py`。若回退中断并留下 pending，先保留现场再检查，不要用重新初始化覆盖数据。详见[验收记录](../testing/TEST_STRATEGY.md#dist-46)。
+每个 Pod 各有一个应用容器和一个管理网络的基础容器。端口发布与断网检查针对基础容器。停止命令按本检出路径生成的标签识别 Pod 和网络，不删除数据库卷、密钥、证书和商户日志。保留整个演练目录并配套保留卷。演练会创建合成测试任务、改变指定测试任务的过期时间、断开私网、重启服务、替换和还原演练包。单独采样可运行 `python3 -B deploy/inspect_stack.py`。若回退中断并留下 pending，先保留现场再检查，不要用重新初始化覆盖数据。详见[验收记录](../testing/TEST_STRATEGY.md#podman)。本次本地适配不改变下方的线上主机安装与更新约定。
 
 ## 打包和首次发布
 
