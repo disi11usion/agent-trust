@@ -17,6 +17,8 @@
 
 |方法|用在哪里|采购|会议排期|
 |---|---|---|---|
+|rulesVersion()|新 ROOT 签入服务端规则版本|procurement-rules-1|scheduling-rules-1|
+|recordedIntent(authorization)|按签名授权的既有字段映射核对存储，重放不再重新解析原文|类别、币种、数量、预算与意图类型|参会人、时长与时间窗|
 |intent(request)|提交时解析原文，确认和重建时再解析比对|模板匹配出商户、预算|模板匹配出参会人、时长|
 |approvedIntent(request, candidate)|REQUIRE_APPROVAL 之后的替换授权|"合理就行"下单后以到手价为预算|不支持，返回空|
 |authorizationScope(...)|AUTHORIZE 签入的快照，重建时重算比对|与 V1～V3 逐字段一致|平台字段加 limits|
@@ -55,7 +57,7 @@ INLINE 请求在确认流程内提议并立即裁决；FOLLOW_UP 请求留给用
 
 ## 新增一个领域
 
-1. 实现 ActionDomain 并注册为 Spring Bean，选一个永不更改的标识。
+1. 实现 ActionDomain 并注册为 Spring Bean，选一个永不更改的领域标识。同一台账只注册一次。业务规则单独维护 rulesVersion，共享图、授权或重建规则升级时同步评估所有领域。
 2. 写一个追加迁移：为该标识加按领域生效的 CHECK（参照 V5），以及自己的台账表，台账用外键绑定 `policy_decisions(task_id, id, action, decision)`。
 3. 用 runtime 包的 TracedInvocations 记录并行工具调用，参照 ProcurementAgents、SchedulingAgents。
 4. 写一个领域服务并实现 [DomainService](../../backend/src/main/java/com/agenttrust/workflow/DomainService.java)：`workflow.confirm` → 运行 Agent → `gateway.enter`。TaskController 按任务的 domain_id 把 confirm / approve 路由到它，`POST /api/tasks` 用请求体里的 `domain` 选择领域（缺省为采购）。

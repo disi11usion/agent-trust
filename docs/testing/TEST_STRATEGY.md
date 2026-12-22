@@ -468,3 +468,29 @@ ORDER BY occurred_at,attempt_id;
 2026-12-22，`./mvnw test -Dtest=SlowSearchTest,ConfirmationRecoveryTest,ToolArchitectureTest,ToolCoverageIntegrationTest,EvidenceCollectionIntegrationTest` 25 项通过。工具内额外等待 350 ms，正常确认 405 ms，3 次搜索。真实 2 秒截止后重试成功 2066 ms，忽略中断后迟到 2070 ms，均 4 次搜索、1 次超时、3 份有效报价。均选 A，48600 分，1 单 0 付款。旧尝试返回 123 分，释放前后证据、调用和台账相同。另补充日历并行失败重放，签名结果所指的失败可早于其他并行分支终态。
 
 三条独立 PostgreSQL 连接分别确认、撤销、观测。撤销等待期间普通读取仍见 PENDING_CONFIRMATION、0 单。每 10 ms 采样，最后一次观测锁已等待 402.351 ms，撤销调用 411.840 ms（不计外层提交）。订单先提交，随后撤销成功，状态 RUNNING 且授权失效。再次付款得 REVOKED，状态 DENIED，仍 1 单 0 付款。单机单次数据，不外推吞吐和极值。
+
+## 本轮完整回归
+
+2026-12-22，macOS、JDK 25.0.2、Spring Boot 4.2、PostgreSQL 19.0、Bun 1.4.5。本机启动脚本检查项目库，所有业务测试只连 agent_trust_test。没有新增或修改 Flyway 迁移。以下从仓库根运行。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+(cd backend && ./mvnw test -Dagenttrust.verification=FULL -Dtest=TraceIntegrationTest,IncrementalVerificationTest,RuleReplayTest,FrozenEvidenceTest,PolicyIntegrityTest,ForwardTraceTest,PaymentConcurrencyIntegrationTest,HistoryAnchorTest,ConfirmationRecoveryTest)
+(cd frontend && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run build:demo && bun run test && bun run test:e2e)
+python3 scripts/restart-test.py
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+```
+
+- Maven 276 项，失败、错误、跳过均为 0。Spotless 通过。包含同参异因、签名合法但遗漏报价、32 条独立连接付款和 8 个崩溃点。另跑 FULL 模式 68 项通过，与主回归有重叠。第二次慢速实验观测到锁等待至少 378.003 ms，撤销调用 398.583 ms，最终仍为一笔订单、零付款。
+- 四 JVM 验证标准付款 27 事件、42 条边。仅公钥进程重建风险与正向列表，其他持有者查询返回 404。历史公钥换钥、并发发布、锚点截断、整任务缺失和热读取回退均通过，回退后网关返回 409，无新增付款或裁决。
+- 另在目标目录准备两个可信旧 JAR。5fa9218 用本地 Git 归档的 backend 单独运行 Maven 打包，pre-policy 为本轮修改前的本地 JAR。二者均不入库。以下脚本各自创建并清理独立测试 schema，不能互换两种旧版。
+
+```sh
+AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+```
+
+- schema 1 的 31 条旧事件未改变，旧申请 409 RULES_CHANGED。规则版本上线前的 schema 2 任务可重放原回执、首次确认和拒绝原因。三处继续执行被阻止，五份图未变，两次撤销成功。最初试跑误把撤销的空响应当 JSON，改为核对 HTTP 状态、空体及 REVOKE 事件后通过。合成任务的 ROOT 被修改后，新的公钥进程报告 UNVERIFIED、INVALID、UNKNOWN。
+- 前端冻结安装、Prettier、标准与 demo 构建通过。Vitest 8 项、Chrome 29 项通过，手机使用浏览器视口模拟。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包约 600 kB，超过 500 kB 提示线。本轮未测多任务慢查询耗尽连接池、外部商户、模型、远端 CI 或部署。

@@ -1,6 +1,6 @@
 # 关键点重建
 
-TraceService.review 与 CriticalGateway.enter 共享 snapshot 和 assess。一次只对一个关键申请作历史判断。
+TraceService.review 与 CriticalGateway.enter 共享 snapshot 和 assess。每份报告只对一个关键申请作历史判断。正向查询在同一快照验证整图，再逐申请按前缀运行 describe，复用血缘和风险分析。任何后缀损坏都会使整个正向查询失败，不能套用单个前缀报告的回退路径。
 
 ```mermaid
 flowchart TD
