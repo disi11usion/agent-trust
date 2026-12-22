@@ -89,12 +89,12 @@ bun run dev
 打开 <http://127.0.0.1:5173>，新建任务后按[演示指南](docs/DEMO_GUIDE.md)选择场景。结束时用 Ctrl+C 停止服务，再运行 `./scripts/local-db.sh stop`，数据会保留。
 
 <details>
-<summary>端口、密钥与 Docker</summary>
+<summary>本机端口、密钥与数据库</summary>
 
 - 首次启动会生成仅当前用户可读的 `.env`。数据库和签名密钥都在 `.local`，请勿提交或共享。
 - 已有签名数据时必须保留原来的 `.local/evidence-keys`，否则无法核验历史。升级前先备份数据库、`.env` 和密钥，并阅读[迁移前提](docs/architecture/TRUST_MODEL.md#迁移前提)。
 - 数据库默认端口 55432，后端默认端口 8080，可在 `.env` 中用 `AGENT_TRUST_DB_PORT` 和 `AGENT_TRUST_HTTP_PORT` 修改。改后端端口时，同步修改 `frontend/vite.config.ts` 的代理。
-- 也可以用 Docker 运行数据库：复制 `.env.example` 为 `.env`，权限设为 600，填入两组不同的随机密码，再执行 `docker compose up -d --wait postgres` 和 `./scripts/init-keys.sh`。它与本机数据库脚本二选一。
+- 本机开发用 `./scripts/local-db.sh start` 管理 PostgreSQL。需要容器环境时使用[单机多容器演练](#单机多容器演练)，演练数据库只对容器内的平台开放，不占用本机 55432 端口。
 - 默认配置只监听本机，没有生产级登录，不要直接暴露到公网。公开部署请用专门的[演示配置](docs/deployment/DEMO.md)。
 
 </details>
