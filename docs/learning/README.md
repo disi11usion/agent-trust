@@ -2,6 +2,8 @@
 
 [28 · 采购确认的短事务、撤销与接管](28-short-transactions.md) 说明首次确认的新边界。第 15 至 17 篇保留早期长事务的实验结果。
 
+[29 · 独立搜索与跨进程验签](29-remote-search.md) 包含补充确认、签名和断线恢复实验。
+
 ## Phase 8 实验
 
 依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。可结合[演示指南](../DEMO_GUIDE.md)在工作台复验。

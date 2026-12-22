@@ -12,6 +12,13 @@ import java.util.*;
 final class QuoteComparison {
     private QuoteComparison() {}
 
+    static boolean accepted(Evidence quote) {
+        return quote.sourceType() == Source.TRUSTED_TOOL
+                || quote.sourceType() == Source.AGENT_GENERATED
+                        && "SEARCH".equals(quote.action())
+                        && quote.input().containsKey("envelopeDigest");
+    }
+
     static void check(EvidenceGraph graph, Evidence auth, List<String> missing, List<Finding> findings) {
         var comparisons = graph.timeline.stream()
                 .filter(e -> graph.ancestors.contains(e.id())
@@ -33,7 +40,7 @@ final class QuoteComparison {
             if (returned.eventType() != RETURN
                     || data.size() != 1
                     || data.getFirst().eventType() != INGEST
-                    || data.getFirst().sourceType() != Source.TRUSTED_TOOL
+                    || !accepted(data.getFirst())
                     || !returned.agentId()
                             .equals("SearchAgent-" + data.getFirst().output().get("merchantId"))
                     || !returned.agentId().equals(data.getFirst().agentId())
@@ -60,7 +67,7 @@ final class QuoteComparison {
         for (String merchant : auth.output().get("required").split(",")) {
             var quotes = graph.timeline.stream()
                     .filter(e -> e.eventType() == INGEST
-                            && e.sourceType() == Source.TRUSTED_TOOL
+                            && accepted(e)
                             && e.agentId().equals("SearchAgent-" + merchant)
                             && merchant.equals(e.output().get("merchantId"))
                             && auth.authorizationId().equals(e.authorizationId())

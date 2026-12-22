@@ -60,6 +60,8 @@ flowchart LR
 
 ## 本机运行
 
+默认使用进程内搜索。可按[独立搜索演示](mock-agents/README.md)运行三个 Rust 进程。远程模式没有本地回退，公钥按角色单独登记。
+
 需要 JDK 25、PostgreSQL 19 命令行工具、OpenSSL、Bun 和 Node.js，并确认 `JAVA_HOME` 指向 JDK 25。从仓库根目录启动后端：
 
 ```sh
@@ -108,11 +110,11 @@ python3 scripts/restart-test.py
 签名证明的是**平台见证并记录了什么**。以下情况目前无法保证：
 
 - 绕过平台的调用，或同一进程内的恶意代码
-- 智能体的真实独立身份，所有事件目前都由平台密钥签名
+- 真实商户的独立背书。远程搜索角色各自签名，平台签发整条事件链，其余模拟角色仍在平台内
 - 没有配置外部锚点时的整库回滚
 - 不可信内容是否真的左右了决策，系统只能证明接触或引用
 
-采购首次确认已改为[短事务](docs/adr/0028-short-transactions.md)。等待搜索时可通过原接口撤销。补充确认和排期仍在事务内等待。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
+采购首次确认已改为[短事务](docs/adr/0028-short-transactions.md)。等待搜索时可通过原接口撤销。补充确认也采用短事务，排期仍在事务内等待。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
 
 ## 项目结构与文档
 
@@ -155,7 +157,7 @@ python3 scripts/restart-test.py
 **调用者身份与委托链**
 
 - [Quire](https://www.usenix.org/conference/usenixsecurity11/quire-lightweight-provenance-smart-phone-operating-systems)（Dietz 等，USENIX Security 2011）：在 Android 上跟踪进程间调用链，应用可以选择按调用者的较低权限运行。
-- [OpenBus 2.0](https://www2.tecgraf.puc-rio.br/press/publication/Maia2015/Maia2015.pdf)（Maia、Roenick，PUC-Rio 技术报告，2015）：由总线统一签发调用链，凭证被窃听后也不能伪造或重用。本项目同样由平台统一签名，但智能体还没有独立身份。
+- [OpenBus 2.0](https://www2.tecgraf.puc-rio.br/press/publication/Maia2015/Maia2015.pdf)（Maia、Roenick，PUC-Rio 技术报告，2015）：由总线统一签发调用链，凭证被窃听后也不能伪造或重用。本项目的远程搜索角色各自签名，由平台逐跳派发并签发证据。
 - [Context Lineage Assurance](https://arxiv.org/abs/2509.18415)（Malkapuram 等，2025，预印本）：用只追加的 Merkle 树记录智能体的多跳来源，供外部验证。本项目使用线性摘要链，没有 Merkle 证明。
 
 **数据来源与因果追踪**

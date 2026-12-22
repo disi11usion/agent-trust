@@ -25,7 +25,7 @@ sequenceDiagram
     C-->>W: DECISION 和选中来源
 ```
 
-Java 25 虚拟线程不共享 JDBC 事务。工作线程只做本地目录查找，主线程写证据，未使用 ThreadLocal 承载授权。RETRY 分配新 attemptId，RETRY_OF 指向失败。首次确认的 Batch 只能消费一次。进程中断后按已签场景和历史恢复，对悬空调用等待租约过期后记录 RESULT_UNKNOWN，再决定是否创建新尝试。
+Java 25 虚拟线程不共享 JDBC 事务。工作线程只做本地目录查找或向回环地址发送已签派工，主线程写证据，未使用 ThreadLocal 承载授权。RETRY 分配新 attemptId，RETRY_OF 指向失败。采购首次确认和补充确认的 Batch 都只能消费一次。进程中断后按已签场景和历史恢复。远程接管先在锁内取得租约，再到事务外按尝试编号查询。已完成的原结果可按签名完成时间核实，仍未知时记录 RESULT_UNKNOWN，再决定是否创建新尝试。
 
 traceId、spanId 和 parentSpanId 仍可为空，技术遥测关闭不影响取证。未来可通过 HTTP、MCP 或 A2A 传递自定义提示 `Intent-Chain: root=T001,head=sha256:...,version=1`。它不是 W3C 标准。接收端仍要从可信存储解析归属、加载版本并验签。
 

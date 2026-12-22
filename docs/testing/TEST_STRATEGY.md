@@ -1,5 +1,46 @@
 # 可信采集与重建验收记录
 
+## DIST-43
+
+2026-12-23，macOS arm64、PostgreSQL 19.0、Java 25.0.2、Rust 1.100.1。只用项目测试库 agent_trust_test。启动脚本另含项目库自检。执行命令从仓库根开始，Maven 与依赖其输出的脚本串行。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+python3 -B scripts/search-test.py
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+### 独立进程验收
+
+[测试脚本](../../scripts/search-test.py) 启动三个独立的 Rust release 进程和临时平台，使用独立密钥、临时 schema 和真实 HTTP。B 经测试中继注入故障，A 和 C 直接连接。联测完成后只清理这些临时资源。
+
+|验收项|覆盖与结果|
+|---|---|
+|补充确认拆分|ApprovalRoundTest 等待搜索时主池借出连接 0。撤销版本 2 后 0 单 0 付款。有效租约 IN_FLIGHT，过期后拒绝错误摘要，原参接管后 1 单。原 ApprovalIntegrationTest 6 项通过|
+|跨语言样例|EnvelopeTest、protocol 的 shared_raw_bytes 读取同一份带换行的中文原始字节。类型替换、错误公钥和篡改均拒绝。AgentKeysTest 检查缺失、角色重用、归档和平台密钥混用|
+|三个角色|各自签名且三个 keyId 不同，主链标 AGENT_GENERATED。远程运行全部 14 种采购输入，覆盖两种审批、查询越权、重规划、重试与付款偏移|
+|派工约束|同一有效派工再次 POST 和 GET 均返回首次字节。冲突 409，未知尝试 404，错误签名或签名域 401，错误接收方、摘要或过期 403，超大请求 413|
+|拒收证据|重放、冒充、类型替换、篡改、过期、有效签名改价、票据摘要替换共 7 例，每例产生 1 条 FAILURE，原文入库、签名事件含摘要，均无订单和付款|
+|断线和重启|丢弃 B 的 POST 响应后通过 GET 找回，无 RETRY。另一轮确认在已有 3 条 PENDING 时独立 NOWAIT 取得任务锁，强制退出测试平台。重启后等待原租约自然过期，取回原三次尝试，无重派，1 单|
+|单角色停机|关闭 C 后 C 两次结果 UNKNOWN，任务 FAILED，直接查库确认 0 单 0 付款，无本地回退|
+|跨 JVM 复验|停止全部 Rust 进程后，仅公钥读者缺少角色公钥时返回 INVALID。提供公钥后报告相同，恢复的订单也是 COMMITTED。缓存预热后在隔离库给原始信封末尾追加空格，复验 INVALID，执行 UNKNOWN|
+
+进程驻留内存由 `ps -o rss=` 在完成场景及故障注入后各采样一次。A 为 3440 KiB，B 为 3392 KiB，C 为 3312 KiB。该数值不是峰值，不含 JVM、数据库或测试中继。
+
+### 回归与问题记录
+
+- 本地编译目录混入其他编译器的枚举辅助数组，原工具依赖断言失败。隔离生成目录后用 javac 重编。新增的远程适配器单独限定依赖，含原始字节数组。保留本地工具的原限制。首次完整回归 307 项中 1 项失败，原因是 PlatformKeys 的通用字节验签额外暴露一次公开调用。改为私有实现与专用验票入口后 17 项专项通过，原历史读取次数断言未改。
+- 最终 Maven 307 项通过，失败、错误、跳过均为 0，Spotless 通过。15 个 JVM 崩溃点和冻结样本全部通过。默认 local 连接池回归观测到 32 个同时等待、零打开事务和任务锁，搜索中撤销 7.774 ms。
+- 四 JVM 复验 27 事件 42 边，公钥只读复验通过。pre-policy.jar 升级后五份图未变，三次 RULES_CHANGED，两次撤销。换钥、并发锚点发布、回退与热读者拒绝旧付款全部通过。
+- Rust 格式和 Clippy 通过，3 项测试通过。前端冻结安装和构建通过，Vitest 8 项、Chrome 29 项通过。Vite 提示 599.82 kB 主包，Flyway 提示验证范围至 PostgreSQL 18。
+- [运行与限制](../../mock-agents/README.md) · [设计](../adr/0029-remote-search.md) · [学习实验](../learning/29-remote-search.md)
+
 ## DIST-42
 
 2026-12-22，main f8eb4b1，macOS、JDK 25.0.2、PostgreSQL 19.0、Bun 1.4.5。本地启动脚本包含项目库自检，测试仅使用 agent_trust_test。以下都从项目根运行，Maven 构建串行，保留 target/pre-policy.jar。

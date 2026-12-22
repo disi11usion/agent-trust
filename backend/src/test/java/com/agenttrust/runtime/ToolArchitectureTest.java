@@ -26,13 +26,23 @@ class ToolArchitectureTest {
                     tools.add(model.thisClass().asInternalName());
             }
         }
-        assertThat(tools).hasSize(2);
+        String remote = "com/agenttrust/procurement/RemoteCatalog";
+        assertThat(tools)
+                .containsExactlyInAnyOrder(
+                        "com/agenttrust/procurement/demo/MockCatalog",
+                        "com/agenttrust/scheduling/MockCalendar",
+                        remote);
         for (var model : classes) {
             String self = model.thisClass().asInternalName();
-            boolean mock = tools.stream().anyMatch(tool -> self.equals(tool) || self.startsWith(tool + "$"));
+            boolean mock = !self.startsWith(remote)
+                    && tools.stream().anyMatch(tool -> self.equals(tool) || self.startsWith(tool + "$"));
             for (var entry : model.constantPool()) {
                 if (entry instanceof ClassEntry ref) {
                     String dependency = ref.asInternalName();
+                    if (self.startsWith(remote))
+                        assertThat(dependency)
+                                .matches(
+                                        "\\[B|java/(lang|util)/.*|com/agenttrust/(runtime/QueryTool.*|evidence/AgentTraceContext|remote/AgentTransport|procurement/(RemoteCatalog|ProcurementAgents([$](Query|Quote))?))");
                     if (mock)
                         assertThat(dependency)
                                 .as(self)

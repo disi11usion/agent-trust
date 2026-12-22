@@ -234,3 +234,9 @@ EXPLAIN (ANALYZE, BUFFERS)
 SELECT attempt_id FROM tool_dispatches WHERE task_id=:'task' AND status='PENDING';
 ROLLBACK;
 ```
+
+## V13 与 V14
+
+[V13](../../backend/src/main/resources/db/migration/V13__approval_lease.sql) 追加 approval_lease，按是否已有首次完成记录区分租约阶段。阶段二通过原批准申请、已签裁决、版本二授权摘要与版本号验证，不覆盖首次确认记录。
+
+[V14](../../backend/src/main/resources/db/migration/V14__agent_exchanges.sql) 按任务和尝试存储原始派工及可空响应，分别限制到 16 KiB。同一尝试只插入一次，响应仅能从空写入，组合外键绑定 tool_dispatches。校验时用主键左前缀按任务一次读取，按尝试编号在内存匹配。没有额外逐节点查询。清理时先删 agent_exchanges，再删 tool_dispatches。旧本地任务不回填。

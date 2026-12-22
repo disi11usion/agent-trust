@@ -27,7 +27,11 @@ public final class ProcurementAgents {
         }
     }
 
-    public record Quote(Query query, int price, boolean outOfStock) {
+    public record Quote(Query query, int price, boolean outOfStock, String envelope) {
+        public Quote(Query query, int price, boolean outOfStock) {
+            this(query, price, outOfStock, null);
+        }
+
         public Quote(Query query, int price) {
             this(query, price, false);
         }
@@ -51,24 +55,22 @@ public final class ProcurementAgents {
         return writer.step(DECISION, start, Map.of("sources", args.get("required")), AGENT_GENERATED);
     }
 
-    Evidence searchCall(Evidence plan, String merchant, String product) {
-        return writer.acceptTool(
-                "SearchAgent-" + merchant,
-                "SEARCH",
-                plan,
-                Map.of(
-                        "planId",
-                        plan.id().toString(),
-                        "merchantId",
-                        merchant,
-                        "productId",
-                        product,
-                        "tool",
-                        "catalog_search"));
+    Evidence searchCall(Evidence plan, String merchant, String product, boolean remote) {
+        var params = new HashMap<>(Map.of(
+                "planId",
+                plan.id().toString(),
+                "merchantId",
+                merchant,
+                "productId",
+                product,
+                "tool",
+                "catalog_search"));
+        if (remote) params.put("transport", "remote");
+        return writer.acceptTool("SearchAgent-" + merchant, "SEARCH", plan, params);
     }
 
     public Evidence replan(Evidence plan, String product, QueryTool<Query, Quote> catalog) {
-        var start = searchCall(plan, "A", product);
+        var start = searchCall(plan, "A", product, false);
         var call = new TracedInvocations.Call<>(start, new Query(AgentTraceContext.from(start), "A", product));
         var trigger = calls.parallel(List.of(call), catalog, this::recordQuote).getFirst();
         if (!"NO_STOCK".equals(trigger.output().get("error"))) return trigger;
@@ -89,7 +91,7 @@ public final class ProcurementAgents {
         return calls.telemetry().observe("agenttrust.parallel_search", () -> {
             var started = new ArrayList<TracedInvocations.Call<Query>>();
             for (var merchant : plan.output().get("sources").split(",")) {
-                var start = searchCall(plan, merchant, product);
+                var start = searchCall(plan, merchant, product, false);
 
                 started.add(new TracedInvocations.Call<>(
                         start, new Query(AgentTraceContext.from(start), merchant, product)));
@@ -107,6 +109,10 @@ public final class ProcurementAgents {
     }
 
     Evidence recordQuote(Evidence start, Query query, Quote result) {
+        return recordQuote(start, query, result, Map.of());
+    }
+
+    Evidence recordQuote(Evidence start, Query query, Quote result, Map<String, String> proof) {
         if (!query.equals(result.query()) || result.price() < 0)
             return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
         result.query().context().requireMatch(start);
@@ -115,6 +121,7 @@ public final class ProcurementAgents {
         var quote = writer.step(
                 INGEST,
                 start,
+                proof,
                 Map.of(
                         "merchantId",
                         query.merchant(),
@@ -130,7 +137,7 @@ public final class ProcurementAgents {
                         "CNY",
                         "quantity",
                         "1"),
-                TRUSTED_TOOL);
+                proof.isEmpty() ? TRUSTED_TOOL : AGENT_GENERATED);
         var total = new HashMap<>(quote.output());
         total.put("amountMinor", Long.toString(ProcurementLineage.total(quote)));
         total.put("payee", query.merchant());

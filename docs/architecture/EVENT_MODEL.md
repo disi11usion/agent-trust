@@ -54,3 +54,7 @@ LOOKUP 的 ACCEPT 记录 attendee 和 tool，INGEST 保存该人的忙碌区间�
 ## Phase 8 · 新增语义与旧记录
 
 主事件仍为 schema 2。新查询 ACCEPT 和 RETRY 的 input.requestDigest 覆盖动作、工具名和规范参数，重试的 call 指向原受理。返回以相同尝试的 INGEST 为父，并有 DATA 边。比较器接收外部输入时 DECISION.input.deliveredInputId 指向同次受理下的 INGEST。它不增加原始边。拒绝使用独立签名域 rejected-attempt/v1，绝不插入 FAILURE。历史事件不补签。
+
+## DIST-43 · 远程查询
+
+远程模式的 SEARCH 受理在签名输入中增加 transport=remote，参数摘要使用跨语言的限定字段格式，详见 [ADR 0029](../adr/0029-remote-search.md)。报价由角色签名，平台复核后按 AGENT_GENERATED 记录 INGEST，再写派生 RETURN。拒绝记录使用平台 FAILURE。原始字节单独保存在 agent_exchanges，不复制到事件正文。独立开始记录、签名事件链、角色信封承担不同的核对职责。

@@ -76,3 +76,7 @@ POLICY-39 保留 historicalAssessment 字段表示按当前规则重算。rules 
 GET /api/tasks/{id}/sources/{source}/requests 仅接收本任务 EXTERNAL_UNTRUSTED 的 INGEST。返回 taskId、sourceEventId、historyHash 和按事件序号排列的 requests，每条含 requestId、eventNo、action、authorizationVersion 和该来源的 signals。空数组表示未到达关键申请。持有者不符、跨任务、不存在或普通工具输入为 404，历史不可信为 422。该接口核验签名事件图，未核对付款等台账，实际执行请看目标报告。
 
 DIST-42 中，未返回的搜索受理为 INCOMPLETE，租约接管后原尝试为 FAILED，终结事件为 FAILURE，error 为 RESULT_UNKNOWN。两种情况下 toolStatus 都是 UNKNOWN。只有新尝试取得并核实的返回可显示 RETURNED。按 attemptId 区分原尝试和重试，不能把后者的成功回填给前者。
+
+## DIST-43
+
+远程 SEARCH 受理的 input.transport 为 remote。有效 INGEST 的 sourceType 为 AGENT_GENERATED，input 中的 ticketDigest、envelopeDigest、agentKeyId 可随现有 graph 和 trace-report 查看。错误密钥、签名或绑定等留下 FAILURE，拒收记录不当作有效报价。失联时先查原尝试，最终结果未知仍显示 UNKNOWN。无法复验远程原文时，integrity.unverifiedSegments 包含 AGENT_PROOF。历史接口不返回私钥或完整信封。

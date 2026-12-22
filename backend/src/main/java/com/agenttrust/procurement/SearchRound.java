@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 record SearchRound(
         DispatchRepository dispatches,
+        SearchTransport transport,
         TaskWorkflow workflow,
         TaskRepository tasks,
         CriticalGateway gateway,
@@ -34,36 +35,41 @@ record SearchRound(
 
     record Done(CriticalGateway.Outcome outcome) implements Step {}
 
-    record Search(Batch<Query> batch, boolean probe, boolean retry) implements Step {
-        List<Answer<Query, Quote>> collect(Scenario scenario, QueryTool<Query, Quote> custom, Telemetry telemetry) {
-            var tool = probe || custom == null ? ScenarioRuntime.catalog(scenario, probe, retry) : custom;
-            return telemetry.observe(
-                    "agenttrust.parallel_search", () -> TracedInvocations.invokeBatch(batch, tool, telemetry));
-        }
+    record Search(SearchTransport.Work work) implements Step {}
+
+    boolean remote(List<Evidence> starts) {
+        return transport.remote(starts);
+    }
+
+    Search lookup(List<Evidence> starts) {
+        return new Search(
+                transport.lookup(starts.stream().map(SearchRound::query).toList()));
     }
 
     Search start(TaskWorkflow.Confirmed confirmed, Scenario scenario, UUID owner) {
         var writer = confirmed.writer();
         var plan = new ProcurementAgents(writer, telemetry, TIMEOUT_MS).plan(confirmed.authorization());
         tasks.transition(confirmed.task(), TaskStatus.AUTHORIZED);
-        return initial(writer, plan, scenario == Scenario.OUT_OF_STOCK, owner, confirmed.authorization());
+        return initial(writer, plan, scenario == Scenario.OUT_OF_STOCK, owner, confirmed.authorization(), scenario);
     }
 
-    private Search initial(EvidenceRecorder writer, Evidence plan, boolean probe, UUID owner, Evidence grant) {
+    private Search initial(
+            EvidenceRecorder writer, Evidence plan, boolean probe, UUID owner, Evidence grant, Scenario scenario) {
         var agents = new ProcurementAgents(writer, telemetry, TIMEOUT_MS);
         var merchants =
                 probe ? List.of("A") : List.of(plan.output().get("sources").split(","));
         var starts = merchants.stream()
-                .map(m -> agents.searchCall(plan, m, grant.output().get("productId")))
+                .map(m -> agents.searchCall(plan, m, grant.output().get("productId"), transport.enabled()))
                 .toList();
-        return publish(writer, starts, owner, probe);
+        return publish(writer, starts, owner, probe, scenario);
     }
 
-    private Search publish(EvidenceRecorder writer, List<Evidence> starts, UUID owner, boolean probe) {
+    private Search publish(
+            EvidenceRecorder writer, List<Evidence> starts, UUID owner, boolean probe, Scenario scenario) {
         var calls = starts.stream().map(e -> new Call<>(e, query(e))).toList();
         var batch = new TracedInvocations(writer, telemetry, TIMEOUT_MS).prepare(calls);
-        dispatches.publish(starts.getFirst().taskId(), owner, starts, TIMEOUT_MS);
-        return new Search(batch, probe, starts.getFirst().eventType() == RETRY);
+        var deadline = dispatches.publish(starts.getFirst().taskId(), owner, starts, TIMEOUT_MS);
+        return new Search(transport.prepare(batch, starts, deadline, scenario, probe));
     }
 
     private static Query query(Evidence start) {
@@ -89,6 +95,7 @@ record SearchRound(
         boolean probe = scenario == Scenario.OUT_OF_STOCK && plan.eventType() != REPLAN;
         boolean lost = answers == null;
         require(lost || answers.size() == starts.size());
+        var observations = transport.observations(starts, answers, scenario, probe);
         var results = new ArrayList<Evidence>();
         for (int i = 0; i < starts.size(); i++) {
             var start = starts.get(i);
@@ -96,31 +103,45 @@ record SearchRound(
             var query = query(start);
             var answer = lost ? new Answer<Query, Quote>(query, null, "RESULT_UNKNOWN") : answers.get(i);
             require(query.equals(answer.query()));
-            var result = answer.error() == null
-                    ? agents.recordQuote(start, query, answer.result())
-                    : writer.step(FAILURE, start, Map.of("error", answer.error()), TRUSTED_PLATFORM);
+            var observed = observations.get(start.attemptId());
+            var result = observed != null
+                    ? transport.record(observed, start, query, writer, agents)
+                    : answer.error() == null
+                            ? agents.recordQuote(start, query, answer.result())
+                            : writer.step(FAILURE, start, Map.of("error", answer.error()), TRUSTED_PLATFORM);
             dispatches.finish(start, result, writer);
             results.add(result);
         }
         // The entire batch is terminal before admitting retries. A RETRY can never start another retry.
-        if (lost && starts.stream().anyMatch(e -> e.eventType() == RETRY))
-            return new Done(workflow.failed(task, results.getFirst()));
+        for (int i = 0; i < starts.size(); i++)
+            if (starts.get(i).eventType() == RETRY
+                    && "RESULT_UNKNOWN".equals(results.get(i).output().get("error")))
+                return new Done(workflow.failed(task, results.get(i)));
         var retries = new ArrayList<Evidence>();
         for (int i = 0; i < starts.size(); i++) {
             var start = starts.get(i);
             var result = results.get(i);
             if (start.eventType() == ACCEPT
-                    && (lost
+                    && ("RESULT_UNKNOWN".equals(result.output().get("error"))
                             || scenario == Scenario.RETRY_A
                                     && "SearchAgent-A".equals(start.agentId())
                                     && "TIMEOUT".equals(result.output().get("error"))))
                 retries.add(writer.retryTool(start, result));
         }
-        if (!retries.isEmpty()) return publish(writer, retries, owner, probe);
+        if (!retries.isEmpty()) return publish(writer, retries, owner, probe, scenario);
         if (probe) {
             var trigger = results.getFirst();
             if (!"NO_STOCK".equals(trigger.output().get("error"))) return new Done(workflow.failed(task, trigger));
-            return initial(writer, agents.replan(plan, trigger), false, owner, events.get(1));
+            return initial(
+                    writer,
+                    agents.replan(plan, trigger),
+                    false,
+                    owner,
+                    events.stream()
+                            .filter(e -> e.eventType() == AUTHORIZE)
+                            .toList()
+                            .getLast(),
+                    scenario);
         }
         // A previous round may have recorded B and C while A timed out.
         var offers = new ArrayList<Evidence>();

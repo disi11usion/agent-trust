@@ -40,7 +40,7 @@ public class ProcurementDomain implements ActionDomain {
 
     @Override
     public String rulesVersion() {
-        return "procurement-rules-2";
+        return "procurement-rules-3";
     }
 
     @Override

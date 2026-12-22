@@ -1,0 +1,135 @@
+mod catalog;
+use axum::{
+    Router,
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, State},
+    http::{StatusCode, header},
+    middleware::{self, Next},
+    response::IntoResponse,
+    routing::{get, post},
+};
+use ed25519_dalek::{
+    SigningKey, VerifyingKey,
+    pkcs8::{DecodePrivateKey, DecodePublicKey},
+};
+use protocol::{Envelope, RESULT, TICKET, Ticket, digest};
+use std::{
+    collections::HashMap,
+    env, fs,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::sync::Semaphore;
+use uuid::Uuid;
+
+struct Service {
+    role: String,
+    platform: VerifyingKey,
+    signer: SigningKey,
+    results: Mutex<HashMap<Uuid, (String, Bytes)>>,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system time")
+        .as_millis() as u64
+}
+
+type Reply = Result<([(header::HeaderName, &'static str); 1], Bytes), StatusCode>;
+fn reply(bytes: Bytes) -> Reply {
+    Ok(([(header::CONTENT_TYPE, "application/json")], bytes))
+}
+
+async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
+    let envelope: Envelope = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let payload = envelope
+        .open(TICKET, &service.platform)
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let ticket: Ticket = serde_json::from_slice(&payload).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !ticket.valid(&service.role, now()) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let hash = digest(&payload);
+    let mut cache = service
+        .results
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if let Some((old, bytes)) = cache.get(&ticket.attempt_id) {
+        if old != &hash {
+            return Err(StatusCode::CONFLICT);
+        }
+        return reply(bytes.clone());
+    }
+    if cache.len() >= 16384 {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let completed = now();
+    if completed >= ticket.expires_at {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let result = catalog::answer(&ticket, &hash, completed);
+    let signed = Envelope::sign(
+        RESULT,
+        &serde_json::to_vec(&result).expect("result"),
+        &service.signer,
+    );
+    let bytes = Bytes::from(serde_json::to_vec(&signed).expect("envelope"));
+    cache.insert(ticket.attempt_id, (hash, bytes.clone()));
+    reply(bytes)
+}
+
+async fn lookup(State(service): State<Arc<Service>>, Path(attempt): Path<Uuid>) -> Reply {
+    let cache = service
+        .results
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    reply(cache.get(&attempt).ok_or(StatusCode::NOT_FOUND)?.1.clone())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let role = env::var("AGENT_ID")?;
+    if !matches!(
+        role.as_str(),
+        "SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C"
+    ) {
+        return Err("invalid role".into());
+    }
+    let service = Service {
+        role,
+        platform: VerifyingKey::from_public_key_der(&fs::read(env::var("PLATFORM_PUBLIC")?)?)?,
+        signer: SigningKey::from_pkcs8_der(&fs::read(env::var("AGENT_PRIVATE")?)?)?,
+        results: Mutex::default(),
+    };
+    if service.platform == service.signer.verifying_key() {
+        return Err("shared key".into());
+    }
+    let slots = Arc::new(Semaphore::new(32));
+    let app = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/v1/dispatch", post(dispatch))
+        .route("/v1/attempts/{attempt}", get(lookup))
+        .layer(DefaultBodyLimit::max(16384))
+        .layer(middleware::from_fn(
+            move |req: axum::extract::Request, next: Next| {
+                let limit = slots.clone();
+                async move {
+                    let Ok(_permit) = limit.try_acquire() else {
+                        return StatusCode::TOO_MANY_REQUESTS.into_response();
+                    };
+                    tokio::time::timeout(Duration::from_secs(2), next.run(req))
+                        .await
+                        .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+                }
+            },
+        ))
+        .with_state(Arc::new(service));
+    let port: u16 = env::var("AGENT_PORT")?.parse()?;
+    axum::serve(
+        tokio::net::TcpListener::bind(("127.0.0.1", port)).await?,
+        app,
+    )
+    .await?;
+    Ok(())
+}

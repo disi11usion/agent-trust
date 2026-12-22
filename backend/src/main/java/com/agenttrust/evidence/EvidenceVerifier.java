@@ -17,6 +17,7 @@ public final class EvidenceVerifier {
     }
 
     private final PlatformKeys keys;
+    private final com.agenttrust.remote.AgentProofs agents;
     private final HistoryAnchors anchors;
     private final Mode mode;
     private final VerifiedPrefixes prefixes = new VerifiedPrefixes();
@@ -25,9 +26,17 @@ public final class EvidenceVerifier {
         this(keys, anchors, Mode.INCREMENTAL);
     }
 
+    public EvidenceVerifier(PlatformKeys keys, HistoryAnchors anchors, Mode mode) {
+        this(keys, anchors, mode, null);
+    }
+
     @Autowired
     public EvidenceVerifier(
-            PlatformKeys keys, HistoryAnchors anchors, @Value("${agenttrust.verification:INCREMENTAL}") Mode mode) {
+            PlatformKeys keys,
+            HistoryAnchors anchors,
+            @Value("${agenttrust.verification:INCREMENTAL}") Mode mode,
+            com.agenttrust.remote.AgentProofs agents) {
+        this.agents = agents;
         this.anchors = anchors;
         this.keys = keys;
         this.mode = mode;
@@ -109,6 +118,13 @@ public final class EvidenceVerifier {
                 signatures = false;
                 issues.add("SIGNATURE:" + e.id());
             }
+        }
+        boolean remote = graph.timeline.stream()
+                .anyMatch(
+                        e -> com.agenttrust.remote.Ticket.remote(e) || e.input().containsKey("envelopeDigest"));
+        if (remote && (agents == null || !agents.verify(graph))) {
+            signatures = false;
+            issues.add("AGENT_PROOF");
         }
         milestone.accept("signature");
         String issue = anchors.issue(graph);

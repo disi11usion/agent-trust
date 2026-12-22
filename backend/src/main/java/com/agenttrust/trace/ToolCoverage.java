@@ -41,6 +41,9 @@ final class ToolCoverage {
                 || ingest.eventType() != INGEST
                 || !ingest.parentEventId().equals(start.id())
                 || ingest.sourceType() != Evidence.Source.TRUSTED_TOOL
+                        && !(com.agenttrust.remote.Ticket.remote(start)
+                                && ingest.sourceType() == Evidence.Source.AGENT_GENERATED
+                                && ingest.input().containsKey("envelopeDigest"))
                 || !graph.sources(terminal, Evidence.Relation.DATA).equals(List.of(ingest))
                 || !Objects.equals(
                         ingest.output().get(scope.subject()), start.input().get(scope.subject()))

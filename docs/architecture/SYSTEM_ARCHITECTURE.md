@@ -1,6 +1,6 @@
 # 从可信采集到独立重建
 
-## 采购首次确认的提交顺序
+## 采购确认的提交顺序
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,15 @@ flowchart TD
 
 ## DIST-42 · 采购首次确认
 
-[PurchaseConfirmation](../../backend/src/main/java/com/agenttrust/procurement/PurchaseConfirmation.java) 用 REQUIRED 划分事务。[SearchRound](../../backend/src/main/java/com/agenttrust/procurement/SearchRound.java) 通过签名计划和场景区分库存探测、新计划和重试。授权和首轮派工一起提交，下一轮派工与本轮结果一起提交。最后一轮在原事务调用 MANDATORY 网关。每次继续都重新核对独立日志、完整历史、派工、租约和授权。补充确认与排期仍沿用同步入口。
+[PurchaseConfirmation](../../backend/src/main/java/com/agenttrust/procurement/PurchaseConfirmation.java) 用 REQUIRED 划分事务。[SearchRound](../../backend/src/main/java/com/agenttrust/procurement/SearchRound.java) 通过签名计划和场景区分库存探测、新计划和重试。授权和首轮派工一起提交，下一轮派工与本轮结果一起提交。最后一轮在原事务调用 MANDATORY 网关。每次继续都重新核对独立日志、完整历史、派工、租约和授权。DIST-43 将补充确认接入同一执行循环，排期仍沿用同步入口。
 
 [撤销和接管规则](../adr/0028-short-transactions.md) · [运行表](../database/DATABASE_DESIGN.md#v12) · [实测](../testing/TEST_STRATEGY.md#dist-42)
+
+## DIST-43 · 搜索角色的进程边界
+
+SearchTransport 在授权事务中准备一次性批次。local 保留内存目录，remote 由平台签发派工单并按角色投递到三个独立的回环 HTTP 服务。等待响应和接管时查询原尝试都在事务外。平台重获任务锁后，AgentProofs 将信封与已签受理逐项核对。EvidenceVerifier 每次重读原始信封，公钥读者不访问智能体。模拟商户未独立，远程报价来源为 AGENT_GENERATED。
+
+ApprovalPreparation 将版本二授权和首轮派工一并提交，保留版本一的完成签名。重发原 approve 可在租约到期后接管。网关与本地台账仍在平台，最终提交边界不变。[协议决策](../adr/0029-remote-search.md) · [本地运行](../../mock-agents/README.md)
 
 ## 包结构
 
@@ -59,6 +65,7 @@ flowchart TD
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
 | procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, PurchaseConfirmation, SearchRound, LedgerRepository |
+| remote | 派工与结果信封、公钥目录、回环 HTTP 适配、存证复验 | Ticket, Envelope, AgentKeys, AgentTransport, ExchangeRepository, AgentProofs |
 | procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
 | scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
@@ -86,4 +93,4 @@ flowchart TD
 
 ## Phase 8 · 查询与执行分工
 
-两领域通过 TracedInvocations 调度只读 Mock，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[报告与审计接口](TRACE_REPORT.md)
+两领域通过 TracedInvocations 调度只读工具，采购支持本地和独立进程两种模式，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[报告与审计接口](TRACE_REPORT.md)

@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## DIST-43 · 独立搜索智能体
+
+2026-12-23 在 dev/dist 本地验收。采购补充确认复用短事务。V13 增加审批租约阶段，V14 保存派工与结果信封。默认 local，remote 通过回环 HTTP 调用三个独立 Rust 进程，分别验签并核对模拟目录，不自动回退本地。工作区 mock-agents 固定 Rust 1.100.1。
+
+Maven 307 项、Rust 3 项、Vitest 8 项、Chrome 29 项及四个跨 JVM 脚本通过。实际三进程联测覆盖 14 种采购输入、单角色停止、七种拒收、响应丢失、平台重启和离线公钥复验。未接入独立商户、对账或部署。
+
+[决策](docs/adr/0029-remote-search.md) · [运行](mock-agents/README.md) · [验收](docs/testing/TEST_STRATEGY.md#dist-43) · [实验](docs/learning/29-remote-search.md)
+
 ## DIST-42 · 采购首次确认短事务
 
 2026-12-22 本地验收。V12 增加派工与租约。采购首次确认在事务外等待，撤销先提交则不下单，丢失结果最多重试一次。排期和补充确认保留原事务。未增加进程、对外接口或密钥。

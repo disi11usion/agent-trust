@@ -22,7 +22,7 @@ public class DispatchRepository {
     public Lease lease(UUID task) {
         return jdbc.sql("""
                 SELECT lease_owner AS owner,lease_expires_at>clock_timestamp() AS live
-                FROM confirmation_runs WHERE task_id=:task AND event_id IS NULL
+                FROM confirmation_runs WHERE task_id=:task
                 AND lease_owner IS NOT NULL FOR UPDATE
                 """)
                 .param("task", task)
@@ -32,20 +32,26 @@ public class DispatchRepository {
                         org.springframework.http.HttpStatus.CONFLICT));
     }
 
-    public void acquire(UUID task, UUID owner) {
+    public void acquire(UUID task, UUID owner, int version) {
         require(jdbc.sql("""
-                UPDATE confirmation_runs SET lease_owner=:owner,lease_expires_at=clock_timestamp()+interval '10 seconds'
-                WHERE task_id=:task AND event_id IS NULL
+                UPDATE confirmation_runs SET lease_owner=:owner,lease_expires_at=clock_timestamp()+interval '10 seconds',
+                    approval_lease=(:version=2)
+                WHERE task_id=:task AND ((:version=1 AND event_id IS NULL) OR (:version=2 AND event_id IS NOT NULL))
                 AND (lease_owner IS NULL OR lease_expires_at<=clock_timestamp())
-                """).param("task", task).param("owner", owner).update() == 1);
+                """)
+                        .param("task", task)
+                        .param("owner", owner)
+                        .param("version", version)
+                        .update()
+                == 1);
     }
 
-    public void publish(UUID task, UUID owner, List<Evidence> starts, long timeoutMillis) {
+    public OffsetDateTime publish(UUID task, UUID owner, List<Evidence> starts, long timeoutMillis) {
         require(!starts.isEmpty());
         var deadline = jdbc.sql("""
                 UPDATE confirmation_runs SET lease_expires_at=clock_timestamp()
                     + :millis * interval '1 millisecond' + interval '10 seconds'
-                WHERE task_id=:task AND lease_owner=:owner AND event_id IS NULL
+                WHERE task_id=:task AND lease_owner=:owner
                 RETURNING lease_expires_at - interval '10 seconds'
                 """)
                 .param("task", task)
@@ -69,6 +75,7 @@ public class DispatchRepository {
                             .update()
                     == 1);
         }
+        return deadline;
     }
 
     private record Row(
@@ -129,8 +136,8 @@ public class DispatchRepository {
 
     public void release(UUID task, UUID owner) {
         require(jdbc.sql("""
-                UPDATE confirmation_runs SET lease_owner=NULL, lease_expires_at=NULL
-                WHERE task_id=:task AND lease_owner=:owner AND event_id IS NULL
+                UPDATE confirmation_runs SET lease_owner=NULL, lease_expires_at=NULL, approval_lease=false
+                WHERE task_id=:task AND lease_owner=:owner
                 """).param("task", task).param("owner", owner).update() == 1);
     }
 

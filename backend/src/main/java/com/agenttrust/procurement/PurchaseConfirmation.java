@@ -35,6 +35,7 @@ record PurchaseConfirmation(
         CallHistory calls,
         DispatchRepository dispatches,
         SearchRound rounds,
+        ApprovalPreparation approval,
         Telemetry telemetry) {
 
     private record Request(UUID id, String user, int version, Scenario scenario, UUID owner, boolean explicit) {}
@@ -46,16 +47,36 @@ record PurchaseConfirmation(
         return telemetry.observe(Telemetry.WORKFLOW, () -> execute(request, catalog));
     }
 
+    private record Initial(Request request, Step step) {}
+
+    Outcome approve(UUID id, String user, int version, UUID event, String hash, QueryTool<Query, Quote> catalog) {
+        keys.requireSigner();
+        return telemetry.observe(Telemetry.WORKFLOW, () -> {
+            var init = transaction.execute(_ -> {
+                var task = tasks.lock(id, user);
+                var prepared = approval.prepare(task, version, event, hash);
+                var request = new Request(id, user, version, prepared.scenario(), UUID.randomUUID(), true);
+                if (prepared.confirmed() == null) return new Initial(request, advance(request, null));
+                dispatches.acquire(id, request.owner(), version);
+                return new Initial(request, rounds.start(prepared.confirmed(), prepared.scenario(), request.owner()));
+            });
+            return loop(init.request(), catalog, init.step());
+        });
+    }
+
     // No transaction spans a tool wait or the interval between two duplicate checks.
     private Outcome execute(Request request, QueryTool<Query, Quote> catalog) {
-        Step step = transaction.execute(_ -> advance(request, null));
+        return loop(request, catalog, transaction.execute(_ -> advance(request, null)));
+    }
+
+    private Outcome loop(Request request, QueryTool<Query, Quote> catalog, Step step) {
         while (true) {
             switch (step) {
                 case Done done -> {
                     return done.outcome();
                 }
                 case Search search -> {
-                    var answers = search.collect(request.scenario(), catalog, telemetry);
+                    var answers = search.work().collect(catalog);
                     step = transaction.execute(_ -> advance(request, answers));
                 }
                 case Waiting ignored -> {
@@ -78,20 +99,23 @@ record PurchaseConfirmation(
         var task = request.explicit() && answers == null
                 ? tasks.tryRecoveryLock(id, request.user())
                 : tasks.lock(id, request.user());
-        var entry = recovery.begin(
-                task,
-                request.version(),
-                domain.id(),
-                scenario.name(),
-                request.explicit(),
-                intent -> ProcurementService.validate(scenario, PurchaseIntent.Type.valueOf(intent.type())));
-        if (entry.replay() != null) {
+        boolean replacement = request.version() == 2;
+        var entry = replacement
+                ? null
+                : recovery.begin(
+                        task,
+                        request.version(),
+                        domain.id(),
+                        scenario.name(),
+                        request.explicit(),
+                        intent -> ProcurementService.validate(scenario, PurchaseIntent.Type.valueOf(intent.type())));
+        if (!replacement && entry.replay() != null) {
             require(answers == null);
             return new Done(entry.replay());
         }
-        if (entry.confirmed() != null) {
+        if (!replacement && entry.confirmed() != null) {
             require(answers == null);
-            dispatches.acquire(id, owner);
+            dispatches.acquire(id, owner, request.version());
             return rounds.start(entry.confirmed(), scenario, owner);
         }
         var events = calls.checkedEvents(task);
@@ -106,42 +130,54 @@ record PurchaseConfirmation(
         var lease = dispatches.lease(id);
         if (answers != null) require(lease.live() && owner.equals(lease.owner()));
         var pending = dispatches.pending(id, events);
-        checkGrant(task, events.get(1));
+        checkGrant(task, events, request.version());
         if (answers == null) {
             if (lease.live()) {
                 if (request.explicit()) throw conflict("IN_FLIGHT");
                 return new Waiting();
             }
-            dispatches.acquire(id, owner);
+            dispatches.acquire(id, owner, request.version());
+            if (rounds.remote(pending)) return rounds.lookup(pending);
         }
         var writer = new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, events);
         var next = rounds.advance(task, scenario, owner, writer, events, pending, answers);
         if (next instanceof Done done) {
             dispatches.release(id, owner);
-            recovery.complete(entry.claim(), done.outcome());
+            if (!replacement) recovery.complete(entry.claim(), done.outcome());
         }
         return next;
     }
 
-    private void checkGrant(Task task, Evidence authorization) {
+    private void checkGrant(Task task, List<Evidence> events, int version) {
+        var authorization = events.stream()
+                .filter(e -> e.eventType() == Evidence.Kind.AUTHORIZE)
+                .toList()
+                .getLast();
+        var candidate = version == 1 ? null : events.get(events.indexOf(authorization) - 3);
         var id = task.id();
-        var intent = domain.intent(task.originalRequest());
+        var intent = candidate == null
+                ? domain.intent(task.originalRequest())
+                : domain.approvedIntent(task.originalRequest(), candidate).orElseThrow();
         require(authorization.eventType() == Evidence.Kind.AUTHORIZE
-                && authorization.authorizationVersion() == 1
-                && grants.live(id, 1));
-        var grant = grants.grant(id, 1);
+                && authorization.authorizationVersion() == version
+                && grants.live(id, version));
+        var grant = grants.grant(id, version);
         require(grant.id().equals(authorization.authorizationId())
-                && grant.intentVersion() == 1
-                && grants.matchesIntent(id, 1, intent)
+                && grant.intentVersion() == version
+                && grants.matchesIntent(id, version, intent)
                 && intent.limits().equals(grant.limits())
                 && String.join(",", intent.actions()).equals(grant.actions())
-                && domain.authorizationScope(task.originalRequest(), intent, grant, null)
+                && domain.authorizationScope(task.originalRequest(), intent, grant, candidate)
                         .equals(authorization.output()));
     }
 
     private void discard(Answer<Query, Quote> answer) {
         var quote = answer.result();
         var context = answer.query().context();
+        if (quote != null && quote.envelope() != null) {
+            dispatches.discard(context, Canonical.sha256(Base64.getDecoder().decode(quote.envelope())));
+            return;
+        }
         var digest = Canonical.hash(
                 "discarded-search/v1",
                 context.attemptId(),
