@@ -24,7 +24,7 @@ def ports():
     for _ in range(100):
         with ExitStack() as stack:
             try:
-                for offset in range(5):
+                for offset in range(18):
                     sock = stack.enter_context(socket.socket())
                     sock.bind(("127.0.0.1", start + offset if offset else 0))
                     if not offset:
@@ -173,6 +173,8 @@ def agents(root, base):
                     time.sleep(.03)
             else:
                 raise TimeoutError(name)
+        from role_fixture import workers
+        workers(stack, root, base, processes)
         relay = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", base+1), Relay))
         relay.upstream, relay.root, relay.mode = base+3, root, ""
         relay.lookups, relay.ready, relay.release = 0, Event(), Event()

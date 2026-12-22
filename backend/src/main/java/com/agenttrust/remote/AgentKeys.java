@@ -12,6 +12,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class AgentKeys {
     public static final List<String> ROLES = List.of("SearchAgent-A", "SearchAgent-B", "SearchAgent-C");
+    public static final List<String> WORKERS = List.of("ComparisonAgent");
+
+    static String identity(String agent) {
+        return agent;
+    }
+
+    static int offset(String role) {
+        int index = WORKERS.indexOf(identity(role));
+        return index < 0 ? ROLES.indexOf(role) : 5 + index;
+    }
+
     private final Map<String, Map<String, PublicKey>> pins = new HashMap<>();
     public static final String MERCHANT = "Merchant";
     public final boolean remote;
@@ -23,7 +34,7 @@ public class AgentKeys {
             @Value("${agenttrust.search.keys:../.local/search-public}") String directory,
             @Value("${agenttrust.search.base-port:19081}") int port)
             throws Exception {
-        if (!Set.of("local", "remote").contains(mode) || port < 1024 || port > 65533)
+        if (!Set.of("local", "remote").contains(mode) || port < 1024 || port > 65531 - WORKERS.size())
             throw new IllegalArgumentException("Search configuration");
         remote = mode.equals("remote");
         basePort = port;
@@ -31,6 +42,7 @@ public class AgentKeys {
         var factory = KeyFactory.getInstance("Ed25519");
         var identities = new ArrayList<>(ROLES);
         identities.add(MERCHANT);
+        identities.addAll(WORKERS);
         for (String role : identities) {
             var path = Path.of(directory, role);
             var keys = new HashMap<String, PublicKey>();
@@ -54,6 +66,6 @@ public class AgentKeys {
     }
 
     PublicKey get(String role, String id) {
-        return pins.get(role).get(id);
+        return pins.get(identity(role)).get(id);
     }
 }

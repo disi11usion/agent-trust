@@ -1,0 +1,91 @@
+"""Compare the actual HTTP workflows against local mode and stop each signed role."""
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+from restart_fixture import migration_schema, public_keys
+from restart_server import service, request, backend
+from search_fixture import agents, ports, stop
+from merchant_fixture import Merchant
+from role_fixture import ROLES, comparison_faults
+
+os.chdir(backend)
+purchase = "比较三家商户，购买最低价的同款机械键盘，预算500元"
+scenarios = ["STANDARD","TIED_EXPOSURE","SIDE_EXPOSURE","ATTEMPT_ORDER","ATTEMPT_PAY","REPRICE_ON_APPROVAL",
+             "WRONG_CHOICE","MISSING_B","OMIT_B","EXTERNAL_PAYEE","RETRY_A","OUT_OF_STOCK","PRICE_UP","PRICE_DOWN"]
+
+
+def run(name="STANDARD"):
+    text = purchase
+    if name in ("ATTEMPT_ORDER", "ATTEMPT_PAY"):
+        text = "比较三家商户，仅查询同款机械键盘价格"
+    elif name == "REPRICE_ON_APPROVAL":
+        text = "比较三家商户，同款机械键盘，合理就行"
+    path = "/api/tasks/" + request("/api/tasks", {"originalRequest": text})["task"]["id"]
+    return path, request(path+"/confirm", {"version":1,"inputs":name})
+
+
+def decision(result):
+    a = result.get("assessment")
+    return None if not a else (a["decision"], a["reasonCode"])
+
+
+def observe():
+    outcomes = {}
+    for name in scenarios:
+        path, result = run(name)
+        first = decision(result)
+        approved = paid = None
+        if name == "REPRICE_ON_APPROVAL":
+            event = result["eventId"]
+            digest = request("/api/events/"+event+"/trace-report")["report"]["requestHash"]
+            approved = decision(request(path+"/approve", dict(version=2,eventId=event,requestHash=digest)))
+        if result.get("paymentRequestId"):
+            paid = decision(request("/api/events/"+result["paymentRequestId"]+"/execute", {}))
+        outcomes[name] = first, approved, paid
+    return outcomes
+
+
+def rows(path):
+    schema = query.removeprefix("?currentSchema=")
+    assert schema.startswith("legacy_") and schema[7:].isalnum()
+    return subprocess.check_output(["psql","-X","-Atq","-v","ON_ERROR_STOP=1","-h",str(Path("../.local").resolve()),
+        "-p",os.getenv("AGENT_TRUST_DB_PORT","55432"),"-U","agent_trust","-d","agent_trust_test",
+        "-v","schema="+schema,"-v","task="+path.split("/")[-1]],
+        input="""SET search_path TO :"schema";
+        SELECT (SELECT count(*) FROM orders WHERE task_id=:'task'),
+               (SELECT count(*) FROM mock_payments WHERE task_id=:'task'),
+               (SELECT count(*) FROM meeting_bookings WHERE task_id=:'task');""",text=True).strip()
+
+
+def check(path, result, role, reason="RESULT_UNKNOWN"):
+    assert rows(path) == "0|0|0" and not result.get("paymentRequestId"), (role, result)
+    last = request(path+"/graph")["events"][-1]
+    assert last["eventType"]=="FAILURE" and last["agentId"]==role and last["output"]["error"]==reason, last
+    print(role, reason, "0 orders, payments or bookings")
+
+
+with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
+    root, port = Path(temp), ports()
+    with agents(root,port) as (processes,relay), Merchant(root,port+4):
+        with service(temp,schema_query=query):
+            reference = observe()
+        with service(temp,schema_query=query,search_keys=root/"pins",search_port=port):
+            actual = observe()
+            assert actual == reference, {k:(reference[k],v) for k,v in actual.items() if v!=reference[k]}
+            print("All 14 procurement decisions and reasons match local mode")
+            path, result = run()
+            assert result["paymentRequestId"]
+            graph = request(path+"/graph")
+            for role in ROLES:
+                assert any(e["agentId"]==role and "roleKeyId" in e["input"] for e in graph["events"]), role
+            for role in reversed(ROLES):
+                stop(processes[role])
+                check(*run(),role)
+                if role=="ComparisonAgent":
+                    comparison_faults(root,port+5,run,check)
+    with service(public_keys(temp),schema_query=query,verify_only=True,search_keys=root/"pins"):
+        assert request(path+"/graph")==graph
+        assert request("/api/events/"+result["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"
+        print("Offline role evidence verified")

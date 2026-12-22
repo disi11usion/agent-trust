@@ -66,7 +66,7 @@ public class MerchantReconciliation {
     private Map<UUID, Witness> load(UUID task, String user) {
         var owned = tasks.owned(task, user);
         var events = history.checkedEvents(owned);
-        require("procurement-rules-4".equals(events.getFirst().output().get("rulesVersion")));
+        require(AgentProofs.merchantRules(events.getFirst()));
         var exchanges = store.load(task);
         var observations = new HashMap<UUID, Evidence>();
         for (var event : events)

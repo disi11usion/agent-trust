@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 record SearchRound(
         DispatchRepository dispatches,
+        ProcurementRoles roles,
         SearchTransport transport,
         TaskWorkflow workflow,
         TaskRepository tasks,
@@ -34,6 +35,8 @@ record SearchRound(
     record Revoked() implements Step {}
 
     record Done(CriticalGateway.Outcome outcome) implements Step {}
+
+    record Remote(com.agenttrust.remote.RoleCalls.Job job) implements Step {}
 
     record Search(SearchTransport.Work work) implements Step {}
 
@@ -148,8 +151,28 @@ record SearchRound(
         for (var e : events)
             if (e.eventNo() > plan.eventNo() && e.eventType() == RETURN && "SEARCH".equals(e.action())) offers.add(e);
         offers.addAll(results);
+        if (transport.enabled()
+                && offers.stream()
+                        .anyMatch(e -> e.eventType() == RETURN
+                                && (scenario != Scenario.OMIT_B
+                                        || !"B".equals(e.output().get("merchantId")))))
+            return roles.compare(writer, owner, plan, scenario, offers, false);
         var comparison = new ScenarioRuntime(agents, null).compare(plan, scenario, offers);
         return new Done(finish(task, scenario, writer, agents, comparison));
+    }
+
+    Step resume(
+            Task task,
+            Scenario scenario,
+            UUID owner,
+            EvidenceRecorder writer,
+            List<Evidence> events,
+            Evidence start,
+            com.agenttrust.remote.RoleCalls.Reply reply) {
+        var result = roles.receive(writer, events, start, reply);
+        if (result.eventType() == RETURN && "SIDE_EXPOSURE".equals(start.input().get("roleFixture")))
+            return roles.compareAgain(writer, owner, events, start);
+        return new Done(finish(task, scenario, writer, new ProcurementAgents(writer, telemetry, TIMEOUT_MS), result));
     }
 
     private CriticalGateway.Outcome finish(

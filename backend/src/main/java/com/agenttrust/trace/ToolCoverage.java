@@ -15,6 +15,8 @@ final class ToolCoverage {
         var grants = new HashMap<UUID, Evidence>();
         for (var e : events) {
             if (e.eventType() == AUTHORIZE) grants.put(e.authorizationId(), e);
+            if (e.eventType() == ACCEPT && e.input().containsKey("roleDigest") && !observed.contains(e.id()))
+                throw new JournalConflict("MISSING_TOOL_START");
             if ((e.eventType() != ACCEPT && e.eventType() != RETRY)
                     || !e.input().containsKey("requestDigest")) continue;
             if (!observed.contains(e.id())) throw new JournalConflict("MISSING_TOOL_START");

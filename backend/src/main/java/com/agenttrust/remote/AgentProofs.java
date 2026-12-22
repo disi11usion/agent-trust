@@ -41,11 +41,16 @@ public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeReposit
         return answers;
     }
 
+    static boolean merchantRules(Evidence root) {
+        return Set.of("procurement-rules-4", "procurement-rules-5")
+                .contains(root.output().getOrDefault("rulesVersion", ""));
+    }
+
     public boolean verify(EvidenceGraph graph) {
         try {
             var rows = store.load(graph.taskId);
-            boolean merchant = "procurement-rules-4"
-                    .equals(graph.timeline.getFirst().output().get("rulesVersion"));
+            if (!RoleWire.verify(graph, rows, platform, keys)) return false;
+            boolean merchant = merchantRules(graph.timeline.getFirst());
             var tickets = new HashMap<UUID, Ticket>();
             var digests = new HashMap<UUID, String>();
             for (var e : graph.timeline) {

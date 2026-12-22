@@ -1,4 +1,5 @@
 mod catalog;
+mod roles;
 use axum::{
     Router,
     body::Bytes,
@@ -47,6 +48,9 @@ async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
     let payload = envelope
         .open(TICKET, &service.platform)
         .ok_or(StatusCode::UNAUTHORIZED)?;
+    if !service.role.starts_with("SearchAgent-") {
+        return roles::dispatch(&service, &payload);
+    }
     let ticket: Ticket = serde_json::from_slice(&payload).map_err(|_| StatusCode::BAD_REQUEST)?;
     if !ticket.valid(&service.role, now()) {
         return Err(StatusCode::FORBIDDEN);
@@ -115,13 +119,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let role = env::var("AGENT_ID")?;
     if !matches!(
         role.as_str(),
-        "SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C"
+        "SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C" | "ComparisonAgent"
     ) {
         return Err("invalid role".into());
     }
     let service = Service {
+        merchant_port: if role.starts_with("SearchAgent-") {
+            env::var("MERCHANT_PORT")?.parse()?
+        } else {
+            0
+        },
         role,
-        merchant_port: env::var("MERCHANT_PORT")?.parse()?,
         platform: VerifyingKey::from_public_key_der(&fs::read(env::var("PLATFORM_PUBLIC")?)?)?,
         signer: SigningKey::from_pkcs8_der(&fs::read(env::var("AGENT_PRIVATE")?)?)?,
         results: Mutex::default(),

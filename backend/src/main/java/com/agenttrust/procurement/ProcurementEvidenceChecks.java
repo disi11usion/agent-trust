@@ -111,7 +111,8 @@ public final class ProcurementEvidenceChecks {
         var rules = graph.timeline.getFirst().output().get("rulesVersion");
         if (!"procurement-rules-2".equals(rules)
                 && !"procurement-rules-3".equals(rules)
-                && !"procurement-rules-4".equals(rules)) return "TIMEOUT".equals(error);
+                && !"procurement-rules-4".equals(rules)
+                && !"procurement-rules-5".equals(rules)) return "TIMEOUT".equals(error);
         var start = graph.nodes.get(failure.parentEventId());
         return start != null
                 && start.eventType() == ACCEPT

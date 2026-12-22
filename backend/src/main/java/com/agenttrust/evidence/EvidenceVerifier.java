@@ -120,8 +120,10 @@ public final class EvidenceVerifier {
             }
         }
         boolean remote = graph.timeline.stream()
-                .anyMatch(
-                        e -> com.agenttrust.remote.Ticket.remote(e) || e.input().containsKey("envelopeDigest"));
+                .anyMatch(e -> e.input().containsKey("roleDigest")
+                        || e.input().containsKey("roleTicketDigest")
+                        || com.agenttrust.remote.Ticket.remote(e)
+                        || e.input().containsKey("envelopeDigest"));
         if (remote && (agents == null || !agents.verify(graph))) {
             signatures = false;
             issues.add("AGENT_PROOF");

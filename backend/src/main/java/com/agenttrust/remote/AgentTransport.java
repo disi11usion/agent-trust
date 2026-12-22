@@ -25,7 +25,7 @@ public final class AgentTransport implements AutoCloseable {
     }
 
     public byte[] request(String role, UUID attempt, byte[] ticket) {
-        int index = AgentKeys.ROLES.indexOf(role);
+        int index = AgentKeys.offset(role);
         if (index < 0 || client == null) throw new IllegalStateException("Remote search disabled");
         String base = "http://127.0.0.1:" + (port + index);
         try {

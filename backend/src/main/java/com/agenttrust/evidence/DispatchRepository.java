@@ -70,12 +70,16 @@ public class DispatchRepository {
                             .param("start", e.id())
                             .param("version", e.authorizationVersion())
                             .param("agent", e.agentId())
-                            .param("digest", e.input().get("requestDigest"))
+                            .param("digest", digest(e))
                             .param("deadline", deadline)
                             .update()
                     == 1);
         }
         return deadline;
+    }
+
+    private static String digest(Evidence e) {
+        return e.input().getOrDefault("roleDigest", e.input().get("requestDigest"));
     }
 
     private record Row(
@@ -96,16 +100,18 @@ public class DispatchRepository {
         var terminals = new HashMap<UUID, String>();
         var pending = new ArrayList<Evidence>();
         for (var e : events)
-            if (e.action().equals("SEARCH") && (e.eventType() == RETURN || e.eventType() == FAILURE))
-                terminals.put(e.attemptId(), status(e));
+            if (e.eventType() == RETURN
+                    || e.eventType() == FAILURE
+                    || e.eventType() == EXEC_REQ
+                    || e.eventType() == DECISION && e.action().equals("PLAN")) terminals.put(e.attemptId(), status(e));
         for (var e : events) {
-            if (!"SEARCH".equals(e.action()) || e.eventType() != ACCEPT && e.eventType() != RETRY) continue;
+            if (digest(e) == null || e.eventType() != ACCEPT && e.eventType() != RETRY) continue;
             var row = rows.remove(e.attemptId());
             require(row != null
                     && row.startEventId().equals(e.id())
                     && row.agentId().equals(e.agentId())
                     && row.authorizationVersion() == e.authorizationVersion()
-                    && row.requestDigest().equals(e.input().get("requestDigest"))
+                    && row.requestDigest().equals(digest(e))
                     && row.status().equals(terminals.getOrDefault(e.attemptId(), "PENDING")));
             if (row.status().equals("PENDING")) pending.add(e);
         }
@@ -114,7 +120,8 @@ public class DispatchRepository {
     }
 
     private static String status(Evidence result) {
-        if (result.eventType() == RETURN) return "COMPLETED";
+        if (result.eventType() == RETURN || result.eventType() == DECISION || result.eventType() == EXEC_REQ)
+            return "COMPLETED";
         require(result.eventType() == FAILURE);
         return "RESULT_UNKNOWN".equals(result.output().get("error")) ? "UNKNOWN" : "FAILED";
     }
@@ -131,7 +138,8 @@ public class DispatchRepository {
                         .param("status", status(result))
                         .update()
                 == 1);
-        if (result.eventType() == FAILURE && start.eventType() == ACCEPT) writer.failedDispatch(start);
+        if (result.eventType() == FAILURE && start.eventType() == ACCEPT && "SEARCH".equals(start.action()))
+            writer.failedDispatch(start);
     }
 
     public void release(UUID task, UUID owner) {

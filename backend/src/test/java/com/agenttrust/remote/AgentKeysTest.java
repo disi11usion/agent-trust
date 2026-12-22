@@ -27,6 +27,8 @@ class AgentKeysTest {
             pin(pins, role, factory.generateKeyPair().getPublic());
         assertThatThrownBy(() -> new AgentKeys(platform, "remote", pins.toString(), 19081))
                 .isInstanceOf(InvalidKeyException.class);
+        for (var worker : AgentKeys.WORKERS)
+            pin(pins, worker, factory.generateKeyPair().getPublic());
         var merchant = factory.generateKeyPair().getPublic();
         pin(pins, AgentKeys.MERCHANT, merchant);
         var old = factory.generateKeyPair().getPublic();

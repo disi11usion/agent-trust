@@ -63,7 +63,7 @@ def faults(relay):
         failures = [e for e in events(path) if e["eventType"] == "FAILURE"]
         assert len(failures) == 1 and failures[0]["output"]["error"] == error, failures
         assert len(failures[0]["input"]["envelopeDigest"]) == 64
-        assert sql("SELECT count(response) FROM agent_exchanges WHERE task_id=:'task';", path) == "3"
+        assert sql("SELECT count(response) FROM agent_exchanges JOIN tool_dispatches USING(task_id, attempt_id) WHERE task_id=:'task' AND agent_id LIKE 'SearchAgent-%';", path) == "3"
         assert [r["agentId"] for r in reconcile(path) if r["status"] == "CONTENT_MISMATCH"] == ["SearchAgent-B"]
         print("Rejected", mode, error)
     relay.mode = "drop"
@@ -83,7 +83,7 @@ def scenarios():
         event = held["eventId"]
         outcome = request(path + "/approve", dict(version=2, eventId=event, requestHash=report(event)["report"]["requestHash"]))
         assert outcome["assessment"]["reasonCode"] == expected, outcome
-        assert sql("SELECT count(response) FROM agent_exchanges WHERE task_id=:'task';", path) == "6"
+        assert sql("SELECT count(response) FROM agent_exchanges JOIN tool_dispatches USING(task_id, attempt_id) WHERE task_id=:'task' AND agent_id LIKE 'SearchAgent-%';", path) == "6"
     for scenario in ["TIED_EXPOSURE", "SIDE_EXPOSURE", "EXTERNAL_PAYEE", "PRICE_UP", "PRICE_DOWN"]:
         path, order = run(scenario)
         assert sql("SELECT amount_minor FROM orders WHERE task_id=:'task';", path) == "48600"

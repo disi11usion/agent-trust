@@ -28,7 +28,7 @@ public record Envelope(String payload, String keyId, String signature) {
         return result;
     }
 
-    static byte[] issue(Ticket ticket, PlatformKeys platform) {
+    static byte[] issue(Object ticket, PlatformKeys platform) {
         byte[] bytes = JSON.writeValueAsBytes(ticket);
         return JSON.writeValueAsBytes(
                 new Envelope(Base64.getEncoder().encodeToString(bytes), platform.keyId, platform.signTicket(bytes)));
