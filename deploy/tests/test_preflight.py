@@ -1,11 +1,46 @@
-"""Validate the automatic upgrade gates without inspecting a real deployment."""
+"""Validate the release layout and automatic upgrade gates without a real deployment."""
 import os
 from pathlib import Path
+import tarfile
 import tempfile
+import zipfile
 import unittest
 from unittest.mock import patch
 
+import build
 import update
+from pull.payload import CONTROL, REQUIRED, SCRIPTS
+
+
+class PackagingTest(unittest.TestCase):
+    def test_host_files_stay_flat_and_private_data_stays_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for name in REQUIRED | {"release/workbench/assets/app.js", "private/reader", "release/private.key"}:
+                if name in CONTROL | SCRIPTS:
+                    continue
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"sample")
+            site = root / "release/site"
+            for name in ("index.html", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt",
+                         "style.css", "tokens.css", "_headers", "private.key"):
+                (site / name).parent.mkdir(parents=True, exist_ok=True)
+                (site / name).write_bytes(b"sample")
+            with patch.multiple(build, BASE=root, RELEASE=root / "release", BUNDLES=root / "bundles"):
+                build.bundle()
+                with tarfile.open(build.BUNDLES / "agent-trust-demo.tar.gz") as runtime:
+                    self.assertCountEqual(runtime.getnames(), REQUIRED | {"release/workbench/assets/app.js"})
+                    for name in CONTROL | SCRIPTS:
+                        self.assertEqual(runtime.extractfile(name).read(), (build.HOST_FILES / name).read_bytes())
+                with zipfile.ZipFile(build.BUNDLES / "agent-trust-site.zip") as static:
+                    self.assertNotIn("private.key", static.namelist())
+                    self.assertIn("index.html", static.namelist())
+
+    def test_reject_unsupported_target_before_running_rustup(self):
+        with patch("subprocess.check_output") as command, self.assertRaises(ValueError):
+            build.linux("unknown")
+        command.assert_not_called()
 
 
 class PreflightTest(unittest.TestCase):

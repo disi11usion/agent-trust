@@ -3,8 +3,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from rehearse import connect, sql
-from rehearsal_engine import HOST, SERVICES, container, output, start, stop, wait
+from .probes import connect, sql
+from .runtime import HOST, SERVICES, container, output, start, stop, wait
 
 DATA = HOST / "private/rehearsal"
 QUERY = "SELECT count(*), count(signature) FROM execution_events"
@@ -72,7 +72,7 @@ def verify(tmp):
     print("PASS encrypted platform, roles, pins, merchant journal and database restore; events|signed =", expected)
 
 
-if __name__ == "__main__":
+def run():
     connect()
     wait(*SERVICES)
     with tempfile.TemporaryDirectory() as work:

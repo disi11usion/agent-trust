@@ -1,8 +1,11 @@
 """Check the actual containers without printing their environment or secrets."""
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPSConnection
 import json
+import ssl
+import uuid
 from pathlib import Path
-from rehearsal_engine import PROJECT, SERVICES, guard, output, container, infra, name as container_name, owned, pod
+from .runtime import PROJECT, SERVICES, guard, output, container, infra, name as container_name, owned, pod, wait
 
 ROLES = ("SearchAgent-A", "SearchAgent-B", "SearchAgent-C", "ComparisonAgent", "PlannerAgent",
          "OrderAgent", "PaymentAgent", "SchedulerAgent", "BookingAgent", "CalendarAgent", "Merchant")
@@ -89,5 +92,64 @@ def memory(services):
         raise RuntimeError("Insufficient headroom for the 4 GiB demo budget")
 
 
-if __name__ == "__main__":
-    memory(topology())
+def sql(statement):
+    return output("exec", container("postgres"), "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+                   "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
+
+
+def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None):
+    headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
+    if cookie:
+        headers["Cookie"] = cookie
+    body = None if data is None else json.dumps(data).encode()
+    conn = HTTPSConnection("localhost", 8443, context=context, timeout=15)
+    try:
+        conn.request("GET" if data is None else "POST", path, body=body, headers=headers)
+        response = conn.getresponse()
+        raw = response.read()
+        assert response.status == status, (path, status, response.status)
+        if status != 200:
+            return
+        if not path.startswith("/api/"):
+            assert response.getheader("Content-Security-Policy")
+            return raw
+        assert "no-store" in response.getheader("Cache-Control", "")
+        value = response.getheader("Set-Cookie")
+        if value:
+            assert all(flag in value for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/api"))
+            return json.loads(raw), value.split(";")[0]
+        return json.loads(raw)
+    finally:
+        conn.close()
+
+
+def submit(meeting=False):
+    body = ({"domain": "scheduling-v1", "originalRequest": "为ann,bob预约一个30分钟会议"}
+            if meeting else {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})
+    proposal, token = request("/api/tasks", body)
+    return str(uuid.UUID(proposal["task"]["id"])), token
+
+
+def confirm(task, token, scenario="STANDARD"):
+    return request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": scenario}, token)
+
+
+def verify_quotes(task, owner):
+    entries = request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"]
+    assert sorted((e["agentId"], e["status"]) for e in entries) == [
+        ("SearchAgent-A", "MATCH"), ("SearchAgent-B", "MATCH")]
+
+
+def restart():
+    output("restart", container("api"))
+    wait("api", "edge")
+
+
+def connect():
+    global context
+    guard()
+    assert sql("SELECT current_database(),current_user") == "agent_trust_test|demo_app"
+    assert output("exec", container("api"), "printenv", "DEMO_DATABASE") == "agent_trust_test"
+    assert output("port", container("edge"), "443/tcp") == "127.0.0.1:8443"
+    ca = output("exec", container("edge"), "cat", "/data/caddy/pki/authorities/local/root.crt")
+    context = ssl.create_default_context(cadata=ca)

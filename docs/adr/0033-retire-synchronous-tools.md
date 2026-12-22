@@ -4,7 +4,7 @@
 
 ## 运行入口
 
-根目录 docker-compose.yml 只负责在本机 55432 端口运行一套独立开发数据库。原生开发使用 scripts/local-db.sh，CI 直接创建 PostgreSQL 容器，两者都需要 scripts/init-db.sh。多容器演练和发布显式选择 deploy/compose.yaml。移除独立入口和示例中的专用管理员变量，不删除已有卷或迁移数据。旧卷中的内容不会自动出现在原生开发库里。
+根目录 docker-compose.yml 只负责在本机 55432 端口运行一套独立开发数据库。原生开发使用 scripts/local-db.sh，CI 直接创建 PostgreSQL 容器，两者都需要 scripts/init-db.sh。当时的多容器演练与发布都显式指定独立编排文件。现在本地使用 [Podman 清单](../../deploy/podman/)，线上控制文件位于 [host](../../deploy/host/)。移除独立入口和示例中的专用管理员变量，不删除已有卷或迁移数据。旧卷中的内容不会自动出现在原生开发库里。
 
 ## 一次性派发
 

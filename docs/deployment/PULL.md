@@ -24,7 +24,7 @@ openssl req -x509 -newkey rsa:3072 -days 365 -subj /CN=AgentTrustBackup \
 本机安装命令如下。
 
 ```sh
-bash deploy/install-pull.sh "$PUBLIC_IPV4" /绝对路径/recipient.crt
+bash deploy/pull/bootstrap.sh "$PUBLIC_IPV4" /绝对路径/recipient.crt
 ```
 
 ## 验证与暂停

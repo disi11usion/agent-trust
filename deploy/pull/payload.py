@@ -83,5 +83,5 @@ def same_schema(current, candidate):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        migrations(unpack(Path(sys.argv[1]), Path(tmp), Path(__file__).resolve().parents[1]))
+        migrations(unpack(Path(sys.argv[1]), Path(tmp), Path(__file__).resolve().parents[1] / "host"))
     print("Runtime bundle verified")

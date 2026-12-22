@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import podman_run as stack
-import rehearsal_engine as engine
+import local as stack
+from rehearsal import runtime as engine
 
 
 class PodmanTest(unittest.TestCase):
@@ -20,7 +20,7 @@ class PodmanTest(unittest.TestCase):
                              DEMO_PASSWORD="b"*64)
 
     def test_native_templates_preserve_pins_and_scope(self):
-        pinned = set(re.findall(r"@sha256:[a-f0-9]{64}", (engine.BASE / "compose.yaml").read_text()))
+        pinned = set(re.findall(r"@sha256:[a-f0-9]{64}", (engine.BASE / "host/compose.yaml").read_text()))
         observed = set()
         self.assertEqual(len(engine.SERVICES), 14)
         for service in engine.SERVICES:

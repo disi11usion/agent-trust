@@ -1,79 +1,13 @@
-"""Only operate on the dedicated local Podman rehearsal and synthetic test data."""
+"""Run one local Podman check, or the full rehearsal in dependency order."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPSConnection
-import json
-import ssl
 import time
-import uuid
 
-from rehearsal_engine import container, guard, output, wait
-BASE = "https://localhost:8443"
-
-
-def sql(statement):
-    return output("exec", container("postgres"), "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
-                   "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
+from rehearsal import backup, faults
+from rehearsal.probes import connect, confirm, memory, request, restart, sql, submit, topology, verify_quotes
 
 
-def request(path, data=None, cookie="", origin=BASE, status=200, extra=None):
-    headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
-    if cookie:
-        headers["Cookie"] = cookie
-    body = None if data is None else json.dumps(data).encode()
-    conn = HTTPSConnection("localhost", 8443, context=context, timeout=15)
-    try:
-        conn.request("GET" if data is None else "POST", path, body=body, headers=headers)
-        response = conn.getresponse()
-        raw = response.read()
-        assert response.status == status, (path, status, response.status)
-        if status != 200:
-            return
-        if not path.startswith("/api/"):
-            assert response.getheader("Content-Security-Policy")
-            return raw
-        assert "no-store" in response.getheader("Cache-Control", "")
-        value = response.getheader("Set-Cookie")
-        if value:
-            assert all(flag in value for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/api"))
-            return json.loads(raw), value.split(";")[0]
-        return json.loads(raw)
-    finally:
-        conn.close()
-
-
-def submit(meeting=False):
-    body = ({"domain": "scheduling-v1", "originalRequest": "为ann,bob预约一个30分钟会议"}
-            if meeting else {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})
-    proposal, token = request("/api/tasks", body)
-    return str(uuid.UUID(proposal["task"]["id"])), token
-
-
-def confirm(task, token, scenario="STANDARD"):
-    return request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": scenario}, token)
-
-
-def verify_quotes(task, owner):
-    entries = request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"]
-    assert sorted((e["agentId"], e["status"]) for e in entries) == [
-        ("SearchAgent-A", "MATCH"), ("SearchAgent-B", "MATCH")]
-
-
-def restart():
-    output("restart", container("api"))
-    wait("api", "edge")
-
-
-def connect():
-    global context
-    guard()
-    assert sql("SELECT current_database(),current_user") == "agent_trust_test|demo_app"
-    assert output("exec", container("api"), "printenv", "DEMO_DATABASE") == "agent_trust_test"
-    assert output("port", container("edge"), "443/tcp") == "127.0.0.1:8443"
-    ca = output("exec", container("edge"), "cat", "/data/caddy/pki/authorities/local/root.crt")
-    context = ssl.create_default_context(cadata=ca)
-
-
-if __name__ == "__main__":
+def https():
     connect()
     restart()
     assert b"AgentTrust" in request("/")
@@ -133,3 +67,25 @@ if __name__ == "__main__":
     request(report, cookie=owner, status=404)
     assert request(keep, cookie=visitor)["recordedDecisionStatus"] == "VERIFIED"
     print("PASS spoof-resistant quota, full expiry of two domains, retained signed task")
+
+
+def inspect():
+    memory(topology())
+
+
+def main():
+    checks = {"https": https, "inspect": inspect, "faults": faults.run,
+              "rollback": faults.rollback, "backup": backup.run}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", nargs="?", default="https", choices=[*checks, "all"])
+    action = parser.parse_args().action
+    if action == "all":
+        # The fault checks already inspect the topology and sample memory.
+        for check in (https, faults.run, faults.rollback, backup.run):
+            check()
+    else:
+        checks[action]()
+
+
+if __name__ == "__main__":
+    main()

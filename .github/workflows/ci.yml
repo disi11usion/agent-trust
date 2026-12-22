@@ -54,8 +54,8 @@ jobs:
       - name: Test the Rust workspace and cross-build static Linux programs
         run: |
           (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
-          sh deploy/linux.sh amd64
-          sh deploy/linux.sh arm64
+          python3 -B deploy/build.py --linux amd64
+          python3 -B deploy/build.py --linux arm64
 
       - name: Start isolated PostgreSQL 19 and create the application role
         shell: bash
@@ -87,7 +87,7 @@ jobs:
           cp "$old"/backend/target/agent-trust-*.jar backend/target/pre-policy.jar
           clients=$(mktemp -d)
           for tool in psql pg_dump pg_restore; do
-            install -m 755 deploy/ci_pg.py "$clients/$tool"
+            install -m 755 deploy/tests/ci_pg.py "$clients/$tool"
           done
           export PATH="$clients:$PATH"
           python3 scripts/policy-test.py backend/target/pre-policy.jar
@@ -103,12 +103,11 @@ jobs:
           google-chrome --version
           bun run test:e2e
 
-      - name: Verify deployment selection, integrity and recovery
-        run: python3 -B -m unittest discover -s deploy/pull -v
+      - name: Verify deployment selection, Podman isolation and recovery
+        run: PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
 
       - name: Check the native Podman rehearsal
         run: |
-          python3 -B -m unittest discover -s deploy -p test_podman.py -v
           if ! command -v podman >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y podman uidmap netavark aardvark-dns
@@ -121,10 +120,8 @@ jobs:
           (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
           python3 -B deploy/local.py start --built
           python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
-          python3 -B deploy/rehearse.py
-          python3 -B deploy/faults.py
-          python3 -B deploy/rollback_test.py
-          python3 -B deploy/check_backup.py
+          (cd deploy/bundles && sha256sum -c SHA256SUMS)
+          python3 -B deploy/rehearse.py all
           (cd frontend && node check-demo.mjs)
 
       - name: Remove the isolated rehearsal stack

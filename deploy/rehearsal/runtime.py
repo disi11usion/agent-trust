@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 HOST = BASE / "private/dist46-podman"
 ENV = HOST / "private/rehearsal/runtime.env"
 PROJECT = "agent-trust-dist46"

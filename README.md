@@ -64,6 +64,8 @@ flowchart LR
 
 从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
 
+在运行中的本地栈执行 `python3 -B deploy/rehearse.py` 检查 HTTPS。完整故障、回退与备份演练用 `python3 -B deploy/rehearse.py all`，期间会重启服务。
+
 只有代理发布回环端口。独立测试库使用容器卷，与本机 PostgreSQL 分开。[演练、备份和回退](docs/deployment/DEMO.md) · [实测](docs/testing/TEST_STRATEGY.md#podman)。单机方案无法承受整机故障。
 
 ## 本机运行

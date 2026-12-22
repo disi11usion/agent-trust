@@ -1,5 +1,14 @@
 # 可信采集与重建验收记录
 
+## 部署目录整理
+
+2026-12-23，dev/dist。按[运行手册](../deployment/DEMO.md#在仓库中找部署文件)核对构建和验收入口。工作目录与包内路径分别验证。
+
+- 构建与交付。两种 Linux 架构交叉构建成功。分别运行 build.py 的 --stage-only 和 --bundle-only，并在 local.py start --built 中组合执行。用同一份已有 JAR 和前端构建核对，运行包 18 项和静态包 7 项的路径与逐文件 SHA-256 一致。7 个主机文件与整理前逐字节一致。两个压缩包的清单校验和运行包解包验证通过。
+- 部署回归。统一发现 30 项测试，全部通过。新增检查覆盖包内路径、排除非交付文件和错误架构。安装脚本使用临时公钥证书和模拟 SSH/SCP，验证传输清单包含 6 个更新器文件和证书。首次模拟器将 -i 参数误计入清单，按选项解析后通过。未连接真实主机或触发远程 CI。
+- 真实演练。rehearse.py all 通过 HTTPS、两领域业务、限流、清理、角色与商户停机、B 断网、重启、候选版本回退及加密还原。13 个应用 Pod 重建两轮，原数据库实例不变。恢复核对 818 条事件与 818 份签名。Chrome 三种宽度的允许和拒绝结果与预期一致。独立 inspect 再次确认 14 个 Pod 和 17 个网络。
+- 工程检查。前端构建和 Vitest 8 项通过。Maven 首轮共享编译目录出现缺类与字节码不一致，9 项失败、1 项错误。隔离的源码副本运行 Spotless 和 verify，320 项通过，无跳过。运行期间工作区另有后端 import 变化，副本与工作区不再相同，未用副本替换本机 JAR。业务测试仅连 agent_trust_test。
+
 ## Podman
 
 2026-12-23，dev/dist，本机 macOS ARM64，Podman 6.2.1，rootless Machine 2 核、4 GiB、netavark、cgroup v2。按[运行手册](../deployment/DEMO.md#本机复现)从仓库根执行，包含完整 start 和复用本地产物的 start --built。实际验收用原生 kube play，无 Compose 提供程序。测试仅连接 agent_trust_test，初始化开发环境的 local-db.sh 另有项目库自检。
@@ -36,7 +45,7 @@
 |Rust|新测试复现仅含订单编号也能产生付款提议。修复后 fmt、Clippy、7 项测试和 release 构建通过。amd64、arm64 的 agent 与 merchant 均为静态 Linux ELF|
 |原生角色联测|roles-test.py 对照 14 种采购与 5 种排期的两种时长。采购同时比对提议商户、金额、收款方和副作用。逐个停角色，停商户后 A、B、C 各两次 UNKNOWN，无订单、付款或预订。search-test.py 覆盖 10 类异常、查回、签名清单与离线复核。payment-recovery-test.py 验证恢复后 0 自动付款，显式执行并重放后 1 笔付款|
 |工作台|锁定安装、Prettier、常规和演练构建、Vitest 8 项、Chrome 29 项通过。Vite 仍报告主包超过 500 kB|
-|更新器与打包|模拟缺失服务由重复或未知实例替代，修复前两例未拒绝，修复后更新器共 23 项通过。package.sh、bundle.py、payload.py、两份文件校验和通过|
+|更新器与打包|模拟缺失服务由重复或未知实例替代，修复前两例未拒绝，修复后更新器共 23 项通过。构建、归档、运行包验证和两份文件校验和通过|
 
 ### 容器限制
 
@@ -46,7 +55,7 @@
 
 ## 后端清理
 
-2026-12-23，dev/dist，本机 PostgreSQL 19.0，业务测试仅连接 agent_trust_test。用 `docker compose --env-file deploy/private/dist46/private/rehearsal/runtime.env -p agent-trust-dist46 -f deploy/compose.yaml config --quiet` 检查已有本机演练配置，未启动容器或操作旧卷。
+2026-12-23，dev/dist，本机 PostgreSQL 19.0，业务测试仅连接 agent_trust_test。用 `docker compose --env-file deploy/private/dist46/private/rehearsal/runtime.env -p agent-trust-dist46 -f deploy/host/compose.yaml config --quiet` 检查已有本机演练配置，未启动容器或操作旧卷。
 
 - 运行 `./scripts/local-db.sh start`，在 backend 执行 `./mvnw spotless:apply verify`。隔离旧编译目录后重新构建。Maven 311 项通过，失败、错误、跳过均为 0。检查 JAR，已无 ScenarioRuntime、ResultRecorder 和测试夹具。
 - 专项初跑 34 项有 1 项失败，ToolArchitectureTest 将同类私有方法 collect 误判为外部调用。改为精确检查外部准备和派发的调用方后重跑 34 项通过。ToolCoverageIntegrationTest 还验证同一批次不能派发两次。CrashRecoveryTest 15 个退出点通过。
@@ -75,15 +84,12 @@ python3 scripts/anchor-test.py
 python3 -B scripts/roles-test.py
 python3 -B scripts/search-test.py
 python3 -B scripts/payment-recovery-test.py
-sh deploy/linux.sh arm64
-sh deploy/linux.sh amd64
-python3 -B -m unittest discover -s deploy/pull -v
+python3 -B deploy/build.py --linux arm64
+python3 -B deploy/build.py --linux amd64
+PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
 python3 -B deploy/local.py start --built
 python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
-python3 -B deploy/rehearse.py
-python3 -B deploy/faults.py
-python3 -B deploy/rollback_test.py
-python3 -B deploy/check_backup.py
+python3 -B deploy/rehearse.py all
 (cd frontend && node check-demo.mjs)
 python3 -B deploy/local.py stop
 ```
@@ -93,7 +99,7 @@ python3 -B deploy/local.py stop
 |检查|本地结果|
 |---|---|
 |单命令启停|start --built 和完整 start 均通过。stop 后本次项目容器数量为零，pgdata 卷仍在。旧演练目录未替换|
-|网络、密钥和权限|inspect_stack.py 对真实 Docker 元数据逐项核对 14 个健康容器、17 个网络、非 root、只读根文件系统、内存上限、角色私钥和公开端口。只有代理绑定 127.0.0.1:8088 和 8443，数据库网络仅含平台及 PostgreSQL|
+|网络、密钥和权限|当时的拓扑脚本对真实 Docker 元数据逐项核对 14 个健康容器、17 个网络、非 root、只读根文件系统、内存上限、角色私钥和公开端口。只有代理绑定 127.0.0.1:8088 和 8443，数据库网络仅含平台及 PostgreSQL|
 |Linux 构建和打包|两种架构的 agent 和 merchant 均生成静态 Linux ELF。ARM64 运行包实测启动，运行包解包校验及 SHA256SUMS 两项通过。x86_64 仅交叉构建并核对文件格式|
 |停止比价智能体|真实停止 comparisonagent，记录 ComparisonAgent 失败，0 单 0 付款|
 |停止模拟商户|A 和 B 各两次失败，0 单 0 付款，重启商户后原清单可查|
@@ -292,7 +298,7 @@ SearchLoadTest.poolPressure 同时发起 32 个不同任务的确认。每个任
 
 ## OPS-35
 
-2026-12-21，执行 `python3 -B -m unittest discover -s deploy/pull -v`，18 项通过。覆盖来源、重定向、摘要、归档边界、重复与过期发布、备份失败、迁移、回滚和暂停。两份安装脚本通过 bash -n，使用临时证书和模拟 SSH/SCP 核对导出的公钥证书。工作流 YAML 解析通过。前端冻结安装、标准和 demo 构建、Vitest 8 项通过，仍有大分块提示。临时目录使用原有 JAR 和本轮 demo 构建执行 package.sh、bundle.py 与 payload.py，运行包验证通过。
+2026-12-21，执行当时的更新器测试集，18 项通过。覆盖来源、重定向、摘要、归档边界、重复与过期发布、备份失败、迁移、回滚和暂停。两份安装脚本通过 bash -n，使用临时证书和模拟 SSH/SCP 核对导出的公钥证书。工作流 YAML 解析通过。前端冻结安装、标准和 demo 构建、Vitest 8 项通过，仍有大分块提示。临时目录使用原有 JAR 和本轮 demo 构建执行 package.sh、bundle.py 与 payload.py，运行包验证通过。
 
 真实库启动遇到已有共享内存占用，未清理现有进程。后端 `./mvnw verify` 遇到 PostgreSQL 连接被禁止，214 项中 8 项失败、188 项错误、0 跳过。Docker 套接字无访问权限。未验证真实 Actions 上传下载、定时器、线上切换或故障恢复。首次启用见[手册](../deployment/PULL.md)。
 
