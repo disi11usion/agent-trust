@@ -462,3 +462,9 @@ ORDER BY occurred_at,attempt_id;
 ## RECON-40 · 外部输入正向溯源
 
 2026-12-22，`./mvnw package -Dtest=ForwardTraceTest,RiskIntegrationTest,PolicyIntegrityTest` 31 项通过。采购枚举全部场景、排期普通日历与合成显式依赖、换版、跨任务及后缀损坏均有覆盖。Bun 构建与 Vitest 8 项通过。Chrome 证据专项首次桌面跳转焦点丢失，改为报告挂载后聚焦，`bun run test:e2e e2e/evidence.spec.ts` 9 项通过，检查 1440 浅色和 390 石墨布局。
+
+## 本地慢速搜索与并发撤销
+
+2026-12-22，`./mvnw test -Dtest=SlowSearchTest,ConfirmationRecoveryTest,ToolArchitectureTest,ToolCoverageIntegrationTest,EvidenceCollectionIntegrationTest` 25 项通过。工具内额外等待 350 ms，正常确认 405 ms，3 次搜索。真实 2 秒截止后重试成功 2066 ms，忽略中断后迟到 2070 ms，均 4 次搜索、1 次超时、3 份有效报价。均选 A，48600 分，1 单 0 付款。旧尝试返回 123 分，释放前后证据、调用和台账相同。另补充日历并行失败重放，签名结果所指的失败可早于其他并行分支终态。
+
+三条独立 PostgreSQL 连接分别确认、撤销、观测。撤销等待期间普通读取仍见 PENDING_CONFIRMATION、0 单。每 10 ms 采样，最后一次观测锁已等待 402.351 ms，撤销调用 411.840 ms（不计外层提交）。订单先提交，随后撤销成功，状态 RUNNING 且授权失效。再次付款得 REVOKED，状态 DENIED，仍 1 单 0 付款。单机单次数据，不外推吞吐和极值。

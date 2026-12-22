@@ -131,3 +131,7 @@
 ## RECON-40 · 外部输入正向溯源
 
 全图核验后按授权和申请前缀复用反查，工作台支持关联列表、键盘跳转与路径高亮。 [决策](docs/adr/0026-forward.md) · [练习](docs/learning/27-history.md)
+
+## 本地慢速搜索与并发撤销
+
+复用真实采购确认事务，仅注入本地商品搜索 Mock。三连接观测到任务锁等待，撤销阻止了后续付款。 [决策](docs/adr/0027-slow-search.md) · [练习](docs/learning/27-history.md)

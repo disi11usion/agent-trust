@@ -74,7 +74,8 @@ public record RecordedOutcome(
             require(next == null
                     && check.gaps().isEmpty()
                     && records.isEmpty()
-                    && graph.timeline.getLast() == event
+                    // Parallel lookups may record siblings after the failure selected by the signed run.
+                    && graph.timeline.stream().noneMatch(e -> e.eventType() == EXEC_REQ)
                     && (event.eventType() == FAILURE && task.status() == TaskStatus.FAILED
                             || event.eventType() == RETURN && task.status() == TaskStatus.COMPLETED));
             return new CriticalGateway.Outcome(task.id(), event.id(), null, null, null, true);

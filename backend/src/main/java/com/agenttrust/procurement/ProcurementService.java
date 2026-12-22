@@ -14,6 +14,7 @@ import com.agenttrust.gateway.ExecutionCheck;
 import com.agenttrust.gateway.Verdict;
 import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.procurement.demo.ScenarioRuntime;
+import com.agenttrust.runtime.QueryTool;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
@@ -82,27 +83,37 @@ public class ProcurementService implements DomainService {
 
     @Transactional
     public CriticalGateway.Outcome confirm(UUID id, String user, int version, Scenario inputs) {
+        return confirm(id, user, version, inputs, null);
+    }
+
+    // Internal injection point for a local catalog. HTTP requests can select only a fixed scenario.
+    @Transactional
+    CriticalGateway.Outcome confirm(
+            UUID id,
+            String user,
+            int version,
+            Scenario inputs,
+            QueryTool<ProcurementAgents.Query, ProcurementAgents.Quote> catalog) {
         keys.requireSigner();
-        return telemetry.observe(Telemetry.WORKFLOW, () -> runConfirmation(id, user, version, inputs));
+        return telemetry.observe(
+                Telemetry.WORKFLOW,
+                () -> recovery.run(
+                        id,
+                        user,
+                        version,
+                        domainId(),
+                        inputs.name(),
+                        intent -> validate(inputs, PurchaseIntent.Type.valueOf(intent.type())),
+                        confirmed -> simulate(
+                                confirmed, inputs, new ScenarioRuntime(confirmed.writer(), telemetry, catalog))));
     }
 
-    private CriticalGateway.Outcome runConfirmation(UUID id, String user, int version, Scenario inputs) {
-        return recovery.run(
-                id,
-                user,
-                version,
-                domainId(),
-                inputs.name(),
-                intent -> validate(inputs, PurchaseIntent.Type.valueOf(intent.type())),
-                confirmed -> simulate(confirmed, inputs));
-    }
-
-    private CriticalGateway.Outcome simulate(TaskWorkflow.Confirmed confirmed, Scenario inputs) {
+    private CriticalGateway.Outcome simulate(
+            TaskWorkflow.Confirmed confirmed, Scenario inputs, ScenarioRuntime runtime) {
         var task = confirmed.task();
         var type = PurchaseIntent.Type.valueOf(confirmed.intent().type());
         boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
         var id = task.id();
-        var runtime = new ScenarioRuntime(confirmed.writer(), telemetry);
         if (query && inputs != Scenario.ATTEMPT_ORDER) {
             var result = runtime.compare(confirmed.authorization(), inputs);
             if (result.eventType() == FAILURE) return workflow.failed(task, result);
