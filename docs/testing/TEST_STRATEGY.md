@@ -6,6 +6,8 @@
 
 运行 [演练流程](../deployment/DEMO.md)。实际故障注入、13 个 Pod 两轮重建、回退、支付重放、角色网络隔离、加密恢复和 1440/390/320 浏览器检查通过。本次隔离恢复事件与签名计数均为 1037。一次内存采样应用 380.67 MiB、基础容器 2.66 MiB。回环入口缺少代理头返回 403，带合成代理头的空会话返回 200、空数组与 no-store。公网证书、Linux CI 和主机定时器需独立验收。
 
+CI 的 PostgreSQL 19 测试卷按运行编号和任务命名，结束时单独删除。一次 Linux 回归在恢复子 JVM 取连接时遇到普通连接槽耗尽。仅 Maven 测试设置 Hikari 最小空闲数 0、空闲超时 15 秒，避免多个缓存上下文长期各占 10 个连接。最大池、32 路压力和生产配置保持原值。
+
 ## CI 并行验收
 
 [工作流](../../.github/workflows/ci.yml)在目标为 main 或 deployment 的 PR、手动运行时触发。frontend、rust、backend、integration、e2e 并行。后三项各自创建和清理 PostgreSQL 19。只有 integration 拉取完整历史，用于构建升级前的 JAR。verify 保留原检查名，前置检查失败或跳过时显式失败，全部通过才执行部署测试和 Podman 演练。DIST-51 增加 deployment 的 push，只有该事件能上传。

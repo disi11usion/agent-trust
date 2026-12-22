@@ -92,6 +92,10 @@ jobs:
           timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
           podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
       - name: Verify migrations, signed evidence and payment concurrency
+        # Cached Spring contexts must leave slots for recovery JVMs. Keep the 10-connection maximum.
+        env:
+          SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
+          SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '15000'
         working-directory: backend
         run: ./mvnw --batch-mode --no-transfer-progress verify
       - &cleanup
