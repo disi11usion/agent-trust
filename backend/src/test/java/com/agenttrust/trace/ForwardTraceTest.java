@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.*;
 import com.agenttrust.evidence.*;
 import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.scheduling.*;
-import com.agenttrust.shared.Telemetry;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,9 +21,6 @@ class ForwardTraceTest extends TraceTestSupport {
 
     @Autowired
     SchedulingService scheduling;
-
-    @Autowired
-    Telemetry telemetry;
 
     @ParameterizedTest
     @EnumSource(Scenario.class)
@@ -109,7 +105,7 @@ class ForwardTraceTest extends TraceTestSupport {
                 decision.output(),
                 DERIVED,
                 new EvidenceRecorder.Ref(Evidence.Relation.DATA, decision));
-        new SchedulingAgents(w, telemetry, 1000).propose(result);
+        new SchedulingAgents(w).propose(result);
         compare(task);
         assertThat(forward.requests(task, user, input.id())
                         .requests()

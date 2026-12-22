@@ -12,7 +12,7 @@ import com.agenttrust.evidence.PlatformKeys;
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.gateway.Verdict;
 import com.agenttrust.procurement.ProcurementAgents;
-import com.agenttrust.procurement.demo.ScenarioRuntime;
+import com.agenttrust.procurement.ProcurementFixture;
 import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
 import java.util.*;
@@ -60,8 +60,8 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
                     grant.id(),
                     grant.version(),
                     procurement.authorizationScope(PURCHASE, procurement.intent(PURCHASE), grant, null));
-            var calls = new ProcurementAgents(writer, new Telemetry(false, 0), 300);
-            var runtime = new ScenarioRuntime(calls, query -> {
+            var calls = new ProcurementFixture(writer, new Telemetry(false, 0), 300);
+            var order = calls.standardOrder(auth, query -> {
                 if ("B".equals(query.merchant())) {
                     if ("TOOL_EXCEPTION".equals(code)) throw new IllegalArgumentException("sensitive message");
                     if ("TIMEOUT".equals(code)) java.util.concurrent.locks.LockSupport.parkNanos(2_000_000_000L);
@@ -70,7 +70,6 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
                 }
                 return new ProcurementAgents.Quote(query, 45000);
             });
-            var order = runtime.proposeOrder(auth, STANDARD);
             assertThat(gateway.enter(task, order.id(), STANDARD.name())
                             .assessment()
                             .decision())
@@ -135,7 +134,7 @@ class EvidenceCollectionIntegrationTest extends EvidenceTestSupport {
                                 grant.id(),
                                 grant.version(),
                                 procurement.authorizationScope(PURCHASE, procurement.intent(PURCHASE), grant, null));
-                        var calls = new ProcurementAgents(writer, new Telemetry(false, 0), 2000);
+                        var calls = new ProcurementFixture(writer, new Telemetry(false, 0), 2000);
                         var plan = calls.plan(auth);
                         var caller = Thread.currentThread();
                         calls.search(plan, "KB-1", false, q -> {

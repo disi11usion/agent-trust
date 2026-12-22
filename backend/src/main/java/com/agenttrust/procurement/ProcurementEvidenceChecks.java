@@ -38,7 +38,7 @@ public final class ProcurementEvidenceChecks {
             }
             plans.put(e.id(), plan);
             if (e.eventType() == RETRY
-                    && (!"TIMEOUT".equals(parent.output().get("error"))
+                    && (!validRetry(graph, e, parent)
                             || !consumed.add(parent.id())
                             || structured
                                     && !parent.parentEventId()
@@ -104,6 +104,27 @@ public final class ProcurementEvidenceChecks {
             checkRequest(graph, e, parent, data, structured, paid, missing);
         }
         if (graph.timeline.getLast().eventType() != FAILURE) QuoteComparison.check(graph, auth, missing, findings);
+    }
+
+    private static boolean validRetry(EvidenceGraph graph, Evidence retry, Evidence failure) {
+        var error = failure.output().get("error");
+        var rules = graph.timeline.getFirst().output().get("rulesVersion");
+        if (!"procurement-rules-2".equals(rules)
+                && !"procurement-rules-3".equals(rules)
+                && !"procurement-rules-4".equals(rules)
+                && !"procurement-rules-5".equals(rules)) return "TIMEOUT".equals(error);
+        var start = graph.nodes.get(failure.parentEventId());
+        return start != null
+                && start.eventType() == ACCEPT
+                && "SEARCH".equals(start.action())
+                && ("TIMEOUT".equals(error) || "RESULT_UNKNOWN".equals(error))
+                && start.input().containsKey("requestDigest")
+                && com.agenttrust.evidence.ToolScope.digest(start.action(), start.input())
+                        .equals(start.input().get("requestDigest"))
+                && start.input().get("requestDigest").equals(retry.input().get("requestDigest"))
+                && start.input()
+                        .get("requestDigest")
+                        .equals(com.agenttrust.evidence.ToolScope.digest(retry.action(), retry.input()));
     }
 
     private static void checkRequest(

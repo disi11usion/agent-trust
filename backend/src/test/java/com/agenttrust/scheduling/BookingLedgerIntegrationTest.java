@@ -1,6 +1,5 @@
 package com.agenttrust.scheduling;
 
-import static com.agenttrust.evidence.Evidence.Kind.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

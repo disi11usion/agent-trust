@@ -15,6 +15,8 @@ public interface DomainService {
 
     CriticalGateway.Outcome confirm(UUID task, String user, int version, String inputs);
 
+    CriticalGateway.Outcome recover(UUID task, String user, int version, String inputs);
+
     /** Approves a request held for confirmation into a replacement grant. Domains without approval reject it. */
     default CriticalGateway.Outcome approve(UUID task, String user, int version, UUID eventId, String requestHash) {
         Preconditions.require(false);

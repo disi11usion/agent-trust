@@ -1,0 +1,9 @@
+{
+  "publicKey": "MCowBQYDK2VwAyEAt21TvcKc9DxGyLF1J0nx3GUMy1ynSToLcg6AqTH4b0k=",
+  "otherKey": "MCowBQYDK2VwAyEAB6minecEzF7p36Nrc1/ppi8b0K8bhoFaSbn23CyxRp4=",
+  "envelope": {
+    "payload": "eyLllYblk4EiOiAi5py65qKw6ZSu55uYIiwgIue8luWPtyI6IDQyfQo=",
+    "keyId": "b681e499ec1d0444f5d96a2f8fbd23345c6e863e14a7064e61ea5f4ff1eab014",
+    "signature": "LL6w7WNN1cxQ1+D79jqnCoQ/fpI3hDBkhRZ5VJMQxm/rnbwWKnDeoSmLn+CWRWChiaTm5oBCQsPfJMTKwQEwAw=="
+  }
+}

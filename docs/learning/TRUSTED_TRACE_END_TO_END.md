@@ -14,16 +14,16 @@
 
 授权表通过任务、意图版本和领域指向用户确认内容。AUTHORIZE 记录参会人、时长、窗口、动作、次数及起止时间。DELEGATE 的 AUTHORIZATION 边指向该份授权，每次调用还携带 authorizationId、authorizationVersion、delegationId 和 attemptId。CalendarAgent 只能 LOOKUP，SchedulerAgent 只能 SCHEDULE，BookingAgent 提议 BOOK_MEETING。决定能否写台账的是网关。
 
-采购的补充确认展示了版本区别。REQUIRE_APPROVAL 后用户确认原候选及摘要，旧授权撤销，新授权引用已确认请求摘要并重新采价。即使重新采到更低价格，也要防止换成用户未确认的商户。参见 [ProcurementService.runApproval](../../backend/src/main/java/com/agenttrust/procurement/ProcurementService.java)。
+采购的补充确认展示了版本区别。REQUIRE_APPROVAL 后用户确认原候选及摘要，旧授权撤销，新授权引用已确认请求摘要并重新采价。即使重新采到更低价格，也要防止换成用户未确认的商户。参见 [ProcurementService.approve](../../backend/src/main/java/com/agenttrust/procurement/ProcurementService.java)。
 
 ## 3 · 调用边界如何采集
 
 ```mermaid
 flowchart LR
     U[本机工作台] --> W[TaskWorkflow 确认范围]
-    W --> A[SchedulingAgents]
-    A --> T[TracedInvocations 并行只读查询]
-    T --> A
+    W --> A[MeetingRound 组织排期]
+    A -->|提交派工| T[事务外并行查询日历]
+    T -->|下一事务核验结果| A
     A --> R[EvidenceRecorder]
     R --> DB[(PostgreSQL)]
     A --> G[CriticalGateway]
@@ -36,7 +36,7 @@ flowchart LR
     U -->|只读重建| S
 ```
 
-[SchedulingAgents.lookup](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingAgents.java) 先为每个人调用 accept，记录工具名 calendar_freebusy 和 attendee。[TracedInvocations.parallel](../../backend/src/main/java/com/agenttrust/runtime/TracedInvocations.java) 在虚拟线程执行只读函数，编排线程按派发顺序收集、校验和签发。eventNo 是持久化顺序，不能用它猜测哪个并行任务先完成。
+本地模式下，[SchedulingAgents.acceptLookups](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingAgents.java) 先为每个人调用 acceptTool，记录工具名 calendar_freebusy 和 attendee。MeetingRound 提交派工后调用 [TracedInvocations.invokeBatch](../../backend/src/main/java/com/agenttrust/runtime/TracedInvocations.java)，按派发顺序收集回答。平台在下一笔事务中校验和签发。eventNo 是持久化顺序，不能用它猜测哪个并行任务先完成。
 
 本例 ann 忙于 09:00～10:00 和 13:00～14:00，bob 忙于 09:30～11:00，cai 忙于 11:00～12:00。区间按左闭右开判断，12:00 开始不与截至 12:00 的忙碌时段重叠。合法空字符串表示全天空闲。空返回对象、错人、尾逗号和逆序时段产生错误事实。
 

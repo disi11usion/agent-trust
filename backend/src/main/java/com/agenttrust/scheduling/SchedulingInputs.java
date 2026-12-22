@@ -79,7 +79,7 @@ final class SchedulingInputs {
             if (!required.contains(person)
                     || !lookup.agentId().equals("CalendarAgent-" + person)
                     || lookup.sourceType() != Source.TRUSTED_TOOL
-                    || call.eventType() != ACCEPT
+                    || !validStart(graph, call)
                     || busy.containsKey(person)) {
                 gap(missing, findings, lookup, "INVALID_LOOKUP", scope.get("attendees"), person);
                 continue;
@@ -101,6 +101,20 @@ final class SchedulingInputs {
             }
         }
         return busy;
+    }
+
+    private static boolean validStart(EvidenceGraph graph, Evidence call) {
+        if (call.eventType() == ACCEPT) return true;
+        if (call.eventType() != RETRY) return false;
+        var failure = parent(graph, call);
+        var start = parent(graph, failure);
+        return start.eventType() == ACCEPT
+                && "RESULT_UNKNOWN".equals(failure.output().get("error"))
+                && start.id().toString().equals(call.input().get("call"))
+                && Objects.equals(
+                        start.input().get("requestDigest"), call.input().get("requestDigest"))
+                && com.agenttrust.evidence.ToolScope.digest(call.action(), call.input())
+                        .equals(call.input().get("requestDigest"));
     }
 
     static String ids(List<Evidence> events) {

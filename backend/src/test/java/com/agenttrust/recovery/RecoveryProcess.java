@@ -7,8 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.agenttrust.AgentTrustApplication;
 import com.agenttrust.procurement.*;
 import com.agenttrust.procurement.demo.Scenario;
-import com.agenttrust.procurement.demo.ScenarioRuntime;
-import com.agenttrust.shared.Telemetry;
 import com.agenttrust.trace.TraceService;
 import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.TaskWorkflow;
@@ -60,11 +58,36 @@ final class RecoveryProcess {
             } else if (mode.equals("retry") && !point.payment()) {
                 var service = context.getBean(ProcurementService.class);
                 var recovery = context.getBean(ConfirmationRecovery.class);
-                var first = recovery.recover(task, args[2], 1, "STANDARD", service);
-                assertThat(first.replay()).isEqualTo(point == ORDER_AFTER_COMMIT);
-                var second = recovery.recover(task, args[2], 1, "STANDARD", service);
+                if (point == CANCEL_COMMITTED || point == DISCARD_COMMITTED) {
+                    org.assertj.core.api.Assertions.assertThatThrownBy(
+                                    () -> recovery.recover(task, args[2], 1, point.scenario(), service))
+                            .hasMessageContaining("REVOKED");
+                    assertThat(context.getBean(LedgerRepository.class).orders(task))
+                            .isEmpty();
+                    assertThat(context.getBean(LedgerRepository.class).payments(task))
+                            .isEmpty();
+                    return;
+                }
+                if (point != AUTHORIZED && point != ORDER_AFTER_COMMIT && point != FAILURE_COMMITTED)
+                    expire(context, task);
+                var first = recovery.recover(task, args[2], 1, point.scenario(), service);
+                assertThat(first.replay()).isEqualTo(point == ORDER_AFTER_COMMIT || point == FAILURE_COMMITTED);
+                var second = recovery.recover(task, args[2], 1, point.scenario(), service);
                 assertThat(second.replay()).isTrue();
                 assertThat(second.eventId()).isEqualTo(first.eventId());
+                if (point == RETRY_COMMITTED || point == UNKNOWN_COMMITTED || point == FAILURE_COMMITTED) {
+                    assertThat(second.paymentRequestId()).isNull();
+                    assertThat(context.getBean(com.agenttrust.task.TaskRepository.class)
+                                    .owned(task, args[2])
+                                    .status()
+                                    .name())
+                            .isEqualTo("FAILED");
+                    assertThat(context.getBean(LedgerRepository.class).orders(task))
+                            .isEmpty();
+                    assertThat(context.getBean(LedgerRepository.class).payments(task))
+                            .isEmpty();
+                    return;
+                }
                 assertThat(second.paymentRequestId()).isNotNull().isEqualTo(first.paymentRequestId());
                 var ledger = context.getBean(LedgerRepository.class);
                 assertThat(ledger.orders(task)).hasSize(1);
@@ -93,22 +116,32 @@ final class RecoveryProcess {
         Files.write(target, List.of(task.toString(), last.id().toString(), last.historyHash()));
         if (point.payment()) {
             workflow.execute(last.id(), owner);
+        } else if (point == UNKNOWN_COMMITTED || point == CANCEL_COMMITTED || point == FAILURE_COMMITTED) {
+            for (int i = 0; i < (point == FAILURE_COMMITTED ? 2 : 1); i++) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> CrashCatalog.run(service, task, owner, () -> {
+                            throw new AssertionError("lost");
+                        }))
+                        .hasMessage("lost");
+                if (point != CANCEL_COMMITTED) expire(app, task);
+            }
+            if (point == CANCEL_COMMITTED) workflow.revoke(task, owner, 1);
+            else service.confirm(task, owner, 1, point.scenario());
+        } else if (point == DISCARD_COMMITTED) {
+            CrashCatalog.revokeWhileSearching(service, task, owner, () -> workflow.revoke(task, owner, 1));
+            point.hit(DISCARD_COMMITTED);
         } else if (point == IN_TOOL) {
-            app.getBean(ConfirmationRecovery.class)
-                    .run(task, owner, 1, ProcurementDomain.ID, "STANDARD", _ -> {}, confirmed -> {
-                        var calls = new ProcurementAgents(confirmed.writer(), app.getBean(Telemetry.class), 2000);
-                        var runtime = new ScenarioRuntime(calls, query -> {
-                            if ("A".equals(query.merchant())) {
-                                assertThat(Thread.currentThread().isVirtual()).isTrue();
-                                point.hit(IN_TOOL);
-                            }
-                            return new ProcurementAgents.Quote(query, 46200);
-                        });
-                        runtime.compare(confirmed.authorization(), Scenario.STANDARD);
-                        throw new AssertionError("Tool not reached");
-                    });
+            CrashCatalog.run(service, task, owner, () -> point.hit(IN_TOOL));
         } else {
-            service.confirm(task, owner, 1, Scenario.STANDARD);
+            service.confirm(task, owner, 1, point.scenario());
         }
+    }
+
+    private static void expire(ApplicationContext app, UUID task) {
+        assertThat(app.getBean(org.springframework.jdbc.core.simple.JdbcClient.class)
+                        .sql(
+                                "UPDATE confirmation_runs SET lease_expires_at=clock_timestamp() WHERE task_id=:id AND lease_owner IS NOT NULL")
+                        .param("id", task)
+                        .update())
+                .isOne();
     }
 }

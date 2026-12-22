@@ -15,7 +15,8 @@ class ToolArchitectureTest {
     void onlyOrchestratorDispatchesAndMocksHaveNoAmbientServices() throws Exception {
         var root = Path.of("target/classes/com/agenttrust");
         var tools = new HashSet<String>();
-        var clients = new HashSet<String>();
+        var preparers = new HashSet<String>();
+        var dispatchers = new HashSet<String>();
         var classes = new ArrayList<ClassModel>();
         try (var files = Files.walk(root)) {
             for (var file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
@@ -26,13 +27,23 @@ class ToolArchitectureTest {
                     tools.add(model.thisClass().asInternalName());
             }
         }
-        assertThat(tools).hasSize(2);
+        String remote = "com/agenttrust/procurement/RemoteCatalog";
+        assertThat(tools)
+                .containsExactlyInAnyOrder(
+                        "com/agenttrust/procurement/demo/MockCatalog",
+                        "com/agenttrust/scheduling/MockCalendar",
+                        remote);
         for (var model : classes) {
             String self = model.thisClass().asInternalName();
-            boolean mock = tools.stream().anyMatch(tool -> self.equals(tool) || self.startsWith(tool + "$"));
+            boolean mock = !self.startsWith(remote)
+                    && tools.stream().anyMatch(tool -> self.equals(tool) || self.startsWith(tool + "$"));
             for (var entry : model.constantPool()) {
                 if (entry instanceof ClassEntry ref) {
                     String dependency = ref.asInternalName();
+                    if (self.startsWith(remote))
+                        assertThat(dependency)
+                                .matches(
+                                        "\\[B|java/(lang|util)/.*|com/agenttrust/(runtime/QueryTool.*|evidence/AgentTraceContext|remote/AgentTransport|procurement/(RemoteCatalog|ProcurementAgents([$](Query|Quote))?))");
                     if (mock)
                         assertThat(dependency)
                                 .as(self)
@@ -58,13 +69,19 @@ class ToolArchitectureTest {
                     if (call.name().equalsString("invoke")
                             && (tools.contains(owner) || owner.equals("com/agenttrust/runtime/QueryTool")))
                         assertThat(self).isIn("com/agenttrust/runtime/TracedInvocations", owner);
-                    if (owner.equals("com/agenttrust/runtime/TracedInvocations")
-                            && call.name().equalsString("parallel")) clients.add(self);
+                    if (!self.equals(owner) && owner.equals("com/agenttrust/runtime/TracedInvocations")) {
+                        assertThat(call.name().stringValue()).isIn("prepare", "invokeBatch");
+                        if (call.name().equalsString("prepare")) preparers.add(self);
+                        else dispatchers.add(self);
+                    }
                 }
             }
         }
-        assertThat(clients)
+        assertThat(preparers)
                 .containsExactlyInAnyOrder(
-                        "com/agenttrust/procurement/ProcurementAgents", "com/agenttrust/scheduling/SchedulingAgents");
+                        "com/agenttrust/procurement/SearchRound", "com/agenttrust/scheduling/MeetingRound");
+        assertThat(dispatchers)
+                .containsExactlyInAnyOrder(
+                        "com/agenttrust/procurement/SearchTransport", "com/agenttrust/scheduling/MeetingRound");
     }
 }

@@ -3,23 +3,13 @@ package com.agenttrust.procurement.demo;
 import com.agenttrust.procurement.ProcurementAgents.Query;
 import com.agenttrust.procurement.ProcurementAgents.Quote;
 import com.agenttrust.runtime.QueryTool;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-final class MockCatalog implements QueryTool<Query, Quote> {
-    private final Scenario inputs;
-    private final boolean unavailable;
-    private final AtomicBoolean firstA = new AtomicBoolean(true);
-
-    MockCatalog(Scenario inputs, boolean unavailable) {
-        this.inputs = inputs;
-        this.unavailable = unavailable;
-    }
-
+/** Each batch already identifies whether it is the retry of a failed attempt. */
+public record MockCatalog(Scenario inputs, boolean unavailable, boolean retry) implements QueryTool<Query, Quote> {
     @Override
     public Quote invoke(Query query) {
         if (unavailable) return new Quote(query, 0, true);
-        if (inputs == Scenario.RETRY_A && query.merchant().equals("A") && firstA.getAndSet(false))
-            throw new QueryTool.TimedOut();
+        if (inputs == Scenario.RETRY_A && query.merchant().equals("A") && !retry) throw new QueryTool.TimedOut();
         int price = inputs == Scenario.TIED_EXPOSURE
                 ? 45000
                 : switch (query.merchant()) {

@@ -1,0 +1,13 @@
+[package]
+name = "merchant"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+protocol = { path = "../protocol" }
+axum = "0.8"
+ed25519-dalek.workspace = true
+tokio = { version = "1", features = ["macros","rt","time","net","sync"] }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

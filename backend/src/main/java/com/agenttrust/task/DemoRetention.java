@@ -37,6 +37,8 @@ class DemoRetention {
             "DELETE FROM meeting_bookings WHERE task_id IN (:ids)",
             "DELETE FROM orders WHERE task_id IN (:ids)",
             "DELETE FROM policy_decisions WHERE task_id IN (:ids)",
+            "DELETE FROM agent_exchanges WHERE task_id IN (:ids)",
+            "DELETE FROM tool_dispatches WHERE task_id IN (:ids)",
             "DELETE FROM confirmation_runs WHERE task_id IN (:ids)",
             "DELETE FROM rejected_attempts WHERE task_id IN (:ids)",
             "DELETE FROM call_starts WHERE task_id IN (:ids)",

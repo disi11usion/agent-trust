@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${POD}
+  labels:
+    io.agenttrust.rehearsal: "${OWNER}"
+spec:
+  restartPolicy: Always
+  terminationGracePeriodSeconds: 3
+  containers:
+    - name: app
+      image: docker.io/library/alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsUser: ${UID}
+        runAsGroup: ${GID}
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {memory: 64Mi}
+      command: ["/app/agent"]
+      env:
+        - {name: AGENT_NETWORK, value: "compose"}
+        - {name: PLATFORM_PUBLIC, value: "/keys/platform.pub"}
+        - {name: AGENT_ID, value: "${ROLE}"}
+        - {name: AGENT_PORT, value: "${PORT}"}
+        - {name: AGENT_PRIVATE, value: "/secrets/own.pk8"}
+        - {name: MERCHANT_PORT, value: "19084"}
+      livenessProbe:
+        exec:
+          command: ["sh", "-c", "wget -qO- http://127.0.0.1:${PORT}/healthz | grep -qx ok"]
+        periodSeconds: 5
+        timeoutSeconds: 4
+        failureThreshold: 12
+      volumeMounts:
+        - {name: binary, mountPath: /app/agent, readOnly: true}
+        - {name: platform, mountPath: /keys/platform.pub, readOnly: true}
+        - {name: signer, mountPath: /secrets/own.pk8, readOnly: true}
+  volumes:
+    - name: binary
+      hostPath: {path: "${ROOT}/release/bin/agent"}
+    - name: platform
+      hostPath: {path: "${ROOT}/private/rehearsal/keys/platform.pub"}
+    - name: signer
+      hostPath: {path: "${ROOT}/private/rehearsal/roles/${ROLE}.pk8"}

@@ -15,6 +15,8 @@ final class ToolCoverage {
         var grants = new HashMap<UUID, Evidence>();
         for (var e : events) {
             if (e.eventType() == AUTHORIZE) grants.put(e.authorizationId(), e);
+            if (e.eventType() == ACCEPT && e.input().containsKey("roleDigest") && !observed.contains(e.id()))
+                throw new JournalConflict("MISSING_TOOL_START");
             if ((e.eventType() != ACCEPT && e.eventType() != RETRY)
                     || !e.input().containsKey("requestDigest")) continue;
             if (!observed.contains(e.id())) throw new JournalConflict("MISSING_TOOL_START");
@@ -30,6 +32,7 @@ final class ToolCoverage {
         if (terminal == null) return "UNKNOWN";
         if (terminal.eventType() == FAILURE)
             return switch (terminal.output().getOrDefault("error", "")) {
+                case "RESULT_UNKNOWN" -> "UNKNOWN";
                 case "TIMEOUT" -> "TIMEOUT";
                 case "INVALID_TOOL_RESULT" -> "INVALID_RESULT";
                 default -> "FAILED";
@@ -40,6 +43,9 @@ final class ToolCoverage {
                 || ingest.eventType() != INGEST
                 || !ingest.parentEventId().equals(start.id())
                 || ingest.sourceType() != Evidence.Source.TRUSTED_TOOL
+                        && !(com.agenttrust.remote.Ticket.remote(start)
+                                && ingest.sourceType() == Evidence.Source.AGENT_GENERATED
+                                && ingest.input().containsKey("envelopeDigest"))
                 || !graph.sources(terminal, Evidence.Relation.DATA).equals(List.of(ingest))
                 || !Objects.equals(
                         ingest.output().get(scope.subject()), start.input().get(scope.subject()))

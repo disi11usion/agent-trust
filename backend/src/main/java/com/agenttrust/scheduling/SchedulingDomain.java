@@ -45,7 +45,7 @@ public class SchedulingDomain implements ActionDomain {
 
     @Override
     public String rulesVersion() {
-        return "scheduling-rules-1";
+        return "scheduling-rules-2";
     }
 
     @Override

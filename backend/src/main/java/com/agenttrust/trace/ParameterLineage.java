@@ -1,6 +1,5 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.trace.TraceReport.*;
 

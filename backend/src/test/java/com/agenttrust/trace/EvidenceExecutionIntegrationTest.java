@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.*;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.ExecutionCheck;
 import com.agenttrust.procurement.demo.Scenario;
-import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

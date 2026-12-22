@@ -47,10 +47,16 @@ final class RecoveryInspection {
     void inspect(UUID task, UUID event, String hash, CrashPoint point) {
         checkConnection(true);
         var attempts = app.getBean(CallHistory.class).calls(task, owner);
+        if (point == DISCARD_COMMITTED
+                || point == CANCEL_COMMITTED
+                || point == FAILURE_COMMITTED
+                || point == UNKNOWN_COMMITTED) {
+            new DispatchInspection(app, jdbc, ledger)
+                    .lost(task, point, traces.history(task, owner), attempts, owner, hash);
+            return;
+        }
         if (point == CrashPoint.AUTHORIZED) {
             assertThat(attempts).isEmpty();
-        } else if (point == ORDER_BEFORE_COMMIT) {
-            assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.INCOMPLETE);
         } else if (point == ORDER_AFTER_COMMIT) {
             assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.COMPLETED);
             var events = traces.history(task, owner).events();
@@ -60,13 +66,25 @@ final class RecoveryInspection {
         } else if (point.payment()) {
             assertThat(attempts).hasSize(6).allMatch(a -> a.status() == CallHistory.Status.COMPLETED);
         } else {
+            int extra = point == RETRY_COMMITTED || point == REPLAN_COMMITTED ? 1 : 0;
+            assertThat(attempts).hasSize(point == ORDER_BEFORE_COMMIT ? 6 : 3 + extra);
             assertThat(attempts)
-                    .extracting(CallHistory.Attempt::agentId)
-                    .containsExactlyInAnyOrder("PlannerAgent", "SearchAgent-A", "SearchAgent-B");
+                    .filteredOn(a -> "PlannerAgent".equals(a.agentId()))
+                    .singleElement()
+                    .satisfies(a -> assertThat(a.status()).isEqualTo(CallHistory.Status.COMPLETED));
+            assertThat(attempts).filteredOn(a -> "SEARCH".equals(a.action())).hasSize(2 + extra);
             assertThat(attempts)
-                    .allMatch(a -> a.status() == CallHistory.Status.INCOMPLETE
-                            && a.terminalEventId() == null
-                            && a.terminalKind() == null);
+                    .filteredOn(a -> a.status() == CallHistory.Status.INCOMPLETE)
+                    .hasSize(point == ORDER_BEFORE_COMMIT ? 5 : point == RETRY_COMMITTED ? 1 : 2)
+                    .allMatch(a -> a.terminalEventId() == null && a.terminalKind() == null);
+            if (extra == 1)
+                assertThat(attempts)
+                        .filteredOn(a -> a.status() == CallHistory.Status.FAILED)
+                        .hasSize(1);
+            if (point == RETRY_COMMITTED)
+                assertThat(attempts)
+                        .filteredOn(a -> "RETURNED".equals(a.toolStatus()))
+                        .hasSize(1);
         }
         System.out.printf(
                 "RECOVERY-20 %s starts=%d incomplete=%d%n",
@@ -81,7 +99,11 @@ final class RecoveryInspection {
                 .param("task", task)
                 .query(Integer.class)
                 .single();
-        assertThat(grants).isEqualTo(point.payment() ? 1 : 0);
+        assertThat(grants).isEqualTo(point == CrashPoint.AUTHORIZED ? 0 : 1);
+        if (!point.payment() && point != CrashPoint.AUTHORIZED) {
+            new DispatchInspection(app, jdbc, ledger).verify(task, event, hash, point, history, status);
+            return;
+        }
         if (!point.payment()) {
             assertThat(status).isEqualTo(PENDING_CONFIRMATION);
             assertThat(history.events()).extracting(Evidence::eventType).containsExactly(ROOT);

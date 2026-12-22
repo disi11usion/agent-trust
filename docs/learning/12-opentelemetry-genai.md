@@ -15,7 +15,7 @@ flowchart TD
     W --> G[agenttrust.gateway.evaluate]
 ```
 
-图中 A、B 用于区分兄弟调用，两个 Span 名相同。TracedInvocations.parallel 用虚拟线程执行 lookup。Telemetry.tool 在提交点抓 Context，子线程建立作用域，Telemetry.observe 创建 Span 并在 finally 结束。AgentTraceContext 单独随 Quote.query 返回并核对。Scope 恢复失败也不能重做业务。若有 N 次调用，包裹开销按调用线性增长，后台队列最多 1024 个 Span。同步导出可能阻塞持锁线程，自动探针还可能重复采集。这里只开本机批量导出。
+图中 A、B 用于区分兄弟调用，两个 Span 名相同。TracedInvocations.invokeBatch 在事务外用虚拟线程执行查询。Telemetry.tool 在提交点抓 Context，子线程建立作用域，Telemetry.observe 创建 Span 并在 finally 结束。AgentTraceContext 单独随 Quote.query 返回并核对。Scope 恢复失败也不能重做业务。若有 N 次调用，包裹开销按调用线性增长，后台队列最多 1024 个 Span。同步导出可能阻塞持锁线程，自动探针还可能重复采集。这里只开本机批量导出。
 
 **实验**　在 backend 运行 `./mvnw -Dtest=ObservabilityIsolationTest test`，检查每次工作流的三个查询具有同一父跨度和不同 ID。回到根目录运行 `python3 scripts/restart-test.py`，对比开启、关闭和零采样的独立进程。无原文、付款字段或私钥属性。
 

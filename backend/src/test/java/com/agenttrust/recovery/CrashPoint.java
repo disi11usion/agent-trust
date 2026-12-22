@@ -24,7 +24,22 @@ enum CrashPoint {
     BEFORE_COMMIT,
     AFTER_COMMIT,
     ORDER_BEFORE_COMMIT,
-    ORDER_AFTER_COMMIT;
+    ORDER_AFTER_COMMIT,
+    DISPATCH_COMMITTED,
+    RETRY_COMMITTED,
+    REPLAN_COMMITTED,
+    UNKNOWN_COMMITTED,
+    CANCEL_COMMITTED,
+    DISCARD_COMMITTED,
+    FAILURE_COMMITTED;
+
+    String scenario() {
+        return switch (this) {
+            case RETRY_COMMITTED -> "RETRY_A";
+            case REPLAN_COMMITTED -> "OUT_OF_STOCK";
+            default -> "STANDARD";
+        };
+    }
 
     boolean payment() {
         return this == PAYMENT_VERDICT || this == BEFORE_COMMIT || this == AFTER_COMMIT;
@@ -54,12 +69,39 @@ enum CrashPoint {
                     super.append(event, edges);
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isTrue();
+                    if (event.eventType() == REVOKE
+                            || event.eventType() == FAILURE
+                            || event.eventType() == RETRY
+                            || event.eventType() == REPLAN
+                            || event.eventType() == ACCEPT && "SearchAgent-B".equals(event.agentId())) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                if (event.eventType() == RETRY) {
+                                    point.hit(RETRY_COMMITTED);
+                                    point.hit(UNKNOWN_COMMITTED);
+                                }
+                                if (event.eventType() == REVOKE) point.hit(CANCEL_COMMITTED);
+                                if (event.eventType() == FAILURE
+                                        && "RESULT_UNKNOWN"
+                                                .equals(event.output().get("error"))
+                                        && ledger.orders(event.taskId()).isEmpty()
+                                        && jdbc.sql("SELECT status FROM tasks WHERE id=:task")
+                                                .param("task", event.taskId())
+                                                .query(String.class)
+                                                .single()
+                                                .equals("FAILED")) point.hit(FAILURE_COMMITTED);
+                                if (event.eventType() == REPLAN) point.hit(REPLAN_COMMITTED);
+                                if (event.eventType() == ACCEPT) point.hit(DISPATCH_COMMITTED);
+                            }
+                        });
+                    }
                     if (event.eventType() == AUTHORIZE) point.hit(AUTHORIZED);
                     if (event.eventType() == RETURN && "SearchAgent-B".equals(event.agentId())) {
                         assertThat(events(event.taskId(), event.eventNo()))
                                 .filteredOn(e -> e.eventType() == RETURN && "SEARCH".equals(e.action()))
                                 .extracting(e -> e.output().get("merchantId"))
-                                .containsExactly("A", "B");
+                                .containsExactlyElementsOf(point == RETRY_COMMITTED ? List.of("B") : List.of("A", "B"));
                         point.hit(QUOTES_RETURNED);
                     }
                     if ("CREATE_ORDER".equals(event.action()) && event.eventType() == EXEC_RESULT) {

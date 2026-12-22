@@ -58,7 +58,19 @@ flowchart LR
 
 采集、重建和网关不包含具体业务规则，新场景通过 [ActionDomain](docs/architecture/ACTION_DOMAIN.md) 接入。
 
+## 单机多容器演练
+
+准备 rootless Podman、JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。
+
+从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
+
+在运行中的本地栈执行 `python3 -B deploy/rehearse.py` 检查 HTTPS。完整故障、回退与备份演练用 `python3 -B deploy/rehearse.py all`，期间会重启服务。
+
+只有代理发布回环端口。独立测试库使用容器卷，与本机 PostgreSQL 分开。[演练、备份和回退](docs/deployment/DEMO.md) · [实测](docs/testing/TEST_STRATEGY.md#podman)。单机方案无法承受整机故障。
+
 ## 本机运行
+
+默认使用进程内模拟。按[独立进程演示](mock-agents/README.md)可运行十个 Rust 角色进程和一个模拟商户。远程模式没有本地回退，公钥按角色单独登记。
 
 需要 JDK 25、PostgreSQL 19 命令行工具、OpenSSL、Bun 和 Node.js，并确认 `JAVA_HOME` 指向 JDK 25。从仓库根目录启动后端：
 
@@ -81,12 +93,12 @@ bun run dev
 打开 <http://127.0.0.1:5173>，新建任务后按[演示指南](docs/DEMO_GUIDE.md)选择场景。结束时用 Ctrl+C 停止服务，再运行 `./scripts/local-db.sh stop`，数据会保留。
 
 <details>
-<summary>端口、密钥与 Docker</summary>
+<summary>本机端口、密钥与数据库</summary>
 
 - 首次启动会生成仅当前用户可读的 `.env`。数据库和签名密钥都在 `.local`，请勿提交或共享。
 - 已有签名数据时必须保留原来的 `.local/evidence-keys`，否则无法核验历史。升级前先备份数据库、`.env` 和密钥，并阅读[迁移前提](docs/architecture/TRUST_MODEL.md#迁移前提)。
 - 数据库默认端口 55432，后端默认端口 8080，可在 `.env` 中用 `AGENT_TRUST_DB_PORT` 和 `AGENT_TRUST_HTTP_PORT` 修改。改后端端口时，同步修改 `frontend/vite.config.ts` 的代理。
-- 也可以用 Docker 运行数据库：复制 `.env.example` 为 `.env`，权限设为 600，填入两组不同的随机密码，再执行 `docker compose up -d --wait postgres` 和 `./scripts/init-keys.sh`。它与本机数据库脚本二选一。
+- 本机开发用 `./scripts/local-db.sh start` 管理 PostgreSQL。需要容器环境时使用[单机多容器演练](#单机多容器演练)，演练数据库只对容器内的平台开放，不占用本机 55432 端口。
 - 默认配置只监听本机，没有生产级登录，不要直接暴露到公网。公开部署请用专门的[演示配置](docs/deployment/DEMO.md)。
 
 </details>
@@ -108,11 +120,11 @@ python3 scripts/restart-test.py
 签名证明的是**平台见证并记录了什么**。以下情况目前无法保证：
 
 - 绕过平台的调用，或同一进程内的恶意代码
-- 智能体的真实独立身份，所有事件目前都由平台密钥签名
+- 真实商户的独立背书。模拟商户签发报价回执，平台可[只读对账](docs/adr/0030-merchant-reconciliation.md)，无法识别智能体与商户串通或商户自行隐瞒的调用
 - 没有配置外部锚点时的整库回滚
 - 不可信内容是否真的左右了决策，系统只能证明接触或引用
 
-工具运行期间仍会占用任务锁，接入真实模型或慢速工具之前需要先拆分事务。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
+采购首次确认已改为[短事务](docs/adr/0028-short-transactions.md)。等待搜索时可通过原接口撤销。补充确认和排期也采用短事务。远程付款提议在订单提交后获取，仍需用户触发付款。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
 
 ## 项目结构与文档
 
@@ -155,7 +167,7 @@ python3 scripts/restart-test.py
 **调用者身份与委托链**
 
 - [Quire](https://www.usenix.org/conference/usenixsecurity11/quire-lightweight-provenance-smart-phone-operating-systems)（Dietz 等，USENIX Security 2011）：在 Android 上跟踪进程间调用链，应用可以选择按调用者的较低权限运行。
-- [OpenBus 2.0](https://www2.tecgraf.puc-rio.br/press/publication/Maia2015/Maia2015.pdf)（Maia、Roenick，PUC-Rio 技术报告，2015）：由总线统一签发调用链，凭证被窃听后也不能伪造或重用。本项目同样由平台统一签名，但智能体还没有独立身份。
+- [OpenBus 2.0](https://www2.tecgraf.puc-rio.br/press/publication/Maia2015/Maia2015.pdf)（Maia、Roenick，PUC-Rio 技术报告，2015）：由总线统一签发调用链，凭证被窃听后也不能伪造或重用。本项目的远程搜索角色各自签名，由平台逐跳派发并签发证据。
 - [Context Lineage Assurance](https://arxiv.org/abs/2509.18415)（Malkapuram 等，2025，预印本）：用只追加的 Merkle 树记录智能体的多跳来源，供外部验证。本项目使用线性摘要链，没有 Merkle 证明。
 
 **数据来源与因果追踪**

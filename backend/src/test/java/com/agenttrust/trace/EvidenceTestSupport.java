@@ -1,8 +1,5 @@
 package com.agenttrust.trace;
 
-import static com.agenttrust.procurement.demo.Scenario.*;
-import static org.assertj.core.api.Assertions.*;
-
 import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.procurement.LedgerRepository;
 import com.agenttrust.procurement.ProcurementDomain;

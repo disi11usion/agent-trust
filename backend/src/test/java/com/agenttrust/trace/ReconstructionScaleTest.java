@@ -10,8 +10,7 @@ import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.PlatformKeys;
 import com.agenttrust.procurement.ProcurementDomain;
-import com.agenttrust.procurement.demo.Scenario;
-import com.agenttrust.procurement.demo.ScenarioRuntime;
+import com.agenttrust.procurement.ProcurementFixture;
 import com.agenttrust.task.TaskRepository;
 import java.util.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -129,7 +128,7 @@ class ReconstructionScaleTest {
                 }
             }
             if (remaining == 2) recorder.accept("PlannerAgent", "PLAN", auth);
-            current = new ScenarioRuntime(recorder).proposeOrder(auth, Scenario.STANDARD);
+            current = new ProcurementFixture(recorder).standardOrder(auth);
         }
         assertThat(current.eventNo()).isEqualTo(size);
         var times = new LinkedHashMap<String, Long>();

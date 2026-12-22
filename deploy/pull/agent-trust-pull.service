@@ -10,4 +10,4 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/agent-trust
 ExecStart=/usr/bin/python3 -B private/pull/update.py
 UMask=0077
-TimeoutStartSec=15min
+TimeoutStartSec=25min

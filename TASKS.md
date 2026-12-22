@@ -1,5 +1,73 @@
 # 可信采集与重建任务
 
+## 部署目录整理
+
+2026-12-23，dev/dist。构建、启停和验收分别使用 build.py、local.py 和 rehearse.py。部署脚本从 26 个减至 22 个。主机控制文件及启动脚本移至 host/，运行包与静态包内共 25 个文件的路径和内容摘要与整理前一致。30 项部署测试、原生 Podman 演练和打包版浏览器检查通过。未推送或发布。
+
+[目录与命令](docs/deployment/DEMO.md#在仓库中找部署文件) · [验收](docs/testing/TEST_STRATEGY.md#部署目录整理)
+
+## DIST-46 · 本地 Podman 原生演练
+
+2026-12-23，dev/dist。本地用五份 Pod 模板、podman kube play 和 17 个网络管理 14 个独立服务。已补跑 HTTPS、角色与商户停机、断网、平台重启、实际候选回退、加密还原和三种宽度的 Chrome 验收。第二次还原核对 574 条事件和 574 份签名。停止后卷与密钥保留。未发布。
+
+[本机运行](docs/deployment/DEMO.md#本机复现) · [决策](docs/adr/0035-podman-rehearsal.md) · [实测](docs/testing/TEST_STRATEGY.md#podman) · [学习](docs/learning/32-single-host-compose.md)
+
+## 分布式改造复核
+
+2026-12-23，对照本地 main 检查 dev/dist。限制首次确认与审批的入口，审批每轮复核首次签名，派工续租与执行收尾校验租约时效。收紧跨语言字段类型和付款输入，复用签名结果缓存逻辑。更新预检按服务身份核对完整性。
+
+Maven 320 项、Rust 7 项、更新器 23 项、Vitest 8 项和 Chrome 29 项通过。原生独立进程、故障恢复与离线打包通过。当时缺少 Docker 运行时，仅完成 Compose 静态核对。容器演练已在上方 Podman 复验中补齐。
+
+[决策](docs/adr/0034-distributed-review.md) · [验收](docs/testing/TEST_STRATEGY.md#分布式改造复核) · [补充确认](docs/learning/29-remote-search.md)
+
+## DIST-46 后端清理
+
+2026-12-23，在 dev/dist 移除独立开发数据库 Compose 和旧同步工具入口。采购和本地日历只使用一次性批次，合成历史限于测试目录。保留原生开发、完整容器编排、本地与远程角色、旧证据核验和崩溃恢复。
+
+Maven 311 项、Rust 6 项、Vitest 8 项和 Chrome 29 项通过。两种模式逐场景对照、角色停机、付款恢复和旧版历史复验通过。
+
+[决策](docs/adr/0033-retire-synchronous-tools.md) · [验收](docs/testing/TEST_STRATEGY.md#后端清理) · [工具调用](docs/learning/26-tool-coverage.md)
+
+## DIST-46 · 单机多容器
+
+2026-12-23 在 dev/dist 完成本机验收。平台、PostgreSQL、Caddy、十个 Rust 角色和商户共 14 个容器。独立私网、按角色挂载密钥、非 root、只读根文件系统和内存上限已实测。两轮采样合计 358.42 MiB 和 336.73 MiB，保留全部独立角色。无跨机高可用。
+
+比价停机、商户停机、网络断开、平台重启、实际候选版本回退与加密恢复通过。Maven 310 项、Rust 6 项、更新器 22 项、Vitest 8 项和 Chrome 29 项通过。未触发远端 CI、推送或线上部署。
+
+[运行](docs/deployment/DEMO.md) · [决策](docs/adr/0032-single-host-compose.md) · [实测](docs/testing/TEST_STRATEGY.md#dist-46) · [学习](docs/learning/32-single-host-compose.md)
+
+## DIST-45 · 迁移其余角色
+
+2026-12-23 在 dev/dist 本地验收。比价、规划、下单提议、付款提议、排期、预订提议、日历各自签名并单独提交，排期事务先行拆分。remote 共十个角色进程和一个独立模拟商户。默认 local，任务、申请、裁决和副作用仍由平台掌握。
+
+14 种采购输入、5 种排期输入的两种时长与本地结果一致。逐个停止十个角色，未产生未经裁决的副作用。Maven 310 项、Rust 6 项、Vitest 8 项、Chrome 29 项及重启、升级、换钥和锚点复验通过。未开始 DIST-46。
+
+[决策](docs/adr/0031-remote-roles.md) · [运行](mock-agents/README.md) · [各次提交与实测](docs/testing/TEST_STRATEGY.md#dist-45) · [学习](docs/learning/31-remote-roles.md)
+
+## DIST-44 · 独立模拟商户与只读对账
+
+2026-12-23 在 dev/dist 本地验收。独立商户核验平台派工，签发回执并同步追加调用日志。规则 4 的远程报价须核对搜索与商户两方签名，才标 TRUSTED_TOOL。持有者可以按任务核对签名清单，区分一致、平台缺失、商户缺失和内容不符。
+
+三搜索进程和商户联测覆盖 14 个采购场景、10 种拒收、跨重启幂等计数、四类对账和离线复验。Maven 308 项、Rust 5 项、Vitest 8 项、Chrome 29 项及重启、规则升级、换钥和锚点回归通过。未迁移其他角色或部署。
+
+[决策](docs/adr/0030-merchant-reconciliation.md) · [本机演示](mock-agents/README.md) · [验收](docs/testing/TEST_STRATEGY.md#dist-44) · [学习](docs/learning/30-merchant-reconciliation.md)
+
+## DIST-43 · 独立搜索智能体
+
+2026-12-23 在 dev/dist 本地验收。采购补充确认复用短事务。V13 增加审批租约阶段，V14 保存派工与结果信封。默认 local，remote 通过回环 HTTP 调用三个独立 Rust 进程，分别验签并核对模拟目录，不自动回退本地。工作区 mock-agents 固定 Rust 1.100.1。
+
+Maven 307 项、Rust 3 项、Vitest 8 项、Chrome 29 项及四个跨 JVM 脚本通过。实际三进程联测覆盖 14 种采购输入、单角色停止、七种拒收、响应丢失、平台重启和离线公钥复验。未接入独立商户、对账或部署。
+
+[决策](docs/adr/0029-remote-search.md) · [运行](mock-agents/README.md) · [验收](docs/testing/TEST_STRATEGY.md#dist-43) · [实验](docs/learning/29-remote-search.md)
+
+## DIST-42 · 采购首次确认短事务
+
+2026-12-22 本地验收。V12 增加派工与租约。采购首次确认在事务外等待，撤销先提交则不下单，丢失结果最多重试一次。排期和补充确认保留原事务。未增加进程、对外接口或密钥。
+
+Maven 303 项、Vitest 8 项、Chrome 29 项、四项跨进程脚本通过。15 个 JVM 退出点。主池 10、32 个并发任务各等待 500 ms 时，独立测量吞吐从 13.86 提升至 43.74 次/秒，确认 P95 从 2306.90 降至 729.93 ms。数据仅代表本机样本。
+
+[决策](docs/adr/0028-short-transactions.md) · [验收与复现](docs/testing/TEST_STRATEGY.md#dist-42) · [实验](docs/learning/28-short-transactions.md)
+
 ## Phase 8 · 历史重放、正向溯源与慢速查询
 
 2026-12-22 本地验收。Maven 276 项，另跑全量验签专项 68 项。Vitest 8 项、Chrome 29 项、四进程复验、旧版升级、换钥与锚点回退通过。[复现命令与实测记录](docs/testing/TEST_STRATEGY.md#本轮完整回归)

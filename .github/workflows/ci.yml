@@ -18,13 +18,14 @@ jobs:
   verify:
     name: PostgreSQL, JVM restart and workbench
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -50,6 +51,12 @@ jobs:
           bun run build
           bun run test
 
+      - name: Test the Rust workspace and cross-build static Linux programs
+        run: |
+          (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
+          python3 -B deploy/build.py --linux amd64
+          python3 -B deploy/build.py --linux arm64
+
       - name: Start isolated PostgreSQL 19 and create the application role
         shell: bash
         run: |
@@ -59,7 +66,9 @@ jobs:
           echo "::add-mask::$AGENT_TRUST_DB_PASSWORD"
           echo "AGENT_TRUST_DB_PASSWORD=$AGENT_TRUST_DB_PASSWORD" >> "$GITHUB_ENV"
           docker run --detach --name agent-trust-ci --env POSTGRES_PASSWORD \
-            --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" postgres:19
+            --user 999:999 --read-only --memory 768m --tmpfs /tmp:mode=1777 \
+            --tmpfs /var/run/postgresql:uid=999,gid=999 --cidfile "$RUNNER_TEMP/agent-trust-ci.cid" \
+            --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
           timeout 90 bash -c 'until docker exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
           docker exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
 
@@ -70,41 +79,62 @@ jobs:
       - name: Verify signed history and public-key-only reconstruction across four JVMs
         run: python3 scripts/restart-test.py
 
+      - name: Exercise upgrades, trust, signed roles and the merchant with PostgreSQL 19 clients
+        run: |
+          old=$(mktemp -d)
+          git archive 415708302ba4b8f21347470222c8267498fabafa backend | tar -x -C "$old"
+          (cd "$old/backend" && ./mvnw --batch-mode --no-transfer-progress -DskipTests package)
+          cp "$old"/backend/target/agent-trust-*.jar backend/target/pre-policy.jar
+          clients=$(mktemp -d)
+          for tool in psql pg_dump pg_restore; do
+            install -m 755 deploy/tests/ci_pg.py "$clients/$tool"
+          done
+          export PATH="$clients:$PATH"
+          python3 scripts/policy-test.py backend/target/pre-policy.jar
+          python3 scripts/trust-test.py
+          python3 scripts/anchor-test.py
+          python3 -B scripts/roles-test.py
+          python3 -B scripts/search-test.py
+          python3 -B scripts/payment-recovery-test.py
+
       - name: Run desktop, touch and keyboard journeys
         working-directory: frontend
         run: |
           google-chrome --version
           bun run test:e2e
 
-      - name: Verify deployment selection, integrity and recovery
-        run: python3 -B -m unittest discover -s deploy/pull -v
+      - name: Verify deployment selection, Podman isolation and recovery
+        run: PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+
+      - name: Check the native Podman rehearsal
+        run: |
+          if ! command -v podman >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y podman uidmap netavark aardvark-dns
+          fi
+          podman --version
+          podman info --format '{{.Host.Security.Rootless}} {{.Host.NetworkBackend}}'
 
       - name: Rehearse the local HTTPS stack without publishing
         run: |
           (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
-          sh deploy/prepare.sh rehearsal
-          sh deploy/package.sh
-          docker compose --env-file deploy/private/rehearsal/runtime.env -p agent-trust-rehearsal -f deploy/compose.yaml up -d --wait --wait-timeout 120
-          python3 deploy/rehearse.py
-          bash deploy/check-backup.sh
+          python3 -B deploy/local.py start --built
+          python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
+          (cd deploy/bundles && sha256sum -c SHA256SUMS)
+          python3 -B deploy/rehearse.py all
           (cd frontend && node check-demo.mjs)
 
       - name: Remove the isolated rehearsal stack
         if: always()
         run: |
-          if [ -f deploy/private/rehearsal/runtime.env ]; then
-            docker compose --env-file deploy/private/rehearsal/runtime.env -p agent-trust-rehearsal -f deploy/compose.yaml down -v
-          fi
+          if command -v podman >/dev/null; then python3 -B deploy/local.py stop; fi
 
       - name: Remove the disposable database
         if: always()
-        run: docker rm -fv agent-trust-ci || true
-
-      - name: Bundle the verified runtime
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
         run: |
-          python3 deploy/bundle.py
-          python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
+          if [ -s "$RUNNER_TEMP/agent-trust-ci.cid" ]; then
+            docker rm -fv "$(cat "$RUNNER_TEMP/agent-trust-ci.cid")"
+          fi
 
       - name: Publish the deployment artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
