@@ -84,18 +84,28 @@ public final class SchedulingAgents {
             Evidence authorization, List<Evidence> used, Function<List<String>, Optional<String>> choose) {
         var ids = used.stream().map(e -> e.id().toString()).collect(Collectors.joining(","));
         var start = writer.accept("SchedulerAgent", "SCHEDULE", authorization, Map.of("lookupIds", ids));
+        var choice = choose.apply(used.stream().map(e -> e.output().get("busy")).toList());
+        return recordSchedule(authorization, used, start, choice, Map.of());
+    }
+
+    Evidence recordSchedule(
+            Evidence authorization,
+            List<Evidence> used,
+            Evidence start,
+            Optional<String> choice,
+            Map<String, String> proof) {
         var scope = authorization.output();
         int minutes = Integer.parseInt(scope.get("durationMinutes"));
-        var choice = choose.apply(used.stream().map(e -> e.output().get("busy")).toList());
         if (choice.isEmpty()) {
             var inputs = used.stream().map(e -> new Ref(Relation.DATA, e)).toArray(Ref[]::new);
-            return writer.step(FAILURE, start, Map.of("error", "NO_COMMON_SLOT"), TRUSTED_PLATFORM, inputs);
+            return writer.step(FAILURE, start, proof, Map.of("error", "NO_COMMON_SLOT"), TRUSTED_PLATFORM, inputs);
         }
         var slotStart = Slots.time(choice.get());
         var refs = used.stream().map(e -> new Ref(Relation.DECISION, e)).toArray(Ref[]::new);
         var decision = writer.step(
                 DECISION,
                 start,
+                proof,
                 Map.of(
                         "attendees", scope.get("attendees"),
                         "durationMinutes", scope.get("durationMinutes"),

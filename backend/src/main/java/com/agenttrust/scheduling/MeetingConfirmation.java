@@ -7,6 +7,7 @@ import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.domain.RulesVersion;
 import com.agenttrust.evidence.*;
 import com.agenttrust.gateway.CriticalGateway.Outcome;
+import com.agenttrust.remote.RoleCalls;
 import com.agenttrust.runtime.QueryTool;
 import com.agenttrust.runtime.TracedInvocations.Answer;
 import com.agenttrust.scheduling.SchedulingService.Scenario;
@@ -46,7 +47,9 @@ record MeetingConfirmation(
 
     record CalendarWork(com.agenttrust.runtime.TracedInvocations.Batch<Lookup> batch) implements Step {}
 
-    record Arrived(List<Answer<Lookup, Availability>> lookups) {}
+    record RemoteWork(List<RoleCalls.Job> jobs) implements Step {}
+
+    record Arrived(List<Answer<Lookup, Availability>> lookups, List<RoleCalls.Reply> remote) {}
 
     Outcome run(
             UUID id,
@@ -71,6 +74,10 @@ record MeetingConfirmation(
                         throw new CancellationException();
                     }
                     step = transaction.execute(_ -> advance(req, null));
+                }
+                case RemoteWork work -> {
+                    var reply = rounds.collect(work);
+                    step = transaction.execute(_ -> advance(req, reply));
                 }
                 case CalendarWork work -> {
                     var reply = rounds.collect(work, custom == null ? new MockCalendar(scenario) : custom);

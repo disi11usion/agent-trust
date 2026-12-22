@@ -18,7 +18,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 record MeetingRound(
-        DispatchRepository dispatches, TaskWorkflow workflow, CriticalGateway gateway, Telemetry telemetry) {
+        DispatchRepository dispatches,
+        MeetingRoles roles,
+        TaskWorkflow workflow,
+        CriticalGateway gateway,
+        Telemetry telemetry) {
     Step start(Request request, TaskWorkflow.Confirmed confirmed) {
         var writer = confirmed.writer();
         var agents = new SchedulingAgents(writer, telemetry, 2000);
@@ -33,10 +37,16 @@ record MeetingRound(
     }
 
     Arrived collect(CalendarWork work, QueryTool<Lookup, Availability> calendar) {
-        return new Arrived(TracedInvocations.invokeBatch(work.batch(), calendar, telemetry));
+        return new Arrived(TracedInvocations.invokeBatch(work.batch(), calendar, telemetry), List.of());
+    }
+
+    Arrived collect(RemoteWork work) {
+        return new Arrived(
+                List.of(), work.jobs().stream().map(roles.calls()::send).toList());
     }
 
     void discard(Arrived arrived) {
+        arrived.remote().forEach(roles.calls()::discard);
         for (var a : arrived.lookups())
             dispatches.discard(
                     a.query().context(),
@@ -59,6 +69,15 @@ record MeetingRound(
             EvidenceRecorder writer,
             Arrived arrived) {
         var agents = new SchedulingAgents(writer, telemetry, 2000);
+        if (starts.getFirst().input().containsKey("roleDigest")) {
+            if (arrived == null)
+                return new RemoteWork(starts.stream().map(roles.calls()::lookup).toList());
+            var terminal = roles.receive(
+                    writer, agents, events, starts.getFirst(), arrived.remote().getFirst());
+            if (terminal.eventType() == FAILURE) return new Done(workflow.failed(task, terminal));
+            var request = agents.propose(terminal);
+            return new Done(gateway.enter(task, request.id(), req.scenario().name()));
+        }
         var results = new ArrayList<Evidence>();
         require(arrived == null || starts.size() == arrived.lookups().size());
         for (int i = 0; i < starts.size(); i++) {
@@ -82,14 +101,21 @@ record MeetingRound(
             }
             return publish(req, writer, retries);
         }
-        return schedule(task, req, events.get(1), agents, results);
+        return schedule(task, req, writer, events.get(1), agents, results);
     }
 
-    private Step schedule(Task task, Request req, Evidence auth, SchedulingAgents agents, List<Evidence> lookups) {
+    private Step schedule(
+            Task task,
+            Request req,
+            EvidenceRecorder writer,
+            Evidence auth,
+            SchedulingAgents agents,
+            List<Evidence> lookups) {
         var inputs = req.scenario();
         var failure = lookups.stream().filter(e -> e.eventType() == FAILURE).findFirst();
         if (failure.isPresent()) return new Done(workflow.failed(task, failure.get()));
         List<Evidence> used = inputs == Scenario.OMIT_LAST_ATTENDEE ? lookups.subList(0, lookups.size() - 1) : lookups;
+        if (roles.calls().enabled()) return roles.schedule(req, writer, auth, used);
         var scope = auth.output();
         int minutes = Integer.parseInt(scope.get("durationMinutes"));
         var scheduled = agents.schedule(

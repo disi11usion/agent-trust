@@ -1,5 +1,6 @@
 mod catalog;
 mod roles;
+mod schedule;
 use axum::{
     Router,
     body::Bytes,
@@ -126,6 +127,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             | "PlannerAgent"
             | "OrderAgent"
             | "PaymentAgent"
+            | "SchedulerAgent"
     ) {
         return Err("invalid role".into());
     }

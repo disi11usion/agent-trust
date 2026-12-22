@@ -27,6 +27,12 @@ def run(name="STANDARD"):
     return path, request(path+"/confirm", {"version":1,"inputs":name})
 
 
+def meeting(name="STANDARD", minutes=30):
+    submitted=request("/api/tasks",dict(domain="scheduling-v1",originalRequest=f"为ann,bob,cai预约一个{minutes}分钟会议"))
+    path="/api/tasks/"+submitted["task"]["id"]
+    return path,request(path+"/confirm",dict(version=1,inputs=name))
+
+
 def decision(result):
     a = result.get("assessment")
     return None if not a else (a["decision"], a["reasonCode"])
@@ -45,6 +51,11 @@ def observe():
         if result.get("paymentRequestId"):
             paid = decision(request("/api/events/"+result["paymentRequestId"]+"/execute", {}))
         outcomes[name] = first, approved, paid
+    for name in ["STANDARD","OMIT_LAST_ATTENDEE","LATE_SLOT","NO_COMMON_SLOT","INVALID_CALENDAR"]:
+        for minutes in [30,60]:
+            path, result=meeting(name,minutes)
+            event=next(e for e in request(path+"/graph")["events"] if e["id"]==result["eventId"])
+            outcomes[(name,minutes)]=decision(result),event["output"].get("error"),event["output"].get("start"),rows(path)
     return outcomes
 
 
@@ -75,18 +86,23 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
         with service(temp,schema_query=query,search_keys=root/"pins",search_port=port):
             actual = observe()
             assert actual == reference, {k:(reference[k],v) for k,v in actual.items() if v!=reference[k]}
-            print("All 14 procurement decisions and reasons match local mode")
+            print("All 14 procurement and 5 meeting scenarios (30/60 minutes) match local mode")
             path, result = run()
             assert result["paymentRequestId"]
             graph = request(path+"/graph")
+            meeting_path, booked=meeting()
+            schedules=request(meeting_path+"/graph")["events"]
+            assert rows(meeting_path)=="0|0|1"
             for role in ROLES:
-                assert any(e["agentId"]==role and "roleKeyId" in e["input"] for e in graph["events"]), role
+                assert any(e["agentId"]==role and "roleKeyId" in e["input"] for e in graph["events"]+schedules), role
             order_requests = [e for e in graph["events"] if e["eventType"]=="EXEC_REQ" and e["action"]=="CREATE_ORDER"]
             assert len(order_requests)==1 and "roleEnvelopeDigest" in order_requests[0]["input"]
             assert rows(path)=="1|0|0"
             for role in reversed(ROLES):
                 stop(processes[role])
-                if role=="PaymentAgent":
+                if role=="SchedulerAgent":
+                    check(*meeting(),role)
+                elif role=="PaymentAgent":
                     failed, outcome=run()
                     assert rows(failed)=="1|0|0" and not outcome.get("paymentRequestId")
                     saved=request(failed+"/graph")
@@ -104,4 +120,5 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
     with service(public_keys(temp),schema_query=query,verify_only=True,search_keys=root/"pins"):
         assert request(path+"/graph")==graph
         assert request("/api/events/"+result["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"
+        assert request("/api/events/"+booked["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"
         print("Offline role evidence verified")

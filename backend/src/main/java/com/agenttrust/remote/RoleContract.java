@@ -8,6 +8,13 @@ final class RoleContract {
 
     static String error(RoleWire ticket, Map<String, String> content) {
         return switch (ticket.action()) {
+            case "SCHEDULE" ->
+                content.equals(Map.of("error", "NO_COMMON_SLOT"))
+                        ? "NO_COMMON_SLOT"
+                        : content.keySet().equals(Set.of("start"))
+                                        && content.get("start").matches("([01][0-9]|2[0-3]):[0-5][0-9]")
+                                ? null
+                                : "INVALID_SLOT";
             case "PAY" -> validPayment(ticket.parameters().getFirst(), content) ? null : "INVALID_PAYMENT_PROPOSAL";
             case "CREATE_ORDER" -> content.equals(ticket.parameters().getFirst()) ? null : "INVALID_ORDER_PROPOSAL";
             case "PLAN" ->
@@ -35,6 +42,9 @@ final class RoleContract {
 
     static boolean matches(Evidence event, Map<String, String> content, EvidenceGraph graph) {
         return switch (event.action()) {
+            case "SCHEDULE" ->
+                event.eventType() == Evidence.Kind.DECISION
+                        && content.get("start").equals(event.output().get("start"));
             case "CREATE_ORDER", "PAY" ->
                 event.eventType() == Evidence.Kind.EXEC_REQ && event.output().equals(content);
             case "PLAN" ->
