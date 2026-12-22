@@ -83,6 +83,14 @@ public class EvidenceRepository {
                 .single();
     }
 
+    public boolean containsEvent(UUID task, UUID id) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM execution_events WHERE task_id=:task AND id=:id)")
+                .param("task", task)
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+    }
+
     public List<Evidence> events(UUID task, long boundary) {
         return jdbc.sql("""
                 SELECT e.*, a.id AS authorization_id FROM execution_events e

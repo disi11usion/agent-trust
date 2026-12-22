@@ -117,3 +117,7 @@ WHERE max_quantity >= 1000000000 OR max_budget_minor >= 1000000000000000000;
 ### POLICY-39 · 规则版本与裁决明细
 
 新 ROOT 的 rulesVersion 与台账领域分开。版本变化、未知或缺失时，首次确认、恢复未完成确认、补充确认与待付款在新裁决前返回 409 RULES_CHANGED。已完成结果与适用的撤销不受当前规则限制。
+
+### RECON-40 · 外部输入正向溯源
+
+同一只读可重复读快照中，先查持有者和事件归属，再核验整图、锚点与 ROOT 绑定。只追踪外部 INGEST。申请前缀重用 TraceReconstructor.describe 与 UntrustedInputAnalysis，按申请分组，完整历史失败不返回任何局部命中。

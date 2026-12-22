@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Jump } from "../features/trace/ForwardSources";
 import { useTraceSelection } from "./useTraceSelection";
 import type { TraceAction } from "../features/trace/TraceToolbar";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -52,7 +53,7 @@ export function useWorkbench() {
     task?.status === "WAITING_APPROVAL" ? approvalCandidate(review) : undefined;
   // Submit the approved snapshot or version only. The server reconstructs executable parameters.
   const operation = useMutation({
-    mutationFn: async (action: "new" | "confirm" | TraceAction) => {
+    mutationFn: async (action: "new" | "confirm" | TraceAction | Jump) => {
       if (action === "new") {
         const proposal = await api<{ task: Task }>("/tasks", {
           originalRequest: requestText(draft),
@@ -74,6 +75,10 @@ export function useWorkbench() {
         return;
       }
       if (!task) throw Error("当前任务不存在，请刷新数据。");
+      if (typeof action === "object") {
+        reset(action.request);
+        return reconstruct(task.id, action.request, action.source);
+      }
       if (action === "rebuild") {
         return reconstruct(task.id, current!.id);
       }

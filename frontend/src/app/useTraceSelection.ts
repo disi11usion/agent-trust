@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import { views, project } from "../lib/graph";
 import {
   isTraceTarget,
@@ -47,7 +47,15 @@ export function useTraceSelection(
     showView(views[0]);
   }
 
-  async function reconstruct(taskId: string, eventId: string) {
+  const jumpTarget = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!review || jumpTarget.current !== review.report.currentEventId) return;
+    jumpTarget.current = undefined;
+    document.getElementById("evidence")?.focus({ preventScroll: true });
+    document.getElementById("verdict")?.scrollIntoView({ block: "start" });
+  }, [review]);
+
+  async function reconstruct(taskId: string, eventId: string, source?: string) {
     // Discard the old report before waiting for an independent reconstruction.
     setSnapshot(undefined);
     showView(views[0]);
@@ -56,8 +64,23 @@ export function useTraceSelection(
       throw Error("重建报告与当前任务或事件不匹配，请刷新数据。");
     }
     showView(views[0]);
+    // Highlight only the path returned again by the new target's own report.
+    if (source) {
+      const signal = result.report.riskSignals.find(
+        (s) => s.sourceEventId === source && s.affectedRequestId === eventId,
+      );
+      if (!signal || !result.execution.fullHistoryVerified)
+        throw Error("关联申请未通过复验，请刷新数据。");
+      setRisk(signal.propagationPath);
+      expand(true);
+      jumpTarget.current = eventId;
+    }
     setSnapshot(result);
-    select(result.historicalAssessment?.firstDeviation ?? eventId);
+    select(
+      source
+        ? eventId
+        : (result.historicalAssessment?.firstDeviation ?? eventId),
+    );
   }
   // Historical ALLOW alone cannot confirm a side effect.
   const committed =

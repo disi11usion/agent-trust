@@ -127,3 +127,7 @@
 ## POLICY-39 · 规则版本与裁决明细
 
 两领域保持原标识。新任务记录规则版本和明细摘要，跨 JVM 升级验证已通过。 [决策](docs/adr/0025-policy.md) · [练习](docs/learning/27-history.md)
+
+## RECON-40 · 外部输入正向溯源
+
+全图核验后按授权和申请前缀复用反查，工作台支持关联列表、键盘跳转与路径高亮。 [决策](docs/adr/0026-forward.md) · [练习](docs/learning/27-history.md)

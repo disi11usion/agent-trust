@@ -70,3 +70,5 @@ GET /api/tasks/{id}/rejected-attempts 按发生时间和尝试 ID 返回 attempt
 calls 保持 status，新增 toolName、requestDigest 和 toolStatus。工具的 RETURNED、FAILED、TIMEOUT、INVALID_RESULT、UNKNOWN、LEGACY 对应返回、失败、超时、无效结果、缺少终态和旧版无参数摘要。新受理缺独立记录返回 422 MISSING_TOOL_START，冲突或不匹配拒绝给出已完成结论。记录按全任务查询，不能把较晚的结果加入所选历史前缀。
 
 POLICY-39 保留 historicalAssessment 字段表示按当前规则重算。rules 包含 recorded、current 和 status（MATCH、CHANGED、UNRECORDED、UNVERIFIED）。recordedDecisionStatus 核对原裁决，decisionDetailsStatus 独立报告 ABSENT、UNSIGNED、VERIFIED、MISMATCH 或 UNVERIFIED。只有两项均通过才返回非空 recordedFindings。原始行中的首偏移也受明细状态约束。实际提交只看对账后的 execution。
+
+GET /api/tasks/{id}/sources/{source}/requests 仅接收本任务 EXTERNAL_UNTRUSTED 的 INGEST。返回 taskId、sourceEventId、historyHash 和按事件序号排列的 requests，每条含 requestId、eventNo、action、authorizationVersion 和该来源的 signals。空数组表示未到达关键申请。持有者不符、跨任务、不存在或普通工具输入为 404，历史不可信为 422。该接口核验签名事件图，未核对付款等台账，实际执行请看目标报告。

@@ -458,3 +458,7 @@ ORDER BY occurred_at,attempt_id;
 ## POLICY-39 · 规则版本与裁决明细
 
 2026-12-22，在 backend 运行 `./mvnw test -Dtest=PolicyUpgradeTest,PolicyIntegrityTest,RuleReplayTest,FrozenEvidenceTest,ConfirmationRecoveryTest,ApprovalIntegrationTest,LegacyEvidenceIntegrationTest,EvidenceExecutionIntegrationTest`，43 项通过，含跨 JVM 改规则及旧版公钥样本。
+
+## RECON-40 · 外部输入正向溯源
+
+2026-12-22，`./mvnw package -Dtest=ForwardTraceTest,RiskIntegrationTest,PolicyIntegrityTest` 31 项通过。采购枚举全部场景、排期普通日历与合成显式依赖、换版、跨任务及后缀损坏均有覆盖。Bun 构建与 Vitest 8 项通过。Chrome 证据专项首次桌面跳转焦点丢失，改为报告挂载后聚焦，`bun run test:e2e e2e/evidence.spec.ts` 9 项通过，检查 1440 浅色和 390 石墨布局。

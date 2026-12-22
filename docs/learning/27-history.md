@@ -7,3 +7,7 @@
 ## POLICY-39 · 规则版本与裁决明细
 
 对照 PolicyUpgradeTest 的两个进程，分别找出已签 ALLOW、重算 DENY 与实际 COMMITTED 的来源。再跑 PolicyIntegrityTest，直接改 JSONB 内一个字段，观察图仍可信，但明细变成 MISMATCH。若改 ROOT，整个证明失效。
+
+## RECON-40 · 外部输入正向溯源
+
+在工作台选择同价比价与外部文本，打开外部输入，查询来源，分别跳到下单和付款。对照两份 riskSignals。切换无关旁支时关联数为零，外部收款方案例只在付款申请中出现 payee 违规。接触不能证明选择由文本导致。
