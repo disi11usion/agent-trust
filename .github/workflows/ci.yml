@@ -3,8 +3,6 @@ name: AgentTrust CI
 on:
   pull_request:
     branches: [deployment,main]
-  push:
-    branches: [main,deployment]
   workflow_dispatch:
 
 permissions:
