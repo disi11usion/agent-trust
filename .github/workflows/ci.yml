@@ -83,7 +83,7 @@ jobs:
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$AGENT_TRUST_DB_PASSWORD"
           echo "AGENT_TRUST_DB_PASSWORD=$AGENT_TRUST_DB_PASSWORD" >> "$GITHUB_ENV"
-          volume=$(podman volume create --uid 999 --gid 999)
+          volume=$(podman volume create --uid 999 --gid 999 "agent-trust-ci-$GITHUB_RUN_ID-$GITHUB_JOB")
           echo "$volume" > "$RUNNER_TEMP/agent-trust-ci.volume"
           podman run --detach --name agent-trust-ci --env POSTGRES_PASSWORD \
             --user 999:999 --read-only --memory 768m --tmpfs /tmp:mode=1777 \
@@ -102,7 +102,7 @@ jobs:
             podman rm -f "$(cat "$RUNNER_TEMP/agent-trust-ci.cid")"
           fi
           if [ -s "$RUNNER_TEMP/agent-trust-ci.volume" ]; then
-            podman volume rm --ignore "$(cat "$RUNNER_TEMP/agent-trust-ci.volume")"
+            podman volume rm "$(cat "$RUNNER_TEMP/agent-trust-ci.volume")"
           fi
 
   integration:
