@@ -109,7 +109,11 @@ for (const compact of [false, true]) {
       if (compact)
         await page.getByRole("button", { name: "切换至石墨主题" }).click();
       await run(page, "同价比价与外部文本");
-      await page.getByRole("button", { name: /查询输入/ }).press("Enter");
+      // The task graph can render before the initial reconstruction enables keyboard actions.
+      const query = page.getByRole("button", { name: /查询输入/ });
+      await expect(query).toBeEnabled();
+      await query.press("Enter");
+      await expect(query).toHaveAttribute("aria-pressed", "true");
       const hits = page.locator(".forward-hit");
       await expect(hits).toHaveCount(2);
       await expect(hits.first()).toContainText("仅接触");
