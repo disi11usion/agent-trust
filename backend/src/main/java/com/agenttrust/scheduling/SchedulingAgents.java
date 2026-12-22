@@ -41,23 +41,35 @@ public final class SchedulingAgents {
 
     /** Looks up every confirmed attendee in parallel; returns RETURN or FAILURE events in attendee order. */
     public List<Evidence> lookup(Evidence authorization, QueryTool<Lookup, Availability> calendar) {
-        return calls.parallel(acceptLookups(authorization), calendar, this::record);
+        return calls.parallel(acceptLookups(authorization, null), calendar, this::record);
     }
 
-    List<TracedInvocations.Call<Lookup>> acceptLookups(Evidence authorization) {
+    List<TracedInvocations.Call<Lookup>> acceptLookups(Evidence authorization, String fixture) {
         var started = new ArrayList<TracedInvocations.Call<Lookup>>();
         for (var attendee : authorization.output().get("attendees").split(",")) {
-            var start = writer.acceptTool(
-                    "CalendarAgent-" + attendee,
-                    "LOOKUP",
-                    authorization,
-                    Map.of("attendee", attendee, "tool", "calendar_freebusy"));
+            var args = Map.of("attendee", attendee, "tool", "calendar_freebusy");
+            if (fixture != null)
+                args = com.agenttrust.remote.RoleCalls.arguments(args, List.of(Map.of("attendee", attendee)), fixture);
+            var start = writer.acceptTool("CalendarAgent-" + attendee, "LOOKUP", authorization, args);
             started.add(new TracedInvocations.Call<>(start, new Lookup(AgentTraceContext.from(start), attendee)));
         }
         return List.copyOf(started);
     }
 
+    public static boolean validBusy(String busy) {
+        try {
+            Slots.parse(busy);
+            return true;
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+    }
+
     Evidence record(Evidence start, Lookup query, Availability result) {
+        return record(start, query, result, Map.of());
+    }
+
+    Evidence record(Evidence start, Lookup query, Availability result, Map<String, String> proof) {
         if (!query.equals(result.query())) {
             var failure = new HashMap<>(Map.of("error", "INVALID_TOOL_RESULT", "expected", query.attendee()));
             if (result.query() != null
@@ -66,13 +78,9 @@ public final class SchedulingAgents {
                 failure.put("actual", result.query().attendee());
             return writer.step(FAILURE, start, failure, TRUSTED_PLATFORM);
         }
-        try {
-            Slots.parse(result.busy());
-        } catch (IllegalArgumentException malformed) {
-            return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
-        }
-        var ingest =
-                writer.step(INGEST, start, Map.of("attendee", query.attendee(), "busy", result.busy()), TRUSTED_TOOL);
+        if (!validBusy(result.busy())) return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
+        var ingest = writer.step(
+                INGEST, start, proof, Map.of("attendee", query.attendee(), "busy", result.busy()), TRUSTED_TOOL);
         return writer.step(RETURN, ingest, ingest.output(), DERIVED, new Ref(Relation.DATA, ingest));
     }
 

@@ -8,6 +8,15 @@ final class RoleContract {
 
     static String error(RoleWire ticket, Map<String, String> content) {
         return switch (ticket.action()) {
+            case "LOOKUP" ->
+                content.keySet().equals(Set.of("attendee", "busy"))
+                                && ticket.parameters()
+                                        .getFirst()
+                                        .get("attendee")
+                                        .equals(content.get("attendee"))
+                                && com.agenttrust.scheduling.SchedulingAgents.validBusy(content.get("busy"))
+                        ? null
+                        : "INVALID_TOOL_RESULT";
             case "BOOK_MEETING" -> content.equals(ticket.parameters().getFirst()) ? null : "INVALID_BOOKING_PROPOSAL";
             case "SCHEDULE" ->
                 content.equals(Map.of("error", "NO_COMMON_SLOT"))
@@ -43,6 +52,10 @@ final class RoleContract {
 
     static boolean matches(Evidence event, Map<String, String> content, EvidenceGraph graph) {
         return switch (event.action()) {
+            case "LOOKUP" ->
+                event.eventType() == Evidence.Kind.INGEST
+                        && event.sourceType() == Evidence.Source.TRUSTED_TOOL
+                        && event.output().equals(content);
             case "SCHEDULE" ->
                 event.eventType() == Evidence.Kind.DECISION
                         && content.get("start").equals(event.output().get("start"));

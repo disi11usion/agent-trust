@@ -26,10 +26,23 @@ record MeetingRound(
     Step start(Request request, TaskWorkflow.Confirmed confirmed) {
         var writer = confirmed.writer();
         var agents = new SchedulingAgents(writer, telemetry, 2000);
-        return publish(request, writer, agents.acceptLookups(confirmed.authorization()));
+        return publish(
+                request,
+                writer,
+                agents.acceptLookups(
+                        confirmed.authorization(),
+                        roles.calls().enabled() ? request.scenario().name() : null));
     }
 
     private Step publish(Request req, EvidenceRecorder writer, List<Call<Lookup>> calls) {
+        if (roles.calls().enabled()) {
+            for (var call : calls) {
+                var q = call.query();
+                writer.claimTool(call.start(), q.context(), q.tool(), q.arguments());
+            }
+            return new RemoteWork(roles.calls()
+                    .calendars(req.owner(), calls.stream().map(Call::start).toList()));
+        }
         var batch = new TracedInvocations(writer, telemetry, 2000).prepare(calls);
         dispatches.publish(
                 req.id(), req.owner(), calls.stream().map(Call::start).toList(), 2000);
@@ -41,8 +54,18 @@ record MeetingRound(
     }
 
     Arrived collect(RemoteWork work) {
-        return new Arrived(
-                List.of(), work.jobs().stream().map(roles.calls()::send).toList());
+        require(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var jobs = work.jobs().stream()
+                    .map(job -> java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> roles.calls().send(job), pool))
+                    .toList();
+            return new Arrived(
+                    List.of(),
+                    jobs.stream()
+                            .map(java.util.concurrent.CompletableFuture::join)
+                            .toList());
+        }
     }
 
     void discard(Arrived arrived) {
@@ -69,9 +92,24 @@ record MeetingRound(
             EvidenceRecorder writer,
             Arrived arrived) {
         var agents = new SchedulingAgents(writer, telemetry, 2000);
-        if (starts.getFirst().input().containsKey("roleDigest")) {
+        boolean remote = starts.getFirst().input().containsKey("roleDigest");
+        require(remote == roles.calls().enabled());
+        if (remote) {
             if (arrived == null)
                 return new RemoteWork(starts.stream().map(roles.calls()::lookup).toList());
+            if ("LOOKUP".equals(starts.getFirst().action())) {
+                var results = roles.calendarResults(writer, agents, starts, arrived.remote());
+                var retries = new ArrayList<Call<Lookup>>();
+                for (int i = 0; i < starts.size(); i++) {
+                    if (starts.get(i).eventType() == ACCEPT
+                            && "RESULT_UNKNOWN".equals(results.get(i).output().get("error"))) {
+                        var retry = writer.retryTool(starts.get(i), results.get(i));
+                        retries.add(new Call<>(retry, lookup(retry)));
+                    }
+                }
+                if (!retries.isEmpty()) return publish(req, writer, retries);
+                return schedule(task, req, writer, events.get(1), agents, roles.ordered(events, results));
+            }
             var terminal = roles.receive(
                     writer, agents, events, starts.getFirst(), arrived.remote().getFirst());
             if (terminal.eventType() == FAILURE) return new Done(workflow.failed(task, terminal));

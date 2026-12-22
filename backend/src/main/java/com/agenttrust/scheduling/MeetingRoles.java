@@ -12,6 +12,46 @@ import org.springframework.stereotype.Component;
 
 @Component
 record MeetingRoles(RoleCalls calls, DispatchRepository dispatches) {
+    List<Evidence> calendarResults(
+            EvidenceRecorder writer, SchedulingAgents agents, List<Evidence> starts, List<RoleCalls.Reply> replies) {
+        var results = calls.results(starts, replies);
+        var completed = new ArrayList<Evidence>();
+        for (int i = 0; i < starts.size(); i++) {
+            var start = starts.get(i);
+            var response = results.get(i);
+            var query = new SchedulingAgents.Lookup(
+                    AgentTraceContext.from(start), start.input().get("attendee"));
+            var terminal = response.error() == null
+                    ? agents.record(
+                            start,
+                            query,
+                            new SchedulingAgents.Availability(
+                                    query, response.content().get("busy")),
+                            response.proof())
+                    : writer.step(
+                            FAILURE,
+                            start,
+                            response.proof(),
+                            Map.of("error", response.error()),
+                            Evidence.Source.TRUSTED_PLATFORM);
+            dispatches.finish(start, terminal, writer);
+            completed.add(terminal);
+        }
+        return completed;
+    }
+
+    // Replace only retried attendees, preserving previously completed siblings and grant order.
+    List<Evidence> ordered(List<Evidence> events, List<Evidence> completed) {
+        var byRole = new HashMap<String, Evidence>();
+        for (var e : events)
+            if ("LOOKUP".equals(e.action()) && (e.eventType() == RETURN || e.eventType() == FAILURE))
+                byRole.put(e.agentId(), e);
+        for (var e : completed) byRole.put(e.agentId(), e);
+        return Arrays.stream(events.get(1).output().get("attendees").split(","))
+                .map(person -> Objects.requireNonNull(byRole.get("CalendarAgent-" + person)))
+                .toList();
+    }
+
     RemoteWork schedule(Request req, EvidenceRecorder writer, Evidence grant, List<Evidence> used) {
         var ids = used.stream().map(e -> e.id().toString()).collect(Collectors.joining(","));
         var scope = grant.output();

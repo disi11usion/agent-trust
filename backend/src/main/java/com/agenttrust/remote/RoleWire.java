@@ -99,7 +99,7 @@ record RoleWire(
             EvidenceGraph graph, Map<UUID, ExchangeRepository.Row> rows, PlatformKeys platform, AgentKeys keys) {
         var checked = new HashMap<UUID, Checked>();
         for (var e : graph.timeline) {
-            if (e.eventType() == ACCEPT && e.input().containsKey("roleDigest")) {
+            if ((e.eventType() == ACCEPT || e.eventType() == RETRY) && e.input().containsKey("roleDigest")) {
                 var row = rows.get(e.attemptId());
                 checked.put(e.id(), check(e, row, row.response(), platform, keys));
             }

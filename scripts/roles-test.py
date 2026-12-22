@@ -95,13 +95,18 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             assert rows(meeting_path)=="0|0|1"
             assert len([e for e in schedules if e["eventType"]=="EXEC_REQ" and "roleEnvelopeDigest" in e["input"]])==1
             for role in ROLES:
-                assert any(e["agentId"]==role and "roleKeyId" in e["input"] for e in graph["events"]+schedules), role
+                assert any((e["agentId"]==role or role=="CalendarAgent" and e["agentId"].startswith("CalendarAgent-")) and "roleKeyId" in e["input"] for e in graph["events"]+schedules), role
             order_requests = [e for e in graph["events"] if e["eventType"]=="EXEC_REQ" and e["action"]=="CREATE_ORDER"]
             assert len(order_requests)==1 and "roleEnvelopeDigest" in order_requests[0]["input"]
             assert rows(path)=="1|0|0"
             for role in reversed(ROLES):
                 stop(processes[role])
-                if role in ("SchedulerAgent","BookingAgent"):
+                if role=="CalendarAgent":
+                    missing, unavailable=meeting()
+                    check(missing,unavailable,"CalendarAgent-cai")
+                    lookups=[a for a in request(missing+"/calls") if a["action"]=="LOOKUP"]
+                    assert len(lookups)==6 and all(a["toolStatus"]=="UNKNOWN" for a in lookups)
+                elif role in ("SchedulerAgent","BookingAgent"):
                     check(*meeting(),role)
                 elif role=="PaymentAgent":
                     failed, outcome=run()

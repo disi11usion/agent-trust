@@ -29,9 +29,21 @@ struct RoleTicket {
 
 impl RoleTicket {
     fn valid(&self, role: &str, at: u64) -> bool {
+        let recipient = if role == "CalendarAgent" {
+            self.action == "LOOKUP"
+                && self.tool == "calendar_freebusy"
+                && self.parameters.len() == 1
+                && self.parameters[0].len() == 1
+                && self.parameters[0].get("attendee").is_some_and(|name| {
+                    (1..=16).contains(&name.len())
+                        && name.bytes().all(|c| c.is_ascii_lowercase())
+                        && self.agent_id == format!("CalendarAgent-{name}")
+                })
+        } else {
+            self.agent_id == role && self.tool == "role"
+        };
         self.version == 3
-            && self.agent_id == role
-            && self.tool == "role"
+            && recipient
             && self.issued_at <= at
             && at < self.expires_at
             && self.expires_at - self.issued_at == 2000
@@ -54,6 +66,18 @@ impl RoleTicket {
     fn execute(&self) -> Option<Value> {
         let rows = &self.parameters;
         match (self.agent_id.as_str(), self.action.as_str()) {
+            (_, "LOOKUP") if self.tool == "calendar_freebusy" => {
+                let person = rows[0].get("attendee")?;
+                let busy = match (self.fixture.as_str(), person.as_str()) {
+                    ("NO_COMMON_SLOT", _) => "09:00-18:00",
+                    ("INVALID_CALENDAR", _) => "09:00-10:00,",
+                    (_, "ann") => "09:00-10:00,13:00-14:00",
+                    (_, "bob") => "09:30-11:00",
+                    (_, "cai") => "11:00-12:00",
+                    _ => "",
+                };
+                Some(json!({"attendee":person,"busy":busy}))
+            }
             ("BookingAgent", "BOOK_MEETING") if rows.len() == 1 => {
                 let fields = &rows[0];
                 if fields.len() != 4

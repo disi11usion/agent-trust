@@ -28,12 +28,26 @@ public record RoleCalls(AgentProofs proofs, AgentTransport http, DispatchReposit
     }
 
     public Job issue(UUID owner, Evidence start, List<Map<String, String>> values) {
-        require(enabled()
-                && start.eventType() == Evidence.Kind.ACCEPT
-                && RoleWire.digest(values).equals(start.input().get("roleDigest")));
         var deadline = dispatches.publish(start.taskId(), owner, List.of(start), 2000);
-        byte[] ticket =
-                Envelope.issue(RoleWire.from(start, values, deadline.toInstant().toEpochMilli()), proofs.platform());
+        return sign(start, values, deadline.toInstant().toEpochMilli());
+    }
+
+    public List<Job> calendars(UUID owner, List<Evidence> starts) {
+        var deadline = dispatches.publish(starts.getFirst().taskId(), owner, starts, 2000);
+        return starts.stream()
+                .map(e -> sign(
+                        e,
+                        List.of(Map.of("attendee", e.input().get("attendee"))),
+                        deadline.toInstant().toEpochMilli()))
+                .toList();
+    }
+
+    private Job sign(Evidence start, List<Map<String, String>> values, long deadline) {
+        require(enabled()
+                && (start.eventType() == Evidence.Kind.ACCEPT
+                        || start.eventType() == Evidence.Kind.RETRY && "LOOKUP".equals(start.action()))
+                && RoleWire.digest(values).equals(start.input().get("roleDigest")));
+        byte[] ticket = Envelope.issue(RoleWire.from(start, values, deadline), proofs.platform());
         proofs.store().issue(start.taskId(), start.attemptId(), ticket);
         return new Job(AgentTraceContext.from(start), ticket);
     }
@@ -49,9 +63,23 @@ public record RoleCalls(AgentProofs proofs, AgentTransport http, DispatchReposit
         return new Reply(ctx, http.request(ctx.agentId(), ctx.attemptId(), job.ticket()));
     }
 
+    public List<Result> results(List<Evidence> starts, List<Reply> replies) {
+        require(starts.size() == replies.size());
+        var rows = proofs.store().load(starts.getFirst().taskId());
+        var results = new ArrayList<Result>();
+        for (int i = 0; i < starts.size(); i++) {
+            var start = starts.get(i);
+            results.add(receive(start, replies.get(i), rows.get(start.attemptId())));
+        }
+        return results;
+    }
+
     public Result receive(Evidence start, Reply reply) {
+        return receive(start, reply, proofs.store().load(start.taskId()).get(start.attemptId()));
+    }
+
+    private Result receive(Evidence start, Reply reply, ExchangeRepository.Row row) {
         reply.context().requireMatch(start);
-        var row = proofs.store().load(start.taskId()).get(start.attemptId());
         require(row != null && row.response() == null);
         if (reply.raw() != null) proofs.store().receive(start.taskId(), start.attemptId(), reply.raw());
         var result = RoleWire.check(start, row, reply.raw(), proofs.platform(), proofs.keys());

@@ -79,7 +79,7 @@ public class DispatchRepository {
     }
 
     private static String digest(Evidence e) {
-        return e.input().getOrDefault("roleDigest", e.input().get("requestDigest"));
+        return e.input().getOrDefault("requestDigest", e.input().get("roleDigest"));
     }
 
     private record Row(
