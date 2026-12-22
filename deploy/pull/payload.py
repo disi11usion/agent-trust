@@ -17,7 +17,7 @@ BINARIES = {"release/bin/agent", "release/bin/merchant"}
 def manifest(base):
     # The artifact can request a manual control upgrade, never install one.
     paths = [base / name for name in ("stack.py", "snapshot.py", "manage.py", "rehearsal/runtime.py")]
-    patterns = [("host", "Caddyfile*"), ("host", "*.sh"), ("host", "*.conf"), ("podman", "*.yaml"),
+    patterns = [("host", "Caddyfile*"), ("host", "*.sh"), ("podman", "*.yaml"),
                 ("pull", "*.py"), ("pull", "*.service"), ("pull", "*.timer")]
     for folder, pattern in patterns:
         paths.extend(p for p in (base / folder).glob(pattern) if p.is_file())

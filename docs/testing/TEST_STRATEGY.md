@@ -1,5 +1,9 @@
 # 可信采集与重建验收记录
 
+## DIST-54 · 宿主机入口
+
+本机验证真实 Tomcat Unix 套接字、同名普通文件保护、站点原子发布与恢复、生产拓扑和控制文件校验。运行部署单测 42 项，Maven 321 项零跳过，前端 8 项通过。Linux CI 在启动后用 curl --unix-socket 请求实际 API。线上另核对 13 个 Pod、15 个内网、无容器端口映射、Caddy 证书链、HTTP 跳转、跨访客隔离与签名报告。首次签发不等同于已跑过续期周期。
+
 ## DIST-47 到 DIST-52
 
 本地 Podman 6.2.1，五份模板与 17 个网络。Python 39 项、Java 320 项零跳过、Rust 7 项、Vitest 8 项通过。首次增量编译的 ToolArchitectureTest 失败，clean verify 后通过，再次 verify 通过。原 PR 的 SearchLoadTest 在 500 ms 内只重叠 22 个请求，现用 32 路屏障验证等待时历史查询和撤销可完成，实测峰值 32。新测试的吞吐与旧固定延时样本不可直接比较。

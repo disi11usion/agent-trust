@@ -58,6 +58,8 @@ flowchart LR
 
 采集、重建和网关不包含具体业务规则，新场景通过 [ActionDomain](docs/architecture/ACTION_DOMAIN.md) 接入。
 
+生产使用 Cloudflare 代理和宿主机 Caddy，13 个 Rootless Pod 通过 15 个内部网络隔离。Caddy 通过 Unix 套接字请求平台，独立管理 HTTPS 和工作台静态文件。[部署手册](docs/deployment/DEMO.md)
+
 ## 单机多容器演练
 
 本地、CI 和生产统一使用 Rootless Podman 6.2.1。准备 JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。

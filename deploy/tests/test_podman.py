@@ -98,32 +98,32 @@ class PodmanTest(unittest.TestCase):
                       DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys", DEMO_DATABASE="agent_trust_demo")
         del config["DEMO_HTTPS"]
         with patch("stack.DEMO", True), patch("stack.LABEL", "io.agenttrust.demo"):
-            for service in engine.SERVICES:
+            for service in engine.BUSINESS:
                 spec = stack.manifest(service, config)
                 self.assertNotIn("private/rehearsal", spec)
                 self.assertNotIn("agent_trust_test", spec)
+                self.assertNotIn("hostPort:", spec)
                 self.assertIn("io.agenttrust.demo:", spec)
-            self.assertIn("agent_trust_demo", stack.manifest("postgres", config))
-
-            edge = stack.manifest("edge", config)
-            self.assertNotIn("8443", edge)
-            self.assertIn('hostIP: "127.0.0.1", hostPort: 8088', edge)
-            self.assertIn("Caddyfile.origin", edge)
-            self.assertIn("https://" + engine.DOMAIN, stack.manifest("api", config))
+                self.assertEqual("mountPath: /gateway" in spec, service == "api")
+            api = stack.manifest("api", config)
+            self.assertIn('SERVER_ADDRESS, value: "127.0.0.1"', api)
+            self.assertIn('AGENTTRUST_HOST_CADDY, value: "true"', api)
+            self.assertNotIn("api-inlet", api)
+            self.assertIn("https://" + engine.DOMAIN, api)
 
     def test_origin_boundary(self):
         config = (engine.BASE / "host/Caddyfile.origin").read_text()
-        for rule in ("auto_https off", "http://" + engine.DOMAIN, "respond @missing 403",
+        for rule in ("issuer acme", "disable_tlsalpn_challenge", "respond @missing 403",
                      "header_up X-Demo-Client {http.request.header.CF-Connecting-IP}",
                      "private, no-store", "respond 404", "max_size 32768"):
             self.assertIn(rule, config)
 
     def test_origin_only_trusts_proxy_and_never_forwards_a_client_override(self):
-        config = (engine.BASE / "host/agent-trust.conf").read_text()
-        self.assertEqual(config.count("if ($agenttrust_proxy = 0) { return 444; }"), 2)
-        self.assertIn('proxy_set_header X-Demo-Client "";', config)
-        self.assertIn('proxy_pass http://127.0.0.1:8088;', config)
-        self.assertIn('ssl_reject_handshake on;', config)
+        config = (engine.BASE / "host/Caddyfile.origin").read_text()
+        self.assertIn("@untrusted not remote_ip 127.0.0.1", config)
+        self.assertIn("respond @untrusted 403", config)
+        self.assertIn("reverse_proxy unix//srv/agent-trust/run/api.sock", config)
+        self.assertIn("strict_sni_host on", config)
 
     def test_version_mismatch_fails_closed(self):
         with patch("sys.platform", "linux"), patch.dict(os.environ, {}, clear=True), \
@@ -140,10 +140,7 @@ class PodmanTest(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual(run.call_args.args[0], ["podman", "healthcheck", "run", "owned"])
 
-    def test_origin_renewal_and_detached_monitors(self):
-        config = (engine.BASE / "host/agent-trust.conf").read_text()
-        self.assertIn("location ^~ /.well-known/acme-challenge/", config)
-        self.assertIn("location / { return 308 https://agenttrust.qifanwu.me$request_uri; }", config)
+    def test_detached_monitors(self):
         for task in ("backup", "pull"):
             unit = (engine.BASE / f"pull/agent-trust-{task}.service").read_text()
             self.assertIn("KillMode=process", unit.splitlines())

@@ -1,8 +1,7 @@
 {
 	admin off
-	auto_https off
-	skip_install_trust
 	servers {
+		strict_sni_host on
 		timeouts {
 			read_header 10s
 			read_body 15s
@@ -11,14 +10,18 @@
 	}
 }
 
-http://127.0.0.1:2018 {
-	bind 127.0.0.1
-	rewrite * /actuator/health
-	reverse_proxy api:8080
-}
+agenttrust.qifanwu.me {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			disable_tlsalpn_challenge
+		}
+	}
 
-http://agenttrust.qifanwu.me {
+	# Trust the TCP peer, never a forwarded address. Loopback is reserved for host probes.
+	@untrusted not remote_ip 127.0.0.1 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22
 	@missing not header CF-Connecting-IP *
+	respond @untrusted 403
 	respond @missing 403
 	encode zstd gzip
 	header {
@@ -33,7 +36,7 @@ http://agenttrust.qifanwu.me {
 		request_body {
 			max_size 32768
 		}
-		reverse_proxy api:8080 {
+		reverse_proxy unix//srv/agent-trust/run/api.sock {
 			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
 			header_up -CF-Connecting-IP
 			header_up X-Forwarded-Proto https
@@ -45,7 +48,7 @@ http://agenttrust.qifanwu.me {
 		respond 404
 	}
 	handle {
-		root * /srv
+		root * /srv/agent-trust/sites/current
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
 		@html path / /index.html /theme.js
 		header @html Cache-Control "no-cache"

@@ -1,6 +1,7 @@
 """Shared Podman lifecycle."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import sys
 from string import Template
 
 from rehearsal.runtime import (AGENTS, BASE, CHECKOUT, DEMO, HOST, LABEL, OWNER, PROJECT, SERVICES, VOLUME,
@@ -14,6 +15,9 @@ NETWORKS = {
 }
 for index, suffix in enumerate("abc"):
     NETWORKS["searchagent-" + suffix].append("quote" + str(index))
+if DEMO:
+    del NETWORKS["edge"]
+    NETWORKS["api"].remove("api")
 LINKS = sorted({net for nets in NETWORKS.values() for net in nets})
 
 
@@ -22,8 +26,13 @@ def manifest(service, config):
     role, port = IDENTITIES.get(service, ("", 0))
     spec = Template((BASE / "podman" / (template + ".yaml")).read_text())
     # No rendered file or command-line credentials. Only the DB and API templates reference passwords.
-    tls = '' if DEMO else '        - {containerPort: 443, hostIP: "127.0.0.1", hostPort: 8443}'
-    return spec.substitute(config, TLS_PORT=tls, EDGE_FILE="control/host/Caddyfile.origin" if DEMO else "Caddyfile",
+    mount = '        - {name: socket, mountPath: /gateway, readOnly: false}'
+    # Exercise the same socket on Linux CI. macOS VM file sharing cannot export Unix sockets.
+    socket = DEMO or sys.platform == "linux"
+    socket_dir = "/srv/agent-trust/run" if DEMO else str(HOST / "private/rehearsal/run")
+    volume = "    - name: socket\n      hostPath: {path: " + json.dumps(socket_dir) + "}"
+    return spec.substitute(config, LISTEN="127.0.0.1" if DEMO else "api-inlet", HOST_CADDY=str(socket).lower(),
+                           SOCKET_MOUNT=mount if socket else "", SOCKET_VOLUME=volume if socket else "",
                            POD=pod(service), OWNER=CHECKOUT, LABEL=LABEL, PROFILE="demo" if DEMO else "rehearsal",
                            ROOT=json.dumps(str(HOST), ensure_ascii=False)[1:-1], VOLUME=VOLUME,
                            UID=config["DEMO_UID"], GID=config["DEMO_GID"], ROLE=role, PORT=port)

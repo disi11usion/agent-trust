@@ -29,7 +29,7 @@ check 不切换版本。手动拉取用 `systemctl --user start agent-trust-pull
 
 ## 更新、回退和故障
 
-检查 14 个 Pod、17 个网络、健康、身份、应用与基础容器内存合计低于 3072 MiB、至少 1 GiB 可用磁盘和备份证书。备份前停止入口、平台与商户。切换前重查提交及产物 ID。重新创建 13 个应用 Pod，数据库保持原实例。用本机回环入口检查首页及无 Cookie 任务列表，成功后才写 current。外部 HTTPS 另行复核。
+生产校验 13 个 Pod、15 个网络、角色身份、应用与基础容器内存合计低于 3072 MiB、可用磁盘至少 1 GiB 和备份证书。停写仅停止平台与商户。Caddy 继续提供静态页面，API 短时不可用。切换前重查提交及产物 ID。重建 12 个非数据库 Pod 后，单独复制工作台并原子替换站点链接。通过 --resolve 将域名指向本机 443，验证证书、首页字节与空会话任务列表，成功后写入 current。回退会重新发布旧包对应的工作台。外部 HTTPS 另行复核。
 
 同一迁移集的失败候选恢复 previous 并隔离失败 SHA。若迁移可能已执行、回退失败或切换中断，保留 pending 并阻止后续自动启动和切换。此时停定时器，检查数据库版本、商户日志、备份与 release/previous 的实际对应关系，先在隔离环境恢复。确认一致后人工解除阻断。禁止自动降级数据库。诊断使用 journalctl --user -u agent-trust-pull.service，勿对外传输日志或密钥。
 
@@ -37,4 +37,4 @@ check 不切换版本。手动拉取用 `systemctl --user start agent-trust-pull
 
 静态 Podman 的 conmon 可能留在启动它的用户服务控制组内。备份和拉取都是 oneshot，默认退出信号会波及恢复后的应用。因此仅这两个单元采用 KillMode=process。代价是超时时子进程可能继续存在。不要直接删除锁或 pending，先查 systemctl --user status、运行中的 Pod 与备份目录。主服务仍通过 ExecStop 管理整组 Pod。
 
-升级控制文件时先停止两个定时器，确认没有备份或切换正在运行。审核后同步 control 下对应模板和单元、用户单元目录及生效的主机配置，执行 systemctl --user daemon-reload。核对两项服务的 KillMode、Nginx 验证路径、清单与备份恢复，最后重新启用定时器。验证不能只看到备份成功，还要在单元结束后复查 14 个服务、首页和新会话。
+升级控制文件时先停止两个定时器，确认没有备份或切换正在运行。审核后同步 control 下对应模板和单元、用户单元目录及生效的主机配置，执行 systemctl --user daemon-reload。核对两项服务的 KillMode、宿主机 Caddy 的证书与配置、清单与备份恢复，最后重新启用定时器。验证不能只看到备份成功，还要在单元结束后复查 13 个 Pod 和宿主机 Caddy、首页和新会话。

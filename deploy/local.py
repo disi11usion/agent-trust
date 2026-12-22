@@ -28,6 +28,11 @@ def stage(built):
             shutil.copyfile(build.HOST_FILES / name, HOST / name)
         if not ENV.exists():
             subprocess.run(["sh", "prepare.sh", "rehearsal"], cwd=HOST, check=True)
+        socket_dir = ENV.parent / "run"
+        if socket_dir.is_symlink():
+            raise RuntimeError("Unexpected socket directory")
+        socket_dir.mkdir(exist_ok=True)
+        socket_dir.chmod(0o755)
         active = HOST / "release"
         if active.exists():
             active.rename(Path(tmp) / "old")

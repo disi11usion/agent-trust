@@ -24,7 +24,8 @@ spec:
       command: ["java", "-Xms128m", "-Xmx640m", "-XX:ActiveProcessorCount=2", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
       env:
         - {name: SPRING_PROFILES_ACTIVE, value: "demo"}
-        - {name: SERVER_ADDRESS, value: "api-inlet"}
+        - {name: SERVER_ADDRESS, value: "$LISTEN"}
+        - {name: AGENTTRUST_HOST_CADDY, value: "$HOST_CADDY"}
         - {name: AGENT_TRUST_DB_PASSWORD, value: "${DEMO_PASSWORD}"}
         - {name: DEMO_DATABASE, value: "${DEMO_DATABASE}"}
         - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
@@ -34,7 +35,7 @@ spec:
         - {name: AGENTTRUST_MERCHANT_READER, value: "/secrets/reader"}
       livenessProbe:
         exec:
-          command: ["sh", "-c", "wget -qO- http://api-inlet:8080/actuator/health | grep -q UP"]
+          command: ["sh", "-c", "wget -qO- http://$LISTEN:8080/actuator/health | grep -q UP"]
         periodSeconds: 5
         timeoutSeconds: 4
         failureThreshold: 18
@@ -43,7 +44,9 @@ spec:
         - {name: keys, mountPath: /keys, readOnly: true}
         - {name: pins, mountPath: /pins, readOnly: true}
         - {name: reader, mountPath: /secrets/reader, readOnly: true}
+$SOCKET_MOUNT
   volumes:
+$SOCKET_VOLUME
     - name: jar
       hostPath: {path: "${ROOT}/release/app.jar"}
     - name: keys

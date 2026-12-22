@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 import stack
+from gateway import publish_site
 from rehearsal import runtime as engine
 from snapshot import publish
 from github_release import GitHub
@@ -51,26 +52,29 @@ def preflight():
 def health():
     for path in ["/", "/api/tasks"]:
         body = subprocess.check_output([
-            "curl", "--noproxy", "*", "-H", "Host: " + HOST, "-H", "CF-Connecting-IP: 192.0.2.1",
-            "-fsS", "--max-time", "10", "http://127.0.0.1:8088" + path])
-        if (path == "/" and b"AgentTrust" not in body) or (path != "/" and body.strip() != b"[]"):
+            "curl", "--noproxy", "*", "--resolve", HOST + ":443:127.0.0.1", "-H", "CF-Connecting-IP: 192.0.2.1",
+            "-fsS", "--retry", "3", "--retry-connrefused", "--max-time", "10", "https://" + HOST + path])
+        page = path == "/"
+        if page and (b"AgentTrust" not in body or body != (ACTIVE / "workbench/index.html").read_bytes()):
+            raise RuntimeError("Origin homepage does not match active release")
+        if not page and body.strip() != b"[]":
             raise RuntimeError("Origin verification failed")
 
 
 def restart():
     stack.recreate()
+    publish_site(ACTIVE)
     health()
 
 
 def resume():
-    for service in ("merchant", "api", "edge"):
+    for service in ("merchant", "api"):
         if engine.output("inspect", "-f", "{{.State.Running}}", engine.container(service)) != "true":
             engine.start(service)
 
 
 def backup():
     # Keep writers drained until the caller finishes the switch or aborts.
-    engine.stop("edge")
     engine.stop("api")
     engine.stop("merchant")
     publish(engine.ENV.parent, engine.container("postgres"), CERT)

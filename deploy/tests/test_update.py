@@ -84,8 +84,9 @@ class UpdateTest(unittest.TestCase):
         update.restart.assert_not_called()
 
     def test_restart_only_application_containers(self):
-        with patch("stack.remove") as remove, patch("stack.launch") as launch:
+        with patch("stack.remove") as remove, patch("stack.launch") as launch, patch("update.publish_site") as site:
             restart()
+            site.assert_called_once_with(update.ACTIVE)
             for action in (remove, launch):
                 action.assert_called_once_with(update.engine.SERVICES[1:])
                 self.assertNotIn("postgres", action.call_args.args[0])
@@ -100,12 +101,14 @@ class UpdateTest(unittest.TestCase):
                 unpack(bundle(binary=blob), Path(tmp), Path.cwd())
 
     def test_local_origin_requires_domain_and_empty_session(self):
+        (update.ACTIVE / "workbench").mkdir()
+        (update.ACTIVE / "workbench/index.html").write_bytes(b"AgentTrust")
         with patch("subprocess.check_output", side_effect=[b"AgentTrust", b"[{}]"]) as get:
             with self.assertRaisesRegex(RuntimeError, "Origin"):
                 health()
         command = get.call_args.args[0]
-        self.assertIn("Host: " + update.HOST, command)
-        self.assertEqual(command[-1], "http://127.0.0.1:8088/api/tasks")
+        self.assertIn(update.HOST + ":443:127.0.0.1", command)
+        self.assertEqual(command[-1], "https://" + update.HOST + "/api/tasks")
 
     def test_rejected_replacement_artifact(self):
         self.api.candidate.side_effect = [{"id": 9}, {"id": 10}]

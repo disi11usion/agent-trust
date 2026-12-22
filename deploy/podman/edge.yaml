@@ -25,7 +25,7 @@ spec:
         limits: {memory: 192Mi}
       ports:
         - {containerPort: 80, hostIP: "127.0.0.1", hostPort: 8088}
-$TLS_PORT
+        - {containerPort: 443, hostIP: "127.0.0.1", hostPort: 8443}
       env:
         - {name: XDG_CONFIG_HOME, value: "/tmp/config"}
         - {name: DEMO_HOST, value: "${DEMO_HOST}"}
@@ -42,7 +42,7 @@ $TLS_PORT
         - {name: state, mountPath: /data, readOnly: false}
   volumes:
     - name: caddy
-      hostPath: {path: "${ROOT}/$EDGE_FILE"}
+      hostPath: {path: "${ROOT}/Caddyfile"}
     - name: workbench
       hostPath: {path: "${ROOT}/release/workbench"}
     - name: state
