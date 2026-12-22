@@ -9,7 +9,7 @@
 |INGEST、DECISION、RETURN|适配层取得数据，Agent 选择候选，返回经记录的输出。输入通过受理参数和上游引用恢复，实际依赖见边|
 |EXEC_REQ、VERDICT、EXEC_RESULT|关键请求、网关判定、已执行结果。VERDICT 的事件记录成功不等于业务允许|
 |FAILURE、RETRY、REPLAN|工具失败、重试和换计划。冷启动演示使用确定性输入模拟失败|
-|REVOKE、CANCEL|REVOKE 用于付款前撤销、待确认撤销及换版，换版标记 REPLACED。CANCEL 事件预留|
+|REVOKE、CANCEL|REVOKE 用于搜索中撤销、付款前撤销、待确认撤销及换版，换版标记 REPLACED。CANCEL 事件预留|
 
 来源取 USER_CONFIRMED、TRUSTED_PLATFORM、TRUSTED_TOOL、EXTERNAL_UNTRUSTED、AGENT_GENERATED、DERIVED 或 UNKNOWN。TRUSTED_TOOL 在示例里只指平台控制的本地目录或模拟日历。事件摘要使用白名单扁平字符串对象，金额为规范整数字符串，数据库订单与台账为 BIGINT。V1 中未签记录不能升级为可信证据。
 
@@ -22,23 +22,26 @@ sequenceDiagram
     participant W as EvidenceRecorder
     participant T as 虚拟线程目录
     participant D as PostgreSQL
-    R->>I: search 已签计划和商品
-    I->>W: accept 商户、商品、计划、工具
+    R->>W: acceptTool 商户、商品、计划、工具
     W->>D: 委托行、DELEGATE、ACCEPT 与边
+    R->>D: 写派工和租约并提交
+    R->>I: 事务外运行一次性批次
     I->>T: Query 和不可变上下文
     T-->>I: Quote 或异常
+    I-->>R: 按派发顺序返回整轮结果
+    R->>D: 重新加锁，核验历史、租约、授权和派工
     alt 原调用匹配且价格有效
-        I->>W: INGEST 及 RETURN
+        R->>W: INGEST 及 RETURN
     else 异常或无有效报价
-        I->>W: FAILURE 脱敏错误码
+        R->>W: FAILURE 脱敏错误码
     end
     W->>D: 逐事件签名，同一事件的边一次写入
-    I-->>R: 已记录结果
+    R->>D: 提交下一轮派工或本次确认结果
 ```
 
 schema 1 多数 input 只有 caller。schema 2 的 from 定位直接前驱，DELEGATE 的父节点才是跨角色调用者，issuer 是运行时。ACCEPT 绑定业务参数。搜索使用 planId、merchantId、productId、tool。比价使用按派发顺序的 quoteIds，DECISION 边只连实际参与者，选中者另连 DATA。下单及付款带 sourceId 和六项字段，付款另带 orderId。外部覆盖另在申请中绑定 payeeSource。VERDICT 输入含请求摘要，结果引用决定 ID。授权范围在 AUTHORIZE、DELEGATE，避免重复抄写。ROOT 与确认事实的原始内容保存在 output。
 
-只采集受控模板和结构化字段。工具异常正文、Cookie、私钥、模型私有推理和线程 ID 均不写入。包装器约束当前可信实现，不能检测同进程绕过。RETRY_A 与缺货由编排模拟，真实 Future 超时也会记录 TIMEOUT，TOOL_EXCEPTION 不包含原异常消息。返回错配或负价为 INVALID_TOOL_RESULT，无报价为 NO_QUOTE。可用报价不足时由网关拒绝，全部不可用则任务 FAILED，不构造申请。编排线程中断以携带原异常的 CancellationException 传播，先回滚再返回 503。回滚前重新设置中断位会让虚拟线程关闭 JDBC 套接字，数据库故障、签发失败和编排异常回滚整个未提交事务。独立保存的 ROOT 仍可读取。未完成调用不推断成功。
+只采集受控模板和结构化字段。工具异常正文、Cookie、私钥、模型私有推理和线程 ID 均不写入。包装器约束当前可信实现，不能检测同进程绕过。RETRY_A 与缺货由编排模拟，真实 Future 超时也会记录 TIMEOUT，TOOL_EXCEPTION 不包含原异常消息。返回错配或负价为 INVALID_TOOL_RESULT，无报价为 NO_QUOTE。可用报价不足时由网关拒绝，全部不可用则任务 FAILED，不构造申请。编排线程中断以携带原异常的 CancellationException 传播，返回 503。事务外中断留下上次提交的派工，只有当前未提交事务会回滚。回滚前重新设置中断位会让虚拟线程关闭 JDBC 套接字，数据库故障、签发失败和编排异常回滚整个未提交事务。独立保存的 ROOT 仍可读取。未完成调用不推断成功。
 
 ## 独立调用开始记录
 

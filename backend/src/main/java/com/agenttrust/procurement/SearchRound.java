@@ -1,0 +1,153 @@
+package com.agenttrust.procurement;
+
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.evidence.Evidence.Source.TRUSTED_PLATFORM;
+import static com.agenttrust.procurement.ProcurementAgents.*;
+import static com.agenttrust.shared.Preconditions.require;
+
+import com.agenttrust.evidence.*;
+import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.procurement.demo.*;
+import com.agenttrust.runtime.*;
+import com.agenttrust.runtime.TracedInvocations.*;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.task.*;
+import com.agenttrust.workflow.TaskWorkflow;
+import java.util.*;
+import org.springframework.stereotype.Component;
+
+/** Derive the next action solely from verified plan, signed scenario and ordered search attempts. */
+@Component
+record SearchRound(
+        DispatchRepository dispatches,
+        TaskWorkflow workflow,
+        TaskRepository tasks,
+        CriticalGateway gateway,
+        Telemetry telemetry) {
+    private static final long TIMEOUT_MS = 2000;
+
+    sealed interface Step {}
+
+    record Waiting() implements Step {}
+
+    record Revoked() implements Step {}
+
+    record Done(CriticalGateway.Outcome outcome) implements Step {}
+
+    record Search(Batch<Query> batch, boolean probe, boolean retry) implements Step {
+        List<Answer<Query, Quote>> collect(Scenario scenario, QueryTool<Query, Quote> custom, Telemetry telemetry) {
+            var tool = probe || custom == null ? ScenarioRuntime.catalog(scenario, probe, retry) : custom;
+            return telemetry.observe(
+                    "agenttrust.parallel_search", () -> TracedInvocations.invokeBatch(batch, tool, telemetry));
+        }
+    }
+
+    Search start(TaskWorkflow.Confirmed confirmed, Scenario scenario, UUID owner) {
+        var writer = confirmed.writer();
+        var plan = new ProcurementAgents(writer, telemetry, TIMEOUT_MS).plan(confirmed.authorization());
+        tasks.transition(confirmed.task(), TaskStatus.AUTHORIZED);
+        return initial(writer, plan, scenario == Scenario.OUT_OF_STOCK, owner, confirmed.authorization());
+    }
+
+    private Search initial(EvidenceRecorder writer, Evidence plan, boolean probe, UUID owner, Evidence grant) {
+        var agents = new ProcurementAgents(writer, telemetry, TIMEOUT_MS);
+        var merchants =
+                probe ? List.of("A") : List.of(plan.output().get("sources").split(","));
+        var starts = merchants.stream()
+                .map(m -> agents.searchCall(plan, m, grant.output().get("productId")))
+                .toList();
+        return publish(writer, starts, owner, probe);
+    }
+
+    private Search publish(EvidenceRecorder writer, List<Evidence> starts, UUID owner, boolean probe) {
+        var calls = starts.stream().map(e -> new Call<>(e, query(e))).toList();
+        var batch = new TracedInvocations(writer, telemetry, TIMEOUT_MS).prepare(calls);
+        dispatches.publish(starts.getFirst().taskId(), owner, starts, TIMEOUT_MS);
+        return new Search(batch, probe, starts.getFirst().eventType() == RETRY);
+    }
+
+    private static Query query(Evidence start) {
+        return new Query(
+                AgentTraceContext.from(start),
+                start.input().get("merchantId"),
+                start.input().get("productId"));
+    }
+
+    Step advance(
+            Task task,
+            Scenario scenario,
+            UUID owner,
+            EvidenceRecorder writer,
+            List<Evidence> events,
+            List<Evidence> starts,
+            List<Answer<Query, Quote>> answers) {
+        var agents = new ProcurementAgents(writer, telemetry, TIMEOUT_MS);
+        var plan = events.stream()
+                .filter(e -> e.eventType() == REPLAN || e.eventType() == DECISION && "PLAN".equals(e.action()))
+                .toList()
+                .getLast();
+        boolean probe = scenario == Scenario.OUT_OF_STOCK && plan.eventType() != REPLAN;
+        boolean lost = answers == null;
+        require(lost || answers.size() == starts.size());
+        var results = new ArrayList<Evidence>();
+        for (int i = 0; i < starts.size(); i++) {
+            var start = starts.get(i);
+            require(plan.id().toString().equals(start.input().get("planId")));
+            var query = query(start);
+            var answer = lost ? new Answer<Query, Quote>(query, null, "RESULT_UNKNOWN") : answers.get(i);
+            require(query.equals(answer.query()));
+            var result = answer.error() == null
+                    ? agents.recordQuote(start, query, answer.result())
+                    : writer.step(FAILURE, start, Map.of("error", answer.error()), TRUSTED_PLATFORM);
+            dispatches.finish(start, result, writer);
+            results.add(result);
+        }
+        // The entire batch is terminal before admitting retries. A RETRY can never start another retry.
+        if (lost && starts.stream().anyMatch(e -> e.eventType() == RETRY))
+            return new Done(workflow.failed(task, results.getFirst()));
+        var retries = new ArrayList<Evidence>();
+        for (int i = 0; i < starts.size(); i++) {
+            var start = starts.get(i);
+            var result = results.get(i);
+            if (start.eventType() == ACCEPT
+                    && (lost
+                            || scenario == Scenario.RETRY_A
+                                    && "SearchAgent-A".equals(start.agentId())
+                                    && "TIMEOUT".equals(result.output().get("error"))))
+                retries.add(writer.retryTool(start, result));
+        }
+        if (!retries.isEmpty()) return publish(writer, retries, owner, probe);
+        if (probe) {
+            var trigger = results.getFirst();
+            if (!"NO_STOCK".equals(trigger.output().get("error"))) return new Done(workflow.failed(task, trigger));
+            return initial(writer, agents.replan(plan, trigger), false, owner, events.get(1));
+        }
+        // A previous round may have recorded B and C while A timed out.
+        var offers = new ArrayList<Evidence>();
+        for (var e : events)
+            if (e.eventNo() > plan.eventNo() && e.eventType() == RETURN && "SEARCH".equals(e.action())) offers.add(e);
+        offers.addAll(results);
+        var comparison = new ScenarioRuntime(agents, null).compare(plan, scenario, offers);
+        return new Done(finish(task, scenario, writer, agents, comparison));
+    }
+
+    private CriticalGateway.Outcome finish(
+            Task task, Scenario scenario, EvidenceRecorder writer, ProcurementAgents agents, Evidence result) {
+        if (result.eventType() == FAILURE) return workflow.failed(task, result);
+        if (PurchaseIntent.parse(task.originalRequest()).type() != PurchaseIntent.Type.SEARCH_PRODUCT
+                || scenario == Scenario.ATTEMPT_ORDER) {
+            var request = agents.propose(result, false, _ -> {});
+            return gateway.enter(task, request.id(), scenario.name());
+        }
+        if (scenario == Scenario.ATTEMPT_PAY) {
+            try {
+                writer.accept("PaymentAgent", "PAY", result, result.output());
+                throw new IllegalStateException("Unexpected payment acceptance");
+            } catch (RejectedAttempt.Denied denied) {
+                if (!"ACTION_OUTSIDE_AUTHORIZATION".equals(denied.getMessage())) throw denied;
+            }
+        }
+        tasks.transition(task, TaskStatus.COMPLETED);
+        return new CriticalGateway.Outcome(task.id(), result.id(), null, null, null, false);
+    }
+}

@@ -22,10 +22,18 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (status.value() == 409
                 && ex instanceof org.springframework.web.server.ResponseStatusException failure
-                && "RULES_CHANGED".equals(failure.getReason())) {
-            var problem = ProblemDetail.forStatusAndDetail(status, "规则版本已变化或未记录，请新建任务");
-            problem.setProperty("code", "RULES_CHANGED");
-            body = problem;
+                && failure.getReason() != null) {
+            String message = switch (failure.getReason()) {
+                case "RULES_CHANGED" -> "规则版本已变化或未记录，请新建任务";
+                case "IN_FLIGHT" -> "确认仍在执行中";
+                case "REVOKED" -> "授权已撤销";
+                default -> null;
+            };
+            if (message != null) {
+                var problem = ProblemDetail.forStatusAndDetail(status, message);
+                problem.setProperty("code", failure.getReason());
+                body = problem;
+            }
         }
         if (status.value() == 422) {
             String code =

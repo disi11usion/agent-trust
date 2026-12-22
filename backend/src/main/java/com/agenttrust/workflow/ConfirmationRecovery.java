@@ -46,12 +46,14 @@ public class ConfirmationRecovery {
     }
 
     /** Explicit recovery cannot initiate a new confirmation or take over a live transaction. */
-    @Transactional
     public Outcome recover(UUID id, String user, int version, String inputs, DomainService service) {
         keys.requireSigner();
+        return service.recover(id, user, version, inputs);
+    }
+
+    public void requireClaim(UUID id, String user, String domain) {
         var task = tasks.tryRecoveryLock(id, user);
-        require(task.domainId().equals(service.domainId()) && runs.find(id).isPresent());
-        return service.confirm(id, user, version, inputs);
+        require(task.domainId().equals(domain) && runs.find(id).isPresent());
     }
 
     @Transactional
@@ -65,6 +67,19 @@ public class ConfirmationRecovery {
             Function<TaskWorkflow.Confirmed, Outcome> simulate) {
         keys.requireSigner();
         var task = tasks.lock(id, user);
+        var entry = begin(task, version, domain, inputs, false, validate);
+        if (entry.replay() != null) return entry.replay();
+        require(entry.confirmed() != null);
+        return complete(entry.claim(), simulate.apply(entry.confirmed()));
+    }
+
+    public record Entry(Run claim, TaskWorkflow.Confirmed confirmed, Outcome replay) {}
+
+    // Caller holds the task lock. A resumed run must not issue another grant.
+    public Entry begin(
+            Task task, int version, String domain, String inputs, boolean explicit, Consumer<Intent> validate) {
+        var id = task.id();
+        var user = task.userId();
         require(version == 1 && task.domainId().equals(domain));
         var initial = store.events(id, 1);
         require(initial.size() == 1);
@@ -72,14 +87,16 @@ public class ConfirmationRecovery {
         var digest = Canonical.hash(
                 "mock-confirmation-v1", id, user, domain, root.id(), root.historyHash(), version, inputs);
         var previous = runs.find(id);
+        require(!explicit || previous.isPresent());
         if (previous.isPresent()) {
             var saved = previous.get();
             require(root.id().equals(saved.rootEventId())
                     && digest.equals(saved.fingerprint())
                     && keys.verify(saved.keyId(), digest, saved.signature()));
-            if (saved.eventId() != null) return recorded.confirmation(task, saved, keys);
+            if (saved.eventId() != null) return new Entry(saved, null, recorded.confirmation(task, saved, keys));
+            if (task.status() == TaskStatus.AUTHORIZED || task.status() == TaskStatus.CANCELLED)
+                return new Entry(saved, null, null);
         }
-        // After acquiring the lock, an unfinished claim has no live database writer.
         // Preserve unresolved attempts. Never infer a tool result from their logical keys.
         require(task.status() == TaskStatus.PENDING_CONFIRMATION);
         var attempts = calls.calls(id, user);
@@ -90,7 +107,11 @@ public class ConfirmationRecovery {
             validate.accept(intent);
             if (previous.isEmpty()) journal.claim(claim);
         });
-        var outcome = simulate.apply(confirmed);
+        return new Entry(claim, confirmed, null);
+    }
+
+    public Outcome complete(Run claim, Outcome outcome) {
+        var id = claim.taskId();
         var event = store.events(id, Long.MAX_VALUE).stream()
                 .filter(e -> e.id().equals(outcome.eventId()))
                 .findFirst()

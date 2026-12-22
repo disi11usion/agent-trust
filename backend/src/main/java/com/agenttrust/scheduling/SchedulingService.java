@@ -50,6 +50,13 @@ public class SchedulingService implements DomainService {
         return confirm(id, user, version, DomainService.scenario(Scenario.class, inputs));
     }
 
+    @Override
+    @Transactional
+    public CriticalGateway.Outcome recover(UUID id, String user, int version, String inputs) {
+        recovery.requireClaim(id, user, domainId());
+        return confirm(id, user, version, inputs);
+    }
+
     public Proposal submit(String user, String request) {
         return workflow.submit(user, request, SchedulingDomain.ID);
     }

@@ -18,11 +18,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
         properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
+            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test?ApplicationName=dist42_observed",
             "agenttrust.keys=ephemeral-test"
         })
 class SlowSearchTest {
@@ -50,7 +49,7 @@ class SlowSearchTest {
     JdbcClient jdbc;
 
     @Autowired
-    TransactionTemplate transactions;
+    com.zaxxer.hikari.HikariDataSource pool;
 
     private UUID submit() {
         return service.submit(user, "比较三家商户，购买最低价的同款机械键盘，预算500元").task().id();
@@ -141,75 +140,51 @@ class SlowSearchTest {
     }
 
     @Test
-    void revokeWaitsOnConfirmAndPreventsOnlyTheLaterPayment() throws Exception {
+    void revokeDuringSearch() throws Exception {
         var id = submit();
-        var holder = new CompletableFuture<Integer>();
-        var waiter = new CompletableFuture<Integer>();
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
                 var tool = new DelayedCatalog(DelayedCatalog.Mode.DELAY)) {
-            var order = pool.submit(() -> transactions.execute(_ -> {
-                holder.complete(pid());
-                return service.confirm(id, user, 1, STANDARD, tool);
-            }));
+            var job = executor.submit(() -> service.confirm(id, user, 1, STANDARD, tool));
             tool.awaitSearch();
-            var revoke = pool.submit(() -> transactions.execute(_ -> {
-                waiter.complete(pid());
-                long start = System.nanoTime();
-                workflow.revoke(id, user, 1);
-                long elapsed = System.nanoTime() - start;
-                assertThat(ledger.orders(id)).hasSize(1);
-                return elapsed;
-            }));
-            int writer = holder.get(2, SECONDS), blocked = waiter.get(2, SECONDS);
-            var observed = transactions.execute(_ -> {
-                assertThat(List.of(writer, blocked, pid())).doesNotHaveDuplicates();
-                return observeWait(id, writer, blocked, tool);
-            });
-            var result = order.get(6, SECONDS);
-            long elapsed = revoke.get(6, SECONDS);
-            assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.RUNNING);
-            assertThat(traces.history(id, user).events().getLast().eventType()).isEqualTo(REVOKE);
-            assertThat(traces.review(result.paymentRequestId(), user).authorizationActiveNow())
-                    .isFalse();
-            var attempt = workflow.execute(result.paymentRequestId(), user);
-            assertThat(attempt.assessment().reasonCode()).isEqualTo("REVOKED");
-            assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.DENIED);
-            assertThat(ledger.orders(id)).hasSize(1);
+            assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.AUTHORIZED);
+            assertThat(pool.getHikariPoolMXBean().getActiveConnections()).isZero();
+            assertThat(jdbc.sql("SELECT current_setting('application_name')")
+                            .query(String.class)
+                            .single())
+                    .isEqualTo("dist42_observed");
+            var observed = jdbc.sql("""
+                SELECT count(*) FROM pg_stat_activity a LEFT JOIN pg_locks l ON l.pid=a.pid
+                WHERE a.datname=current_database() AND a.application_name='dist42_observed'
+                AND a.pid<>pg_backend_pid() AND (a.xact_start IS NOT NULL OR l.relation='tasks'::regclass)
+                """).query(Integer.class).single();
+            assertThat(observed).isZero();
+            assertThat(jdbc.sql("SELECT id FROM tasks WHERE id=:id FOR UPDATE NOWAIT")
+                            .param("id", id)
+                            .query(UUID.class)
+                            .single())
+                    .isEqualTo(id);
+            long start = System.nanoTime();
+            workflow.revoke(id, user, 1);
+            double elapsed = SearchLoadTest.elapsed(start);
+            assertThat(elapsed).isLessThan(1000);
+            var before = traces.history(id, user);
+            assertThat(before.events().getLast().eventType()).isEqualTo(REVOKE);
+            tool.release.countDown();
+            assertThatThrownBy(() -> job.get(5, SECONDS))
+                    .hasCauseInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                    .cause()
+                    .hasMessageContaining("409")
+                    .hasMessageContaining("REVOKED");
+            assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.CANCELLED);
+            assertThat(traces.history(id, user)).isEqualTo(before);
+            assertThat(ledger.orders(id)).isEmpty();
             assertThat(ledger.payments(id)).isEmpty();
-            System.out.printf(
-                    "SEARCH pgLockObservedMs=%.3f revokeCallMs=%.3f order=1 revoke=committed payment=REVOKED payments=0%n",
-                    observed, elapsed / 1e6);
+            assertThat(jdbc.sql("""
+                SELECT count(*) FROM tool_dispatches WHERE task_id=:id AND status='CANCELLED'
+                AND discarded_digest ~ '^[0-9a-f]{64}$' AND discarded_at IS NOT NULL AND discard_reason='REVOKED'
+                """).param("id", id).query(Integer.class).single())
+                    .isEqualTo(3);
+            System.out.printf("DIST42 openOrLocked=%d active=0 revokeMs=%.3f discarded=3%n", observed, elapsed);
         }
-    }
-
-    // Sample the actual blocked PID until the lock is granted. The final sample is a lower bound.
-    private double observeWait(UUID id, int writer, int blocked, DelayedCatalog tool) {
-        long until = System.nanoTime() + SECONDS.toNanos(4);
-        Double latest = null;
-        do {
-            var wait = jdbc.sql("""
-                      SELECT extract(epoch FROM clock_timestamp()-waitstart)*1000
-                      FROM pg_locks WHERE pid=:blocked AND NOT granted AND waitstart IS NOT NULL
-                        AND :writer=ANY(pg_blocking_pids(:blocked))
-                      """)
-                    .param("blocked", blocked)
-                    .param("writer", writer)
-                    .query(Double.class)
-                    .optional();
-            if (wait.isPresent()) {
-                if (latest == null) {
-                    assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.PENDING_CONFIRMATION);
-                    assertThat(ledger.orders(id)).isEmpty();
-                    tool.release.countDown();
-                }
-                latest = wait.get();
-            } else if (latest != null) return latest;
-            java.util.concurrent.locks.LockSupport.parkNanos(MILLISECONDS.toNanos(10));
-        } while (System.nanoTime() < until);
-        throw new AssertionError("PostgreSQL blocking lock did not appear and clear");
-    }
-
-    private int pid() {
-        return jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single();
     }
 }

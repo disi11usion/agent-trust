@@ -1,5 +1,54 @@
 # 可信采集与重建验收记录
 
+## DIST-42
+
+2026-12-22，main f8eb4b1，macOS、JDK 25.0.2、PostgreSQL 19.0、Bun 1.4.5。本地启动脚本包含项目库自检，测试仅使用 agent_trust_test。以下都从项目根运行，Maven 构建串行，保留 target/pre-policy.jar。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+(cd backend && ./mvnw spotless:apply -Dtest=SearchLoadTest verify)
+```
+
+### 负载测量
+
+SearchLoadTest.poolPressure 同时发起 32 个不同任务的确认。每个任务查两家，A 等待 500 ms，B 立即返回。主池上限 10，独立审计池上限 2。第十个 A 进入时并发读取用户任务列表和撤销一笔已下单对照任务，核实其付款被拒绝。仅计确认方法耗时，批次吞吐为 32 除以批次秒数，P50、P95 取升序第 16、31 项。每版各一次独立运行，读和撤销各一次。无 HTTP 和任务提交耗时，不能外推线上容量。
+
+|版本|同时等待峰值|批次 ms|确认/秒|P50 ms|P95 ms|最大 ms|读 ms|撤销 ms|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|改动前|10|2308.39|13.86|1170.87|2306.90|2306.90|1698.99|1700.01|
+|DIST-42|32|731.68|43.74|662.55|729.93|729.95|44.87|45.47|
+
+两版均完成 32 个确认，读取和撤销均成功。基线只加入测量夹具，测量后增加峰值和场景断言。重测原版时在独立的 f8eb4b1 检出中复用 SearchLoadTest，峰值断言会按设计失败，指标在断言之前输出。建议在 agent_trust_test 的独立 schema 先测旧版再跑 V12。
+
+### 第 3.8 节验收
+
+|场景|测试与检查结果|
+|---|---|
+|等待时释放连接与行锁|SlowSearchTest.revokeDuringSearch 按应用名查 pg_stat_activity 与 pg_locks，打开事务或任务锁命中 0，Hikari 主池借出 0，独立 FOR UPDATE NOWAIT 成功|
+|搜索中撤销|同一测试撤销 7.134 ms，3 条派工取消并记录摘要、时间与原因。迟到后主图不变，0 单 0 付款。ConfirmationHttpTest 通过 MVC 断言 409 IN_FLIGHT 与 409 REVOKED|
+|两种提交顺序|RevocationRaceTest.race 由独立连接排队，两种顺序各 4 次。撤销先提交 0 单，下单先提交保留 1 单，付款均为 0。orderWinsBeforeRevocation 另 4 次核对后续 DENIED|
+|32 个慢确认|见上表，真实数据库和生产确认入口，无外层事务|
+|8 个同参确认|LeaseTest.concurrentConfirmations 仅 3 次商户搜索，1 个执行者，7 个重放，除 replay 外结果一致，1 单 0 付款|
+|租约过期|LeaseTest.staleOwnerCannotCommit 强制过期后接管，原执行者 409，历史不变。ordinaryDuplicateWaitsForDatabaseExpiry 自然等待 12130.80 ms，原三次 UNKNOWN，重试共三次，仅 1 单。inconsistentDispatchRejected 拒绝被替换摘要|
+|进程中断|CrashRecoveryTest 15 个退出点，每次写入进程 halt、仅公钥只读检查、独立进程重放。首次派工、重试、重规划、接管、撤销、迟到诊断和失败完成全部覆盖。确认恢复最多 1 单，无付款。既有付款崩溃用例另验证同一申请只付款一次|
+|再次未知|LeaseTest.unknownTwiceStops 三家共六条 FAILURE/RESULT_UNKNOWN，toolStatus 全为 UNKNOWN，任务 FAILED，可重放，0 单 0 付款。RETRY_COMMITTED 还覆盖超时后重试未知|
+|采购演示|SearchLoadTest.scenarios 逐项比较 14 个枚举输入的首次裁决、付款裁决、原因和实际台账金额，基线与新输出一致。正常、重试和重规划均为 48600 分|
+|排期和补充确认|四组 scheduling 测试共 43 项，ApprovalIntegrationTest 6 项，另有跨进程版本复验|
+
+### 运行记录
+
+- 改前 verify 完成全部原有 276 项测试，零失败、错误和跳过。末尾 Spotless 检出并行编写的基准夹具格式，格式化后单跑基准 2 项和 Spotless 通过。先写的反例在旧实现观察到 PENDING_CONFIRMATION、峰值 10、缺租约列以及规划仍未完成。崩溃反例首次运行使用首错停止，后续完整回归不跳过。
+- 中途 target 混有不同编译器的 class，出现缺类、JUnit 发现失败和工具常量池断言失败。将 classes 和 test-classes 移至 target 下的保留目录后使用 Maven javac 重新编译，未修改架构断言。重试提交点首次触发了旧报价顺序假设，逐项修订理由见 [ADR 0028](../adr/0028-short-transactions.md)。
+- 最终 Maven 303 项，失败、错误和跳过均为 0，Spotless 通过，包含十组冻结历史、付款并发与 V12。派工索引实测见[执行计划](../database/DATABASE_DESIGN.md#v12)。
+- 四 JVM 复验 27 事件 42 边。pre-policy.jar 升级后五份图未变、三处 RULES_CHANGED、两次撤销。另用改前 V11 JAR 生成 RETRY_A 订单并迁移至 V12，原结果可重放，图未变，旧任务确认和付款都被 RULES_CHANGED 拒绝。换钥、锚点并发发布、清单回退、数据库回退和热读拒绝均通过。
+- 前端冻结安装与构建通过，Vitest 8 项、Chrome 29 项通过。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包 599.82 kB 超过 500 kB 提示线。第 8 节第一步没有省略的检查。未做跨机器、真实商户、模型、线上容量或发布验证。
+
 ## OPS-35
 
 2026-12-21，执行 `python3 -B -m unittest discover -s deploy/pull -v`，18 项通过。覆盖来源、重定向、摘要、归档边界、重复与过期发布、备份失败、迁移、回滚和暂停。两份安装脚本通过 bash -n，使用临时证书和模拟 SSH/SCP 核对导出的公钥证书。工作流 YAML 解析通过。前端冻结安装、标准和 demo 构建、Vitest 8 项通过，仍有大分块提示。临时目录使用原有 JAR 和本轮 demo 构建执行 package.sh、bundle.py 与 payload.py，运行包验证通过。

@@ -17,7 +17,7 @@
 
 |方法|用在哪里|采购|会议排期|
 |---|---|---|---|
-|rulesVersion()|新 ROOT 签入服务端规则版本|procurement-rules-1|scheduling-rules-1|
+|rulesVersion()|新 ROOT 签入服务端规则版本|procurement-rules-2|scheduling-rules-1|
 |recordedIntent(authorization)|按签名授权的既有字段映射核对存储，重放不再重新解析原文|类别、币种、数量、预算与意图类型|参会人、时长与时间窗|
 |intent(request)|提交时解析原文，确认和重建时再解析比对|模板匹配出商户、预算|模板匹配出参会人、时长|
 |approvedIntent(request, candidate)|REQUIRE_APPROVAL 之后的替换授权|"合理就行"下单后以到手价为预算|不支持，返回空|

@@ -106,6 +106,13 @@ public class CallHistory {
         return List.copyOf(results);
     }
 
+    /** Recheck independent starts against the very same locked history used by the writer. */
+    public List<Evidence> checkedEvents(com.agenttrust.task.Task task) {
+        var graph = verifiedHistory(task);
+        attempts(starts.starts(task.id()), graph, graph.timeline.getFirst(), domains.of(task));
+        return graph.timeline;
+    }
+
     private EvidenceGraph verifiedHistory(com.agenttrust.task.Task task) {
         var id = task.id();
         var events = store.events(id, Long.MAX_VALUE);

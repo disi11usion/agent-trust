@@ -29,7 +29,21 @@ public final class TracedInvocations {
 
     private record Completed<R>(R result, long finished) {}
 
-    private record Job<Q, R>(Call<Q> call, Future<Completed<R>> future, long deadline) {}
+    private record Job<Q, R>(Q query, Future<Completed<R>> future, long deadline) {}
+
+    public record Answer<Q, R>(Q query, R result, String error) {}
+
+    /** One-use authority. No writer, transaction, or mutable task state travels with the batch. */
+    public static final class Batch<Q extends QueryTool.Input> {
+        private final List<Q> queries;
+        private final long deadline;
+        private final java.util.concurrent.atomic.AtomicBoolean used = new java.util.concurrent.atomic.AtomicBoolean();
+
+        private Batch(List<Q> queries, long deadline) {
+            this.queries = queries;
+            this.deadline = deadline;
+        }
+    }
 
     private final EvidenceRecorder writer;
     private final Telemetry telemetry;
@@ -56,23 +70,57 @@ public final class TracedInvocations {
     /** Runs every call concurrently with one deadline each and returns their outcomes in call order. */
     public <Q extends QueryTool.Input, R> List<Evidence> parallel(
             List<Call<Q>> calls, QueryTool<Q, R> tool, ResultRecorder<Q, R> recorder) {
-        calls = List.copyOf(calls);
+        // The original synchronous API retains per-call deadlines and immediate ordered recording.
+        var ordered = List.copyOf(calls);
+        var recorded = new ArrayList<Evidence>();
+        dispatch(prepare(ordered), tool, telemetry, timeoutMillis, answer -> {
+            var start = ordered.get(recorded.size()).start();
+            recorded.add(
+                    answer.error() == null
+                            ? recorder.record(start, answer.query(), answer.result())
+                            : failure(start, answer.error(), TRUSTED_PLATFORM));
+        });
+        return List.copyOf(recorded);
+    }
+
+    public <Q extends QueryTool.Input> Batch<Q> prepare(List<Call<Q>> calls) {
         for (var call : calls) {
             var q = call.query();
             writer.claimTool(call.start(), q.context(), q.tool(), q.arguments());
         }
+        return new Batch<>(
+                calls.stream().map(Call::query).toList(),
+                System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis));
+    }
+
+    public static <Q extends QueryTool.Input, R> List<Answer<Q, R>> invokeBatch(
+            Batch<Q> batch, QueryTool<Q, R> tool, Telemetry telemetry) {
+        var answers = new ArrayList<Answer<Q, R>>();
+        dispatch(batch, tool, telemetry, 0, answers::add);
+        return List.copyOf(answers);
+    }
+
+    private static <Q extends QueryTool.Input, R> void dispatch(
+            Batch<Q> batch,
+            QueryTool<Q, R> tool,
+            Telemetry telemetry,
+            long perCallMillis,
+            java.util.function.Consumer<Answer<Q, R>> receive) {
+        if (!batch.used.compareAndSet(false, true)) throw new IllegalStateException("Consumed batch");
         var jobs = new ArrayList<Job<Q, R>>();
         var pool = Executors.newVirtualThreadPerTaskExecutor();
         try {
-            for (var call : calls) {
-                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
-                var future = pool.submit(telemetry.tool(
-                        call.query().tool(), () -> new Completed<>(tool.invoke(call.query()), System.nanoTime())));
-                jobs.add(new Job<>(call, future, deadline));
+            for (var query : batch.queries) {
+                long deadline = perCallMillis == 0
+                        ? batch.deadline
+                        : System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(perCallMillis);
+                var future = pool.submit(telemetry.tool(query.tool(), () -> {
+                    if (perCallMillis == 0 && System.nanoTime() - deadline > 0) throw new QueryTool.TimedOut();
+                    return new Completed<>(tool.invoke(query), System.nanoTime());
+                }));
+                jobs.add(new Job<>(query, future, deadline));
             }
-            var results = new ArrayList<Evidence>();
-            for (var job : jobs) results.add(collect(job, recorder));
-            return List.copyOf(results);
+            for (var job : jobs) receive.accept(collect(job));
         } catch (InterruptedException interrupted) {
             // Propagate cancellation. Re-interrupting here closes the virtual thread's JDBC socket during rollback.
             var cancelled = new CancellationException("Search interrupted");
@@ -84,22 +132,19 @@ public final class TracedInvocations {
         }
     }
 
-    private <Q, R> Evidence collect(Job<Q, R> job, ResultRecorder<Q, R> recorder) throws InterruptedException {
-        var start = job.call().start();
-        R result;
+    private static <Q, R> Answer<Q, R> collect(Job<Q, R> job) throws InterruptedException {
+        var query = job.query();
         try {
-            var completed = job.future().get(job.deadline() - System.nanoTime(), TimeUnit.NANOSECONDS);
-            if (completed.finished() - job.deadline() > 0) return failure(start, "TIMEOUT", TRUSTED_PLATFORM);
-            result = completed.result();
+            var done = job.future().get(job.deadline() - System.nanoTime(), TimeUnit.NANOSECONDS);
+            if (done.finished() - job.deadline() > 0) return new Answer<>(query, null, "TIMEOUT");
+            return new Answer<>(query, done.result(), done.result() == null ? "INVALID_TOOL_RESULT" : null);
         } catch (TimeoutException timeout) {
             job.future().cancel(true);
-            return failure(start, "TIMEOUT", TRUSTED_PLATFORM);
+            return new Answer<>(query, null, "TIMEOUT");
         } catch (ExecutionException error) {
-            if (error.getCause() instanceof QueryTool.TimedOut) return failure(start, "TIMEOUT", TRUSTED_PLATFORM);
             if (error.getCause() instanceof Error fatal) throw fatal;
-            return failure(start, "TOOL_EXCEPTION", TRUSTED_PLATFORM);
+            return new Answer<>(
+                    query, null, error.getCause() instanceof QueryTool.TimedOut ? "TIMEOUT" : "TOOL_EXCEPTION");
         }
-        if (result == null) return failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
-        return recorder.record(start, job.call().query(), result);
     }
 }

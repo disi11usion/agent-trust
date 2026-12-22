@@ -47,6 +47,14 @@ public final class ScenarioRuntime {
         if (plan.eventType() == FAILURE) return plan;
         var results = calls.search(
                 plan, product, inputs == Scenario.RETRY_A, catalog != null ? catalog : new MockCatalog(inputs, false));
+        return compare(plan, inputs, results);
+    }
+
+    public static QueryTool<Query, Quote> catalog(Scenario inputs, boolean unavailable, boolean retry) {
+        return new MockCatalog(retry && inputs == Scenario.RETRY_A ? Scenario.STANDARD : inputs, unavailable);
+    }
+
+    public Evidence compare(Evidence plan, Scenario inputs, List<Evidence> results) {
         var used = results.stream()
                 .filter(q -> q.eventType() == RETURN)
                 .filter(q -> inputs != Scenario.OMIT_B || !"B".equals(q.output().get("merchantId")))

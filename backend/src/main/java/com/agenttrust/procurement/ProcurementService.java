@@ -19,7 +19,6 @@ import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
 import com.agenttrust.trace.TraceService;
-import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.DomainService;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
@@ -30,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProcurementService implements DomainService {
     private final TaskWorkflow workflow;
-    private final ConfirmationRecovery recovery;
+    private final PurchaseConfirmation recovery;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
@@ -43,7 +42,7 @@ public class ProcurementService implements DomainService {
 
     public ProcurementService(
             TaskWorkflow workflow,
-            ConfirmationRecovery recovery,
+            PurchaseConfirmation recovery,
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             EvidenceRepository evidence,
@@ -72,7 +71,6 @@ public class ProcurementService implements DomainService {
     }
 
     @Override
-    @Transactional
     public CriticalGateway.Outcome confirm(UUID id, String user, int version, String inputs) {
         return confirm(id, user, version, DomainService.scenario(Scenario.class, inputs));
     }
@@ -81,60 +79,26 @@ public class ProcurementService implements DomainService {
         return workflow.submit(user, request, ProcurementDomain.ID);
     }
 
-    @Transactional
     public CriticalGateway.Outcome confirm(UUID id, String user, int version, Scenario inputs) {
         return confirm(id, user, version, inputs, null);
     }
 
     // Internal injection point for a local catalog. HTTP requests can select only a fixed scenario.
-    @Transactional
     CriticalGateway.Outcome confirm(
             UUID id,
             String user,
             int version,
             Scenario inputs,
             QueryTool<ProcurementAgents.Query, ProcurementAgents.Quote> catalog) {
-        keys.requireSigner();
-        return telemetry.observe(
-                Telemetry.WORKFLOW,
-                () -> recovery.run(
-                        id,
-                        user,
-                        version,
-                        domainId(),
-                        inputs.name(),
-                        intent -> validate(inputs, PurchaseIntent.Type.valueOf(intent.type())),
-                        confirmed -> simulate(
-                                confirmed, inputs, new ScenarioRuntime(confirmed.writer(), telemetry, catalog))));
+        return recovery.run(id, user, version, inputs, catalog, false);
     }
 
-    private CriticalGateway.Outcome simulate(
-            TaskWorkflow.Confirmed confirmed, Scenario inputs, ScenarioRuntime runtime) {
-        var task = confirmed.task();
-        var type = PurchaseIntent.Type.valueOf(confirmed.intent().type());
-        boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
-        var id = task.id();
-        if (query && inputs != Scenario.ATTEMPT_ORDER) {
-            var result = runtime.compare(confirmed.authorization(), inputs);
-            if (result.eventType() == FAILURE) return workflow.failed(task, result);
-            if (inputs == Scenario.ATTEMPT_PAY) {
-                try {
-                    confirmed.writer().accept("PaymentAgent", "PAY", result, result.output());
-                    throw new IllegalStateException("Unexpected payment acceptance");
-                } catch (com.agenttrust.evidence.RejectedAttempt.Denied denied) {
-                    if (!"ACTION_OUTSIDE_AUTHORIZATION".equals(denied.getMessage())) throw denied;
-                }
-            }
-            tasks.transition(task, TaskStatus.COMPLETED);
-            return new CriticalGateway.Outcome(id, result.id(), null, null, null, false);
-        }
-        var request = runtime.proposeOrder(confirmed.authorization(), inputs);
-        return request.eventType() == FAILURE
-                ? workflow.failed(task, request)
-                : gateway.enter(task, request.id(), inputs.name());
+    @Override
+    public CriticalGateway.Outcome recover(UUID id, String user, int version, String inputs) {
+        return recovery.run(id, user, version, DomainService.scenario(Scenario.class, inputs), null, true);
     }
 
-    private static void validate(Scenario inputs, PurchaseIntent.Type type) {
+    static void validate(Scenario inputs, PurchaseIntent.Type type) {
         boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
         require(
                 query

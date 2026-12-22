@@ -14,4 +14,4 @@
 
 ## 本地慢速搜索与并发撤销
 
-运行 SlowSearchTest，按 attemptId 将 TIMEOUT 与 RETRY_OF 两端对齐。旧工具线程仍存活时先读三份报价和订单，再允许它返回低价，对照两次证据、调用和台账。观察 pg_locks.waitstart 与 pg_blocking_pids，区分撤销发起、取得锁和事务提交。
+运行 SlowSearchTest，按 attemptId 将 TIMEOUT 与 RETRY_OF 两端对齐。旧工具线程仍存活时先读三份报价和订单，再允许它返回低价，对照两次证据、调用和台账。DIST-42 后用 pg_stat_activity、pg_locks 和 NOWAIT 检查等待期间是否占锁，再用 RevocationRaceTest 的 pg_blocking_pids 观察两种提交顺序。见[短事务实验](28-short-transactions.md)。

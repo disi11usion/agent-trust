@@ -1,30 +1,35 @@
 # 从可信采集到独立重建
 
+## 采购首次确认的提交顺序
+
 ```mermaid
 flowchart TD
-    U[持有者与原始请求] --> S[ProcurementService 任务锁与事务]
-    S --> R[ScenarioRuntime 模拟选择]
-    R --> B[TracedInvocations 调用与上下文]
-    B --> W[EvidenceRecorder 摘要与签名]
-    W --> DB[(PostgreSQL)]
-    S --> G[CriticalGateway]
-    G --> T[TraceService.snapshot]
-    Q[只读查询] --> T
-    DB --> T
-    T --> V[EvidenceGraph 和 EvidenceVerifier]
+    S[锁任务，授权、签名并写派工] -->|提交 AUTHORIZED| B[TracedInvocations 事务外搜索]
+    B --> R[重新锁任务，核验历史、授权和派工]
+    R -->|已撤销| D[只存迟到摘要，返回 REVOKED]
+    R -->|租约和尝试匹配| W[EvidenceRecorder 按派发顺序写结果]
+    W -->|重试或重规划| N[同一事务写下一轮派工]
+    N -->|提交| B
+    W -->|下单申请| G[CriticalGateway 独立重建与裁决]
+    G --> F[同一事务提交裁决、允许的副作用和完成记录]
+    W -->|仅查询或搜索失败| Q[提交确认结果，无订单]
+```
+
+## 从同一数据库快照重建
+
+```mermaid
+flowchart TD
+    Q[只读查询] --> T[TraceService 读取 PostgreSQL 快照]
+    G[CriticalGateway] --> T
+    T --> V[EvidenceGraph 与 EvidenceVerifier]
     V --> P[目标前缀与反向 BFS]
-    P --> C[采购证据检查与参数血缘]
-    C --> H[TraceReport]
+    P --> H[核对必要证据和血缘，生成 TraceReport]
     H --> A[授权复核与 Assessment]
-    A --> G
-    G --> W
-    G --> DB
-    V --> X[ExecutionCheck 后续核对]
-    DB --> X
+    A -->|执行前裁决依据| G
+    V --> X[ExecutionCheck 核对完整历史与台账]
     H --> UI[工作台]
     A --> UI
     X --> UI
-    B -.运行跨度.-> O[可选 Telemetry]
 ```
 
 读写入口共享重建核心。Review 组合历史报告、历史判断和明确隔离的后续结果。CriticalGateway.enter 持有任务锁，按同一申请重新验证。ALLOW 才能生成不可变 Command，订单、付款、决策和证明在同一事务提交。重放只返回已配对回执。状态不合法返回冲突。
@@ -33,21 +38,27 @@ flowchart TD
 - [类型边](EVIDENCE_GRAPH.md) · [重建流程](TRACE_RECONSTRUCTION.md) · [血缘](PARAMETER_LINEAGE.md) · [历史接口](TRACE_REPORT.md)
 - [意图与网关](INTENT_VERIFICATION.md) · [信任模型](TRUST_MODEL.md) · [测试](../testing/TEST_STRATEGY.md)
 
+## DIST-42 · 采购首次确认
+
+[PurchaseConfirmation](../../backend/src/main/java/com/agenttrust/procurement/PurchaseConfirmation.java) 用 REQUIRED 划分事务。[SearchRound](../../backend/src/main/java/com/agenttrust/procurement/SearchRound.java) 通过签名计划和场景区分库存探测、新计划和重试。授权和首轮派工一起提交，下一轮派工与本轮结果一起提交。最后一轮在原事务调用 MANDATORY 网关。每次继续都重新核对独立日志、完整历史、派工、租约和授权。补充确认与排期仍沿用同步入口。
+
+[撤销和接管规则](../adr/0028-short-transactions.md) · [运行表](../database/DATABASE_DESIGN.md#v12) · [实测](../testing/TEST_STRATEGY.md#dist-42)
+
 ## 包结构
 
 后端按功能分包，同属一个模块化单体。核心（evidence、trace、gateway、runtime）不认识任何具体业务，业务规则通过 [ActionDomain](ACTION_DOMAIN.md) 接口接入，每个任务记录自己的领域。现有采购和会议排期两个实现。
 
 | 包 | 职责 | 主要类 |
 |---|---|---|
-| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
+| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, DispatchRepository, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
 | trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, HistoricalAssessment, CallHistory, TraceReconstructor, ParameterLineage, TraceReport |
 | gateway | 历史判断、执行网关、裁决落库、领域执行器接口与通用执行核对 | CriticalGateway, Executor, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
-| workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, DomainService |
+| workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, ConfirmationRecovery, DomainService |
 | domain | 领域插件接口与按任务选择 | ActionDomain, DomainRegistry |
 | runtime | 通用的受追踪并行调用：超时、异常、重试 | TracedInvocations |
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
-| procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, LedgerRepository |
+| procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, PurchaseConfirmation, SearchRound, LedgerRepository |
 | procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
 | scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
@@ -59,7 +70,7 @@ flowchart TD
 
 ## RECOVERY-21 确认恢复
 
-[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。普通确认会等待任务锁。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
+[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。采购首次确认遇有效租约时，普通同参请求在事务外短暂休眠并重新检查。排期仍等待任务锁。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
 
 ## PERF-22 重建成本
 

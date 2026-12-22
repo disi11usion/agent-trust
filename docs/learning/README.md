@@ -1,5 +1,7 @@
 # 从付款申请逆向读源码
 
+[28 · 采购确认的短事务、撤销与接管](28-short-transactions.md) 说明首次确认的新边界。第 15 至 17 篇保留早期长事务的实验结果。
+
 ## Phase 8 实验
 
 依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。可结合[演示指南](../DEMO_GUIDE.md)在工作台复验。
@@ -12,7 +14,7 @@
 
 |顺序|核心问题与源码入口|可复验的观察|
 |---|---|---|
-|1|[为何追溯](01-foundation.md)与[采集时序](../architecture/EVENT_MODEL.md)，ProcurementService.confirm → TracedInvocations.parallel|看 execution_events 中 ACCEPT 的参数，和 execution_event_dependencies 的授权与决策边对照|
+|1|[为何追溯](01-foundation.md)与[采集时序](../architecture/EVENT_MODEL.md)，ProcurementService.confirm → PurchaseConfirmation → TracedInvocations.invokeBatch|看 execution_events 中 ACCEPT 的参数，和 execution_event_dependencies 的授权与决策边对照|
 |2|[上下文](../architecture/TRACE_CONTEXT.md)与[遥测](12-opentelemetry-genai.md)，AgentTraceContext.from、Telemetry.tool|concurrentTasksKeepTheirOwnVirtualThreadContexts 和 ObservabilityIsolationTest 表明分支身份独立于 Span|
 |3|[采集与签名](02-evidence.md)及[签名过程](../architecture/CRYPTOGRAPHIC_EVIDENCE.md)，Evidence.digest、checkpoint、EvidenceVerifier.verify|CryptographyTest 验域与错键，篡改旁支时区分签名和内容摘要|
 |4|[多父图与反向 BFS](03-reconstruction.md)，GraphValidation.validate、EvidenceGraph.trace、TraceService.snapshot|TraceIntegrationTest 的遗漏与未取得报价，ReconstructionScaleTest 的边界与耗时|

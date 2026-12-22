@@ -30,6 +30,7 @@ final class ToolCoverage {
         if (terminal == null) return "UNKNOWN";
         if (terminal.eventType() == FAILURE)
             return switch (terminal.output().getOrDefault("error", "")) {
+                case "RESULT_UNKNOWN" -> "UNKNOWN";
                 case "TIMEOUT" -> "TIMEOUT";
                 case "INVALID_TOOL_RESULT" -> "INVALID_RESULT";
                 default -> "FAILED";

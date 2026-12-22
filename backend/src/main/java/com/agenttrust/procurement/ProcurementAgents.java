@@ -51,7 +51,7 @@ public final class ProcurementAgents {
         return writer.step(DECISION, start, Map.of("sources", args.get("required")), AGENT_GENERATED);
     }
 
-    private Evidence searchCall(Evidence plan, String merchant, String product) {
+    Evidence searchCall(Evidence plan, String merchant, String product) {
         return writer.acceptTool(
                 "SearchAgent-" + merchant,
                 "SEARCH",
@@ -72,6 +72,10 @@ public final class ProcurementAgents {
         var call = new TracedInvocations.Call<>(start, new Query(AgentTraceContext.from(start), "A", product));
         var trigger = calls.parallel(List.of(call), catalog, this::recordQuote).getFirst();
         if (!"NO_STOCK".equals(trigger.output().get("error"))) return trigger;
+        return replan(plan, trigger);
+    }
+
+    Evidence replan(Evidence plan, Evidence trigger) {
         return writer.step(
                 REPLAN,
                 plan,
@@ -102,7 +106,7 @@ public final class ProcurementAgents {
         });
     }
 
-    private Evidence recordQuote(Evidence start, Query query, Quote result) {
+    Evidence recordQuote(Evidence start, Query query, Quote result) {
         if (!query.equals(result.query()) || result.price() < 0)
             return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
         result.query().context().requireMatch(start);

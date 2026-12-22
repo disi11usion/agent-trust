@@ -10,20 +10,22 @@ sequenceDiagram
     participant B as 搜索线程 B
     participant C as 比价
     R->>W: 分别写入两组 DELEGATE / ACCEPT
-    par 显式传值
+    R->>R: 提交授权和派工，释放连接
+    par 事务外显式传值
       R->>A: 上下文 A
       A-->>R: 上下文 A 和报价
     and
       R->>B: 上下文 B
       B-->>R: 上下文 B 和报价
     end
+    R->>R: 重新加锁、验签、核对租约和派工
     R->>R: 检查返回上下文，按派发顺序收集
     R->>W: INGEST / RETURN
     R->>C: 多个返回事件
     C-->>W: DECISION 和选中来源
 ```
 
-Java 25 虚拟线程不共享 JDBC 事务。工作线程只做本地目录查找，主线程写证据，未使用 ThreadLocal 承载授权。RETRY 分配新 attemptId，RETRY_OF 指向失败。重启后可从已提交的 EXEC_REQ 恢复和验证，无法从进程中断的未提交搜索栈继续。
+Java 25 虚拟线程不共享 JDBC 事务。工作线程只做本地目录查找，主线程写证据，未使用 ThreadLocal 承载授权。RETRY 分配新 attemptId，RETRY_OF 指向失败。首次确认的 Batch 只能消费一次。进程中断后按已签场景和历史恢复，对悬空调用等待租约过期后记录 RESULT_UNKNOWN，再决定是否创建新尝试。
 
 traceId、spanId 和 parentSpanId 仍可为空，技术遥测关闭不影响取证。未来可通过 HTTP、MCP 或 A2A 传递自定义提示 `Intent-Chain: root=T001,head=sha256:...,version=1`。它不是 W3C 标准。接收端仍要从可信存储解析归属、加载版本并验签。
 

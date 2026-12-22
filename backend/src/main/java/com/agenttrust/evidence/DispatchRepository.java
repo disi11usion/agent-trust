@@ -1,0 +1,160 @@
+package com.agenttrust.evidence;
+
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.shared.Preconditions.require;
+
+import java.time.OffsetDateTime;
+import java.util.*;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Always lock the task first. The lease fences writers, never authorizes a tool. */
+@Repository
+public class DispatchRepository {
+    private final JdbcClient jdbc;
+
+    public DispatchRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public record Lease(UUID owner, boolean live) {}
+
+    public Lease lease(UUID task) {
+        return jdbc.sql("""
+                SELECT lease_owner AS owner,lease_expires_at>clock_timestamp() AS live
+                FROM confirmation_runs WHERE task_id=:task AND event_id IS NULL
+                AND lease_owner IS NOT NULL FOR UPDATE
+                """)
+                .param("task", task)
+                .query(Lease.class)
+                .optional()
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.CONFLICT));
+    }
+
+    public void acquire(UUID task, UUID owner) {
+        require(jdbc.sql("""
+                UPDATE confirmation_runs SET lease_owner=:owner,lease_expires_at=clock_timestamp()+interval '10 seconds'
+                WHERE task_id=:task AND event_id IS NULL
+                AND (lease_owner IS NULL OR lease_expires_at<=clock_timestamp())
+                """).param("task", task).param("owner", owner).update() == 1);
+    }
+
+    public void publish(UUID task, UUID owner, List<Evidence> starts, long timeoutMillis) {
+        require(!starts.isEmpty());
+        var deadline = jdbc.sql("""
+                UPDATE confirmation_runs SET lease_expires_at=clock_timestamp()
+                    + :millis * interval '1 millisecond' + interval '10 seconds'
+                WHERE task_id=:task AND lease_owner=:owner AND event_id IS NULL
+                RETURNING lease_expires_at - interval '10 seconds'
+                """)
+                .param("task", task)
+                .param("owner", owner)
+                .param("millis", timeoutMillis)
+                .query(OffsetDateTime.class)
+                .single();
+        for (var e : starts) {
+            require(jdbc.sql("""
+                    INSERT INTO tool_dispatches(task_id,attempt_id,start_event_id,authorization_version,
+                        agent_id,request_digest,deadline_at,status)
+                    VALUES (:task,:attempt,:start,:version,:agent,:digest,:deadline,'PENDING')
+                    """)
+                            .param("task", task)
+                            .param("attempt", e.attemptId())
+                            .param("start", e.id())
+                            .param("version", e.authorizationVersion())
+                            .param("agent", e.agentId())
+                            .param("digest", e.input().get("requestDigest"))
+                            .param("deadline", deadline)
+                            .update()
+                    == 1);
+        }
+    }
+
+    private record Row(
+            UUID attemptId,
+            UUID startEventId,
+            int authorizationVersion,
+            String agentId,
+            String requestDigest,
+            String status) {}
+
+    // Check both directions, including completed attempts from earlier rounds.
+    public List<Evidence> pending(UUID task, List<Evidence> events) {
+        var rows = new HashMap<UUID, Row>();
+        for (var row : jdbc.sql("""
+                SELECT attempt_id,start_event_id,authorization_version,agent_id,request_digest,status
+                FROM tool_dispatches WHERE task_id=:task FOR UPDATE
+                """).param("task", task).query(Row.class).list()) rows.put(row.attemptId(), row);
+        var terminals = new HashMap<UUID, String>();
+        var pending = new ArrayList<Evidence>();
+        for (var e : events)
+            if (e.action().equals("SEARCH") && (e.eventType() == RETURN || e.eventType() == FAILURE))
+                terminals.put(e.attemptId(), status(e));
+        for (var e : events) {
+            if (!"SEARCH".equals(e.action()) || e.eventType() != ACCEPT && e.eventType() != RETRY) continue;
+            var row = rows.remove(e.attemptId());
+            require(row != null
+                    && row.startEventId().equals(e.id())
+                    && row.agentId().equals(e.agentId())
+                    && row.authorizationVersion() == e.authorizationVersion()
+                    && row.requestDigest().equals(e.input().get("requestDigest"))
+                    && row.status().equals(terminals.getOrDefault(e.attemptId(), "PENDING")));
+            if (row.status().equals("PENDING")) pending.add(e);
+        }
+        require(rows.isEmpty() && !pending.isEmpty() && events.getLast() == pending.getLast());
+        return List.copyOf(pending);
+    }
+
+    private static String status(Evidence result) {
+        if (result.eventType() == RETURN) return "COMPLETED";
+        require(result.eventType() == FAILURE);
+        return "RESULT_UNKNOWN".equals(result.output().get("error")) ? "UNKNOWN" : "FAILED";
+    }
+
+    public void finish(Evidence start, Evidence result, EvidenceRecorder writer) {
+        require(start.attemptId().equals(result.attemptId()));
+        require(jdbc.sql("""
+                UPDATE tool_dispatches SET status=:status,finished_at=clock_timestamp()
+                WHERE task_id=:task AND attempt_id=:attempt AND start_event_id=:start AND status='PENDING'
+                """)
+                        .param("task", start.taskId())
+                        .param("attempt", start.attemptId())
+                        .param("start", start.id())
+                        .param("status", status(result))
+                        .update()
+                == 1);
+        if (result.eventType() == FAILURE && start.eventType() == ACCEPT) writer.failedDispatch(start);
+    }
+
+    public void release(UUID task, UUID owner) {
+        require(jdbc.sql("""
+                UPDATE confirmation_runs SET lease_owner=NULL, lease_expires_at=NULL
+                WHERE task_id=:task AND lease_owner=:owner AND event_id IS NULL
+                """).param("task", task).param("owner", owner).update() == 1);
+    }
+
+    public void cancel(UUID task, List<Evidence> events) {
+        var lease = lease(task);
+        var expected = pending(task, events);
+        require(jdbc.sql("""
+                UPDATE tool_dispatches SET status='CANCELLED',finished_at=clock_timestamp()
+                WHERE task_id=:task AND status='PENDING'
+                """).param("task", task).update() == expected.size());
+        release(task, lease.owner());
+    }
+
+    public void discard(AgentTraceContext context, String digest) {
+        require(jdbc.sql("""
+                UPDATE tool_dispatches SET discarded_digest=:digest,discarded_at=clock_timestamp(),discard_reason='REVOKED'
+                WHERE task_id=:task AND attempt_id=:attempt AND start_event_id=:start
+                AND status='CANCELLED' AND discarded_at IS NULL
+                """)
+                        .param("task", context.taskId())
+                        .param("attempt", context.attemptId())
+                        .param("start", context.currentEventId())
+                        .param("digest", digest)
+                        .update()
+                == 1);
+    }
+}
