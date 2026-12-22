@@ -8,6 +8,7 @@ final class RoleContract {
 
     static String error(RoleWire ticket, Map<String, String> content) {
         return switch (ticket.action()) {
+            case "BOOK_MEETING" -> content.equals(ticket.parameters().getFirst()) ? null : "INVALID_BOOKING_PROPOSAL";
             case "SCHEDULE" ->
                 content.equals(Map.of("error", "NO_COMMON_SLOT"))
                         ? "NO_COMMON_SLOT"
@@ -45,7 +46,7 @@ final class RoleContract {
             case "SCHEDULE" ->
                 event.eventType() == Evidence.Kind.DECISION
                         && content.get("start").equals(event.output().get("start"));
-            case "CREATE_ORDER", "PAY" ->
+            case "CREATE_ORDER", "PAY", "BOOK_MEETING" ->
                 event.eventType() == Evidence.Kind.EXEC_REQ && event.output().equals(content);
             case "PLAN" ->
                 event.eventType() == Evidence.Kind.DECISION && event.output().equals(content);

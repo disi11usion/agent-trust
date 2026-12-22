@@ -75,8 +75,9 @@ record MeetingRound(
             var terminal = roles.receive(
                     writer, agents, events, starts.getFirst(), arrived.remote().getFirst());
             if (terminal.eventType() == FAILURE) return new Done(workflow.failed(task, terminal));
-            var request = agents.propose(terminal);
-            return new Done(gateway.enter(task, request.id(), req.scenario().name()));
+            if (terminal.eventType() == RETURN) return roles.book(req, writer, terminal);
+            require(terminal.eventType() == EXEC_REQ);
+            return new Done(gateway.enter(task, terminal.id(), req.scenario().name()));
         }
         var results = new ArrayList<Evidence>();
         require(arrived == null || starts.size() == arrived.lookups().size());

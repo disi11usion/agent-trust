@@ -31,6 +31,18 @@ record MeetingRoles(RoleCalls calls, DispatchRepository dispatches) {
         return new RemoteWork(List.of(calls.issue(req.owner(), start, values)));
     }
 
+    RemoteWork book(Request req, EvidenceRecorder writer, Evidence scheduled) {
+        var args = new HashMap<>(scheduled.output());
+        args.put("sourceId", scheduled.id().toString());
+        var values = List.of(scheduled.output());
+        var start = writer.accept(
+                "BookingAgent",
+                "BOOK_MEETING",
+                scheduled,
+                RoleCalls.arguments(args, values, req.scenario().name()));
+        return new RemoteWork(List.of(calls.issue(req.owner(), start, values)));
+    }
+
     Evidence receive(
             EvidenceRecorder writer,
             SchedulingAgents agents,
@@ -42,6 +54,21 @@ record MeetingRoles(RoleCalls calls, DispatchRepository dispatches) {
         if (result.error() != null && !"NO_COMMON_SLOT".equals(result.error())) {
             terminal = writer.step(
                     FAILURE, start, result.proof(), Map.of("error", result.error()), Evidence.Source.TRUSTED_PLATFORM);
+        } else if ("BOOK_MEETING".equals(start.action())) {
+            var source = events.stream()
+                    .filter(e -> e.id().toString().equals(start.input().get("sourceId")))
+                    .findFirst()
+                    .orElseThrow();
+            require(source.eventType() == RETURN
+                    && source.action().equals("SCHEDULE")
+                    && source.output().equals(result.content()));
+            terminal = writer.step(
+                    EXEC_REQ,
+                    start,
+                    result.proof(),
+                    result.content(),
+                    Evidence.Source.AGENT_GENERATED,
+                    new EvidenceRecorder.Ref(Evidence.Relation.DATA, source));
         } else {
             var ids = List.of(start.input().get("lookupIds").split(","));
             var used = events.stream()

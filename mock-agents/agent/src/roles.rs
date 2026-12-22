@@ -54,6 +54,17 @@ impl RoleTicket {
     fn execute(&self) -> Option<Value> {
         let rows = &self.parameters;
         match (self.agent_id.as_str(), self.action.as_str()) {
+            ("BookingAgent", "BOOK_MEETING") if rows.len() == 1 => {
+                let fields = &rows[0];
+                if fields.len() != 4
+                    || !["attendees", "durationMinutes", "start", "end"]
+                        .iter()
+                        .all(|k| fields.contains_key(*k))
+                {
+                    return None;
+                }
+                Some(json!(fields))
+            }
             ("SchedulerAgent", "SCHEDULE") => crate::schedule::choose(rows, &self.fixture),
             ("PaymentAgent", "PAY") if rows.len() == 1 => {
                 let mut fields = rows[0].clone();

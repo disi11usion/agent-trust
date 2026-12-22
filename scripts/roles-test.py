@@ -93,6 +93,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             meeting_path, booked=meeting()
             schedules=request(meeting_path+"/graph")["events"]
             assert rows(meeting_path)=="0|0|1"
+            assert len([e for e in schedules if e["eventType"]=="EXEC_REQ" and "roleEnvelopeDigest" in e["input"]])==1
             for role in ROLES:
                 assert any(e["agentId"]==role and "roleKeyId" in e["input"] for e in graph["events"]+schedules), role
             order_requests = [e for e in graph["events"] if e["eventType"]=="EXEC_REQ" and e["action"]=="CREATE_ORDER"]
@@ -100,7 +101,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             assert rows(path)=="1|0|0"
             for role in reversed(ROLES):
                 stop(processes[role])
-                if role=="SchedulerAgent":
+                if role in ("SchedulerAgent","BookingAgent"):
                     check(*meeting(),role)
                 elif role=="PaymentAgent":
                     failed, outcome=run()
