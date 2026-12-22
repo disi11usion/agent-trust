@@ -1,5 +1,18 @@
 # 可信采集与重建任务
 
+## DIST-47 至 DIST-52 · Podman 6.2.1
+
+|任务|本地实现与验证|
+|---|---|
+|DIST-47|客户端与引擎版本检查，UID/GID 999 新卷，Rootless 运行时。AWS 仅完成基础环境验证|
+|DIST-48|共用 stack.py 和五份模板，隔离测试和部署身份，实测 14 Pod、17 网络|
+|DIST-49|Cloudflare 代理、Nginx 源站 TLS、回环 Caddy。实测内部代理，公网需发布后确认|
+|DIST-50|加密备份与断网恢复，校验数据库、身份配置和商户日志|
+|DIST-51|CI 使用固定摘要 Podman，恢复 deployment push，产物携带控制文件摘要|
+|DIST-52|用户单元、定时拉取和备份、失败隔离。真实演练重建 13 个应用 Pod，保留数据库|
+
+见 [ADR 0036](docs/adr/0036-podman-release.md)、[自动部署](docs/deployment/PULL.md)与[实测记录](docs/testing/TEST_STRATEGY.md)。以下为历次阶段记录。
+
 ## CI 并行验收
 
 [工作流](.github/workflows/ci.yml)拆为 5 个并行检查和 1 个汇总及部署演练任务，保留原检查名称和触发范围。[本地验证](docs/testing/TEST_STRATEGY.md#ci-并行验收)通过，远端耗时待实测。

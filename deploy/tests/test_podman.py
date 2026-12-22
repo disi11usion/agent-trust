@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import local as stack
+import stack
 from rehearsal import runtime as engine
 
 
@@ -20,7 +20,7 @@ class PodmanTest(unittest.TestCase):
                              DEMO_PASSWORD="b"*64)
 
     def test_native_templates_preserve_pins_and_scope(self):
-        pinned = set(re.findall(r"@sha256:[a-f0-9]{64}", (engine.BASE / "host/compose.yaml").read_text()))
+        pinned = {'@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0', '@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6', '@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2', '@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89'}
         observed = set()
         self.assertEqual(len(engine.SERVICES), 14)
         for service in engine.SERVICES:
@@ -86,3 +86,47 @@ class PodmanTest(unittest.TestCase):
         with patch.object(stack, "owned", side_effect=[["foreign"], [], [], [], []]), patch.object(stack, "run") as cli:
             stack.down()
             cli.assert_not_called()
+
+
+    def test_native_volume_owner(self):
+        with patch("stack.output", return_value=""), patch("stack.run") as run, patch("stack.launch"):
+            stack.up()
+            run.assert_any_call("volume", "create", "--uid", "999", "--gid", "999", "--label", engine.OWNER, engine.VOLUME)
+
+    def test_demo_scope(self):
+        config = dict(self.settings, DEMO_HOST=engine.DOMAIN, DEMO_ORIGIN="https://" + engine.DOMAIN,
+                      DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys", DEMO_DATABASE="agent_trust_demo")
+        del config["DEMO_HTTPS"]
+        with patch("stack.DEMO", True), patch("stack.LABEL", "io.agenttrust.demo"):
+            for service in engine.SERVICES:
+                spec = stack.manifest(service, config)
+                self.assertNotIn("private/rehearsal", spec)
+                self.assertNotIn("agent_trust_test", spec)
+                self.assertIn("io.agenttrust.demo:", spec)
+            self.assertIn("agent_trust_demo", stack.manifest("postgres", config))
+
+            edge = stack.manifest("edge", config)
+            self.assertNotIn("8443", edge)
+            self.assertIn('hostIP: "127.0.0.1", hostPort: 8088', edge)
+            self.assertIn("Caddyfile.origin", edge)
+            self.assertIn("https://" + engine.DOMAIN, stack.manifest("api", config))
+
+    def test_origin_boundary(self):
+        config = (engine.BASE / "host/Caddyfile.origin").read_text()
+        for rule in ("auto_https off", "http://" + engine.DOMAIN, "respond @missing 403",
+                     "header_up X-Demo-Client {http.request.header.CF-Connecting-IP}",
+                     "private, no-store", "respond 404", "max_size 32768"):
+            self.assertIn(rule, config)
+
+    def test_origin_only_trusts_proxy_and_never_forwards_a_client_override(self):
+        config = (engine.BASE / "host/agent-trust.conf").read_text()
+        self.assertEqual(config.count("if ($agenttrust_proxy = 0) { return 444; }"), 2)
+        self.assertIn('proxy_set_header X-Demo-Client "";', config)
+        self.assertIn('proxy_pass http://127.0.0.1:8088;', config)
+        self.assertIn('ssl_reject_handshake on;', config)
+
+    def test_version_mismatch_fails_closed(self):
+        with patch("sys.platform", "linux"), patch.dict(os.environ, {}, clear=True), \
+                patch.object(engine, "output", side_effect=["podman version 6.2.1", "4.9.3"]):
+            with self.assertRaisesRegex(RuntimeError, "6.2.1"):
+                engine.configure()

@@ -3,7 +3,7 @@ kind: Pod
 metadata:
   name: ${POD}
   labels:
-    io.agenttrust.rehearsal: "${OWNER}"
+    ${LABEL}: "${OWNER}"
 spec:
   restartPolicy: Always
   terminationGracePeriodSeconds: 45
@@ -26,8 +26,8 @@ spec:
         - {name: SPRING_PROFILES_ACTIVE, value: "demo"}
         - {name: SERVER_ADDRESS, value: "api-inlet"}
         - {name: AGENT_TRUST_DB_PASSWORD, value: "${DEMO_PASSWORD}"}
-        - {name: DEMO_DATABASE, value: "agent_trust_test"}
-        - {name: DEMO_ORIGIN, value: "https://localhost:8443"}
+        - {name: DEMO_DATABASE, value: "${DEMO_DATABASE}"}
+        - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
         - {name: AGENTTRUST_CONTAINER_NETWORK, value: "true"}
         - {name: AGENTTRUST_SEARCH_MODE, value: "remote"}
         - {name: AGENTTRUST_SEARCH_KEYS, value: "/pins"}
@@ -47,8 +47,8 @@ spec:
     - name: jar
       hostPath: {path: "${ROOT}/release/app.jar"}
     - name: keys
-      hostPath: {path: "${ROOT}/private/rehearsal/keys"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/keys"}
     - name: pins
-      hostPath: {path: "${ROOT}/private/rehearsal/pins"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/pins"}
     - name: reader
-      hostPath: {path: "${ROOT}/private/rehearsal/reader"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/reader"}

@@ -1,29 +1,19 @@
 #!/usr/bin/env bash
-# Run on the existing domain host. Read the scoped token only from a terminal.
+# No sudo, no token replacement and no automatic timer activation.
 set -euo pipefail
 umask 077
-[[ "$PWD" == /home/ubuntu/agent-trust && "$(id -un)" == ubuntu && -t 0 ]]
-test -s private/demo/runtime.env && test -s release/app.jar || exit 1
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'
-sudo -n docker compose version
-mkdir -p -m 700 private/pull
-read -rsp 'Read-only GitHub token for agent-trust: ' token
-echo
-[[ -n "$token" ]]
-printf '%s\n' "$token" > private/pull-install/token
-unset token
-chmod 600 private/pull-install/token
-if systemctl is-active --quiet agent-trust-pull.timer; then
-  sudo -n systemctl stop agent-trust-pull.timer
-fi
-exec 9>private/pull/lock
-flock -n 9 || { echo 'Wait for the running deployment to finish.' >&2; exit 1; }
-for file in github_release.py payload.py update.py recipient.crt token; do
-  mv "private/pull-install/$file" private/pull/
-done
-sudo -n install -m 644 private/pull-install/agent-trust-pull.{service,timer} /etc/systemd/system/
-sudo -n systemctl daemon-reload
-flock -u 9
-python3 -B private/pull/update.py --check
-sudo -n systemctl enable --now agent-trust-pull.timer
-sudo -n systemctl list-timers agent-trust-pull.timer
+[[ "$PWD" == "$HOME/agent-trust" && "$(id -un)" == ubuntu ]]
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+test "$(podman --version)" = "podman version 6.2.1"
+test "$(loginctl show-user ubuntu -p Linger --value)" = yes
+test -s private/pull/token
+openssl x509 -in private/pull/recipient.crt -noout -checkend 86400
+install -m 644 control/host/init-db.sh .
+install -m 700 control/host/prepare.sh .
+if [[ ! -e private/demo ]]; then sh prepare.sh demo; fi
+mkdir -p "$HOME/.config/systemd/user"
+install -m 644 control/pull/agent-trust*.* "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+python3 -B control/manage.py bootstrap
+systemctl --user enable --now agent-trust.service
+python3 -B control/manage.py status

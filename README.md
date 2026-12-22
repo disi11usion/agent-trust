@@ -60,7 +60,7 @@ flowchart LR
 
 ## 单机多容器演练
 
-准备 rootless Podman、JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。
+本地、CI 和生产统一使用 Rootless Podman 6.2.1。准备 JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。
 
 从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
 

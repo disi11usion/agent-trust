@@ -13,3 +13,9 @@
 ### 为什么部署演练要重新打包
 
 [CI 工作流](../../.github/workflows/ci.yml)中，每个任务使用独立的运行器。即使 verify 等到了 backend 成功，也拿不到它的 target 目录。这里选择在各自的运行器上重新打包，代价是重复编译。排查时先看 backend 的完整 Maven 验证，再看 verify 的演示包构建和容器日志。只有前者执行后端全量测试。
+
+## DIST-47 至 DIST-52 · 为什么三个地方都要查版本
+
+运行 podman version，分别观察客户端和虚拟机内的服务端。再核对 podman info 的 OCI runtime、网络、cgroup 与存储。相同 Podman 版本也可能因 crun 编译选项而无法限内存。用一次性容器读取 memory.max 后检查命令退出码。只有输出却未退出仍属失败。
+
+对照 [控制清单](../../deploy/pull/payload.py) 与[更新流程](../../deploy/pull/update.py)。修改临时样本中的控制文件会在停写前拒绝升级。再在隔离测试中改变迁移文件，比较 failed 和 pending 的区别。前者拒绝特定版本，后者阻止所有后续切换。发布路径见 [ADR 0036](../adr/0036-podman-release.md)。

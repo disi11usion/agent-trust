@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 import update
 from update import health, restart
-from payload import BINARIES, CONTROL, REQUIRED, unpack
+from payload import BINARIES, REQUIRED, unpack, manifest
 
 SHA = "a" * 40
 
@@ -36,6 +36,8 @@ def bundle(extra=None, missing=None, binary=None, **options):
     with tarfile.open(path, "w:gz") as archive:
         for name in sorted(REQUIRED | {"release/workbench/assets/app.js"}):
             content = jar("new", **options) if name == "release/app.jar" else b"static"
+            if name == "manifest.json":
+                content = manifest(Path.cwd())
             if name == missing:
                 continue
             if name in BINARIES:
@@ -58,13 +60,17 @@ class UpdateTest(unittest.TestCase):
         update.ACTIVE.mkdir()
         self.active = update.ACTIVE / "app.jar"
         self.active.write_bytes(jar("old"))
-        for name in CONTROL:
+        for name in ("stack.py", "snapshot.py", "manage.py", "rehearsal/runtime.py"):
+            Path(name).parent.mkdir(exist_ok=True)
             Path(name).write_bytes(b"static")
+        root = patch.object(update.engine, "BASE", Path.cwd())
+        root.start()
+        self.addCleanup(root.stop)
         self.api = Mock()
         self.api.head.return_value = SHA
         self.api.candidate.return_value = {"id": 9}
         self.api.download.return_value = bundle()
-        for name in ("health", "restart", "backup"):
+        for name in ("health", "restart", "backup", "resume"):
             swap = patch.object(update, name)
             swap.start()
             self.addCleanup(swap.stop)
@@ -78,20 +84,11 @@ class UpdateTest(unittest.TestCase):
         update.restart.assert_not_called()
 
     def test_restart_only_application_containers(self):
-        with patch("subprocess.run") as run:
+        with patch("stack.remove") as remove, patch("stack.launch") as launch:
             restart()
-        calls = [item.args[0] for item in run.call_args_list]
-        self.assertEqual(len(calls), 5)
-        self.assertEqual(calls[0][-3:], ["stop", "edge", "api"])
-        self.assertEqual(calls[1][-len(update.WORKERS):], update.WORKERS)
-        self.assertEqual(calls[2][-1], "merchant")
-        self.assertEqual(calls[3][-10:], update.WORKERS[1:])
-        self.assertTrue(all("postgres" not in cmd for cmd in calls))
-        command = run.call_args.args[0]
-        self.assertEqual(command[-2:], ["api", "edge"])
-        self.assertIn("--no-deps", command)
-        self.assertIn("--wait", command)
-        self.assertNotIn("postgres", command)
+            for action in (remove, launch):
+                action.assert_called_once_with(update.engine.SERVICES[1:])
+                self.assertNotIn("postgres", action.call_args.args[0])
         update.health.assert_called_once()
 
     def test_refuse_missing_or_wrong_runtime(self):
@@ -102,13 +99,13 @@ class UpdateTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
                 unpack(bundle(binary=blob), Path(tmp), Path.cwd())
 
-    def test_local_https_requires_domain_and_empty_session(self):
+    def test_local_origin_requires_domain_and_empty_session(self):
         with patch("subprocess.check_output", side_effect=[b"AgentTrust", b"[{}]"]) as get:
-            with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+            with self.assertRaisesRegex(RuntimeError, "Origin"):
                 health()
         command = get.call_args.args[0]
-        self.assertIn(update.HOST + ":443:127.0.0.1", command)
-        self.assertEqual(command[-1], "https://" + update.HOST + "/api/tasks")
+        self.assertIn("Host: " + update.HOST, command)
+        self.assertEqual(command[-1], "http://127.0.0.1:8088/api/tasks")
 
     def test_rejected_replacement_artifact(self):
         self.api.candidate.side_effect = [{"id": 9}, {"id": 10}]
@@ -130,7 +127,8 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual((update.PREVIOUS / "app.jar").read_bytes(), before)
         self.assertNotEqual(self.active.read_bytes(), before)
         self.assertEqual(update.CURRENT.read_text().strip(), SHA)
-        self.assertEqual(Path("backup.sh").read_bytes(), b"static")
+        update.resume.assert_not_called()
+        self.assertEqual(Path("snapshot.py").read_bytes(), b"static")
         for name in BINARIES:
             self.assertEqual(Path(name).stat().st_mode & 0o777, 0o755)
         update.poll(self.api)
@@ -143,6 +141,7 @@ class UpdateTest(unittest.TestCase):
         update.poll(self.api)
         update.restart.assert_not_called()
         self.assertFalse(update.CURRENT.exists())
+        update.resume.assert_called_once()
 
     def test_no_release_or_check_only(self):
         self.api.candidate.side_effect = [None, {"id": 9}]
@@ -176,6 +175,7 @@ class UpdateTest(unittest.TestCase):
         update.restart.side_effect = RuntimeError("unhealthy")
         with self.assertRaisesRegex(RuntimeError, "Migration"):
             update.poll(self.api)
+        update.resume.assert_not_called()
         self.assertTrue((update.PREVIOUS / "app.jar").is_file())
         with self.assertRaisesRegex(RuntimeError, "Interrupted"):
             update.poll(self.api)
@@ -185,7 +185,7 @@ class UpdateTest(unittest.TestCase):
         bundle(changed=True)
         with self.assertRaisesRegex(ValueError, "Flyway"):
             update.poll(self.api)
-        Path("compose.yaml").write_text("different")
+        Path("stack.py").write_text("different")
         with self.assertRaisesRegex(ValueError, "infrastructure"):
             update.poll(self.api)
         update.backup.assert_not_called()
@@ -198,3 +198,24 @@ class UpdateTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
                 unpack(bundle(extra), Path(tmp), Path.cwd())
         self.assertFalse(Path("outside").exists())
+
+    def test_bootstrap_rechecks_head_and_refuses_overwrite(self):
+        import manage
+        import shutil
+        shutil.rmtree(update.ACTIVE)
+        self.api.head.side_effect = [SHA, "c" * 40]
+        with self.assertRaisesRegex(RuntimeError, "Superseded"):
+            manage.provision(update, self.api)
+        self.assertFalse(update.ACTIVE.exists())
+        self.api.head.side_effect = None
+        manage.provision(update, self.api)
+        self.assertTrue((update.ACTIVE / "app.jar").is_file())
+        self.assertEqual((update.STATE / "initial").read_text().strip(), SHA)
+        with self.assertRaisesRegex(RuntimeError, "replace"):
+            manage.provision(update, self.api)
+
+    def test_failed_snapshot_never_publishes_partial_files(self):
+        from snapshot import publish
+        with patch("snapshot.snapshot", side_effect=RuntimeError("dump failed")), self.assertRaises(RuntimeError):
+            publish(update.STATE, "test", update.CERT)
+        self.assertEqual(list((update.STATE / "backups").iterdir()), [])

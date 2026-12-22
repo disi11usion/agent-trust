@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import build
 import update
-from pull.payload import CONTROL, REQUIRED, SCRIPTS
+from pull.payload import CONTROL, REQUIRED, manifest
 
 
 class PackagingTest(unittest.TestCase):
@@ -17,7 +17,7 @@ class PackagingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             for name in REQUIRED | {"release/workbench/assets/app.js", "private/reader", "release/private.key"}:
-                if name in CONTROL | SCRIPTS:
+                if name in CONTROL:
                     continue
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,8 +31,8 @@ class PackagingTest(unittest.TestCase):
                 build.bundle()
                 with tarfile.open(build.BUNDLES / "agent-trust-demo.tar.gz") as runtime:
                     self.assertCountEqual(runtime.getnames(), REQUIRED | {"release/workbench/assets/app.js"})
-                    for name in CONTROL | SCRIPTS:
-                        self.assertEqual(runtime.extractfile(name).read(), (build.HOST_FILES / name).read_bytes())
+                    for name in CONTROL:
+                        self.assertEqual(runtime.extractfile(name).read(), manifest(build.HOST_FILES.parent))
                 with zipfile.ZipFile(build.BUNDLES / "agent-trust-site.zip") as static:
                     self.assertNotIn("private.key", static.namelist())
                     self.assertIn("index.html", static.namelist())
@@ -49,12 +49,6 @@ class PreflightTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp.name)
-        demo = Path("private/demo")
-        demo.mkdir(parents=True)
-        (demo / "runtime.env").write_text(
-            f"DEMO_HOST={update.HOST}\nDEMO_PRIVATE=./private/demo\nDEMO_ORIGIN=https://{update.HOST}\n"
-            "DEMO_DATABASE=agent_trust_demo\nDEMO_CADDYFILE=private/demo/Caddyfile.domain\n")
-        (demo / "Caddyfile.domain").touch()
         Path("release").mkdir()
         for name in ("verify_elf", "subprocess.run"):
             mock = patch("update." + name)
@@ -62,21 +56,19 @@ class PreflightTest(unittest.TestCase):
             self.addCleanup(mock.stop)
 
     def probe(self, count=14, healthy=True, mib=32, names=None):
-        ids = [str(i) for i in range(count)]
-        statuses = ["healthy"] * (count - 1) + ["healthy" if healthy else "unhealthy"]
-        services = names or [*update.WORKERS, "postgres", "api", "edge"]
-
-        def output(command, **kwargs):
-            if "ps" in command:
-                return "\n".join(ids)
-            if "inspect" in command:
-                self.assertIn("com.docker.compose.service", command[command.index("-f") + 1])
-                return "\n".join(f"{name} {state}" for name, state in zip(services, statuses))
+        import json
+        from unittest.mock import Mock
+        engine = update.engine
+        pods = [engine.pod(s) if s in engine.SERVICES else s for s in (names or engine.SERVICES)][:count]
+        def output(*args):
+            if args[0] == "stats":
+                return "\n".join(json.dumps(dict(ContainerID=s, MemUsage=1024)) for s in engine.SERVICES)
             return str(mib * 1024**2)
-
-        with patch("subprocess.check_output", side_effect=output) as execute:
+        with patch.multiple(engine, DEMO=True, settings=Mock(), owned=lambda kind: pods if kind == "pod" else [engine.PROJECT + "_" + n for n in update.stack.LINKS],
+                            output=output, container=str, infra=str,
+                            wait=Mock(side_effect=None if healthy else RuntimeError("unhealthy"))):
             update.preflight()
-            self.assertEqual(execute.call_count, count + 2)
+            engine.wait.assert_called_once_with(*engine.SERVICES)
 
     def test_preflight_reads_every_service(self):
         self.probe()

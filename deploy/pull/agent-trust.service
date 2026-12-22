@@ -1,0 +1,15 @@
+[Unit]
+Description=AgentTrust start
+[Service]
+Type=oneshot
+WorkingDirectory=%h/agent-trust
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+UMask=0077
+TimeoutStartSec=25min
+ExecStart=/usr/bin/python3 -B control/manage.py start
+RemainAfterExit=yes
+TimeoutStopSec=30min
+ExecStop=/usr/bin/python3 -B control/manage.py stop
+
+[Install]
+WantedBy=default.target

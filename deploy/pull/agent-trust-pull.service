@@ -1,13 +1,11 @@
 [Unit]
-Description=Pull verified AgentTrust deployment
-Wants=network-online.target
-After=network-online.target docker.service
-Requires=docker.service
-
+Description=AgentTrust pull
+After=agent-trust.service
+Requisite=agent-trust.service
 [Service]
 Type=oneshot
-User=ubuntu
-WorkingDirectory=/home/ubuntu/agent-trust
-ExecStart=/usr/bin/python3 -B private/pull/update.py
+WorkingDirectory=%h/agent-trust
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 UMask=0077
 TimeoutStartSec=25min
+ExecStart=/usr/bin/python3 -B control/manage.py pull

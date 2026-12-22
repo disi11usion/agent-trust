@@ -3,6 +3,8 @@ name: AgentTrust CI
 on:
   pull_request:
     branches: [deployment,main]
+  push:
+    branches: [deployment]
   workflow_dispatch:
 
 permissions:
@@ -69,6 +71,9 @@ jobs:
           java-version: '25'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - &podman
+        name: Install verified Podman 6.2.1
+        run: bash deploy/tests/install-ci.sh
       - &postgres
         name: Start isolated PostgreSQL 19 and create the application role
         shell: bash
@@ -78,12 +83,14 @@ jobs:
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$AGENT_TRUST_DB_PASSWORD"
           echo "AGENT_TRUST_DB_PASSWORD=$AGENT_TRUST_DB_PASSWORD" >> "$GITHUB_ENV"
-          docker run --detach --name agent-trust-ci --env POSTGRES_PASSWORD \
+          volume=$(podman volume create --uid 999 --gid 999)
+          echo "$volume" > "$RUNNER_TEMP/agent-trust-ci.volume"
+          podman run --detach --name agent-trust-ci --env POSTGRES_PASSWORD \
             --user 999:999 --read-only --memory 768m --tmpfs /tmp:mode=1777 \
-            --tmpfs /var/run/postgresql:uid=999,gid=999 --cidfile "$RUNNER_TEMP/agent-trust-ci.cid" \
-            --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
-          timeout 90 bash -c 'until docker exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
-          docker exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
+            --volume "$volume:/var/lib/postgresql" --cidfile "$RUNNER_TEMP/agent-trust-ci.cid" \
+            --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+          timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
+          podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
       - name: Verify migrations, signed evidence and payment concurrency
         working-directory: backend
         run: ./mvnw --batch-mode --no-transfer-progress verify
@@ -92,7 +99,10 @@ jobs:
         if: always()
         run: |
           if [ -s "$RUNNER_TEMP/agent-trust-ci.cid" ]; then
-            docker rm -fv "$(cat "$RUNNER_TEMP/agent-trust-ci.cid")"
+            podman rm -f "$(cat "$RUNNER_TEMP/agent-trust-ci.cid")"
+          fi
+          if [ -s "$RUNNER_TEMP/agent-trust-ci.volume" ]; then
+            podman volume rm --ignore "$(cat "$RUNNER_TEMP/agent-trust-ci.volume")"
           fi
 
   integration:
@@ -114,6 +124,7 @@ jobs:
       - name: Build native agent and merchant fixtures
         working-directory: mock-agents
         run: cargo build --release --locked
+      - *podman
       - *postgres
       - name: Verify signed history and public-key-only reconstruction across four JVMs
         run: python3 scripts/restart-test.py
@@ -149,6 +160,7 @@ jobs:
       - *bun
       - *install
       - *package
+      - *podman
       - *postgres
       - name: Run desktop, touch and keyboard journeys
         working-directory: frontend
@@ -176,14 +188,7 @@ jobs:
       - *package
       - name: Verify deployment selection, Podman isolation and recovery
         run: PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
-      - name: Check the native Podman rehearsal
-        run: |
-          if ! command -v podman >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y podman uidmap netavark aardvark-dns
-          fi
-          podman --version
-          podman info --format '{{.Host.Security.Rootless}} {{.Host.NetworkBackend}}'
+      - *podman
       - name: Rehearse the local HTTPS stack without publishing
         id: rehearsal
         run: |

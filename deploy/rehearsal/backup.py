@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from snapshot import pipe, snapshot
 from .probes import connect, sql
 from .runtime import HOST, SERVICES, container, output, start, stop, wait
 
@@ -17,27 +18,11 @@ psql -XAt -h /tmp -d agent_trust_test -c "$1"
 """
 
 
-def pipe(source, destination):
-    # Never put a plaintext dump on disk. Check both ends even if the consumer saw a valid EOF.
-    with subprocess.Popen(source, stdout=subprocess.PIPE) as producer:
-        try:
-            result = subprocess.check_output(destination, stdin=producer.stdout)
-        finally:
-            producer.stdout.close()
-        if producer.wait():
-            raise subprocess.CalledProcessError(producer.returncode, source)
-        return result.strip()
-
-
 def verify(tmp):
     cert, key = tmp / "cert", tmp / "key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "1",
                     "-subj", "/CN=LocalRehearsal", "-keyout", key, "-out", cert],
                    stderr=subprocess.PIPE, check=True)
-
-    def encrypt(part, command):
-        pipe(command, ["openssl", "cms", "-encrypt", "-binary", "-aes-256-gcm",
-                       "-outform", "DER", "-out", tmp / (part + ".cms"), cert])
 
     def decrypt(part, command):
         return pipe(["openssl", "cms", "-decrypt", "-binary", "-inform", "DER",
@@ -51,10 +36,8 @@ def verify(tmp):
         expected = sql(QUERY)
         events, signed = map(int, expected.split("|"))
         assert events == signed and events > 0
-        encrypt("database", ["podman", "exec", db, "pg_dump", "-U", "demo_app",
-                             "-d", "agent_trust_test", "-Fc", "--no-owner", "--no-acl"])
-        for part, paths in (("signing", ["keys", "roles", "pins", "reader"]), ("merchant", ["journal"])):
-            encrypt(part, ["tar", "-C", DATA, "-cf", "-", *paths])
+        snapshot(DATA, "agent_trust_test", db, cert, tmp)
+        for part, paths in (("signing", ["keys", "roles", "pins", "reader", "runtime.env"]), ("merchant", ["journal"])):
             decrypt(part, ["tar", "-xf", "-", "-C", tmp])
             for path in paths:
                 subprocess.run(["diff", "-qr", tmp / path, DATA / path], check=True)

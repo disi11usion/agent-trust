@@ -43,7 +43,9 @@ class SearchLoadTest {
         var control = service.submit(user, PURCHASE).task().id();
         var payment = service.confirm(control, user, 1, STANDARD).paymentRequestId();
         var start = new CyclicBarrier(33);
-        var waiting = new CountDownLatch(10);
+        // Hold every mock outside the DB transaction until all callers have reached it.
+        var waiting = new CountDownLatch(32);
+        var release = new CountDownLatch(1);
         var active = new java.util.concurrent.atomic.AtomicInteger();
         var peak = new java.util.concurrent.atomic.AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -58,7 +60,7 @@ class SearchLoadTest {
                             peak.accumulateAndGet(active.incrementAndGet(), Math::max);
                             waiting.countDown();
                             try {
-                                MILLISECONDS.sleep(500);
+                                assertThat(release.await(10, SECONDS)).isTrue();
                             } catch (InterruptedException e) {
                                 throw new AssertionError(e);
                             } finally {
@@ -85,6 +87,12 @@ class SearchLoadTest {
                 workflow.revoke(control, user, 1);
                 return elapsed(t);
             });
+            try {
+                read.get(3, SECONDS);
+                revoke.get(3, SECONDS);
+            } finally {
+                release.countDown();
+            }
             var times = new ArrayList<Double>();
             for (var job : jobs) times.add(job.get(12, SECONDS));
             double total = elapsed(begin);

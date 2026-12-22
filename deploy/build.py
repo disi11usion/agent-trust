@@ -1,6 +1,7 @@
 """Build Linux binaries and package the workbench and static site without publishing."""
 import argparse
 import hashlib
+import io
 import os
 from pathlib import Path
 import platform
@@ -12,7 +13,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from pull.payload import BINARIES, CONTROL, SCRIPTS
+from pull.payload import BINARIES, manifest
 
 BASE = Path(__file__).resolve().parent
 HOST_FILES = BASE / "host"
@@ -100,10 +101,11 @@ def bundle():
     BUNDLES.mkdir(exist_ok=True)
     runtime = BUNDLES / "agent-trust-demo.tar.gz"
     static = BUNDLES / "agent-trust-site.zip"
-    # The updater requires the original flat host filenames and release/ paths.
     with tarfile.open(runtime, "w:gz") as archive:
-        for name in sorted(CONTROL | SCRIPTS):
-            archive.add(verified(HOST_FILES / name), arcname=name, recursive=False)
+        data = manifest(HOST_FILES.parent)
+        header = tarfile.TarInfo("manifest.json")
+        header.size = len(data)
+        archive.addfile(header, io.BytesIO(data))
         for name in sorted(BINARIES | {"release/app.jar"}):
             archive.add(verified(BASE / name), arcname=name, recursive=False)
         for item in web_files(RELEASE / "workbench"):
@@ -111,10 +113,10 @@ def bundle():
     with zipfile.ZipFile(static, "w", zipfile.ZIP_DEFLATED) as archive:
         for item in web_files(RELEASE / "site", site=True):
             archive.write(item, item.relative_to(RELEASE / "site"))
-    with (BUNDLES / "SHA256SUMS").open("w") as manifest:
+    with (BUNDLES / "SHA256SUMS").open("w") as checksums:
         for item in (runtime, static):
             with item.open("rb") as stream:
-                print(hashlib.file_digest(stream, "sha256").hexdigest(), " " + item.name, file=manifest)
+                print(hashlib.file_digest(stream, "sha256").hexdigest(), " " + item.name, file=checksums)
             print("Packaged", item.name, item.stat().st_size, "bytes")
 
 

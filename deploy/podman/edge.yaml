@@ -3,7 +3,7 @@ kind: Pod
 metadata:
   name: ${POD}
   labels:
-    io.agenttrust.rehearsal: "${OWNER}"
+    ${LABEL}: "${OWNER}"
 spec:
   restartPolicy: Always
   terminationGracePeriodSeconds: 3
@@ -25,11 +25,11 @@ spec:
         limits: {memory: 192Mi}
       ports:
         - {containerPort: 80, hostIP: "127.0.0.1", hostPort: 8088}
-        - {containerPort: 443, hostIP: "127.0.0.1", hostPort: 8443}
+$TLS_PORT
       env:
         - {name: XDG_CONFIG_HOME, value: "/tmp/config"}
-        - {name: DEMO_HOST, value: "localhost"}
-        - {name: DEMO_ORIGIN, value: "https://localhost:8443"}
+        - {name: DEMO_HOST, value: "${DEMO_HOST}"}
+        - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
       livenessProbe:
         exec:
           command: ["sh", "-c", "wget -qO- http://127.0.0.1:2018 | grep -q UP"]
@@ -42,8 +42,8 @@ spec:
         - {name: state, mountPath: /data, readOnly: false}
   volumes:
     - name: caddy
-      hostPath: {path: "${ROOT}/Caddyfile"}
+      hostPath: {path: "${ROOT}/$EDGE_FILE"}
     - name: workbench
       hostPath: {path: "${ROOT}/release/workbench"}
     - name: state
-      hostPath: {path: "${ROOT}/private/rehearsal/edge"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/edge"}

@@ -3,7 +3,7 @@ kind: Pod
 metadata:
   name: ${POD}
   labels:
-    io.agenttrust.rehearsal: "${OWNER}"
+    ${LABEL}: "${OWNER}"
 spec:
   restartPolicy: Always
   terminationGracePeriodSeconds: 30
@@ -22,12 +22,12 @@ spec:
         limits: {memory: 768Mi}
       args: ["postgres", "-c", "max_connections=30", "-c", "shared_buffers=128MB", "-c", "log_min_error_statement=panic", "-c", "log_parameter_max_length_on_error=0"]
       env:
-        - {name: POSTGRES_DB, value: "agent_trust_test"}
+        - {name: POSTGRES_DB, value: "${DEMO_DATABASE}"}
         - {name: POSTGRES_PASSWORD, value: "${DEMO_ADMIN_PASSWORD}"}
         - {name: DEMO_PASSWORD, value: "${DEMO_PASSWORD}"}
       livenessProbe:
         exec:
-          command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U demo_app -d agent_trust_test"]
+          command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U demo_app -d ${DEMO_DATABASE}"]
         periodSeconds: 5
         timeoutSeconds: 4
         failureThreshold: 12

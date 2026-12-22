@@ -1,0 +1,55 @@
+{
+	admin off
+	auto_https off
+	skip_install_trust
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 15s
+			idle 60s
+		}
+	}
+}
+
+http://127.0.0.1:2018 {
+	bind 127.0.0.1
+	rewrite * /actuator/health
+	reverse_proxy api:8080
+}
+
+http://agenttrust.qifanwu.me {
+	@missing not header CF-Connecting-IP *
+	respond @missing 403
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+	handle /api/* {
+		request_body {
+			max_size 32768
+		}
+		reverse_proxy api:8080 {
+			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
+			header_up -CF-Connecting-IP
+			header_up X-Forwarded-Proto https
+			header_down Cache-Control "private, no-store"
+		}
+	}
+	@internal path /actuator /actuator/* /error
+	handle @internal {
+		respond 404
+	}
+	handle {
+		root * /srv
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		@html path / /index.html /theme.js
+		header @html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

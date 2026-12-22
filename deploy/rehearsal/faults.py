@@ -6,7 +6,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-from local import recreate
+from stack import recreate
 from .runtime import BASE, HOST, PROJECT, SERVICES, container, infra, run as podman, start, stop
 from .probes import connect, restart, request, submit, confirm, sql, verify_quotes, topology, memory
 
@@ -121,7 +121,7 @@ def check_switch(update, same_schema, unpack):
 
     # Substitute native Podman for the host restart. Run the production rename and recovery path.
     with tempfile.TemporaryDirectory(dir=update.STATE) as tmp:
-        candidate = unpack(BASE / "bundles/agent-trust-demo.tar.gz", Path(tmp), HOST)
+        candidate = unpack(BASE / "bundles/agent-trust-demo.tar.gz", Path(tmp), BASE)
         assert same_schema(update.ACTIVE, candidate)
         (candidate / "workbench/index.html").write_bytes(b"rehearsal-failed-candidate")
         with patch.object(update, "restart", restart_local):

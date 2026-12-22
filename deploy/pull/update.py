@@ -1,16 +1,17 @@
 """Pull and activate only the current, successful deployment push on the demo host."""
-import argparse
-import fcntl
-import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
+import stack
+from rehearsal import runtime as engine
+from snapshot import publish
 from github_release import GitHub
-from payload import same_schema, unpack, verify_elf
+from payload import migrations, same_schema, unpack, verify_elf
 
-HOST = "agenttrust.qifanwu.me"
+HOST = engine.DOMAIN
 STATE = Path("private/pull")
 ACTIVE = Path("release")
 PREVIOUS = STATE / "previous"
@@ -20,38 +21,28 @@ FAILED = STATE / "failed"
 CERT = STATE / "recipient.crt"
 
 
-WORKERS = ["merchant", "searchagent-a", "searchagent-b", "searchagent-c", "comparisonagent",
-           "planneragent", "orderagent", "paymentagent", "scheduleragent", "bookingagent", "calendaragent"]
+WORKERS = ["merchant", *engine.WORKERS]
 
 
 def preflight():
-    lines = Path("private/demo/runtime.env").read_text().splitlines()
-    settings = {"DEMO_HOST": HOST, "DEMO_PRIVATE": "./private/demo", "DEMO_ORIGIN": "https://" + HOST,
-                "DEMO_DATABASE": "agent_trust_demo", "DEMO_CADDYFILE": "private/demo/Caddyfile.domain"}
-    for name, value in settings.items():
-        if [line for line in lines if line.startswith(name + "=")] != [f"{name}={value}"]:
-            raise ValueError(f"Unexpected host setting: {name}")
-    if not Path(settings["DEMO_CADDYFILE"]).is_file() or not ACTIVE.is_dir() or ACTIVE.is_symlink():
-        raise ValueError("Expected the existing domain deployment")
+    if not engine.DEMO or not ACTIVE.is_dir() or ACTIVE.is_symlink():
+        raise ValueError("Expected installed demo")
+    engine.settings()
+    if sorted(engine.owned("network")) != sorted(engine.PROJECT + "_" + n for n in stack.LINKS):
+        raise RuntimeError("Unexpected project networks")
     for binary in ("agent", "merchant"):
         verify_elf(ACTIVE / "bin" / binary)
-    # Require a measured, healthy 14-service stack before accepting an automatic switch.
-    compose = ["sudo", "-n", "docker", "compose", "--env-file", "private/demo/runtime.env",
-               "-p", "agent-trust-demo", "-f", "compose.yaml"]
-    ids = subprocess.check_output([*compose, "ps", "--status", "running", "-q"], text=True).split()
-    required = {*WORKERS, "postgres", "api", "edge"}
-    if len(ids) != len(required):
-        raise RuntimeError("Expected the provisioned DIST-46 stack")
-    fields = '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Health.Status}}'
-    states = subprocess.check_output(["sudo", "-n", "docker", "inspect", "-f", fields, *ids],
-                                     text=True).splitlines()
-    if len(states) != len(required) or {row.partition(" ")[0] for row in states} != required:
-        raise RuntimeError("Unexpected service list in the deployment stack")
-    if any(row.partition(" ")[2] != "healthy" for row in states):
-        raise RuntimeError("Repair unhealthy services before activation")
-    usage = sum(int(subprocess.check_output(["sudo", "-n", "docker", "exec", cid,
-                                             "cat", "/sys/fs/cgroup/memory.current"])) for cid in ids)
-    print("Current container memory (bytes):", usage)
+    if sorted(engine.owned("pod")) != sorted(map(engine.pod, engine.SERVICES)):
+        raise RuntimeError("Unexpected service list")
+    engine.wait(*engine.SERVICES)
+    usage = sum(int(engine.output("exec", engine.container(service), "cat", "/sys/fs/cgroup/memory.current"))
+                for service in engine.SERVICES)
+    ids = [engine.infra(service) for service in engine.SERVICES]
+    rows = [json.loads(line) for line in engine.output("stats", "--no-stream", "--format", "{{json .}}", *ids).splitlines()]
+    if len(rows) != len(ids) or {r["ContainerID"] for r in rows} != set(ids):
+        raise RuntimeError("Incomplete infra measurement")
+    usage += sum(row["MemUsage"] for row in rows)
+    print("Pod memory (bytes):", usage)
     if usage >= 3072 * 1024**2:
         raise RuntimeError("Insufficient memory headroom for activation")
     subprocess.run(["openssl", "x509", "-in", CERT, "-noout", "-checkend", "86400"], check=True)
@@ -60,29 +51,29 @@ def preflight():
 def health():
     for path in ["/", "/api/tasks"]:
         body = subprocess.check_output([
-            "curl", "--noproxy", "*", "--resolve", f"{HOST}:443:127.0.0.1",
-            "-fsS", "--max-time", "10", f"https://{HOST}{path}"])
+            "curl", "--noproxy", "*", "-H", "Host: " + HOST, "-H", "CF-Connecting-IP: 192.0.2.1",
+            "-fsS", "--max-time", "10", "http://127.0.0.1:8088" + path])
         if (path == "/" and b"AgentTrust" not in body) or (path != "/" and body.strip() != b"[]"):
-            raise RuntimeError("HTTPS verification failed")
-
-
-def recreate(compose):
-    # Drain traffic before switching protocols. Release the merchant journal lock before restarting.
-    subprocess.run([*compose, "stop", "edge", "api"], check=True)
-    subprocess.run([*compose, "stop", *WORKERS], check=True)
-    for group in (["merchant"], WORKERS[1:], ["api", "edge"]):
-        subprocess.run([*compose, "up", "-d", "--no-deps", "--force-recreate", "--wait",
-                        "--wait-timeout", "150", *group], check=True)
+            raise RuntimeError("Origin verification failed")
 
 
 def restart():
-    recreate(["sudo", "-n", "docker", "compose", "--env-file", "private/demo/runtime.env",
-              "-p", "agent-trust-demo", "-f", "compose.yaml"])
+    stack.recreate()
     health()
 
 
+def resume():
+    for service in ("merchant", "api", "edge"):
+        if engine.output("inspect", "-f", "{{.State.Running}}", engine.container(service)) != "true":
+            engine.start(service)
+
+
 def backup():
-    subprocess.run(["sudo", "-n", "bash", "./backup.sh", "demo", str(CERT.resolve())], check=True)
+    # Keep writers drained until the caller finishes the switch or aborts.
+    engine.stop("edge")
+    engine.stop("api")
+    engine.stop("merchant")
+    publish(engine.ENV.parent, engine.container("postgres"), CERT)
 
 
 def activate(candidate, sha, reversible):
@@ -131,29 +122,18 @@ def poll(github, check=False):
         raise RuntimeError("Less than 1 GiB free")
     with tempfile.TemporaryDirectory(dir=STATE) as tmp:
         stage = Path(tmp)
-        candidate = unpack(github.download(item, stage), stage, Path.cwd())
+        candidate = unpack(github.download(item, stage), stage, engine.BASE)
         reversible = same_schema(ACTIVE, candidate)
         print("Verified", sha, "unchanged Flyway resources:", reversible)
         health()
         if check:
             return
-        backup()
-        if github.head() != sha or (github.candidate(sha) or {}).get("id") != item["id"]:
-            print("Superseded before activation", sha)
-            return
-        activate(candidate, sha, reversible)
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Check the host and artifact without deploying")
-    args = parser.parse_args()
-    os.umask(0o077)
-    with (STATE / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        preflight()
-        poll(GitHub(STATE / "token"), args.check)
-
-
-if __name__ == "__main__":
-    main()
+        try:
+            backup()
+            if github.head() != sha or (github.candidate(sha) or {}).get("id") != item["id"]:
+                print("Superseded before activation", sha)
+                return
+            activate(candidate, sha, reversible)
+        finally:
+            if not PENDING.exists() and not (CURRENT.exists() and CURRENT.read_text().strip() == sha):
+                resume()

@@ -1,5 +1,6 @@
 """Validate the bundle without installing scripts or replacing host-managed files."""
 import hashlib
+import json
 import re
 import platform
 import shutil
@@ -9,11 +10,23 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
-CONTROL = {"compose.yaml", "Caddyfile", "init-db.sh", "backup.sh"}
+CONTROL = {"manifest.json"}
 BINARIES = {"release/bin/agent", "release/bin/merchant"}
-SCRIPTS = {"domain.py", "prepare.sh", "public-ip.py"}
+
+
+def manifest(base):
+    # The artifact can request a manual control upgrade, never install one.
+    paths = [base / name for name in ("stack.py", "snapshot.py", "manage.py", "rehearsal/runtime.py")]
+    patterns = [("host", "Caddyfile*"), ("host", "*.sh"), ("host", "*.conf"), ("podman", "*.yaml"),
+                ("pull", "*.py"), ("pull", "*.service"), ("pull", "*.timer")]
+    for folder, pattern in patterns:
+        paths.extend(p for p in (base / folder).glob(pattern) if p.is_file())
+    files = {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    return json.dumps({"podman": "6.2.1", "controls": files}, sort_keys=True).encode()
+
+
 STATIC = {"index.html", "theme.js", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt"}
-REQUIRED = CONTROL | SCRIPTS | BINARIES | {"release/app.jar"} | {"release/workbench/" + p for p in STATIC}
+REQUIRED = CONTROL | BINARIES | {"release/app.jar"} | {"release/workbench/" + p for p in STATIC}
 ASSET = re.compile(r"release/workbench/assets/[a-zA-Z0-9_.-]+\.(js|css|woff2)")
 
 
@@ -39,11 +52,9 @@ def unpack(bundle, stage, host):
                     or (path not in REQUIRED and not ASSET.fullmatch(path))):
                 raise ValueError("Invalid runtime bundle member")
             seen.add(path)
-            if path in SCRIPTS:
-                continue
             with archive.extractfile(entry) as source:
                 if path in CONTROL:
-                    if entry.size > 1024 * 1024 or source.read() != (host / path).read_bytes():
+                    if entry.size > 1024 * 1024 or source.read() != manifest(host):
                         raise ValueError(f"Manual infrastructure update required for {path}")
                     continue
                 target = stage / path
@@ -83,5 +94,5 @@ def same_schema(current, candidate):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        migrations(unpack(Path(sys.argv[1]), Path(tmp), Path(__file__).resolve().parents[1] / "host"))
+        migrations(unpack(Path(sys.argv[1]), Path(tmp), Path(__file__).resolve().parents[1]))
     print("Runtime bundle verified")

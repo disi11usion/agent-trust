@@ -9,6 +9,9 @@ import sys
 import time
 
 BASE = Path(__file__).resolve().parents[1]
+VERSION = "6.2.1"
+DEMO = False
+DOMAIN = "agenttrust.qifanwu.me"
 HOST = BASE / "private/dist46-podman"
 ENV = HOST / "private/rehearsal/runtime.env"
 PROJECT = "agent-trust-dist46"
@@ -23,6 +26,21 @@ AGENTS = {
 }
 WORKERS = tuple(role.lower() for role in AGENTS)
 SERVICES = ("postgres", "merchant", *WORKERS, "api", "edge")
+
+
+def select_demo():
+    # Select once before importing orchestration.
+    global DEMO, HOST, ENV, PROJECT, VOLUME, LABEL, CHECKOUT, OWNER
+    if "stack" in sys.modules or BASE != Path.home() / "agent-trust/control" or sys.platform != "linux":
+        raise RuntimeError("Expected installed Linux service")
+    DEMO = True
+    HOST = BASE.parent
+    ENV = HOST / "private/demo/runtime.env"
+    PROJECT = "agent-trust-demo"
+    VOLUME = PROJECT + "_pgdata"
+    LABEL = "io.agenttrust.demo"
+    CHECKOUT = hashlib.sha256(str(HOST).encode()).hexdigest()[:32]
+    OWNER = f"{LABEL}={CHECKOUT}"
 
 
 def output(*args):
@@ -45,7 +63,7 @@ def name(service):
 
 def container(service):
     result = output("inspect", "--type", "container", "--format",
-                    '{{.Id}} {{index .Config.Labels "io.agenttrust.rehearsal"}}', name(service))
+                    '{{.Id}} {{index .Config.Labels "%s"}}' % LABEL, name(service))
     identity, _, owner = result.partition(" ")
     if owner != CHECKOUT:
         raise RuntimeError("Unexpected container owner")
@@ -55,7 +73,7 @@ def container(service):
 def infra(service):
     # Networking and published ports belong to the pod's infrastructure container.
     info = output("pod", "inspect", "--format",
-                  '{{.InfraContainerID}} {{len .Containers}} {{index .Labels "io.agenttrust.rehearsal"}}',
+                  '{{.InfraContainerID}} {{len .Containers}} {{index .Labels "%s"}}' % LABEL,
                   pod(service))
     identity, count, owner = info.split()
     if owner != CHECKOUT or count != "2":
@@ -74,6 +92,10 @@ def settings():
                     DEMO_ORIGIN="https://localhost:8443", DEMO_HTTP="8088", DEMO_HTTPS="8443",
                     DEMO_PRIVATE="./private/rehearsal", DEMO_KEYS="./private/rehearsal/keys",
                     DEMO_UID=str(os.getuid()), DEMO_GID=str(os.getgid()))
+    if DEMO:
+        required.update(DEMO_DATABASE="agent_trust_demo", DEMO_HOST=DOMAIN, DEMO_ORIGIN="https://" + DOMAIN,
+                        DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys")
+        del required["DEMO_HTTPS"]
     passwords = {"DEMO_ADMIN_PASSWORD", "DEMO_PASSWORD"}
     if not required.items() <= values.items() or values.keys() != required.keys() | passwords:
         raise RuntimeError("Unexpected rehearsal configuration")
@@ -97,6 +119,8 @@ def configure():
     else:
         os.environ["CONTAINER_REMOTE"] = "false"
         os.environ.pop("CONTAINER_HOST", None)
+    if output("--version") != "podman version " + VERSION or output("info", "--format", "{{.Version.Version}}") != VERSION:
+        raise RuntimeError("Expected Podman client and engine " + VERSION)
     if output("info", "--format", "{{.Host.Security.Rootless}}") != "true":
         raise RuntimeError("Rootless Podman required")
 

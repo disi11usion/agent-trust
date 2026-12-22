@@ -3,7 +3,7 @@ kind: Pod
 metadata:
   name: ${POD}
   labels:
-    io.agenttrust.rehearsal: "${OWNER}"
+    ${LABEL}: "${OWNER}"
 spec:
   restartPolicy: Always
   terminationGracePeriodSeconds: 3
@@ -44,10 +44,10 @@ spec:
     - name: binary
       hostPath: {path: "${ROOT}/release/bin/merchant"}
     - name: platform
-      hostPath: {path: "${ROOT}/private/rehearsal/keys/platform.pub"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/keys/platform.pub"}
     - name: signer
-      hostPath: {path: "${ROOT}/private/rehearsal/roles/Merchant.pk8"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/roles/Merchant.pk8"}
     - name: reader
-      hostPath: {path: "${ROOT}/private/rehearsal/reader"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/reader"}
     - name: journal
-      hostPath: {path: "${ROOT}/private/rehearsal/journal"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/journal"}

@@ -15,7 +15,7 @@ for flag, value in [("-d", "agent_trust_test"), ("-U", "agent_trust"), ("-p", "5
 for flag in ("-h", "-p"):
     start = args.index(flag)
     del args[start:start+2]
-client = ["docker", "exec", "-i", "agent-trust-ci", tool]
+client = ["podman", "exec", "-i", "agent-trust-ci", tool]
 if tool == "pg_dump":
     if args[-2] != "-f":
         raise SystemExit("Expected a local dump destination")
