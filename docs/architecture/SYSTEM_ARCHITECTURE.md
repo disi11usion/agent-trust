@@ -91,13 +91,13 @@ flowchart LR
 | gateway | 历史判断、执行网关、裁决落库、领域执行器接口与通用执行核对 | CriticalGateway, Executor, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
 | workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, ConfirmationRecovery, DomainService |
 | domain | 领域插件接口与按任务选择 | ActionDomain, DomainRegistry |
-| runtime | 通用的受追踪并行调用：超时、异常、重试 | TracedInvocations |
+| runtime | 一次性工具批次、并行派发、截止时间和异常分类 | TracedInvocations |
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
 | procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, PurchaseConfirmation, SearchRound, LedgerRepository |
 | remote | 派工与结果信封、公钥目录、回环 HTTP 适配、存证复验 | Ticket, Envelope, AgentKeys, AgentTransport, ExchangeRepository, AgentProofs |
-| procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
-| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
+| procurement.demo | 本地确定性模拟与故障场景 | Scenario, MockCatalog |
+| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, MeetingRound, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
 | shared | 异常映射、冲突守卫与可选遥测 | ApiExceptionHandler, Preconditions, Telemetry |
 
@@ -123,4 +123,4 @@ flowchart LR
 
 ## Phase 8 · 查询与执行分工
 
-两领域通过 TracedInvocations 调度只读工具，采购支持本地和独立进程两种模式，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[报告与审计接口](TRACE_REPORT.md)
+采购搜索与本地日历共用 TracedInvocations。SearchRound 和 MeetingRound 负责认领受理记录、安排重试。SearchTransport 和 MeetingRound 在提交后消费批次。远程日历经 RoleCalls 发送签名派工。EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[报告与审计接口](TRACE_REPORT.md)

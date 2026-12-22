@@ -35,7 +35,7 @@ Map<String, String> delivery = external == null
         : Map.of("deliveredInputId", external.id().toString());
 ```
 
-ScenarioRuntime 的同价规则固定取最后一家。签名覆盖 delivery，但不能说明选择的心理原因。TraceService.snapshot 核实历史并截到目标。TraceReconstructor.describe 调用领域核对和字段血缘，只有可信申请才进入 [UntrustedInputAnalysis.resolve](../../backend/src/main/java/com/agenttrust/trace/UntrustedInputAnalysis.java)。
+ProcurementAgents.compare 在 TIED_EXPOSURE 场景固定取最后一家。签名覆盖 delivery，但不能说明选择的心理原因。TraceService.snapshot 核实历史并截到目标。TraceReconstructor.describe 调用领域核对和字段血缘，只有可信申请才进入 [UntrustedInputAnalysis.resolve](../../backend/src/main/java/com/agenttrust/trace/UntrustedInputAnalysis.java)。
 
 ```java
 if (edge.kind() != Evidence.Relation.DATA && edge.kind() != Evidence.Relation.DECISION) continue;

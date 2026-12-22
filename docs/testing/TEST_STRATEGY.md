@@ -1,5 +1,16 @@
 # 可信采集与重建验收记录
 
+## 后端清理
+
+2026-12-23，dev/dist，本机 PostgreSQL 19.0，业务测试仅连接 agent_trust_test。用 `docker compose --env-file deploy/private/dist46/private/rehearsal/runtime.env -p agent-trust-dist46 -f deploy/compose.yaml config --quiet` 检查已有本机演练配置，未启动容器或操作旧卷。
+
+- 运行 `./scripts/local-db.sh start`，在 backend 执行 `./mvnw spotless:apply verify`。隔离旧编译目录后重新构建。Maven 311 项通过，失败、错误、跳过均为 0。检查 JAR，已无 ScenarioRuntime、ResultRecorder 和测试夹具。
+- 专项初跑 34 项有 1 项失败，ToolArchitectureTest 将同类私有方法 collect 误判为外部调用。改为精确检查外部准备和派发的调用方后重跑 34 项通过。ToolCoverageIntegrationTest 还验证同一批次不能派发两次。CrashRecoveryTest 15 个退出点通过。
+- SearchLoadTest 单次样本，连接池 10，32 个确认各等待 500 ms。峰值 32，总耗时 704.95 ms，45.39 次/秒，p50 657.22 ms，p95 704.18 ms。SlowSearchTest 独立观测 openOrLocked=0，active=0，撤销 9.896 ms，丢弃 3 个迟到结果。未做清理前后性能对比。
+- 在 mock-agents 执行 fmt、Clippy、锁定测试和 release 构建，6 项测试通过。串行运行 scripts/ 下的 roles-test.py、search-test.py 和 payment-recovery-test.py。14 个采购场景、5 个排期场景（30 和 60 分钟）的结果与本地一致。平台重启取回原始搜索结果，停掉 C 后两次未知均无订单或付款。付款提议恢复后只有 1 笔订单，显式执行并重放后只有 1 笔付款。
+- scripts/ 下的 restart-test.py、policy-test.py、trust-test.py 和 anchor-test.py 通过。另以 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 -B scripts/restart-test.py` 复核 31 个旧事件不变。policy-test.py 使用 backend/target/pre-policy.jar。
+- 前端锁定安装、构建、Vitest 8 项和 Chrome 29 项通过。Vite 提示主包 599.82 kB。此次未改容器编排和交付流程，未重复容器故障演练、发布构建或远端 CI。
+
 ## DIST-46
 
 2026-12-23，在 macOS ARM64、Docker Desktop、Compose v5.8.1 及 cgroup v2 本地验证。实际演练用 agent-trust-dist46，独立容器数据库为 agent_trust_test。本机初始化脚本另有项目库自检，业务测试仅用测试库。未使用线上密钥、域名或服务器。

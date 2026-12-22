@@ -23,9 +23,11 @@ record MeetingRound(
         TaskWorkflow workflow,
         CriticalGateway gateway,
         Telemetry telemetry) {
+    private static final long TIMEOUT_MS = 2000;
+
     Step start(Request request, TaskWorkflow.Confirmed confirmed) {
         var writer = confirmed.writer();
-        var agents = new SchedulingAgents(writer, telemetry, 2000);
+        var agents = new SchedulingAgents(writer);
         return publish(
                 request,
                 writer,
@@ -43,9 +45,9 @@ record MeetingRound(
             return new RemoteWork(roles.calls()
                     .calendars(req.owner(), calls.stream().map(Call::start).toList()));
         }
-        var batch = new TracedInvocations(writer, telemetry, 2000).prepare(calls);
+        var batch = TracedInvocations.prepare(writer, calls, TIMEOUT_MS);
         dispatches.publish(
-                req.id(), req.owner(), calls.stream().map(Call::start).toList(), 2000);
+                req.id(), req.owner(), calls.stream().map(Call::start).toList(), TIMEOUT_MS);
         return new CalendarWork(batch);
     }
 
@@ -91,7 +93,7 @@ record MeetingRound(
             List<Evidence> starts,
             EvidenceRecorder writer,
             Arrived arrived) {
-        var agents = new SchedulingAgents(writer, telemetry, 2000);
+        var agents = new SchedulingAgents(writer);
         boolean remote = starts.getFirst().input().containsKey("roleDigest");
         require(remote == roles.calls().enabled());
         if (remote) {

@@ -43,7 +43,7 @@ record SearchTransport(AgentProofs proofs, AgentTransport http, Telemetry teleme
                                 scenario.name(),
                                 probe,
                                 deadline.toInstant().toEpochMilli()))
-                : ScenarioRuntime.catalog(scenario, probe, retry);
+                : new MockCatalog(scenario, probe, retry);
         var tracing = telemetry;
         boolean local = !enabled();
         return custom -> {
@@ -63,21 +63,7 @@ record SearchTransport(AgentProofs proofs, AgentTransport http, Telemetry teleme
             try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
                 var jobs = queries.stream()
                         .map(query -> CompletableFuture.supplyAsync(
-                                () -> {
-                                    var ctx = query.context();
-                                    var raw = client.request(ctx.agentId(), ctx.attemptId(), null);
-                                    return new Answer<>(
-                                            query,
-                                            new Quote(
-                                                    query,
-                                                    0,
-                                                    false,
-                                                    raw == null
-                                                            ? null
-                                                            : Base64.getEncoder()
-                                                                    .encodeToString(raw)),
-                                            null);
-                                },
+                                () -> new Answer<Query, Quote>(query, RemoteCatalog.lookup(client, query), null),
                                 executor))
                         .toList();
                 return jobs.stream().map(CompletableFuture::join).toList();

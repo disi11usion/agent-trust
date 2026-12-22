@@ -10,7 +10,6 @@ import com.agenttrust.gateway.CriticalGateway;
 import com.agenttrust.procurement.demo.*;
 import com.agenttrust.runtime.*;
 import com.agenttrust.runtime.TracedInvocations.*;
-import com.agenttrust.shared.Telemetry;
 import com.agenttrust.task.*;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
@@ -25,8 +24,7 @@ record SearchRound(
         SearchTransport transport,
         TaskWorkflow workflow,
         TaskRepository tasks,
-        CriticalGateway gateway,
-        Telemetry telemetry) {
+        CriticalGateway gateway) {
     private static final long TIMEOUT_MS = 2000;
 
     sealed interface Step {}
@@ -54,13 +52,13 @@ record SearchRound(
         var writer = confirmed.writer();
         tasks.transition(confirmed.task(), TaskStatus.AUTHORIZED);
         if (transport.enabled()) return roles.plan(writer, owner, confirmed.authorization(), scenario);
-        var plan = new ProcurementAgents(writer, telemetry, TIMEOUT_MS).plan(confirmed.authorization());
+        var plan = new ProcurementAgents(writer).plan(confirmed.authorization());
         return initial(writer, plan, scenario == Scenario.OUT_OF_STOCK, owner, confirmed.authorization(), scenario);
     }
 
     private Search initial(
             EvidenceRecorder writer, Evidence plan, boolean probe, UUID owner, Evidence grant, Scenario scenario) {
-        var agents = new ProcurementAgents(writer, telemetry, TIMEOUT_MS);
+        var agents = new ProcurementAgents(writer);
         var merchants =
                 probe ? List.of("A") : List.of(plan.output().get("sources").split(","));
         var starts = merchants.stream()
@@ -72,7 +70,7 @@ record SearchRound(
     private Search publish(
             EvidenceRecorder writer, List<Evidence> starts, UUID owner, boolean probe, Scenario scenario) {
         var calls = starts.stream().map(e -> new Call<>(e, query(e))).toList();
-        var batch = new TracedInvocations(writer, telemetry, TIMEOUT_MS).prepare(calls);
+        var batch = TracedInvocations.prepare(writer, calls, TIMEOUT_MS);
         var deadline = dispatches.publish(starts.getFirst().taskId(), owner, starts, TIMEOUT_MS);
         return new Search(transport.prepare(batch, starts, deadline, scenario, probe));
     }
@@ -81,7 +79,7 @@ record SearchRound(
         return events.stream().filter(e -> e.eventType() == AUTHORIZE).toList().getLast();
     }
 
-    private static Query query(Evidence start) {
+    static Query query(Evidence start) {
         return new Query(
                 AgentTraceContext.from(start),
                 start.input().get("merchantId"),
@@ -96,7 +94,7 @@ record SearchRound(
             List<Evidence> events,
             List<Evidence> starts,
             List<Answer<Query, Quote>> answers) {
-        var agents = new ProcurementAgents(writer, telemetry, TIMEOUT_MS);
+        var agents = new ProcurementAgents(writer);
         var plan = events.stream()
                 .filter(e -> e.eventType() == REPLAN || e.eventType() == DECISION && "PLAN".equals(e.action()))
                 .toList()
@@ -148,14 +146,21 @@ record SearchRound(
         for (var e : events)
             if (e.eventNo() > plan.eventNo() && e.eventType() == RETURN && "SEARCH".equals(e.action())) offers.add(e);
         offers.addAll(results);
-        if (transport.enabled()
-                && offers.stream()
-                        .anyMatch(e -> e.eventType() == RETURN
-                                && (scenario != Scenario.OMIT_B
-                                        || !"B".equals(e.output().get("merchantId")))))
-            return roles.compare(writer, owner, plan, scenario, offers, false);
-        var comparison = new ScenarioRuntime(agents, null).compare(plan, scenario, offers);
-        return finish(task, scenario, owner, writer, agents, comparison);
+        var used = offers.stream()
+                .filter(e -> e.eventType() == RETURN)
+                .filter(e ->
+                        scenario != Scenario.OMIT_B || !"B".equals(e.output().get("merchantId")))
+                .sorted(Comparator.comparingLong(Evidence::eventNo))
+                .toList();
+        if (used.isEmpty()) {
+            var failure = results.stream()
+                    .filter(e -> e.eventType() == FAILURE)
+                    .findFirst()
+                    .orElseThrow();
+            return new Done(workflow.failed(task, failure));
+        }
+        if (transport.enabled()) return roles.compare(writer, owner, plan, scenario, used);
+        return finish(task, scenario, owner, writer, agents.compare(plan, used, scenario));
     }
 
     Step resume(
@@ -172,22 +177,16 @@ record SearchRound(
             return initial(writer, result, scenario == Scenario.OUT_OF_STOCK, owner, grant(events), scenario);
         if (result.eventType() == RETURN && "SIDE_EXPOSURE".equals(start.input().get("roleFixture")))
             return roles.compareAgain(writer, owner, events, start);
-        return finish(task, scenario, owner, writer, new ProcurementAgents(writer, telemetry, TIMEOUT_MS), result);
+        return finish(task, scenario, owner, writer, result);
     }
 
-    private Step finish(
-            Task task,
-            Scenario scenario,
-            UUID owner,
-            EvidenceRecorder writer,
-            ProcurementAgents agents,
-            Evidence result) {
+    private Step finish(Task task, Scenario scenario, UUID owner, EvidenceRecorder writer, Evidence result) {
         if (result.eventType() == FAILURE) return new Done(workflow.failed(task, result));
         if (result.eventType() == EXEC_REQ) return payments.order(task, result, owner, scenario);
         if (PurchaseIntent.parse(task.originalRequest()).type() != PurchaseIntent.Type.SEARCH_PRODUCT
                 || scenario == Scenario.ATTEMPT_ORDER) {
             if (transport.enabled()) return roles.order(writer, owner, result, scenario);
-            var request = agents.propose(result, false, _ -> {});
+            var request = new ProcurementAgents(writer).propose(result, scenario);
             return new Done(gateway.enter(task, request.id(), scenario.name()));
         }
         return roles.queryOnly(writer, task, result, scenario);

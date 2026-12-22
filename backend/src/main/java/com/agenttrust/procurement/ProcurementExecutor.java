@@ -5,7 +5,6 @@ import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.gateway.Executor;
 import com.agenttrust.procurement.LedgerRepository.Command;
 import com.agenttrust.procurement.demo.Scenario;
-import com.agenttrust.procurement.demo.ScenarioRuntime;
 import java.util.*;
 
 /** Orders are written inline; the payment is proposed afterwards and paid when the user triggers it. */
@@ -55,7 +54,7 @@ final class ProcurementExecutor implements Executor {
     @Override
     public Optional<Evidence> next(EvidenceRecorder writer, Evidence result, String inputs) {
         if (!"CREATE_ORDER".equals(result.action())) return Optional.empty();
-        return Optional.of(new ScenarioRuntime(writer).proposePayment(result, Scenario.valueOf(inputs)));
+        return Optional.of(new ProcurementAgents(writer).propose(result, Scenario.valueOf(inputs)));
     }
 
     private static Command command(Evidence request, String requestHash) {

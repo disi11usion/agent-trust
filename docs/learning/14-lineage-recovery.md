@@ -32,4 +32,4 @@ flowchart TD
 
 两条路径对应独立演示。EvidenceGraph.legal 要求重试的委托不变、尝试变化，换计划保留旧计划引用。ProcurementEvidenceChecks 用父调用传播计划 ID。兄弟节点即使恰好相邻也不会继承对方的状态。没有失败 DATA 时报告 VALID_REPLAN_TRIGGER 缺口。若只在表中取最后一次成功返回，会漏掉被替换的旧输入。
 
-TracedInvocations.parallel 先派发再按稳定顺序收集。等待期限按提交时的单调时钟计算，耗时不承担身份或因果证明。技术失败只记录分类。technicalFailuresBecomeSignedFacts 从提交后的 execution_events 回读脱敏错误并检查 orders 为空。interruptedOrchestrationRollsBackWithoutClosingTheTask 检查中断后只剩先前提交的 ROOT。未完成的进程内调用没有可信回执。若要恢复，必须先定义稳定调用键和独立提交的开始事实。
+TracedInvocations.prepare 为整批查询设定单调时钟截止时间，invokeBatch 并行派发并按原序收集。技术失败只记录分类。technicalFailuresBecomeSignedFacts 从提交后的 execution_events 回读脱敏错误并检查 orders 为空。interruptedOrchestrationRollsBackWithoutClosingTheTask 使用测试夹具，在同一事务内合成历史，中断后只剩先前提交的 ROOT。实际确认在等待前已提交派工。进程中断后如何判断原尝试和重试资格，见 [ADR 0028](../adr/0028-short-transactions.md)。

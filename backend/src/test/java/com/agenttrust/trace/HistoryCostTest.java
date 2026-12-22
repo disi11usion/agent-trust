@@ -4,7 +4,7 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.agenttrust.evidence.*;
-import com.agenttrust.procurement.demo.*;
+import com.agenttrust.procurement.ProcurementFixture;
 import java.util.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,8 +23,7 @@ class HistoryCostTest extends TraceTestSupport {
             var task = service.submit(user, "比较两家商户，购买最低价的同款机械键盘，预算500元").task();
             var confirmed = workflow.confirm(task.id(), user, 1, procurement.id());
             branches(confirmed.writer(), confirmed.authorization(), prefixCalls, hops);
-            var target =
-                    new ScenarioRuntime(confirmed.writer()).proposeOrder(confirmed.authorization(), Scenario.STANDARD);
+            var target = new ProcurementFixture(confirmed.writer()).standardOrder(confirmed.authorization());
             branches(confirmed.writer(), confirmed.authorization(), suffixCalls, 5);
             long captured = System.nanoTime();
             var events = evidence.events(task.id(), Long.MAX_VALUE);

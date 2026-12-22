@@ -1,5 +1,7 @@
 # ADR 0023 · 用一次性受理资格约束只读工具
 
+后续变更见 [ADR 0028](0028-short-transactions.md) 和 [ADR 0033](0033-retire-synchronous-tools.md)。现行确认流程先提交派工再等待，历史的持锁等待说明仅适用于本决策当时的实现。
+
 ## 背景和备选
 
 原先采购和排期都能传普通函数。采购带上下文，日历仅按姓名匹配，同一个人上次的返回可能被当成本次响应。为两个工具各造一套框架会分散超时与采集约束。采纳扩展 TracedInvocations，共享 QueryTool 和领域配置的 ToolScope，保留 CriticalGateway 独占业务副作用。

@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## DIST-46 后端清理
+
+2026-12-23，在 dev/dist 移除独立开发数据库 Compose 和旧同步工具入口。采购和本地日历只使用一次性批次，合成历史限于测试目录。保留原生开发、完整容器编排、本地与远程角色、旧证据核验和崩溃恢复。
+
+Maven 311 项、Rust 6 项、Vitest 8 项和 Chrome 29 项通过。两种模式逐场景对照、角色停机、付款恢复和旧版历史复验通过。
+
+[决策](docs/adr/0033-retire-synchronous-tools.md) · [验收](docs/testing/TEST_STRATEGY.md#后端清理) · [工具调用](docs/learning/26-tool-coverage.md)
+
 ## DIST-46 · 单机多容器
 
 2026-12-23 在 dev/dist 完成本机验收。平台、PostgreSQL、Caddy、十个 Rust 角色和商户共 14 个容器。独立私网、按角色挂载密钥、非 root、只读根文件系统和内存上限已实测。两轮采样合计 358.42 MiB 和 336.73 MiB，保留全部独立角色。无跨机高可用。

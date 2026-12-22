@@ -10,7 +10,6 @@ import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.runtime.QueryTool;
 import com.agenttrust.runtime.TracedInvocations;
-import com.agenttrust.shared.Telemetry;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,17 +30,10 @@ public final class SchedulingAgents {
     /** The calendar's answer: busy ranges as "HH:MM-HH:MM" joined by commas. */
     public record Availability(Lookup query, String busy) {}
 
-    private final TracedInvocations calls;
     private final EvidenceRecorder writer;
 
-    public SchedulingAgents(EvidenceRecorder writer, Telemetry telemetry, long timeoutMillis) {
-        this.calls = new TracedInvocations(writer, telemetry, timeoutMillis);
+    public SchedulingAgents(EvidenceRecorder writer) {
         this.writer = writer;
-    }
-
-    /** Looks up every confirmed attendee in parallel; returns RETURN or FAILURE events in attendee order. */
-    public List<Evidence> lookup(Evidence authorization, QueryTool<Lookup, Availability> calendar) {
-        return calls.parallel(acceptLookups(authorization, null), calendar, this::record);
     }
 
     List<TracedInvocations.Call<Lookup>> acceptLookups(Evidence authorization, String fixture) {
@@ -78,7 +70,8 @@ public final class SchedulingAgents {
                 failure.put("actual", result.query().attendee());
             return writer.step(FAILURE, start, failure, TRUSTED_PLATFORM);
         }
-        if (!validBusy(result.busy())) return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
+        if (!validBusy(result.busy()))
+            return writer.step(FAILURE, start, Map.of("error", "INVALID_TOOL_RESULT"), TRUSTED_PLATFORM);
         var ingest = writer.step(
                 INGEST, start, proof, Map.of("attendee", query.attendee(), "busy", result.busy()), TRUSTED_TOOL);
         return writer.step(RETURN, ingest, ingest.output(), DERIVED, new Ref(Relation.DATA, ingest));
