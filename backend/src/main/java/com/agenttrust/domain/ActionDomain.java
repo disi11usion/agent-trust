@@ -32,6 +32,9 @@ public interface ActionDomain {
         return evidenceProfile().id();
     }
 
+    /** Bump both domains for shared graph, authorization, provenance or policy changes. */
+    String rulesVersion();
+
     // Scope --------------------------------------------------------------------------------------------
 
     /** Parses a user request into the scope proposed for confirmation; rejects unsupported text. */
@@ -48,6 +51,9 @@ public interface ActionDomain {
      * rows and denies the request when it differs from the signed snapshot.
      */
     Map<String, String> authorizationScope(String request, Intent intent, Grant grant, Evidence candidate);
+
+    /** Rebuild stored intent facts from a signed grant without parsing the request again. */
+    Intent recordedIntent(Evidence authorization);
 
     // Rules --------------------------------------------------------------------------------------------
 

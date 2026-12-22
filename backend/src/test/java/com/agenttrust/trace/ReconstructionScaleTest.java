@@ -10,8 +10,7 @@ import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.evidence.EvidenceRepository;
 import com.agenttrust.evidence.PlatformKeys;
 import com.agenttrust.procurement.ProcurementDomain;
-import com.agenttrust.procurement.demo.Scenario;
-import com.agenttrust.procurement.demo.ScenarioRuntime;
+import com.agenttrust.procurement.ProcurementFixture;
 import com.agenttrust.task.TaskRepository;
 import java.util.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,7 +54,7 @@ class ReconstructionScaleTest {
         var task = tasks.create(UUID.randomUUID().toString(), request, ProcurementDomain.ID);
         authorizations.appendIntent(task.id(), 1, intent);
         var writer = new EvidenceRecorder(store, journal, keys, procurement.evidenceProfile(), task.id(), List.of());
-        writer.root(task.userId(), task.originalRequest());
+        writer.root(task.userId(), task.originalRequest(), procurement.rulesVersion());
         var grant = authorizations.authorize(task, 1, intent);
         var parent = writer.authorize(
                 grant.id(),
@@ -92,7 +91,7 @@ class ReconstructionScaleTest {
         var task = tasks.create(owner, "比较两家商户，购买最低价的同款机械键盘，预算500元", ProcurementDomain.ID);
         authorizations.appendIntent(task.id(), 1, intent);
         var recorder = new EvidenceRecorder(store, journal, keys, procurement.evidenceProfile(), task.id(), List.of());
-        recorder.root(owner, task.originalRequest());
+        recorder.root(owner, task.originalRequest(), procurement.rulesVersion());
         var grant = authorizations.authorize(task, 1, intent);
         var auth = recorder.authorize(
                 grant.id(),
@@ -129,7 +128,7 @@ class ReconstructionScaleTest {
                 }
             }
             if (remaining == 2) recorder.accept("PlannerAgent", "PLAN", auth);
-            current = new ScenarioRuntime(recorder).proposeOrder(auth, Scenario.STANDARD);
+            current = new ProcurementFixture(recorder).standardOrder(auth);
         }
         assertThat(current.eventNo()).isEqualTo(size);
         var times = new LinkedHashMap<String, Long>();

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily encrypted AgentTrust backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

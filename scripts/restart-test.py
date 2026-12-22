@@ -1,5 +1,6 @@
 """Exercise independent JVMs against only the project test database."""
 import http.cookiejar
+import json
 import os
 import tempfile
 import urllib.error
@@ -22,12 +23,14 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
             assert all(e["schemaVersion"] == 1 for e in old_graph["events"])
     with service(keys, telemetry=True) as first:
         if legacy:
-            old_report = request(f"/api/events/{event_v1}/trace-report")["report"]
+            old_review = request(f"/api/events/{event_v1}/trace-report")
+            assert old_review["rules"]["status"] == "UNRECORDED"
+            old_report = old_review["report"]
             assert old_report["reconstructionStatus"] == "COMPLETE"
             try:
                 request(f"/api/events/{event_v1}/execute", {})
             except urllib.error.HTTPError as error:
-                assert error.code == 409
+                assert error.code == 409 and json.load(error)["code"] == "RULES_CHANGED"
             else:
                 raise AssertionError("Legacy request resumed")
             assert old_graph == request(f"/api/tasks/{previous}/graph")
@@ -46,6 +49,11 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         risk = request(risk_path)
         assert risk["report"]["riskSignals"][0]["level"] == "EXPOSURE"
         assert risk["historicalAssessment"]["decision"] == "ALLOW"
+        source = risk["report"]["riskSignals"][0]["sourceEventId"]
+        forward_path = f"/api/tasks/{tied}/sources/{source}/requests"
+        forward = request(forward_path)
+        assert [hit["requestId"] for hit in forward["requests"]] == [candidate["eventId"], candidate["paymentRequestId"]]
+        assert forward["requests"][-1]["signals"] == risk["report"]["riskSignals"]
         calls_path = f"/api/tasks/{task}/calls"
         assert request(calls_path) == []
         order = request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"})
@@ -62,6 +70,8 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         history = request(f"/api/tasks/{task}/graph")
         review = request(f"/api/events/{event}/trace-report")
         assert review["execution"]["resource"] == payment["receipt"]
+        assert review["rules"]["status"] == "MATCH" and review["decisionDetailsStatus"] == "VERIFIED"
+        assert review["recordedFindings"] == []
         waiting = request("/api/tasks", {"originalRequest": "比较两家商户，同款机械键盘，合理就行"})["task"]["id"]
         pending = request(f"/api/tasks/{waiting}/confirm", {"version": 1, "inputs": "STANDARD"})
         old = pending["eventId"]
@@ -105,7 +115,7 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         assert history == request(f"/api/tasks/{task}/graph")
         foreign = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         request("/api/tasks", {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"}, foreign)
-        for endpoint in (rejection_path, calls_path, f"/api/events/{event}/trace-report"):
+        for endpoint in (rejection_path, calls_path, forward_path, f"/api/events/{event}/trace-report"):
             try:
                 request(endpoint, browser=foreign)
             except urllib.error.HTTPError as error:
@@ -146,6 +156,7 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
         assert fourth != third
         assert request(rejection_path) == rejections
         assert request(risk_path) == risk
+        assert request(forward_path) == forward
         print("Verified signed rejection and exposure path in public-only JVM")
         try:
             request(f"/api/events/{event}/analysis", {})

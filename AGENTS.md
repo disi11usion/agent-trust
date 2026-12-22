@@ -5,7 +5,7 @@
 ## 工作顺序
 
 - 以 TASKS.md 中可验证的小任务为单位，不为未来模块预建空目录。
-- 优先保证确定性 Mock 采购链、真实 PostgreSQL、执行网关、交互展示和自动化测试。按需引入 Spring AI、追踪和虚拟线程。暂不拆微服务，不引入消息队列或跨组织签名。
+- 优先保证确定性 Mock 采购链、真实 PostgreSQL、执行网关、交互展示和自动化测试。按需引入 Spring AI、追踪和虚拟线程。平台保持模块化单体。后续仅计划在同机分离智能体与模拟商户、日历，由平台逐跳派发，只有平台接库、签证据和执行。DIST-42 仍为进程内 Mock，不引入消息队列或跨组织签名。
 - 保留用户文件和未提交改动。不得读取其他项目的凭据、操作其他数据库、修改无关全局配置或提交密钥。每次 push 需有针对该次操作的明确授权，禁止强推。
 
 ## 工程边界
@@ -18,9 +18,11 @@
 
 ## 项目设计技能
 
-- 工作台布局、交互与视觉评审使用 [design-taste-frontend](.agents/skills/design-taste-frontend/SKILL.md) 的 dashboard 工作流，配合 [heroui-react](.agents/skills/heroui-react/SKILL.md)。优先中文可读性、键盘操作、移动端复验和已有业务流程。
-- 调用链、架构图和数据流使用 [diagram-design](.agents/skills/diagram-design/SKILL.md) 的分层、汇合与连线规则。交互图保留 React Flow，运行前示意须明确标识，实际证据以 TraceReport 为准。文档已有 Mermaid 保持可编辑。
-- [Hallmark](.agents/skills/hallmark/SKILL.md) 用于新界面主题参考或用户点名的视觉评审。现有工作台保留浅色默认和 Console 石墨主题，颜色与字体统一维护在 frontend/src/tokens.css。改动后检查两套主题下的授权状态、异常和旁支辨识度。
+技能文件只保存在本机的 `.agents/skills`，已加入 .gitignore，不提交到 GitHub。目录不存在时跳过对应技能，不影响构建和测试。
+
+- 工作台布局、交互与视觉评审使用 `design-taste-frontend` 的 dashboard 工作流，配合 `heroui-react`。优先中文可读性、键盘操作、移动端复验和已有业务流程。
+- 调用链、架构图和数据流使用 `diagram-design` 的分层、汇合与连线规则。交互图保留 React Flow，运行前示意须明确标识，实际证据以 TraceReport 为准。文档已有 Mermaid 保持可编辑。
+- `hallmark` 用于新界面主题参考或用户点名的视觉评审。现有工作台保留浅色默认和 Console 石墨主题，颜色与字体统一维护在 frontend/src/tokens.css。改动后检查两套主题下的授权状态、异常和旁支辨识度。
 - 技能仅在本项目使用。图片、字体和工具默认本地处理。禁止把真实证据、Cookie、密钥或内部数据发送到外部服务。
 
 ## 验收与交接

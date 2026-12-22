@@ -1,30 +1,37 @@
 # 从可信采集到独立重建
 
+## 远程采购确认的提交顺序
+
 ```mermaid
 flowchart TD
-    U[持有者与原始请求] --> S[ProcurementService 任务锁与事务]
-    S --> R[ScenarioRuntime 模拟选择]
-    R --> B[TracedInvocations 调用与上下文]
-    B --> W[EvidenceRecorder 摘要与签名]
-    W --> DB[(PostgreSQL)]
-    S --> G[CriticalGateway]
-    G --> T[TraceService.snapshot]
-    Q[只读查询] --> T
-    DB --> T
-    T --> V[EvidenceGraph 和 EvidenceVerifier]
+    S[锁任务，授权、签名并写派工] -->|提交 AUTHORIZED| B[事务外派发或查回结果]
+    B --> R[重新锁任务，核验历史、授权和派工]
+    R -->|已撤销| D[只存迟到摘要，返回 REVOKED]
+    R -->|租约和尝试匹配| W[EvidenceRecorder 按派发顺序写结果]
+    W -->|同一事务提交下一轮派工| B
+    W -->|下单申请| G[CriticalGateway 独立重建与裁决]
+    G -->|允许| F[提交裁决、订单、结果与付款派工]
+    F --> B
+    W -->|付款提议| P[提交付款申请，等待用户触发]
+    W -->|查询结束或提议失败| Q[提交本轮状态]
+    G -->|拒绝或待确认| Q
+```
+
+## 从同一数据库快照重建
+
+```mermaid
+flowchart TD
+    Q[只读查询] --> T[TraceService 读取 PostgreSQL 快照]
+    G[CriticalGateway] --> T
+    T --> V[EvidenceGraph 与 EvidenceVerifier]
     V --> P[目标前缀与反向 BFS]
-    P --> C[采购证据检查与参数血缘]
-    C --> H[TraceReport]
+    P --> H[核对必要证据和血缘，生成 TraceReport]
     H --> A[授权复核与 Assessment]
-    A --> G
-    G --> W
-    G --> DB
-    V --> X[ExecutionCheck 后续核对]
-    DB --> X
+    A -->|执行前裁决依据| G
+    V --> X[ExecutionCheck 核对完整历史与台账]
     H --> UI[工作台]
     A --> UI
     X --> UI
-    B -.运行跨度.-> O[可选 Telemetry]
 ```
 
 读写入口共享重建核心。Review 组合历史报告、历史判断和明确隔离的后续结果。CriticalGateway.enter 持有任务锁，按同一申请重新验证。ALLOW 才能生成不可变 Command，订单、付款、决策和证明在同一事务提交。重放只返回已配对回执。状态不合法返回冲突。
@@ -33,23 +40,66 @@ flowchart TD
 - [类型边](EVIDENCE_GRAPH.md) · [重建流程](TRACE_RECONSTRUCTION.md) · [血缘](PARAMETER_LINEAGE.md) · [历史接口](TRACE_REPORT.md)
 - [意图与网关](INTENT_VERIFICATION.md) · [信任模型](TRUST_MODEL.md) · [测试](../testing/TEST_STRATEGY.md)
 
+## DIST-42 · 采购首次确认
+
+[PurchaseConfirmation](../../backend/src/main/java/com/agenttrust/procurement/PurchaseConfirmation.java) 用 REQUIRED 划分事务。[SearchRound](../../backend/src/main/java/com/agenttrust/procurement/SearchRound.java) 通过签名计划和场景区分库存探测、新计划和重试。授权和首轮派工一起提交，下一轮派工与本轮结果一起提交。最后一轮在原事务调用 MANDATORY 网关。每次继续都重新核对独立日志、完整历史、派工、租约和授权。DIST-43 将补充确认接入同一执行循环，DIST-45 将排期也拆为短事务。
+
+[撤销和接管规则](../adr/0028-short-transactions.md) · [运行表](../database/DATABASE_DESIGN.md#v12) · [实测](../testing/TEST_STRATEGY.md#dist-42)
+
+## DIST-43 · 搜索角色的进程边界
+
+SearchTransport 在授权事务中准备一次性批次。local 保留内存目录，remote 由平台签发派工单并按角色投递到三个独立的回环 HTTP 服务。等待响应和接管时查询原尝试都在事务外。平台重获任务锁后，AgentProofs 将信封与已签受理逐项核对。EvidenceVerifier 每次重读原始信封，公钥读者不访问智能体。DIST-43 的历史远程报价保留 AGENT_GENERATED。
+
+confirm 和 recover 只处理版本一。ApprovalPreparation 复核原申请及摘要，将版本二授权与首轮派工一并提交。初次审批和每轮继续执行都要验证版本一的认领、场景和完成签名。租约到期后只能携带原申请和摘要重发 approve 接管审批。网关与本地台账仍在平台，最终提交边界不变。[协议决策](../adr/0029-remote-search.md) · [本地运行](../../mock-agents/README.md)
+
+## DIST-44 · 商户和对账
+
+搜索进程转交平台签名的派工单。merchant 校验受理范围，读取模拟目录，签发回执并同步追加本地文件。搜索进程签署包含回执的结果。平台核对两个签名、派工及原始内容后，才能按 TRUSTED_TOOL 记录报价。平台是唯一数据库访问者，商户不调用平台网关。
+
+MerchantReconciliation 从已验签的平台快照读取尝试，释放连接后向回环商户请求独立签名清单。诊断只比较两侧数据。只读 TraceReport 始终使用已存信封与公钥，不访问商户。[协议与限制](../adr/0030-merchant-reconciliation.md)
+
+## DIST-45 · 其余角色
+
+平台独立记录各次受理和派工，事务外等待后按任务重读。比价只在已签候选编号中选取；下单、付款和预订角色只提议，平台写 EXEC_REQ，CriticalGateway 重新构造报告并裁决。远程订单事务内提交付款提议的受理和派工，确认请求在下一轮返回付款申请。用户的 execute 请求另行裁决。未取得付款提议时保留已批准的订单，不产生付款。
+
+MeetingConfirmation 先提交日历派工。CalendarAgent 独立处理每位参会人的日历，平台按派发顺序存证。SchedulerAgent 选时段，BookingAgent 返回预订申请。平台独立重算必要输入、共同空闲和最早时段。见 [ADR 0031](../adr/0031-remote-roles.md)。
+
+## DIST-46 · 单机容器网络
+
+本地用 [Podman 原生 YAML](../../deploy/podman/) 管理 14 个独立 Pod。每个 Pod 的基础容器承载网络，应用容器负责业务。故障注入、端口与内存检查分别定位两者。17 个网络中只有 edge 可以对外连接。详见 [ADR 0035](../adr/0035-podman-rehearsal.md)。
+
+```mermaid
+flowchart LR
+    B[浏览器] -->|HTTPS| E[Caddy]
+    E -->|api 私网| P[平台]
+    P -->|data| DB[(PostgreSQL)]
+    P -->|各自派工网络| S[三个搜索进程]
+    P -->|各自派工网络| A[另外七个角色进程]
+    S -->|三条独立报价网络| M[模拟商户]
+    P -->|audit 只读对账| M
+    M --> J[(商户日志)]
+```
+
+图中合并显示同类进程。每个角色独占一条与平台相连的内部网络，角色间没有共享网络。平台 HTTP 仅绑定代理侧 api-inlet，商户和智能体不发布宿主端口。数据库网络仅包含 PostgreSQL 和平台。仅边缘代理有外部网络。全部应用容器非 root、根文件系统只读，数据、证书、日志和临时文件按需单独挂载。[设计和运行限制](../adr/0032-single-host-compose.md)
+
 ## 包结构
 
 后端按功能分包，同属一个模块化单体。核心（evidence、trace、gateway、runtime）不认识任何具体业务，业务规则通过 [ActionDomain](ACTION_DOMAIN.md) 接口接入，每个任务记录自己的领域。现有采购和会议排期两个实现。
 
 | 包 | 职责 | 主要类 |
 |---|---|---|
-| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
+| evidence | 证据格式、规范编码、签名、持久化、建图与验签。远程证明交给 AgentProofs 核验 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, DispatchRepository, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
 | trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, HistoricalAssessment, CallHistory, TraceReconstructor, ParameterLineage, TraceReport |
 | gateway | 历史判断、执行网关、裁决落库、领域执行器接口与通用执行核对 | CriticalGateway, Executor, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
-| workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, DomainService |
+| workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, ConfirmationRecovery, DomainService |
 | domain | 领域插件接口与按任务选择 | ActionDomain, DomainRegistry |
-| runtime | 通用的受追踪并行调用：超时、异常、重试 | TracedInvocations |
+| runtime | 一次性工具批次、并行派发、截止时间和异常分类 | TracedInvocations |
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
-| procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, LedgerRepository |
-| procurement.demo | 本地确定性模拟与故障场景 | Scenario, ScenarioRuntime |
-| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, BookingRepository |
+| procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, PurchaseConfirmation, SearchRound, LedgerRepository |
+| remote | 派工与结果信封、公钥目录、私网 HTTP 适配、存证复验与只读对账 | Ticket, Envelope, AgentKeys, AgentTransport, ExchangeRepository, AgentProofs, RoleCalls, RoleWire, MerchantReconciliation |
+| procurement.demo | 本地确定性模拟与故障场景 | Scenario, MockCatalog |
+| scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, MeetingRound, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |
 | shared | 异常映射、冲突守卫与可选遥测 | ApiExceptionHandler, Preconditions, Telemetry |
 
@@ -59,7 +109,7 @@ flowchart TD
 
 ## RECOVERY-21 确认恢复
 
-[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。普通确认会等待任务锁。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
+[ConfirmationRecovery](../../backend/src/main/java/com/agenttrust/workflow/ConfirmationRecovery.java) 在首次授权之前锁定任务并核对已签输入。HTTP 持有者可重发原确认，或向 `POST /api/tasks/{id}/recover` 发送同一份 `{"version":1,"inputs":"STANDARD"}`。后者要求已存在确认记录，锁竞争立即返回 409 IN_FLIGHT。采购首次确认遇有效租约时，普通同参请求在事务外短暂休眠并重新检查。排期也在轮询间隔释放连接。只读 calls 的 INCOMPLETE 语义保持不变。成功重放返回原 eventId、后续请求或预订回执及 replay=true。授权过期不能借恢复继续执行。见 [ADR 0013](../adr/0013-confirmation-recovery.md)。
 
 ## PERF-22 重建成本
 
@@ -75,4 +125,4 @@ flowchart TD
 
 ## Phase 8 · 查询与执行分工
 
-两领域通过 TracedInvocations 调度只读 Mock，EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[流程图](../PHASE8.md)
+采购搜索与本地日历共用 TracedInvocations。SearchRound 和 MeetingRound 负责认领受理记录、安排重试。SearchTransport 和 MeetingRound 在提交后消费批次。远程日历经 RoleCalls 发送签名派工。EvidenceRecorder 保存受理与返回。受理前拒绝从 CallJournal 独立落库。CallHistory 只读复核两种记录，ConfirmationRecovery 仍只消费受理历史。TraceReconstructor 只在可信申请前缀上计算风险，Assessment 只读既有规则。网关仍以任务锁、授权与不可变命令控制模拟副作用。[报告与审计接口](TRACE_REPORT.md)

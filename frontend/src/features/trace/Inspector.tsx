@@ -1,3 +1,4 @@
+import { ForwardSources, type Jump } from "./ForwardSources";
 import { ShieldCheck } from "lucide-react";
 import { TaskAudit } from "./TaskAudit";
 import { RiskSignals } from "./RiskSignals";
@@ -13,6 +14,9 @@ import {
 
 export function Inspector({
   taskId,
+  allEvents,
+  busy,
+  jump,
   traceRisk,
   graph,
   field,
@@ -22,6 +26,9 @@ export function Inspector({
   select,
 }: {
   taskId: string;
+  allEvents: Event[];
+  busy: boolean;
+  jump: (value: Jump) => void;
   traceRisk: (path: string[], id: string) => void;
   graph: Graph;
   field?: string;
@@ -44,6 +51,10 @@ export function Inspector({
           {r && Object.keys(r.parameterPaths).length > 0 && (
             <a href="#parameter-paths">参数来源</a>
           )}
+          {allEvents.some(
+            (e) =>
+              e.eventType === "INGEST" && e.sourceType === "EXTERNAL_UNTRUSTED",
+          ) && <a href="#forward">外部输入</a>}
           {event && <a href="#event-detail">事件详情</a>}
         </nav>
       </div>
@@ -67,6 +78,13 @@ export function Inspector({
 
       {review && <Verdict review={review} byId={byId} select={select} />}
       {review && <RiskSignals review={review} byId={byId} trace={traceRisk} />}
+      <ForwardSources
+        taskId={taskId}
+        events={allEvents}
+        busy={busy}
+        jump={jump}
+        untrusted={review?.execution.fullHistoryVerified === false}
+      />
       <TaskAudit taskId={taskId} />
       {r?.current && Object.keys(r.parameterPaths).length > 0 && (
         <ParameterPaths

@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${POD}
+  labels:
+    ${LABEL}: "${OWNER}"
+spec:
+  restartPolicy: Always
+  terminationGracePeriodSeconds: 30
+  containers:
+    - name: app
+      image: docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {memory: 768Mi}
+      args: ["postgres", "-c", "max_connections=30", "-c", "shared_buffers=128MB", "-c", "log_min_error_statement=panic", "-c", "log_parameter_max_length_on_error=0"]
+      env:
+        - {name: POSTGRES_DB, value: "${DEMO_DATABASE}"}
+        - {name: POSTGRES_PASSWORD, value: "${DEMO_ADMIN_PASSWORD}"}
+        - {name: DEMO_PASSWORD, value: "${DEMO_PASSWORD}"}
+      livenessProbe:
+        exec:
+          command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U demo_app -d ${DEMO_DATABASE}"]
+        periodSeconds: 5
+        timeoutSeconds: 4
+        failureThreshold: 12
+      volumeMounts:
+        - {name: data, mountPath: /var/lib/postgresql, readOnly: false}
+        - {name: init, mountPath: /docker-entrypoint-initdb.d/10-demo.sh, readOnly: true}
+  volumes:
+    - name: data
+      persistentVolumeClaim: {claimName: "${VOLUME}"}
+    - name: init
+      hostPath: {path: "${ROOT}/init-db.sh"}

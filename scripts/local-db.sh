@@ -30,7 +30,8 @@ if [ ! -f "$data/PG_VERSION" ]; then
   initdb -D "$data" -U postgres -E UTF8 --locale=C --auth-local=trust --auth-host=scram-sha-256
 fi
 if ! pg_ctl -D "$data" status >/dev/null; then
-  pg_ctl -D "$data" -l "$root/postgres.log" -o "-h 127.0.0.1 -k '$root' -p $port" -w start
+  # Without a locale, macOS PostgreSQL aborts at startup. The cluster itself was created with --locale=C.
+  LC_ALL="${LC_ALL:-C}" pg_ctl -D "$data" -l "$root/postgres.log" -o "-h 127.0.0.1 -k '$root' -p $port" -w start
 fi
 PGHOST="$root" PGPORT="$port" ./scripts/init-db.sh
 PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" psql -X -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust -c 'SELECT current_database(), current_user, version()'

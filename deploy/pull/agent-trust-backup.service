@@ -1,0 +1,11 @@
+[Unit]
+Description=AgentTrust backup
+After=agent-trust.service
+Requisite=agent-trust.service
+[Service]
+Type=oneshot
+WorkingDirectory=%h/agent-trust
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+UMask=0077
+TimeoutStartSec=25min
+ExecStart=/usr/bin/python3 -B control/manage.py backup

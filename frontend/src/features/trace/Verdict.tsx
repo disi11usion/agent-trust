@@ -6,6 +6,18 @@ export function Verdict(props: VerdictProps) {
   const { report: r, historicalAssessment: a } = review;
   return (
     <section id="verdict" className="decision" aria-live="polite">
+      <p className={review.rules.status === "MATCH" ? "fact" : "bad"}>
+        {review.rules.status === "MATCH"
+          ? "规则版本一致 · " + review.rules.current
+          : review.rules.status === "UNVERIFIED"
+            ? "规则版本无法核实"
+            : (review.rules.recorded
+                ? "原规则 " + review.rules.recorded
+                : "规则版本未记录") +
+              " · 当前 " +
+              review.rules.current +
+              "。如需继续执行，请新建任务。"}
+      </p>
       {a ? (
         <>
           <div className="flex items-center justify-between">
@@ -26,16 +38,44 @@ export function Verdict(props: VerdictProps) {
             {review.recordedDecisionStatus === "VERIFIED" &&
               review.recordedDecision?.reasonCode}
           </p>
-          {a.reasonCode === "APPROVED_PARAMETERS_CHANGED" && (
-            <p>
-              重验时的报价与确认内容不符，已阻止下单。请新建任务核对最新报价。
+          {review.decisionDetailsStatus !== "ABSENT" && (
+            <p
+              className={
+                review.decisionDetailsStatus === "VERIFIED" ? "fact" : "bad"
+              }
+            >
+              {
+                {
+                  VERIFIED: "裁决明细已核验",
+                  UNSIGNED: "旧版明细未签名",
+                  MISMATCH: "裁决明细与签名摘要不符",
+                  UNVERIFIED: "裁决明细无法核实",
+                }[review.decisionDetailsStatus]
+              }
             </p>
           )}
-          {a.reasonCode === "NOT_AUTHORIZED" && (
-            <p>仅查询授权不允许下单，已阻止创建订单和付款。</p>
+          {review.recordedFindings.length > 0 && (
+            <details>
+              <summary>
+                原裁决明细 · {review.recordedFindings.length} 项
+              </summary>
+              {review.recordedFindings.map((f, i) => (
+                <p key={i}>
+                  {f.code} · {f.agentId ?? "网关"}　预期 {f.expected ?? "—"}
+                  ，实际 {f.actual ?? "—"}
+                </p>
+              ))}
+            </details>
           )}
+          <p className="fact">
+            当前规则重算　{a.decision} · {r.reconstructionStatus}
+          </p>
+          {a.reasonCode === "APPROVED_PARAMETERS_CHANGED" && (
+            <p>重验时的报价与确认内容不符。请新建任务核对最新报价。</p>
+          )}
+          {a.reasonCode === "NOT_AUTHORIZED" && <p>仅查询授权不允许下单。</p>}
           {a.decision === "REQUIRE_APPROVAL" && (
-            <p>本次申请缺少购买授权，尚未创建订单。</p>
+            <p>当前规则要求补充购买授权。</p>
           )}
           {a.reasonCode === "OMITTED_QUOTE" && (
             <p>比价时遗漏了已取得的报价。选择黄色旁支可查看原始价格。</p>
@@ -57,9 +97,6 @@ export function Verdict(props: VerdictProps) {
           {a.reasonCode.startsWith("MISSING_QUOTE") && (
             <p>尚未取得所有必要报价。</p>
           )}
-          <p className="fact">
-            快照重验　{a.decision} · {r.reconstructionStatus}
-          </p>
           {review.recordedDecisionStatus === "VERIFIED" &&
             review.recordedDecision?.reasonCode === "REVOKED" && (
               <p>授权已撤销。申请时的快照仍可核验，网关已阻止付款。</p>

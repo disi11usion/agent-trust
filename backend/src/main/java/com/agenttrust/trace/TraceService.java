@@ -4,6 +4,7 @@ import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.authorization.Proposal;
 import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.domain.DomainRegistry;
+import com.agenttrust.domain.RulesVersion;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceRepository;
@@ -61,7 +62,16 @@ public class TraceService {
             boolean authorizationActiveNow,
             Map<String, String> requestPreview,
             String recordedDecisionStatus,
-            ExecutionCheck execution) {}
+            ExecutionCheck execution,
+            RulesVersion rules,
+            Decision.DetailStatus decisionDetailsStatus) {
+        @com.fasterxml.jackson.annotation.JsonProperty("recordedFindings")
+        public List<TraceReport.Finding> recordedFindings() {
+            return decisionDetailsStatus == Decision.DetailStatus.VERIFIED && "VERIFIED".equals(recordedDecisionStatus)
+                    ? recordedDecision.findings()
+                    : List.of();
+        }
+    }
 
     public record History(
             List<Evidence> events, List<Evidence.Edge> dependencies, List<Decision> decisions, Proposal proposal) {}
@@ -109,7 +119,16 @@ public class TraceService {
             fields.put("upstreamDecision", assessment.decision().name());
             preview = Collections.unmodifiableMap(fields);
         }
-        return new Review(report, assessment, decision, live, preview, status, execution);
+        return new Review(
+                report,
+                assessment,
+                decision,
+                live,
+                preview,
+                status,
+                execution,
+                RulesVersion.inspect(domain, report.root(), snapshot.trusted()),
+                status.equals("ABSENT") ? Decision.DetailStatus.ABSENT : Decision.details(decision, verdict));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -138,6 +157,14 @@ public class TraceService {
     // Fast path: two bulk reads, one verification pass and one traversal.
     // Retry only a bounded historical read if the later suffix cannot be trusted.
     public Snapshot snapshot(Task task, UUID id, long boundary) {
+        return snapshot(task, id, boundary, false);
+    }
+
+    public Snapshot executionSnapshot(Task task, UUID id, long boundary) {
+        return snapshot(task, id, boundary, true);
+    }
+
+    private Snapshot snapshot(Task task, UUID id, long boundary, boolean executing) {
         var domain = domains.of(task);
         try {
             EvidenceGraph full;
@@ -149,6 +176,7 @@ public class TraceService {
                 return fallback(domain, task, id, boundary, null, "MALFORMED_HISTORY");
             }
             var integrity = telemetry.observe("agenttrust.evidence.verify", () -> verifier.verify(full, domain.id()));
+            if (executing && integrity.trusted()) RulesVersion.requireCurrent(domain, full.timeline.getFirst());
             if (!integrity.trusted()
                     && (full.errors.contains("GRAPH_LIMIT")
                             || !full.timeline.isEmpty()

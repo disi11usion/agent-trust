@@ -15,8 +15,12 @@ Phase 4 已覆盖采购和会议排期，两领域继续作为固定实验。签
 
 ## Phase 8
 
-第一批 COLLECT-36、LINEAGE-37、COLLECT-38 已在本地实现。[交接报告](docs/PHASE8.md)列出可观察范围。后续建议按以下顺序评估，均未实施。
+第一批 COLLECT-36、LINEAGE-37、COLLECT-38 已在本地实现。采集范围和限制见[报告契约](docs/architecture/TRACE_REPORT.md)与[信任模型](docs/architecture/TRUST_MODEL.md)。付款与首次确认重放已与业务重算分离，十组升级前证据纳入回归。后续安排如下。
 
-1. POLICY-39。风险解释和历史裁决仍依赖当前代码，优先固定可复验的规则版本与迁移语义。
-2. RECON-40。在已验证的版本内从输入向下游查询，先与当前反向重建逐个目标交叉核对，避免把接触解释为因果。
-3. AUTH-41。当前仅需单层角色范围。先定义撤销传播和权限收缩，再扩展委托深度。
+1. POLICY-39 已完成。后续修改意图、授权、图结构、必要输入、血缘、风险或裁决时检查版本，两领域共享的规则变更须一起升级。
+2. RECON-40 已实现单任务外部输入正向查询和工作台跳转。保留逐申请反查对照，有规模数据后再评估索引。
+3. DIST-42 限于采购首次确认的短事务、撤销和租约恢复，见 [ADR 0028](docs/adr/0028-short-transactions.md)。
+4. [DIST-43](docs/adr/0029-remote-search.md) 已拆分补充确认，支持同机三个 Rust 搜索进程。
+5. [DIST-44](docs/adr/0030-merchant-reconciliation.md) 增加独立模拟商户、签名回执和只读对账。
+6. [DIST-45](docs/adr/0031-remote-roles.md) 已迁移其余采购角色、排期、预订提议及模拟日历。
+7. [DIST-46](docs/adr/0032-single-host-compose.md) 已实测单机多容器、内存、私网隔离、停机、断网、备份和回退。尚未在线上启用。暂缓 AUTH-41、跨机部署和真实模型。

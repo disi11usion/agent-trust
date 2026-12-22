@@ -1,6 +1,6 @@
 # 关键点重建
 
-TraceService.review 与 CriticalGateway.enter 共享 snapshot 和 assess。一次只对一个关键申请作历史判断。
+TraceService.review 与 CriticalGateway.enter 共享 snapshot 和 assess。每份报告只对一个关键申请作历史判断。正向查询在同一快照验证整图，再逐申请按前缀运行 describe，复用血缘和风险分析。任何后缀损坏都会使整个正向查询失败，不能套用单个前缀报告的回退路径。
 
 ```mermaid
 flowchart TD
@@ -47,3 +47,5 @@ flowchart TD
 ## Phase 8 · 目标限定的风险分析
 
 完整历史核验和前缀降级规则保持不变。只有可信 EXEC_REQ 前缀才会进入 UntrustedInputAnalysis.resolve。按逆拓扑顺序从申请只走 DATA 和 DECISION，每个上游记一个通往目标的后继。每个使用者以签名输入 ID 对照前缀节点索引，寻找同父、同尝试、同授权且在决策前的外部 INGEST。来源可以是旁支。缺少明示交付时不推定接触。按来源和使用者去重、排序，无额外 SQL。[复杂度与边界](../adr/0022-decision-exposure.md)
+
+慢速采购确认仍在事务内持有任务锁。首次查询超时后仅重试一次，新尝试引用原 FAILURE。迟到值不会替换终态。撤销可能晚于订单提交，付款还要单独执行和核验。见 [ADR 0027](../adr/0027-slow-search.md)。

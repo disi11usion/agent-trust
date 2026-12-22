@@ -20,6 +20,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (status.value() == 409
+                && ex instanceof org.springframework.web.server.ResponseStatusException failure
+                && failure.getReason() != null) {
+            String message = switch (failure.getReason()) {
+                case "RULES_CHANGED" -> "规则版本已变化或未记录，请新建任务";
+                case "IN_FLIGHT" -> "确认仍在执行中";
+                case "REVOKED" -> "授权已撤销";
+                default -> null;
+            };
+            if (message != null) {
+                var problem = ProblemDetail.forStatusAndDetail(status, message);
+                problem.setProperty("code", failure.getReason());
+                body = problem;
+            }
+        }
         if (status.value() == 422) {
             String code =
                     ex instanceof com.agenttrust.trace.JournalConflict issue ? issue.getReason() : "MALFORMED_EVIDENCE";

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.agenttrust.evidence.*;
 import com.agenttrust.procurement.ProcurementAgents;
 import com.agenttrust.procurement.ProcurementAgents.*;
+import com.agenttrust.procurement.ProcurementFixture;
 import com.agenttrust.runtime.*;
 import com.agenttrust.scheduling.*;
 import com.agenttrust.shared.Telemetry;
@@ -26,11 +27,39 @@ class ToolCoverageIntegrationTest extends TraceTestSupport {
     Telemetry telemetry;
 
     @Test
+    void preparedBatchCanDispatchOnlyOnce() {
+        var id = service.submit(user, PURCHASE).task().id();
+        var c = workflow.confirm(id, user, 1, procurement.id());
+        var plan = new ProcurementAgents(c.writer()).plan(c.authorization());
+        var start = c.writer()
+                .acceptTool(
+                        "SearchAgent-A",
+                        "SEARCH",
+                        plan,
+                        Map.of("merchantId", "A", "productId", "KB-1", "tool", "catalog_search"));
+        var call = new TracedInvocations.Call<>(start, new Query(AgentTraceContext.from(start), "A", "KB-1"));
+        var batch = TracedInvocations.prepare(c.writer(), List.of(call), 2000);
+        var invoked = new AtomicInteger();
+        QueryTool<Query, Quote> tool = q -> {
+            invoked.incrementAndGet();
+            return new Quote(q, 45000);
+        };
+        var answer = TracedInvocations.invokeBatch(batch, tool, telemetry).getFirst();
+        assertThat(answer.result()).isEqualTo(new Quote(call.query(), 45000));
+        assertThatThrownBy(() -> TracedInvocations.invokeBatch(batch, tool, telemetry))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Consumed batch");
+        assertThatThrownBy(() -> TracedInvocations.prepare(c.writer(), List.of(call), 2000))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(invoked.get()).isOne();
+    }
+
+    @Test
     void compareIndependentTestObservationsWithPersistedAttempts() {
         var seen = new ConcurrentLinkedQueue<AgentTraceContext>();
         var id = service.submit(user, PURCHASE).task().id();
         var c = workflow.confirm(id, user, 1, procurement.id());
-        var agents = new ProcurementAgents(c.writer(), telemetry, 2000);
+        var agents = new ProcurementFixture(c.writer(), telemetry, 2000);
         var first = new AtomicReference<Query>();
         var answers = agents.search(agents.plan(c.authorization()), "KB-1", true, q -> {
             observe(seen, q.context());
@@ -95,7 +124,7 @@ class ToolCoverageIntegrationTest extends TraceTestSupport {
     void admissionAndPersistenceMustSucceedBeforeDispatch() {
         var id = service.submit(user, PURCHASE).task().id();
         var c = workflow.confirm(id, user, 1, procurement.id());
-        var agents = new ProcurementAgents(c.writer(), telemetry, 500);
+        var agents = new ProcurementFixture(c.writer(), telemetry, 500);
         var plan = agents.plan(c.authorization());
         var invoked = new AtomicInteger();
         QueryTool<Query, Quote> tool = q -> {
@@ -110,8 +139,8 @@ class ToolCoverageIntegrationTest extends TraceTestSupport {
                         plan,
                         Map.of("merchantId", "A", "productId", "KB-1", "tool", "catalog_search"));
         var invalid = new TracedInvocations.Call<>(start, new Query(AgentTraceContext.from(start), "B", "KB-1"));
-        var runtime = new TracedInvocations(c.writer(), telemetry, 500);
-        assertThatThrownBy(() -> runtime.parallel(List.of(invalid), tool, (s, q, r) -> s))
+        assertThatThrownBy(() -> TracedInvocations.invokeBatch(
+                        TracedInvocations.prepare(c.writer(), List.of(invalid), 500), tool, telemetry))
                 .isInstanceOf(IllegalStateException.class);
         // Pending ROOT uses the current transaction. Shadow only this connection's journal.
         jdbc.sql("CREATE TEMP TABLE call_starts (LIKE public.call_starts, CHECK(false)) ON COMMIT DROP")
@@ -133,7 +162,7 @@ class ToolCoverageIntegrationTest extends TraceTestSupport {
     void nonCooperativeLookupDoesNotHoldTheOrchestrator() {
         var id = service.submit(user, PURCHASE).task().id();
         var c = workflow.confirm(id, user, 1, procurement.id());
-        var agents = new ProcurementAgents(c.writer(), telemetry, 100);
+        var agents = new ProcurementFixture(c.writer(), telemetry, 100);
         var release = new CountDownLatch(1);
         var plan = agents.plan(c.authorization());
         long begin = System.nanoTime();
@@ -162,7 +191,7 @@ class ToolCoverageIntegrationTest extends TraceTestSupport {
         var task = service.submit(user, PURCHASE).task();
         var c = workflow.confirm(task.id(), user, 1, procurement.id());
         var w = c.writer();
-        var plan = new ProcurementAgents(w, telemetry, 500).plan(c.authorization());
+        var plan = new ProcurementAgents(w).plan(c.authorization());
         var start = w.acceptTool(
                 "SearchAgent-A",
                 "SEARCH",

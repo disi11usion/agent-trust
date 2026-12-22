@@ -6,81 +6,103 @@ import com.agenttrust.authorization.Intent;
 import com.agenttrust.evidence.*;
 import com.agenttrust.evidence.ConfirmationRepository.Run;
 import com.agenttrust.gateway.CriticalGateway.Outcome;
-import com.agenttrust.gateway.ExecutionCheck.Phase;
+import com.agenttrust.gateway.RecordedOutcome;
 import com.agenttrust.task.*;
 import com.agenttrust.trace.CallHistory;
-import com.agenttrust.trace.TraceService;
 import java.util.*;
 import java.util.function.*;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Only deterministic, local mocks may opt in. An independent start is never authority to run a tool. */
+/** Only deterministic read-only calls may opt in. An independent start is never authority to run a tool. */
 @Service
 public class ConfirmationRecovery {
     private final TaskWorkflow workflow;
-    private final TaskRepository tasks;
     private final ConfirmationRepository runs;
     private final EvidenceRepository store;
     private final CallJournal journal;
     private final PlatformKeys keys;
-    private final TraceService traces;
+    private final RecordedOutcome recorded;
     private final CallHistory calls;
 
     public ConfirmationRecovery(
             TaskWorkflow workflow,
-            TaskRepository tasks,
             ConfirmationRepository runs,
             EvidenceRepository store,
             CallJournal journal,
             PlatformKeys keys,
-            TraceService traces,
+            RecordedOutcome recorded,
             CallHistory calls) {
         this.workflow = workflow;
-        this.tasks = tasks;
         this.runs = runs;
         this.store = store;
         this.journal = journal;
         this.keys = keys;
-        this.traces = traces;
+        this.recorded = recorded;
         this.calls = calls;
     }
 
     /** Explicit recovery cannot initiate a new confirmation or take over a live transaction. */
-    @Transactional
     public Outcome recover(UUID id, String user, int version, String inputs, DomainService service) {
         keys.requireSigner();
-        var task = tasks.tryRecoveryLock(id, user);
-        require(task.domainId().equals(service.domainId()) && runs.find(id).isPresent());
-        return service.confirm(id, user, version, inputs);
+        return service.recover(id, user, version, inputs);
     }
 
-    @Transactional
-    public Outcome run(
-            UUID id,
-            String user,
-            int version,
-            String domain,
-            String inputs,
-            Consumer<Intent> validate,
-            Function<TaskWorkflow.Confirmed, Outcome> simulate) {
-        keys.requireSigner();
-        var task = tasks.lock(id, user);
+    public record Entry(Run claim, TaskWorkflow.Confirmed confirmed, Outcome replay) {}
+
+    private static String fingerprint(Task task, Evidence root, String inputs) {
+        return Canonical.hash(
+                "mock-confirmation-v1",
+                task.id(),
+                task.userId(),
+                task.domainId(),
+                root.id(),
+                root.historyHash(),
+                1,
+                inputs);
+    }
+
+    private void requireClaim(Run saved, Evidence root, String digest) {
+        require(root.id().equals(saved.rootEventId())
+                && digest.equals(saved.fingerprint())
+                && keys.verify(saved.keyId(), digest, saved.signature()));
+    }
+
+    /** Approval borrows the original run's lease but must never replace its signed outcome. */
+    public void requireHeldResult(Task task, List<Evidence> events, String inputs) {
+        var root = events.getFirst();
+        var saved = runs.find(task.id());
+        require(saved.isPresent());
+        var run = saved.orElseThrow();
+        requireClaim(run, root, fingerprint(task, root, inputs));
+        var held = events.stream()
+                .filter(e -> e.eventType() == Evidence.Kind.EXEC_REQ && e.authorizationVersion() == 1)
+                .findFirst();
+        require(held.isPresent()
+                && held.get().id().equals(run.eventId())
+                && run.followUp() == null
+                && keys.verify(
+                        run.resultKey(), run.resultDigest(held.get(), null, run.resultKey()), run.resultSignature()));
+    }
+
+    // Caller holds the task lock. A resumed run must not issue another grant.
+    public Entry begin(
+            Task task, int version, String domain, String inputs, boolean explicit, Consumer<Intent> validate) {
+        var id = task.id();
+        var user = task.userId();
         require(version == 1 && task.domainId().equals(domain));
         var initial = store.events(id, 1);
         require(initial.size() == 1);
         var root = initial.getFirst();
-        var digest = Canonical.hash(
-                "mock-confirmation-v1", id, user, domain, root.id(), root.historyHash(), version, inputs);
+        var digest = fingerprint(task, root, inputs);
         var previous = runs.find(id);
+        require(!explicit || previous.isPresent());
         if (previous.isPresent()) {
             var saved = previous.get();
-            require(root.id().equals(saved.rootEventId())
-                    && digest.equals(saved.fingerprint())
-                    && keys.verify(saved.keyId(), digest, saved.signature()));
-            if (saved.eventId() != null) return replay(task, saved);
+            requireClaim(saved, root, digest);
+            if (saved.eventId() != null) return new Entry(saved, null, recorded.confirmation(task, saved, keys));
+            if (task.status() == TaskStatus.AUTHORIZED || task.status() == TaskStatus.CANCELLED)
+                return new Entry(saved, null, null);
         }
-        // After acquiring the lock, an unfinished claim has no live database writer.
         // Preserve unresolved attempts. Never infer a tool result from their logical keys.
         require(task.status() == TaskStatus.PENDING_CONFIRMATION);
         var attempts = calls.calls(id, user);
@@ -91,54 +113,15 @@ public class ConfirmationRecovery {
             validate.accept(intent);
             if (previous.isEmpty()) journal.claim(claim);
         });
-        var outcome = simulate.apply(confirmed);
+        return new Entry(claim, confirmed, null);
+    }
+
+    public void complete(Run claim, Outcome outcome) {
+        var id = claim.taskId();
         var event = store.events(id, Long.MAX_VALUE).stream()
                 .filter(e -> e.id().equals(outcome.eventId()))
                 .findFirst()
                 .orElseThrow();
         runs.complete(claim, event, outcome.paymentRequestId(), keys);
-        return outcome;
-    }
-
-    private Outcome replay(Task task, Run run) {
-        require(task.status() != TaskStatus.PENDING_CONFIRMATION);
-        var event = store.events(task.id(), Long.MAX_VALUE).stream()
-                .filter(e -> e.id().equals(run.eventId()))
-                .findFirst()
-                .orElse(null);
-        require(event != null
-                && keys.verify(
-                        run.resultKey(),
-                        run.resultDigest(event, run.followUp(), run.resultKey()),
-                        run.resultSignature()));
-        var snapshot = traces.snapshot(task, event.id(), event.eventNo());
-        require(snapshot.trusted()
-                && task.originalRequest()
-                        .equals(snapshot.report().root().output().get("request")));
-        if (event.eventType() != Evidence.Kind.EXEC_REQ) {
-            require(run.followUp() == null
-                    && task.status()
-                            == (event.eventType() == Evidence.Kind.FAILURE ? TaskStatus.FAILED : TaskStatus.COMPLETED));
-            return new Outcome(task.id(), event.id(), null, null, null, true);
-        }
-        var review = traces.review(task, snapshot);
-        var assessment = review.historicalAssessment();
-        var phase = switch (assessment.decision()) {
-            case ALLOW -> Phase.COMMITTED;
-            case REQUIRE_APPROVAL -> Phase.WAITING_APPROVAL;
-            case DENY -> Phase.BLOCKED;
-        };
-        require(review.execution().status() == phase
-                && review.recordedDecisionStatus().equals("VERIFIED")
-                && review.recordedDecision().decision() == assessment.decision()
-                && review.recordedDecision().reasonCode().equals(assessment.reasonCode()));
-        if (run.followUp() != null) require(snapshot.full().nodes.containsKey(run.followUp()));
-        return new Outcome(
-                task.id(),
-                event.id(),
-                assessment,
-                run.followUp(),
-                run.followUp() == null ? review.execution().resource() : null,
-                true);
     }
 }

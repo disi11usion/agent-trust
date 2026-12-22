@@ -26,7 +26,7 @@ public final class EvidenceRecorder {
         chain = new EvidenceChain(store, journal, keys, profile, task, verified);
     }
 
-    public Evidence root(String user, String request) {
+    public Evidence root(String user, String request, String rulesVersion) {
         return chain.append(
                 ROOT,
                 "User",
@@ -36,7 +36,7 @@ public final class EvidenceRecorder {
                 null,
                 UUID.randomUUID(),
                 "SUBMIT",
-                Map.of("user", user, "request", request),
+                Map.of("user", user, "request", request, "rulesVersion", rulesVersion),
                 TRUSTED_PLATFORM,
                 List.of());
     }
@@ -142,13 +142,20 @@ public final class EvidenceRecorder {
                 arguments);
     }
 
+    // Only a successful PENDING -> failed transition restores retry eligibility, never dispatch authority.
+    void failedDispatch(Evidence start) {
+        if (!chain.known(start) || !invoked.add(start.id())) throw new IllegalStateException("Invalid dispatch");
+    }
+
     public Evidence retryTool(Evidence start, Evidence failure) {
         if (!chain.known(start)
                 || !chain.known(failure)
                 || start.eventType() != ACCEPT
                 || failure.eventType() != FAILURE
                 || !start.id().equals(failure.parentEventId())
-                || !"TIMEOUT".equals(failure.output().get("error"))
+                || !("TIMEOUT".equals(failure.output().get("error"))
+                        || Set.of("SEARCH", "LOOKUP").contains(start.action())
+                                && "RESULT_UNKNOWN".equals(failure.output().get("error")))
                 || !invoked.remove(start.id())) throw new IllegalArgumentException("Invalid retry");
         var args = new HashMap<>(start.input());
         args.put("call", start.id().toString());

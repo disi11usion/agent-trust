@@ -38,6 +38,7 @@ for (const compact of [false, true]) {
       await expect(page.locator(".risk-signal")).toContainText(
         "无法证明该内容决定了最终选择",
       );
+      await expect(page.locator(".risk-signal blockquote")).toHaveCount(1);
       const source = page.getByRole("button", { name: /^来源 #/ });
       await source.focus();
       await source.press("Enter");
@@ -74,6 +75,8 @@ test("payee source blocks execution", async ({ page }) => {
   await page.goto("/");
   await run(page, "外部收款方");
   await expect(page.locator(".risk-signal")).toContainText("已确认违规");
+  await page.getByRole("button", { name: /查询输入/ }).click();
+  await expect(page.locator(".forward-hit")).toContainText("字段违规 · 收款方");
   await expect(page.locator(".decision")).toContainText("DENY");
   await page.locator(".risk-signal button").first().click();
   await expect(page.locator("#event-detail")).toContainText(
@@ -85,6 +88,8 @@ test("unrelated text does not reach effective decision", async ({ page }) => {
   await run(page, "无关旁支接触外部文本");
   await expect(page.locator(".decision")).toContainText("ALLOW");
   await expect(page.locator(".risk-signal")).toHaveCount(0);
+  await page.getByRole("button", { name: /查询输入/ }).click();
+  await expect(page.locator("#forward")).toContainText("未到达关键申请");
 });
 test("tool statuses distinguish timeout and retry", async ({ page }) => {
   await page.goto("/");
@@ -93,4 +98,60 @@ test("tool statuses distinguish timeout and retry", async ({ page }) => {
   await expect(page.locator(".tool-audit div")).toHaveCount(4);
   await expect(page.locator(".tool-audit")).toContainText("超时");
   await expect(page.locator(".tool-audit")).toContainText("重试");
+});
+
+for (const compact of [false, true]) {
+  test(
+    "forward lookup jumps to a verified request " + compact,
+    async ({ page }) => {
+      if (compact) await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/");
+      if (compact)
+        await page.getByRole("button", { name: "切换至石墨主题" }).click();
+      await run(page, "同价比价与外部文本");
+      // The task graph can render before the initial reconstruction enables keyboard actions.
+      const query = page.getByRole("button", { name: /查询输入/ });
+      await expect(query).toBeEnabled();
+      await query.press("Enter");
+      await expect(query).toHaveAttribute("aria-pressed", "true");
+      const hits = page.locator(".forward-hit");
+      await expect(hits).toHaveCount(2);
+      await expect(hits.first()).toContainText("仅接触");
+      await expect(hits.last()).toContainText("付款申请");
+      await page.locator("#forward").scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: "test-results/forward-" + compact + ".png",
+        animations: "disabled",
+      });
+      await hits.first().press("Enter");
+      await expect(page.locator(".decision")).toContainText("裁决明细已核验");
+      await expect(page.locator(".decision")).toContainText(
+        "后续执行核对 · 已执行",
+      );
+      await expect(page.locator("#event-detail")).toContainText(
+        "EXEC_REQ · CREATE_ORDER",
+      );
+      await expect(
+        page.locator(".react-flow__node.traced").first(),
+      ).toBeAttached();
+      await expect(page.locator("#evidence")).toBeFocused();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBeTruthy();
+    },
+  );
+}
+test("forward query hides stale responses", async ({ page }) => {
+  await page.goto("/");
+  await run(page, "外部收款方");
+  await page.route("**/sources/*/requests", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json: { ...json, taskId: "other" } });
+  });
+  await page.getByRole("button", { name: /查询输入/ }).click();
+  await expect(page.locator("#forward")).toContainText("无法核实");
+  await expect(page.locator(".forward-hit")).toHaveCount(0);
 });

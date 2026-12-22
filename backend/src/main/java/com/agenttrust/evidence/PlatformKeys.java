@@ -66,12 +66,24 @@ public final class PlatformKeys {
         if (privateKey == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verification only");
     }
 
+    public boolean trusts(String id) {
+        return trusted.containsKey(id);
+    }
+
+    public String signTicket(byte[] payload) {
+        return sign(com.agenttrust.remote.Envelope.message("ticket", payload));
+    }
+
     public String sign(String digest) {
+        return sign(digest.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private String sign(byte[] data) {
         requireSigner();
         try {
             var signer = Signature.getInstance("Ed25519");
             signer.initSign(privateKey);
-            signer.update(digest.getBytes(StandardCharsets.US_ASCII));
+            signer.update(data);
             return Base64.getEncoder().encodeToString(signer.sign());
         } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Evidence signing failed", failure);
@@ -79,11 +91,19 @@ public final class PlatformKeys {
     }
 
     public boolean verify(String id, String digest, String signature) {
+        return verifyBytes(id, digest.getBytes(StandardCharsets.US_ASCII), signature);
+    }
+
+    public boolean verifyTicket(String id, byte[] payload, String signature) {
+        return verifyBytes(id, com.agenttrust.remote.Envelope.message("ticket", payload), signature);
+    }
+
+    private boolean verifyBytes(String id, byte[] bytes, String signature) {
         if (id == null || signature == null || !trusted.containsKey(id)) return false;
         try {
             var verifier = Signature.getInstance("Ed25519");
             verifier.initVerify(trusted.get(id));
-            verifier.update(digest.getBytes(StandardCharsets.US_ASCII));
+            verifier.update(bytes);
             return verifier.verify(Base64.getDecoder().decode(signature));
         } catch (GeneralSecurityException | IllegalArgumentException invalid) {
             return false;

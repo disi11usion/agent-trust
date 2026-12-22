@@ -1,8 +1,18 @@
 # 从付款申请逆向读源码
 
+[28 · 采购确认的短事务、撤销与接管](28-short-transactions.md) 说明首次确认的新边界。第 15 至 17 篇保留早期长事务的实验结果。
+
+[29 · 独立搜索与跨进程验签](29-remote-search.md) 包含补充确认、签名和断线恢复实验。
+
+[30 · 回执和对账](30-merchant-reconciliation.md) 解释同一尝试重复调用、商户重启和四种诊断结论。
+
+[31 · 独立角色与副作用](31-remote-roles.md) 对照本地与远程的申请、裁决和停机结果。
+
+[32 · 从私网隔离到实际回退](32-single-host-compose.md) 说明如何核查容器边界和资源消耗。
+
 ## Phase 8 实验
 
-依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。用[四个完整案例](../PHASE8.md)对照工作台。
+依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。可结合[演示指南](../DEMO_GUIDE.md)在工作台复验。
 
 公开演示复验见 [23 · 从公开案例到可信重建](23-public-demo.md)。
 
@@ -12,7 +22,7 @@
 
 |顺序|核心问题与源码入口|可复验的观察|
 |---|---|---|
-|1|[为何追溯](01-foundation.md)与[采集时序](../architecture/EVENT_MODEL.md)，ProcurementService.confirm → TracedInvocations.parallel|看 execution_events 中 ACCEPT 的参数，和 execution_event_dependencies 的授权与决策边对照|
+|1|[为何追溯](01-foundation.md)与[采集时序](../architecture/EVENT_MODEL.md)，ProcurementService.confirm → PurchaseConfirmation → TracedInvocations.invokeBatch|看 execution_events 中 ACCEPT 的参数，和 execution_event_dependencies 的授权与决策边对照|
 |2|[上下文](../architecture/TRACE_CONTEXT.md)与[遥测](12-opentelemetry-genai.md)，AgentTraceContext.from、Telemetry.tool|concurrentTasksKeepTheirOwnVirtualThreadContexts 和 ObservabilityIsolationTest 表明分支身份独立于 Span|
 |3|[采集与签名](02-evidence.md)及[签名过程](../architecture/CRYPTOGRAPHIC_EVIDENCE.md)，Evidence.digest、checkpoint、EvidenceVerifier.verify|CryptographyTest 验域与错键，篡改旁支时区分签名和内容摘要|
 |4|[多父图与反向 BFS](03-reconstruction.md)，GraphValidation.validate、EvidenceGraph.trace、TraceService.snapshot|TraceIntegrationTest 的遗漏与未取得报价，ReconstructionScaleTest 的边界与耗时|
@@ -22,11 +32,11 @@
 |8|[进程崩溃与恢复](15-crash-recovery.md)，CrashRecoveryTest → RecoveryProcess → RecoveryInspection|对比提交前后相同申请的重建结果与回执重放，解释仅剩 ROOT 的证据边界|
 |9|[已受理但未完成](16-call-starts.md)，CallJournal、CallHistory|区分逻辑调用键与尝试 ID，核对独立提交和只读状态|
 
-08～11 是 5fa9218 的研究档案，保留当时实验思路，当前编译和演示入口以上表为准。
-
 - [17 · 确认与重试](17-confirmation-recovery.md)
 - [18 · 历史长度与锁等待](18-history-cost.md)
 - [19 · 历史下界与换钥](19-history-anchors.md)
 - [20 · 模型能否改变硬拒绝](20-model-boundary.md)
 - [21 · 增量验签](21-incremental-verification.md)
 - [22 · 独立发布与回退](22-automatic-anchors.md)
+
+[27 · 复验历史与观察并发](27-history.md)

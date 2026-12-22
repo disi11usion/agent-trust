@@ -4,7 +4,6 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.authorization.AuthorizationRepository;
-import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.domain.DomainRegistry;
 import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
@@ -28,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CriticalGateway {
     private static final Logger log = LoggerFactory.getLogger(CriticalGateway.class);
 
+    private final RecordedOutcome recorded;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final DecisionRepository decisionStore;
@@ -39,6 +39,7 @@ public class CriticalGateway {
     private final Telemetry telemetry;
 
     public CriticalGateway(
+            RecordedOutcome recorded,
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             DecisionRepository decisionStore,
@@ -49,6 +50,7 @@ public class CriticalGateway {
             PlatformKeys keys,
             Telemetry telemetry) {
         this.telemetry = telemetry;
+        this.recorded = recorded;
         this.tasks = tasks;
         this.authorizations = authorizations;
         this.decisionStore = decisionStore;
@@ -73,22 +75,35 @@ public class CriticalGateway {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Outcome enter(Task task, UUID eventId, String inputs) {
-        return rule(task, eventId, Executor.Stage.INLINE, Objects.requireNonNull(inputs));
+        return rule(task, eventId, Executor.Stage.INLINE, Objects.requireNonNull(inputs), null);
+    }
+
+    /** Admit the next read-only proposal before committing the allowed inline effect. Never wait here. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Outcome enterAndDispatch(
+            Task task, UUID eventId, String inputs, java.util.function.BiConsumer<EvidenceRecorder, Evidence> enqueue) {
+        return rule(task, eventId, Executor.Stage.INLINE, inputs, Objects.requireNonNull(enqueue));
     }
 
     /** Rules on a pending follow-up request the user triggered, such as a payment. Replays a committed one. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Outcome execute(Task task, UUID eventId) {
-        return rule(task, eventId, Executor.Stage.FOLLOW_UP, null);
+        if (task.status() == TaskStatus.COMPLETED) return recorded.payment(task, eventId);
+        return rule(task, eventId, Executor.Stage.FOLLOW_UP, null, null);
     }
 
-    private Outcome rule(Task task, UUID eventId, Executor.Stage stage, String inputs) {
+    private Outcome rule(
+            Task task,
+            UUID eventId,
+            Executor.Stage stage,
+            String inputs,
+            java.util.function.BiConsumer<EvidenceRecorder, Evidence> enqueue) {
         var domain = domains.of(task);
         var executor = domain.executor();
         var target = tasks.target(eventId, task.userId());
         require(target.taskId().equals(task.id()));
         var snapshot = telemetry.observe(
-                "agenttrust.trace.reconstruct", () -> traces.snapshot(task, eventId, target.eventNo()));
+                "agenttrust.trace.reconstruct", () -> traces.executionSnapshot(task, eventId, target.eventNo()));
         var report = snapshot.report();
         // A rolled-back database must not receive a fresh decision for an old pending request.
         require(!report.integrity().anchorViolation());
@@ -104,8 +119,6 @@ public class CriticalGateway {
             if (snapshot.trusted()) require(events.getLast().id().equals(eventId));
         } else {
             var last = events.getLast();
-            if (task.status() == TaskStatus.COMPLETED)
-                return replay(task, domain, eventId, snapshot, assessment, last, request);
             require(task.status() == TaskStatus.RUNNING);
             if (last.eventType() == REVOKE) assessment = Assessment.deny("REVOKED");
             else if (!last.id().equals(eventId)) assessment = Assessment.deny("STALE_CHECKPOINT");
@@ -151,6 +164,12 @@ public class CriticalGateway {
             tasks.transition(task, TaskStatus.COMPLETED);
             return new Outcome(task.id(), eventId, assessment, null, resource, false);
         }
+        if (enqueue != null) {
+            require(task.status() == TaskStatus.AUTHORIZED);
+            enqueue.accept(writer, result);
+            tasks.transition(task, TaskStatus.AUTHORIZED);
+            return new Outcome(task.id(), eventId, assessment, null, resource, false);
+        }
         var next = executor.next(writer, result, inputs);
         tasks.transition(task, next.isPresent() ? TaskStatus.RUNNING : TaskStatus.COMPLETED);
         return new Outcome(
@@ -162,26 +181,6 @@ public class CriticalGateway {
                 false);
     }
 
-    // A committed follow-up is answered from the ledger it already wrote, never executed twice.
-    private Outcome replay(
-            Task task,
-            ActionDomain domain,
-            UUID eventId,
-            TraceService.Snapshot snapshot,
-            Assessment assessment,
-            Evidence last,
-            Evidence request) {
-        require(snapshot.trusted()
-                && assessment.decision() == Verdict.ALLOW
-                && last.eventType() == EXEC_RESULT
-                && last.action().equals(request.action()));
-        var check = executionCheck(task, eventId, snapshot);
-        require(check.status() == ExecutionCheck.Phase.COMMITTED);
-        String field = domain.executor().resourceField(request.action());
-        require(check.resource().equals(last.output().get(field)));
-        return new Outcome(task.id(), eventId, assessment, null, check.resource(), true);
-    }
-
     private ExecutionCheck executionCheck(Task task, UUID eventId, TraceService.Snapshot snapshot) {
         return domains.reconcile(task, snapshot.full(), eventId, decisionStore.decisions(task.id()));
     }
@@ -191,6 +190,7 @@ public class CriticalGateway {
                 "decision", assessment.decision().name(),
                 "reason", assessment.reasonCode(),
                 "decisionId", decision.toString(),
+                "detailsHash", Decision.detailsHash(assessment.firstDeviation(), assessment.findings()),
                 "requestHash", requestHash));
         if (assessment.decision() == Verdict.REQUIRE_APPROVAL) proof.put("inputs", inputs);
         return proof;

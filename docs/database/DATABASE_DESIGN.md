@@ -218,3 +218,25 @@ review_advice 按独立 UUID 追加，组合外键指向同任务目标事件，
 ## V11 · 独立拒绝
 
 [迁移](../../backend/src/main/resources/db/migration/V11__rejected_attempts.sql)为 rejected_attempts 增加组合主键 (task_id, attempt_id)。同一尝试无法插入两个结论。组合外键仅指向同任务 ROOT 所在事件，读时再核验根身份。调用者 ID 与摘要、授权三元组分别全有或全无。按任务查找使用主键左前缀，再按时间和尝试排序。正常流程没有拒绝写入。查询不做逐行关联，读者批量载入主图。DemoRetention 先删拒绝表再删事件。独立表无补录、更新或删除 API。
+
+## V12
+
+[短事务迁移](../../backend/src/main/resources/db/migration/V12__short_transactions.sql)为 confirmation_runs 增加成对的租约持有者和过期时间。tool_dispatches 以任务和尝试为主键，同任务受理事件唯一，组合外键还绑定授权版本。终态必须有结束时间，取消后的拒收摘要、时间和原因一起写。清理顺序先派工再证据。
+
+编排器一次读取同任务全部尝试，与签名历史双向核对后在内存取等待项。一个任务通常只有两到三家商户。主键和受理唯一约束都以 task_id 开头，无额外状态索引。PostgreSQL 19 在 agent_trust_test 的 193 行样本中，选取一个有两条等待派工的任务，事务内执行下列查询后回滚。两者均命中 tool_dispatches_task_id_start_event_id_key，索引条件为 task_id，实际各返回两行。首条含 LockRows，shared hit=5，0.036 ms。第二条按状态过滤，shared hit=3，0.009 ms。未强制扫描策略。
+
+```sql
+BEGIN;
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT attempt_id,start_event_id,authorization_version,agent_id,request_digest,status
+FROM tool_dispatches WHERE task_id=:'task' FOR UPDATE;
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT attempt_id FROM tool_dispatches WHERE task_id=:'task' AND status='PENDING';
+ROLLBACK;
+```
+
+## V13 与 V14
+
+[V13](../../backend/src/main/resources/db/migration/V13__approval_lease.sql) 追加 approval_lease，按是否已有首次完成记录区分租约阶段。阶段二通过原批准申请、已签裁决、版本二授权摘要与版本号验证，不覆盖首次确认记录。
+
+[V14](../../backend/src/main/resources/db/migration/V14__agent_exchanges.sql) 按任务和尝试存储原始派工及可空响应，分别限制到 16 KiB。同一尝试只插入一次，响应仅能从空写入，组合外键绑定 tool_dispatches。校验时用主键左前缀按任务一次读取，按尝试编号在内存匹配。没有额外逐节点查询。清理时先删 agent_exchanges，再删 tool_dispatches。旧本地任务不回填。

@@ -48,7 +48,7 @@ flowchart LR
 
 单父指针不能保存多输入，单链只承诺顺序，单独验证祖先又无法覆盖已采集却被忽略的 B。两类摘要合用时仍须独立检查业务覆盖。schema 1 与 2 共用 Canonical 二进制格式和原域，版本本身参与散列。解码按原始键值，无补字段、回填或历史重签。
 
-在数据库已完成迁移时，可对同一 JAR 使用 `--agenttrust.verify-only=true --agenttrust.keys=/path/to/public-directory --spring.flyway.enabled=false --spring.datasource.hikari.read-only=true`。目录只需可信 platform.pub，写接口返回 403。verify-only 是应用层开关，实际部署还应配合只读数据库角色。脚本在临时目录验证此流程。
+在数据库已完成迁移时，可对同一 JAR 使用 `--agenttrust.verify-only=true --agenttrust.keys=/path/to/public-directory --spring.flyway.enabled=false --spring.datasource.hikari.read-only=true`。平台目录只需可信 platform.pub 和适用的历史公钥，远程搜索证据还需独立指定 agenttrust.search.keys。写接口返回 403。verify-only 是应用层开关，实际部署还应配合只读数据库角色。脚本在临时目录验证此流程。
 
 ## Phase 6 复用与见证
 
@@ -57,3 +57,7 @@ flowchart LR
 ## Phase 8 · 拒绝观察 v1
 
 Canonical.hash 的 rejected-attempt/v1 域绑定版本、领域、任务、根 ID 与历史摘要、尝试、已知调用者 ID 和事件摘要、角色、动作、授权 ID 与版本及事件摘要、请求摘要、阶段、原因、微秒时刻、keyId。请求使用 attempt-request/v1 和有序规范编码。PlatformKeys 按受信 keyId 验证 Ed25519。领域和根历史由已核实主链提供。缺上游只能验证摘要承诺。
+
+## DIST-43 · 派工与返回
+
+平台和角色用不同的 Ed25519 私钥。派工和结果分别签名 `AgentTrust/ticket/v1` 和 `AgentTrust/agent-result/v1` 加一个 LF 与原始 payload。角色只信任本地配置的平台公钥。平台只在匹配的角色目录中查找 keyId，任何角色都不能使用平台公钥作自己的身份。固定样例见 [vector.json](../../mock-agents/protocol/vector.json)。平台重建核对已签事件中的原始响应信封摘要、角色公钥摘要、派工 payload 摘要和已签业务字段。私钥不参与读取。[ADR 0029](../adr/0029-remote-search.md)

@@ -35,7 +35,7 @@ Map<String, String> delivery = external == null
         : Map.of("deliveredInputId", external.id().toString());
 ```
 
-ScenarioRuntime 的同价规则固定取最后一家。签名覆盖 delivery，但不能说明选择的心理原因。TraceService.snapshot 核实历史并截到目标。TraceReconstructor.describe 调用领域核对和字段血缘，只有可信申请才进入 [UntrustedInputAnalysis.resolve](../../backend/src/main/java/com/agenttrust/trace/UntrustedInputAnalysis.java)。
+ProcurementAgents.compare 在 TIED_EXPOSURE 场景固定取最后一家。签名覆盖 delivery，但不能说明选择的心理原因。TraceService.snapshot 核实历史并截到目标。TraceReconstructor.describe 调用领域核对和字段血缘，只有可信申请才进入 [UntrustedInputAnalysis.resolve](../../backend/src/main/java/com/agenttrust/trace/UntrustedInputAnalysis.java)。
 
 ```java
 if (edge.kind() != Evidence.Relation.DATA && edge.kind() != Evidence.Relation.DECISION) continue;
@@ -65,4 +65,4 @@ if (edge.kind() != Evidence.Relation.DATA && edge.kind() != Evidence.Relation.DE
 
 **能断言外部文本操纵了模型吗？** 不能。能核实它被提供给比较器，不能据此推断采纳。此例也没有在线模型。外部收款方则有字段来源和已有业务规则，可以确认违规。
 
-**如何处理重试？** 新 attemptId 不继承旧输入。只有显式数据引用才传播依赖。丢弃计划、无关任务和较晚事件也不能自动污染目标。下一步可在固定规则版本后研究通用正向查询，本次只解释选中申请。
+**如何处理重试？** 新 attemptId 不继承旧输入。只有显式数据引用才传播依赖。丢弃计划、无关任务和较晚事件也不能自动污染目标。本节解释选中申请。按外部输入查询同一授权下的多个申请，见[正向溯源练习](27-history.md)。

@@ -6,7 +6,6 @@ import static com.agenttrust.shared.Preconditions.require;
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.authorization.Intent;
 import com.agenttrust.authorization.Proposal;
-import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.domain.DomainRegistry;
 import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
@@ -31,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class TaskWorkflow {
+    private final com.agenttrust.evidence.DispatchRepository dispatches;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
     private final EvidenceRepository evidence;
@@ -42,6 +42,7 @@ public class TaskWorkflow {
     private final Telemetry telemetry;
 
     public TaskWorkflow(
+            com.agenttrust.evidence.DispatchRepository dispatches,
             TaskRepository tasks,
             AuthorizationRepository authorizations,
             EvidenceRepository evidence,
@@ -51,6 +52,7 @@ public class TaskWorkflow {
             EvidenceVerifier verifier,
             CriticalGateway gateway,
             Telemetry telemetry) {
+        this.dispatches = dispatches;
         this.tasks = tasks;
         this.authorizations = authorizations;
         this.evidence = evidence;
@@ -74,13 +76,13 @@ public class TaskWorkflow {
         var task = tasks.create(user, request, domain.id());
         authorizations.appendIntent(task.id(), 1, intent);
         new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), task.id(), List.of())
-                .root(user, request);
+                .root(user, request, domain.rulesVersion());
         return Proposal.of(task, intent);
     }
 
     /**
      * Locks a pending task, re-verifies its signed root against the stored request and intent, and records the
-     * first authorization. The caller's transaction then runs the domain's agents and enters the gateway.
+     * first authorization. The caller commits the first dispatch before waiting for a tool.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Confirmed confirm(UUID id, String user, int version, String domainId) {
@@ -101,6 +103,7 @@ public class TaskWorkflow {
                         .trusted()
                 && task.originalRequest().equals(root.output().get("request"))
                 && user.equals(root.output().get("user")));
+        com.agenttrust.domain.RulesVersion.requireCurrent(domain, root);
         Intent intent = domain.intent(task.originalRequest());
         require(tasks.fresh(root.occurredAt()) && authorizations.matchesIntent(id, version, intent));
         beforeGrant.accept(intent);
@@ -132,21 +135,21 @@ public class TaskWorkflow {
         var task = tasks.lock(id, user);
         var domain = domains.of(task);
         boolean waiting = task.status() == TaskStatus.WAITING_APPROVAL;
-        require(waiting || task.status() == TaskStatus.RUNNING);
+        boolean searching = task.status() == TaskStatus.AUTHORIZED;
+        require(searching || waiting || task.status() == TaskStatus.RUNNING);
         var events = evidence.events(id, Long.MAX_VALUE);
         var tail = events.getLast();
         require(verifier.verify(
                         new EvidenceGraph(id, tail.id(), events, evidence.edges(id, Long.MAX_VALUE)), domain.id())
                 .trusted());
-        require(tail.eventType() == (waiting ? VERDICT : EXEC_REQ));
+        if (searching) {
+            require(user.equals(events.getFirst().output().get("user"))
+                    && task.originalRequest().equals(events.getFirst().output().get("request")));
+            dispatches.cancel(id, events);
+        } else require(tail.eventType() == (waiting ? VERDICT : EXEC_REQ));
         require(tail.authorizationVersion() == version && authorizations.revoke(id, version));
-        if (waiting) tasks.transition(task, TaskStatus.CANCELLED);
+        if (waiting || searching) tasks.transition(task, TaskStatus.CANCELLED);
         new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, events)
                 .gateway(REVOKE, tail, Map.of("user", user));
-    }
-
-    /** The registered domain for an id, for services that resume a task. */
-    public ActionDomain domain(Task task) {
-        return domains.of(task);
     }
 }

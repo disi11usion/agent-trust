@@ -42,7 +42,7 @@ final class ProcurementLineage {
             for (String field : ProcurementDomain.REQUEST_FIELDS) {
                 var applicable = data.stream()
                         .filter(d -> d.output().containsKey(field)
-                                || (d.eventType() == INGEST && d.sourceType() == Source.TRUSTED_TOOL))
+                                || (d.eventType() == INGEST && QuoteComparison.accepted(d)))
                         .toList();
                 Evidence upstream = applicable.size() == 1 ? applicable.getFirst() : null;
                 if (field.equals("payee") && applicable.size() > 1) {
@@ -55,9 +55,7 @@ final class ProcurementLineage {
                             .orElse(null);
                 }
                 String actual = e.output().get(field);
-                if (upstream != null
-                        && upstream.eventType() == INGEST
-                        && upstream.sourceType() == Source.TRUSTED_TOOL) {
+                if (upstream != null && upstream.eventType() == INGEST && QuoteComparison.accepted(upstream)) {
                     if (field.equals("amountMinor")) {
                         var inputs = new ArrayList<Origin>();
                         for (String name : List.of("priceMinor", "shippingMinor", "discountMinor"))

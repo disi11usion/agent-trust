@@ -29,7 +29,7 @@ class CallJournalIntegrationTest extends CallJournalTestSupport {
     }
 
     @Test
-    void externalReaderSeesOnlyAcceptedCallsWhileTheTaskIsLocked() throws Exception {
+    void externalReaderSeesCommittedDispatchesWithoutHoldingTheTaskLock() throws Exception {
         var id = scheduling.submit(user, "为ann,bob预约一个30分钟会议").task().id();
         var ready = new CountDownLatch(2);
         var release = new CountDownLatch(1);
@@ -48,7 +48,18 @@ class CallJournalIntegrationTest extends CallJournalTestSupport {
                 assertThat(history.calls(id, user)).hasSize(2).allMatch(a -> a.status() == INCOMPLETE);
                 assertThat(traces.history(id, user).events())
                         .extracting(Evidence::eventType)
-                        .containsExactly(Evidence.Kind.ROOT);
+                        .containsExactly(
+                                Evidence.Kind.ROOT,
+                                Evidence.Kind.AUTHORIZE,
+                                Evidence.Kind.DELEGATE,
+                                Evidence.Kind.ACCEPT,
+                                Evidence.Kind.DELEGATE,
+                                Evidence.Kind.ACCEPT);
+                assertThat(jdbc.sql("SELECT id FROM tasks WHERE id=:id FOR UPDATE NOWAIT")
+                                .param("id", id)
+                                .query(java.util.UUID.class)
+                                .single())
+                        .isEqualTo(id);
             } finally {
                 release.countDown();
             }

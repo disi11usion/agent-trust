@@ -1,78 +1,15 @@
-"""Only operate on the dedicated local Compose rehearsal and synthetic test data."""
+"""Run one local Podman check, or the full rehearsal in dependency order."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPSConnection
-import json
-import pathlib
-import ssl
-import subprocess
 import time
-import uuid
 
-ROOT = pathlib.Path(__file__).resolve().parent
-BASE = "https://localhost:8443"
-COMPOSE = ["docker", "compose", "--env-file", "private/rehearsal/runtime.env",
-           "-p", "agent-trust-rehearsal", "-f", "compose.yaml"]
+from rehearsal import backup, faults
+from rehearsal.probes import connect, confirm, memory, request, restart, sql, submit, topology, verify_quotes
 
 
-def compose(*args):
-    return subprocess.check_output(COMPOSE + list(args), cwd=ROOT, text=True).strip()
-
-
-def sql(statement):
-    return compose("exec", "-T", "postgres", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
-                   "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
-
-
-def request(path, data=None, cookie="", origin=BASE, status=200, extra=None):
-    headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
-    if cookie:
-        headers["Cookie"] = cookie
-    body = None if data is None else json.dumps(data).encode()
-    conn = HTTPSConnection("localhost", 8443, context=context, timeout=15)
-    try:
-        conn.request("GET" if data is None else "POST", path, body=body, headers=headers)
-        response = conn.getresponse()
-        raw = response.read()
-        assert response.status == status, (path, status, response.status)
-        if status != 200:
-            return
-        if not path.startswith("/api/"):
-            assert response.getheader("Content-Security-Policy")
-            return raw
-        assert "no-store" in response.getheader("Cache-Control", "")
-        value = response.getheader("Set-Cookie")
-        if value:
-            assert all(flag in value for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/api"))
-            return json.loads(raw), value.split(";")[0]
-        return json.loads(raw)
-    finally:
-        conn.close()
-
-
-def submit(meeting=False):
-    body = ({"domain": "scheduling-v1", "originalRequest": "为ann,bob预约一个30分钟会议"}
-            if meeting else {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})
-    proposal, token = request("/api/tasks", body)
-    return str(uuid.UUID(proposal["task"]["id"])), token
-
-
-def confirm(task, token, scenario="STANDARD"):
-    return request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": scenario}, token)
-
-
-def restart():
-    compose("restart", "api")
-    compose("up", "-d", "--wait", "--wait-timeout", "120")
-
-
-if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("Run without Python optimization")
-    assert sql("SELECT current_database(),current_user") == "agent_trust_test|demo_app"
-    assert compose("exec", "-T", "api", "printenv", "DEMO_DATABASE") == "agent_trust_test"
-    assert compose("port", "edge", "443") == "127.0.0.1:8443"
-    ca = compose("exec", "-T", "edge", "cat", "/data/caddy/pki/authorities/local/root.crt")
-    context = ssl.create_default_context(cadata=ca)
+def https():
+    connect()
+    restart()
     assert b"AgentTrust" in request("/")
     request("/actuator/health", status=404)
     request("/api/tasks", {}, origin="https://wrong.invalid", status=403)
@@ -82,6 +19,7 @@ if __name__ == "__main__":
     assert [v["id"] for v in request("/api/tasks", cookie=visitor)] == [other]
     request(f"/api/tasks/{task}/graph", cookie=visitor, status=404)
     payment = confirm(task, owner)["paymentRequestId"]
+    verify_quotes(task, owner)
     action = f"/api/events/{payment}/execute"
     report = f"/api/events/{payment}/trace-report"
     request(action, {}, visitor, status=404)
@@ -93,7 +31,8 @@ if __name__ == "__main__":
     keep = f"/api/events/{denied['eventId']}/trace-report"
     assert request(keep, cookie=visitor)["historicalAssessment"]["decision"] == "DENY"
     meeting, attendee = submit(True)
-    confirm(meeting, attendee)
+    assert confirm(meeting, attendee)["receipt"]
+    assert sql("SELECT count(*) FROM agent_exchanges WHERE response IS NOT NULL") != "0"
     assert sql(f"SELECT count(*) FROM meeting_bookings WHERE task_id='{meeting}'") == "1"
     print("PASS HTTPS, origin, size, secure sessions, isolation, payment replay, denial and booking")
     restart()
@@ -128,3 +67,25 @@ if __name__ == "__main__":
     request(report, cookie=owner, status=404)
     assert request(keep, cookie=visitor)["recordedDecisionStatus"] == "VERIFIED"
     print("PASS spoof-resistant quota, full expiry of two domains, retained signed task")
+
+
+def inspect():
+    memory(topology())
+
+
+def main():
+    checks = {"https": https, "inspect": inspect, "faults": faults.run,
+              "rollback": faults.rollback, "backup": backup.run}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", nargs="?", default="https", choices=[*checks, "all"])
+    action = parser.parse_args().action
+    if action == "all":
+        # The fault checks already inspect the topology and sample memory.
+        for check in (https, faults.run, faults.rollback, backup.run):
+            check()
+    else:
+        checks[action]()
+
+
+if __name__ == "__main__":
+    main()

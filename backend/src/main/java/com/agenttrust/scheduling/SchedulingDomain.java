@@ -44,6 +44,11 @@ public class SchedulingDomain implements ActionDomain {
     }
 
     @Override
+    public String rulesVersion() {
+        return "scheduling-rules-2";
+    }
+
+    @Override
     public EvidenceProfile evidenceProfile() {
         return profile;
     }
@@ -63,6 +68,15 @@ public class SchedulingDomain implements ActionDomain {
         var values = grant.baseSnapshot();
         values.putAll(grant.limits());
         return values;
+    }
+
+    @Override
+    public Intent recordedIntent(Evidence authorization) {
+        var values = authorization.output();
+        var limits = new HashMap<String, String>();
+        for (var field : List.of("attendees", "durationMinutes", "windowStart", "windowEnd"))
+            limits.put(field, values.get(field));
+        return new Intent("BOOK_MEETING", List.of(values.get("actions").split(",")), limits);
     }
 
     @Override

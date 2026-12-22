@@ -3,7 +3,7 @@ package com.agenttrust.trace;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.agenttrust.evidence.*;
-import com.agenttrust.procurement.demo.*;
+import com.agenttrust.procurement.ProcurementFixture;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +27,7 @@ class IncrementalCostTest extends TraceTestSupport {
         var task = service.submit(user, "比较两家商户，购买最低价的同款机械键盘，预算500元").task();
         var run = workflow.confirm(task.id(), user, 1, procurement.id());
         HistoryCostTest.branches(run.writer(), run.authorization(), (size - 20) / 3, 5);
-        var target = new ScenarioRuntime(run.writer()).proposeOrder(run.authorization(), Scenario.STANDARD);
+        var target = new ProcurementFixture(run.writer()).standardOrder(run.authorization());
         assertThat(target.eventNo()).isEqualTo(size);
         HistoryCostTest.branches(run.writer(), run.authorization(), 1, 1);
         var full = new EvidenceVerifier(keys, anchors, EvidenceVerifier.Mode.FULL);

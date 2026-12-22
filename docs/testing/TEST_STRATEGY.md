@@ -1,8 +1,318 @@
 # 可信采集与重建验收记录
 
+## DIST-47 到 DIST-52
+
+本地 Podman 6.2.1，五份模板与 17 个网络。Python 38 项、Java 320 项零跳过、Rust 7 项、Vitest 8 项通过。首次增量编译的 ToolArchitectureTest 失败，clean verify 后通过，再次 verify 通过。原 PR 的 SearchLoadTest 在 500 ms 内只重叠 22 个请求，现用 32 路屏障验证等待时历史查询和撤销可完成，实测峰值 32。新测试的吞吐与旧固定延时样本不可直接比较。
+
+运行 [演练流程](../deployment/DEMO.md)。实际故障注入、13 个 Pod 两轮重建、回退、支付重放、角色网络隔离、加密恢复和 1440/390/320 浏览器检查通过。本次隔离恢复事件与签名计数均为 1037。一次内存采样应用 380.67 MiB、基础容器 2.66 MiB。回环入口缺少代理头返回 403，带合成代理头的空会话返回 200、空数组与 no-store。公网证书、Linux CI 和主机定时器需独立验收。
+
+CI 的 PostgreSQL 19 测试卷按运行编号和任务命名，结束时单独删除。一次 Linux 回归在恢复子 JVM 取连接时遇到普通连接槽耗尽。仅 Maven 测试设置 Hikari 最小空闲数 0、空闲超时 15 秒，避免多个缓存上下文长期各占 10 个连接。最大池、32 路压力和生产配置保持原值。
+
+## CI 并行验收
+
+[工作流](../../.github/workflows/ci.yml)在目标为 main 或 deployment 的 PR、手动运行时触发。frontend、rust、backend、integration、e2e 并行。后三项各自创建和清理 PostgreSQL 19。只有 integration 拉取完整历史，用于构建升级前的 JAR。verify 保留原检查名，前置检查失败或跳过时显式失败，全部通过才执行部署测试和 Podman 演练。DIST-51 增加 deployment 的 push，只有该事件能上传。
+
+本地 actionlint 1.7.12 通过，1.7.9 无法识别步骤别名。展开 YAML 后用 bash -n 检查 24 个脚本步骤，并对照原工作流核对命令、触发器和权限。部署 Python 单测 30 项通过。未运行远端 Actions 或整套 Linux 演练，未测耗时。
+
+## 部署目录整理
+
+2026-12-23，dev/dist。按[运行手册](../deployment/DEMO.md#在仓库中找部署文件)核对构建和验收入口。工作目录与包内路径分别验证。
+
+- 构建与交付。两种 Linux 架构交叉构建成功。分别运行 build.py 的 --stage-only 和 --bundle-only，并在 local.py start --built 中组合执行。用同一份已有 JAR 和前端构建核对，运行包 18 项和静态包 7 项的路径与逐文件 SHA-256 一致。7 个主机文件与整理前逐字节一致。两个压缩包的清单校验和运行包解包验证通过。
+- 部署回归。统一发现 30 项测试，全部通过。新增检查覆盖包内路径、排除非交付文件和错误架构。安装脚本使用临时公钥证书和模拟 SSH/SCP，验证传输清单包含 6 个更新器文件和证书。首次模拟器将 -i 参数误计入清单，按选项解析后通过。未连接真实主机或触发远程 CI。
+- 真实演练。rehearse.py all 通过 HTTPS、两领域业务、限流、清理、角色与商户停机、B 断网、重启、候选版本回退及加密还原。13 个应用 Pod 重建两轮，原数据库实例不变。恢复核对 818 条事件与 818 份签名。Chrome 三种宽度的允许和拒绝结果与预期一致。独立 inspect 再次确认 14 个 Pod 和 17 个网络。
+- 工程检查。前端构建和 Vitest 8 项通过。Maven 首轮共享编译目录出现缺类与字节码不一致，9 项失败、1 项错误。隔离的源码副本运行 Spotless 和 verify，320 项通过，无跳过。运行期间工作区另有后端 import 变化，副本与工作区不再相同，未用副本替换本机 JAR。业务测试仅连 agent_trust_test。
+
+## Podman
+
+2026-12-23，dev/dist，本机 macOS ARM64，Podman 6.2.1，rootless Machine 2 核、4 GiB、netavark、cgroup v2。按[运行手册](../deployment/DEMO.md#本机复现)从仓库根执行，包含完整 start 和复用本地产物的 start --built。实际验收用原生 kube play，无 Compose 提供程序。测试仅连接 agent_trust_test，初始化开发环境的 local-db.sh 另有项目库自检。
+
+|检查|实际结果|
+|---|---|
+|启动与数据保留|从原有 Podman 试验卷切换到 Pod 后，165 条事件保持不变。另建无网络的临时 Pod 与空卷验证首次初始化，数据库与用户为 agent_trust_test、demo_app|
+|配置及内存|14 个应用容器均健康、非 root、只读根文件系统，限制合计 3008 MiB。检查 17 个网络、角色挂载和代理回环端口。两轮采样总计 315.83、321.98 MiB，分别包含 2.66、2.55 MiB 基础容器开销，第二轮还原和浏览器检查后另测 313.87 MiB|
+|HTTPS|来源、大小、会话隔离、重放、拒绝、预订、限流与两领域过期清理通过。重启后 8 个并发工作线程读 24 次，第二轮中位数 149.2 ms|
+|故障与重启|停比价、停商户、断开 B 的派工网分别出现指定角色失败，均 0 订单、0 付款。恢复原链路并重启平台后原报告一致、A 和 B 各一份 MATCH、可新下单|
+|版本回退|实际运行包替换首页触发回退。两轮切换各重建 13 个非数据库 Pod，数据库实例不变，原报告、重放、商户对账一致，原任务 1 单、0 付款|
+|加密还原|停写后分别加密数据库、身份与商户日志。临时无网络 PostgreSQL 中恢复，事件数和签名数均为 574，身份和商户文件逐项一致|
+|工作台|容器 HTTPS 下 Chrome 1440 正常比价允许，390 错选和 320 漏报价拒绝。普通构建、演练构建、Vitest 8 项和本地 Chrome 29 项通过|
+|工程回归|Maven Spotless 与 verify 320 项，零失败、零错误、零跳过。Rust fmt、Clippy、7 项测试，更新器 23 项和新增编排测试 5 项通过。运行包结构和两份 SHA256SUMS 校验通过|
+
+首次调试发现额外的空卷覆盖 PostgreSQL 套接字目录，进程无法写入。去掉遮挡后复验空卷与原卷。原生浏览器测试首次因本机 PostgreSQL 随命令退出未启动，将数据库启动和测试放在同一会话后通过。新测试初版把私钥配置的引用次数当作挂载数，已改为核验唯一源路径和只读目标。Vite 仍有超过 500 kB 的包体提示。
+
+连续两次执行 stop 均成功。检查本项目剩余 Pod、容器和网络均为 0，数据库卷、密钥与商户日志仍存在。未连接远程 CI 或线上主机。线上发布控制文件保持原样，本地恢复使用独立的 Podman 脚本。
+
+## 分布式改造复核
+
+2026-12-23，比较本地 main f8eb4b1 和 dev/dist 2a42a44，共 17 次提交、166 个文件。修复说明见 [ADR 0034](../adr/0034-distributed-review.md)。未改已应用迁移和冻结样本。
+
+### 复现与结果
+
+使用下方 DIST-46 的原生验证命令。先执行 `./scripts/local-db.sh start`，后端用 Maven Wrapper，测试连接 PostgreSQL 19.0 的 agent_trust_test。各 JVM 脚本串行运行。
+
+|项目|本轮实测|
+|---|---|
+|审批、租约和输入类型|修复前专项 21 项失败 6 项。修复后同组 21 项通过，再加入等待期间签名损坏、过期续租和其他标量类型检查。ApprovalRoundTest 7 项、LeaseTest 6 项、EnvelopeTest 4 项通过|
+|完整后端|Spotless 和 Maven verify 通过，320 项，失败、错误、跳过均为 0。包含 15 个崩溃点和 3 项付款并发测试|
+|慢搜索|池大小 10，32 个并发等待 500 ms，峰值 32，46.24 次/秒，p50 646.12 ms，p95 690.55 ms。独立撤销测试 openOrLocked=0、active=0，撤销 7.365 ms，迟到结果 3 份。单次本机采样|
+|跨 JVM|restart、policy、trust、anchor 均通过。另以 target/legacy-5fa9218.jar 验证 31 个旧事件不变。规则变化拦截 3 次，原图 5 份保持不变|
+|Rust|新测试复现仅含订单编号也能产生付款提议。修复后 fmt、Clippy、7 项测试和 release 构建通过。amd64、arm64 的 agent 与 merchant 均为静态 Linux ELF|
+|原生角色联测|roles-test.py 对照 14 种采购与 5 种排期的两种时长。采购同时比对提议商户、金额、收款方和副作用。逐个停角色，停商户后 A、B、C 各两次 UNKNOWN，无订单、付款或预订。search-test.py 覆盖 10 类异常、查回、签名清单与离线复核。payment-recovery-test.py 验证恢复后 0 自动付款，显式执行并重放后 1 笔付款|
+|工作台|锁定安装、Prettier、常规和演练构建、Vitest 8 项、Chrome 29 项通过。Vite 仍报告主包超过 500 kB|
+|更新器与打包|模拟缺失服务由重复或未知实例替代，修复前两例未拒绝，修复后更新器共 23 项通过。构建、归档、运行包验证和两份文件校验和通过|
+
+### 容器限制
+
+本轮启动 local.py 时无 docker CLI 和本机套接字，Podman 无可运行虚拟机。独立 docker-compose 5.8.1 配置检查通过。用占位配置核对渲染模型中的 14 个服务、17 个网络、服务身份、只读根文件系统、端口与 3008 MiB 内存上限。另用原生进程调用演练断言，验证比价停机、商户停机、B 停机、平台重启后两份回执和 HTTP 版本拒绝。初次检查发现中继把上游 502 和 404 当作测试断言异常，已改为转发真实状态并重新联测。
+
+未执行本轮真实容器启停、HTTPS、断网、容器内存采样、整套回退、加密还原与容器版浏览器检查。下方 DIST-46 的运行数据为早前记录。未触发远程 CI 或线上发布。
+
+## 后端清理
+
+2026-12-23，dev/dist，本机 PostgreSQL 19.0，业务测试仅连接 agent_trust_test。用 `docker compose --env-file deploy/private/dist46/private/rehearsal/runtime.env -p agent-trust-dist46 -f deploy/host/compose.yaml config --quiet` 检查已有本机演练配置，未启动容器或操作旧卷。
+
+- 运行 `./scripts/local-db.sh start`，在 backend 执行 `./mvnw spotless:apply verify`。隔离旧编译目录后重新构建。Maven 311 项通过，失败、错误、跳过均为 0。检查 JAR，已无 ScenarioRuntime、ResultRecorder 和测试夹具。
+- 专项初跑 34 项有 1 项失败，ToolArchitectureTest 将同类私有方法 collect 误判为外部调用。改为精确检查外部准备和派发的调用方后重跑 34 项通过。ToolCoverageIntegrationTest 还验证同一批次不能派发两次。CrashRecoveryTest 15 个退出点通过。
+- SearchLoadTest 单次样本，连接池 10，32 个确认各等待 500 ms。峰值 32，总耗时 704.95 ms，45.39 次/秒，p50 657.22 ms，p95 704.18 ms。SlowSearchTest 独立观测 openOrLocked=0，active=0，撤销 9.896 ms，丢弃 3 个迟到结果。未做清理前后性能对比。
+- 在 mock-agents 执行 fmt、Clippy、锁定测试和 release 构建，6 项测试通过。串行运行 scripts/ 下的 roles-test.py、search-test.py 和 payment-recovery-test.py。14 个采购场景、5 个排期场景（30 和 60 分钟）的结果与本地一致。平台重启取回原始搜索结果，停掉 C 后两次未知均无订单或付款。付款提议恢复后只有 1 笔订单，显式执行并重放后只有 1 笔付款。
+- scripts/ 下的 restart-test.py、policy-test.py、trust-test.py 和 anchor-test.py 通过。另以 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 -B scripts/restart-test.py` 复核 31 个旧事件不变。policy-test.py 使用 backend/target/pre-policy.jar。
+- 前端锁定安装、构建、Vitest 8 项和 Chrome 29 项通过。Vite 提示主包 599.82 kB。此次未改容器编排和交付流程，未重复容器故障演练、发布构建或远端 CI。
+
+## DIST-46
+
+2026-12-23，在 macOS ARM64、Docker Desktop、Compose v5.8.1 及 cgroup v2 本地验证。实际演练用 agent-trust-dist46，独立容器数据库为 agent_trust_test。本机初始化脚本另有项目库自检，业务测试仅用测试库。未使用线上密钥、域名或服务器。
+
+### 复现
+
+以下命令按当前 [Podman 运行手册](../deployment/DEMO.md#本机复现) 更新，后面的表格保留当时的 Docker 实测数据。在仓库根执行，保留 backend/target/pre-policy.jar。依赖 Maven 生成文件的脚本串行执行。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e && bun run build:demo)
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+python3 -B scripts/roles-test.py
+python3 -B scripts/search-test.py
+python3 -B scripts/payment-recovery-test.py
+python3 -B deploy/build.py --linux arm64
+python3 -B deploy/build.py --linux amd64
+PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+python3 -B deploy/local.py start --built
+python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
+python3 -B deploy/rehearse.py all
+(cd frontend && node check-demo.mjs)
+python3 -B deploy/local.py stop
+```
+
+### 单机容器部署与故障恢复验收
+
+|检查|本地结果|
+|---|---|
+|单命令启停|start --built 和完整 start 均通过。stop 后本次项目容器数量为零，pgdata 卷仍在。旧演练目录未替换|
+|网络、密钥和权限|当时的拓扑脚本对真实 Docker 元数据逐项核对 14 个健康容器、17 个网络、非 root、只读根文件系统、内存上限、角色私钥和公开端口。只有代理绑定 127.0.0.1:8088 和 8443，数据库网络仅含平台及 PostgreSQL|
+|Linux 构建和打包|两种架构的 agent 和 merchant 均生成静态 Linux ELF。ARM64 运行包实测启动，运行包解包校验及 SHA256SUMS 两项通过。x86_64 仅交叉构建并核对文件格式|
+|停止比价智能体|真实停止 comparisonagent，记录 ComparisonAgent 失败，0 单 0 付款|
+|停止模拟商户|A 和 B 各两次失败，0 单 0 付款，重启商户后原清单可查|
+|网络断开|断开 B 的派工网络，B 两次失败，0 单 0 付款。恢复连接后可创建新订单|
+|重启平台|HTTPS 回归覆盖购买、付款重放、预订、拒绝、会话隔离和过期清理。故障演练重放原订单后仍为 1 单 0 付款，原报告与商户清单一致|
+|版本回退|同一运行包构造首页异常的候选版本，真实调用本机 Compose 重建和更新器切换逻辑。13 个应用容器 ID 各变化两次，PostgreSQL ID 不变，恢复原首页、报告和商户清单，失败版本隔离|
+|备份和恢复|本地临时证书加密，平台密钥、角色私钥、公钥集合、读取凭据和商户日志还原后逐项比较。无网络的临时 PostgreSQL 19 还原 166 条事件，全部带签名|
+|CI 和回退保护|22 项 Python 更新器测试通过。覆盖错误架构、缺少程序、控制文件变化、内存门槛、迁移、回退失败与中断。CI 客户端在临时 PostgreSQL 19 容器实测查询、导出和还原。用历史提交 4157083 构建旧 JAR 后升级复验通过|
+
+### 内存与完整回归
+
+在两领域成功后，8 个并发读者完成 24 次读取，再采样所有容器。初次采样合计 358.42 MiB，各容器峰值之和 466.26 MiB。回退后再跑故障演练，分别为 336.73 和 451.66 MiB。计数含容器文件缓存，不含宿主机和 Docker 自身开销。各峰值可能出现在不同时刻。容器上限合计 3008 MiB，按目标 4 GiB 预算保留十个独立角色。Docker Desktop 虚拟机约有 16 GiB 可用总内存，本次没有在真实目标机测容量。
+
+- 后端 310 项通过，失败、错误、跳过均为 0。Spotless、Rust 格式和 Clippy 通过，Rust 6 项通过。四 JVM 重启、旧版升级、换钥、锚点回退、角色停机、独立商户和付款提议恢复通过。
+- 前端冻结安装、普通和 demo 构建、Vitest 8 项、Chrome 29 项通过。打包版 Chrome 1440、390、320 像素分别为 ALLOW、DENY、DENY。第二轮 HTTPS 24 次读取中位数 79.6 ms。Vite 仍提示主包超过 500 kB，Flyway 提示验证至 PostgreSQL 18。
+- 初始 Docker Desktop 未运行，启动本机引擎后通过。首次更新器单测因只读沙箱不能创建临时目录失败，转到可写临时目录后通过。GitHub Actions 只做工作流静态核对和本地等价检查，未触发远程发布、真实主机更新或跨机故障实验。
+
+[运行手册](../deployment/DEMO.md) · [设计决策](../adr/0032-single-host-compose.md) · [练习](../learning/32-single-host-compose.md)
+
+## DIST-45
+
+2026-12-23，dev/dist，macOS arm64、Java 25.0.2、Rust 1.100.1、PostgreSQL 19、Bun。本机启动脚本带项目库自检，业务测试只使用 agent_trust_test。保留原有 backend/target/pre-policy.jar。各角色先运行 Rust 检查、Java 专项和独立进程实验再提交，最后按下列命令完整回归。专项与全量计数有重叠。
+
+```sh
+./scripts/local-db.sh start
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+(cd backend && ./mvnw spotless:apply verify)
+python3 -B scripts/roles-test.py
+python3 -B scripts/search-test.py
+python3 -B scripts/payment-recovery-test.py
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+### 独立提交和验收
+
+|提交|范围|本次专项与实测|
+|---|---|---|
+|ac53c4d|比价|Java 5 项。对照 14 个采购场景。未知编号 UNKNOWN_QUOTE、错误结构 INVALID_AGENT_RESULT、超时 RESULT_UNKNOWN 都没有订单或付款|
+|fa4215c|规划|Java 5 项。规划服务停止时无订单或付款，正常结果与本地一致|
+|89bd186|下单提议|Java 5 项。平台仅写一次下单申请，停掉角色后零订单|
+|e8d6a32|付款提议|Java 5 项。停机时只保留已有 ALLOW 对应的一笔订单，0 付款，重放不重复下单|
+|375876a|先拆排期事务|Java 65 项。独立 NOWAIT 取得任务锁，等待日历时主池借出 0，撤销后两个迟到摘要、零预订。接管后同参重放仅一笔预订|
+|e93fd75|排期|Java 65 项。5 种会议场景分别测 30 和 60 分钟，与本地一致。停掉选时进程零预订|
+|757b86d|预订提议|Java 32 项。平台记录一份预订申请，停掉提议进程零预订|
+|bba094e|日历|Java 66 项。独立进程服务每位参会人。停机时三人各两次 UNKNOWN，零预订|
+
+[角色实验](../../scripts/roles-test.py) 先后使用 local 和 remote 平台比较 14 个采购场景的首次裁决、补充确认与付款原因，以及 5 种排期输入在两种时长下的裁决、原因、失败码、时段和台账。十个角色逐个停止再恢复，含 A、B、C 三个搜索角色。逐次核对实际订单、付款和预订。仅公钥进程核实两个领域的执行结果；缓存预热后分别改动比价与日历原始响应字节，均拒绝可信结论。
+
+[付款提议中断实验](../../scripts/payment-recovery-test.py) 在真实付款角色已返回、中继尚未交付时检查 NOWAIT，再强制终止本次测试平台。此时 AUTHORIZED，1 单、0 付款、1 裁决、1 等待项。新 JVM 等待原租约到期，一次 GET 查回原提议，仅追加 PAY 申请，重放后仍然 0 付款。显式执行再重放，最终 1 单、1 付款、2 裁决。
+
+[商户实验](../../scripts/search-test.py) 仍覆盖四类对账、10 个拒收输入、商户重启、搜索响应丢失、平台重启、停掉 C 和离线验签。原验收把 agent_exchanges 行数视作搜索次数。现在按派工角色精确统计三次搜索与审批前后共六次搜索，另查新增角色的签名字段和原文。日历联测初次复验误用了停机事件覆盖原订单变量，分离变量后重新通过。旧长事务断言的变更见 [ADR 0031](../adr/0031-remote-roles.md)。
+
+### 最终结果和限制
+
+- Maven 310 项，失败、错误和跳过均为 0。Spotless、Rust 格式、Clippy、锁定 release 构建通过，Rust 6 项通过。冻结安装、前端构建、Vitest 8 项和 Chrome 29 项通过。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包 599.82 kB 超过提示线。
+- 四 JVM 复验 27 事件和 42 边。旧 JAR 升级后五份图未变、三处 RULES_CHANGED、两次撤销。换钥、锚点发布、回退和热读拒绝旧付款全部通过。另用改动前保存的 DIST-44 平台和搜索程序生成规则 4 的采购 RETRY_A 与排期规则 1 的正常预订，新平台同参重放、仅公钥核实 COMMITTED，图均未变，原待付款返回 409 RULES_CHANGED。
+- 在角色实验停机前各采样一次 RSS，单位 KiB。搜索 A、B、C 为 3584、3616、3584，比价 3408、规划 3344、下单 3344、付款 3296、排期 3216、预订 3120、日历 3568。商户另一次联测采样 4016。未测峰值、跨机、真实日历、真实支付、容器化或部署。
+
+## DIST-44
+
+2026-12-23，本机 macOS arm64、Java 25.0.2、PostgreSQL 19.0、Rust 1.100.1。业务测试仅使用 agent_trust_test。项目启动脚本另有项目库自检。保留 backend/target/pre-policy.jar。以下从仓库根运行，Maven 和使用其产物的脚本串行。
+
+```sh
+./scripts/local-db.sh start
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+(cd backend && ./mvnw spotless:apply verify)
+python3 -B scripts/search-test.py
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+### 商户回执和对账
+
+[真实进程实验](../../scripts/search-test.py) 启动独立 Java 平台、三个 Rust 搜索角色和一个 Rust 商户，使用临时密钥、独立测试 schema 和本地回环 HTTP。[商户测试夹具](../../scripts/merchant_fixture.py) 在每次成功对账前后逐项比较原证据图。
+
+|验收|方法和实测|
+|---|---|
+|独立报价|三种角色公钥与商户公钥分别核实。三个有效 INGEST 均为 TRUSTED_TOOL，带回执摘要和商户密钥标识。原三个尝试均为 MATCH，次数各 1|
+|搜索进程改价|中继用 B 的测试私钥签署改价结果，平台返回 MERCHANT_CONTENT，B 为 CONTENT_MISMATCH，0 单 0 付款|
+|伪造、挪用、缺失回执|分别为 MERCHANT_INVALID、MERCHANT_BINDING、MERCHANT_RECEIPT_MISSING。三种情况均拒绝并保留证据，0 单 0 付款|
+|直接查询|空 JSON 400，非平台签名 401，错误动作、工具、请求摘要、商品或过期 403。逐字节核实日志未追加。未提供清单凭据 401，其他持有者对账 404|
+|平台漏记|用临时平台私钥为同一任务签发一份额外派工并单独交给商户。对账返回 1 条 PLATFORM_MISSING，另外 3 条仍一致|
+|重复和重启|相同派工在商户重启前查两次，重启后再查一次，响应字节相同，次数 3。同一尝试改内容 409，不增加计数|
+|商户漏记|同一测试商户改用空日志返回 3 条 MERCHANT_MISSING，切回原文件后结论恢复。商户不可达时返回 502，不伪造缺失结论|
+|清单防转用|MerchantClientTest 拒绝其他任务、旧随机数、错误签名域和重复尝试。AgentKeysTest 检查公钥不可跨角色复用|
+|离线重建|停止所有角色和商户后，只有角色公钥而缺商户公钥时报告 INVALID。提供齐全公钥后报告相同。热缓存下修改原始信封后报告 INVALID、执行 UNKNOWN|
+|旧证据|额外用本地保留的 DIST-43 JAR 和搜索程序生成规则 3 的 RETRY_A 订单。规则 4 平台原样重放，仅公钥进程核实 COMMITTED，旧图逐项相同，旧付款返回 409 RULES_CHANGED|
+
+14 个远程采购场景、两个补充确认结果及 10 种拒收用例均通过。平台断线后通过 GET 取回原响应，终止平台 JVM 后恢复原三次尝试，无重派。关闭 C 后任务 FAILED，0 单 0 付款。故障注入后单次 RSS 采样为 A 3776 KiB、B 3696 KiB、C 3696 KiB、商户 4000 KiB，不代表峰值。
+
+### 完整回归
+
+- Maven 308 项通过，零失败、零错误、零跳过，含 15 个 JVM 退出点，Spotless 通过。Rust 格式和 Clippy 通过，3 项协议测试和 2 项商户测试通过，锁定 release 构建成功。
+- 四 JVM 复验 27 事件 42 边。旧 JAR 升级后 5 份图不变、3 处 RULES_CHANGED、2 次撤销。换钥、并发锚点发布、回退和热读拒绝旧付款均通过。
+- 冻结安装、前端构建、Vitest 8 项和 Chrome 29 项通过。Flyway 仍提示验证至 PostgreSQL 18，Vite 提示主包 599.82 kB。
+- 首次专项遇到编译产物缺类，隔离输出并用 Maven 串行重编后通过。拆出测试派工生成函数时遗留两个局部变量引用，修正后完整重跑。未修改冻结样本或已应用的迁移。未进行跨机、容器、真实商户或部署验证。
+
+[设计和限制](../adr/0030-merchant-reconciliation.md) · [学习实验](../learning/30-merchant-reconciliation.md)
+
+## DIST-43
+
+2026-12-23，macOS arm64、PostgreSQL 19.0、Java 25.0.2、Rust 1.100.1。只用项目测试库 agent_trust_test。启动脚本另含项目库自检。执行命令从仓库根开始，Maven 与依赖其输出的脚本串行。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+(cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
+python3 -B scripts/search-test.py
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+```
+
+### 独立进程验收
+
+[测试脚本](../../scripts/search-test.py) 启动三个独立的 Rust release 进程和临时平台，使用独立密钥、临时 schema 和真实 HTTP。B 经测试中继注入故障，A 和 C 直接连接。联测完成后只清理这些临时资源。
+
+|验收项|覆盖与结果|
+|---|---|
+|补充确认拆分|ApprovalRoundTest 等待搜索时主池借出连接 0。撤销版本 2 后 0 单 0 付款。有效租约 IN_FLIGHT，过期后拒绝错误摘要，原参接管后 1 单。原 ApprovalIntegrationTest 6 项通过|
+|跨语言样例|EnvelopeTest、protocol 的 shared_raw_bytes 读取同一份带换行的中文原始字节。类型替换、错误公钥和篡改均拒绝。AgentKeysTest 检查缺失、角色重用、归档和平台密钥混用|
+|三个角色|各自签名且三个 keyId 不同，主链标 AGENT_GENERATED。远程运行全部 14 种采购输入，覆盖两种审批、查询越权、重规划、重试与付款偏移|
+|派工约束|同一有效派工再次 POST 和 GET 均返回首次字节。冲突 409，未知尝试 404，错误签名或签名域 401，错误接收方、摘要或过期 403，超大请求 413|
+|拒收证据|重放、冒充、类型替换、篡改、过期、有效签名改价、票据摘要替换共 7 例，每例产生 1 条 FAILURE，原文入库、签名事件含摘要，均无订单和付款|
+|断线和重启|丢弃 B 的 POST 响应后通过 GET 找回，无 RETRY。另一轮确认在已有 3 条 PENDING 时独立 NOWAIT 取得任务锁，强制退出测试平台。重启后等待原租约自然过期，取回原三次尝试，无重派，1 单|
+|单角色停机|关闭 C 后 C 两次结果 UNKNOWN，任务 FAILED，直接查库确认 0 单 0 付款，无本地回退|
+|跨 JVM 复验|停止全部 Rust 进程后，仅公钥读者缺少角色公钥时返回 INVALID。提供公钥后报告相同，恢复的订单也是 COMMITTED。缓存预热后在隔离库给原始信封末尾追加空格，复验 INVALID，执行 UNKNOWN|
+
+进程驻留内存由 `ps -o rss=` 在完成场景及故障注入后各采样一次。A 为 3440 KiB，B 为 3392 KiB，C 为 3312 KiB。该数值不是峰值，不含 JVM、数据库或测试中继。
+
+### 回归与问题记录
+
+- 本地编译目录混入其他编译器的枚举辅助数组，原工具依赖断言失败。隔离生成目录后用 javac 重编。新增的远程适配器单独限定依赖，含原始字节数组。保留本地工具的原限制。首次完整回归 307 项中 1 项失败，原因是 PlatformKeys 的通用字节验签额外暴露一次公开调用。改为私有实现与专用验票入口后 17 项专项通过，原历史读取次数断言未改。
+- 最终 Maven 307 项通过，失败、错误、跳过均为 0，Spotless 通过。15 个 JVM 崩溃点和冻结样本全部通过。默认 local 连接池回归观测到 32 个同时等待、零打开事务和任务锁，搜索中撤销 7.774 ms。
+- 四 JVM 复验 27 事件 42 边，公钥只读复验通过。pre-policy.jar 升级后五份图未变，三次 RULES_CHANGED，两次撤销。换钥、并发锚点发布、回退与热读者拒绝旧付款全部通过。
+- Rust 格式和 Clippy 通过，3 项测试通过。前端冻结安装和构建通过，Vitest 8 项、Chrome 29 项通过。Vite 提示 599.82 kB 主包，Flyway 提示验证范围至 PostgreSQL 18。
+- [运行与限制](../../mock-agents/README.md) · [设计](../adr/0029-remote-search.md) · [学习实验](../learning/29-remote-search.md)
+
+## DIST-42
+
+2026-12-22，main f8eb4b1，macOS、JDK 25.0.2、PostgreSQL 19.0、Bun 1.4.5。本地启动脚本包含项目库自检，测试仅使用 agent_trust_test。以下都从项目根运行，Maven 构建串行，保留 target/pre-policy.jar。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+(cd backend && ./mvnw spotless:apply -Dtest=SearchLoadTest verify)
+```
+
+### 负载测量
+
+SearchLoadTest.poolPressure 同时发起 32 个不同任务的确认。每个任务查两家，A 等待 500 ms，B 立即返回。主池上限 10，独立审计池上限 2。第十个 A 进入时并发读取用户任务列表和撤销一笔已下单对照任务，核实其付款被拒绝。仅计确认方法耗时，批次吞吐为 32 除以批次秒数，P50、P95 取升序第 16、31 项。每版各一次独立运行，读和撤销各一次。无 HTTP 和任务提交耗时，不能外推线上容量。
+
+|版本|同时等待峰值|批次 ms|确认/秒|P50 ms|P95 ms|最大 ms|读 ms|撤销 ms|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|改动前|10|2308.39|13.86|1170.87|2306.90|2306.90|1698.99|1700.01|
+|DIST-42|32|731.68|43.74|662.55|729.93|729.95|44.87|45.47|
+
+两版均完成 32 个确认，读取和撤销均成功。基线只加入测量夹具，测量后增加峰值和场景断言。重测原版时在独立的 f8eb4b1 检出中复用 SearchLoadTest，峰值断言会按设计失败，指标在断言之前输出。建议在 agent_trust_test 的独立 schema 先测旧版再跑 V12。
+
+### 采购首次确认短事务验收
+
+|场景|测试与检查结果|
+|---|---|
+|等待时释放连接与行锁|SlowSearchTest.revokeDuringSearch 按应用名查 pg_stat_activity 与 pg_locks，打开事务或任务锁命中 0，Hikari 主池借出 0，独立 FOR UPDATE NOWAIT 成功|
+|搜索中撤销|同一测试撤销 7.134 ms，3 条派工取消并记录摘要、时间与原因。迟到后主图不变，0 单 0 付款。ConfirmationHttpTest 通过 MVC 断言 409 IN_FLIGHT 与 409 REVOKED|
+|两种提交顺序|RevocationRaceTest.race 由独立连接排队，两种顺序各 4 次。撤销先提交 0 单，下单先提交保留 1 单，付款均为 0。orderWinsBeforeRevocation 另 4 次核对后续 DENIED|
+|32 个慢确认|见上表，真实数据库和生产确认入口，无外层事务|
+|8 个同参确认|LeaseTest.concurrentConfirmations 仅 3 次商户搜索，1 个执行者，7 个重放，除 replay 外结果一致，1 单 0 付款|
+|租约过期|LeaseTest.staleOwnerCannotCommit 强制过期后接管，原执行者 409，历史不变。ordinaryDuplicateWaitsForDatabaseExpiry 自然等待 12130.80 ms，原三次 UNKNOWN，重试共三次，仅 1 单。inconsistentDispatchRejected 拒绝被替换摘要|
+|进程中断|CrashRecoveryTest 15 个退出点，每次写入进程 halt、仅公钥只读检查、独立进程重放。首次派工、重试、重规划、接管、撤销、迟到诊断和失败完成全部覆盖。确认恢复最多 1 单，无付款。既有付款崩溃用例另验证同一申请只付款一次|
+|再次未知|LeaseTest.unknownTwiceStops 三家共六条 FAILURE/RESULT_UNKNOWN，toolStatus 全为 UNKNOWN，任务 FAILED，可重放，0 单 0 付款。RETRY_COMMITTED 还覆盖超时后重试未知|
+|采购演示|SearchLoadTest.scenarios 逐项比较 14 个枚举输入的首次裁决、付款裁决、原因和实际台账金额，基线与新输出一致。正常、重试和重规划均为 48600 分|
+|排期和补充确认|四组 scheduling 测试共 43 项，ApprovalIntegrationTest 6 项，另有跨进程版本复验|
+
+### 运行记录
+
+- 改前 verify 完成全部原有 276 项测试，零失败、错误和跳过。末尾 Spotless 检出并行编写的基准夹具格式，格式化后单跑基准 2 项和 Spotless 通过。先写的反例在旧实现观察到 PENDING_CONFIRMATION、峰值 10、缺租约列以及规划仍未完成。崩溃反例首次运行使用首错停止，后续完整回归不跳过。
+- 中途 target 混有不同编译器的 class，出现缺类、JUnit 发现失败和工具常量池断言失败。将 classes 和 test-classes 移至 target 下的保留目录后使用 Maven javac 重新编译，未修改架构断言。重试提交点首次触发了旧报价顺序假设，逐项修订理由见 [ADR 0028](../adr/0028-short-transactions.md)。
+- 最终 Maven 303 项，失败、错误和跳过均为 0，Spotless 通过，包含十组冻结历史、付款并发与 V12。派工索引实测见[执行计划](../database/DATABASE_DESIGN.md#v12)。
+- 四 JVM 复验 27 事件 42 边。pre-policy.jar 升级后五份图未变、三处 RULES_CHANGED、两次撤销。另用改前 V11 JAR 生成 RETRY_A 订单并迁移至 V12，原结果可重放，图未变，旧任务确认和付款都被 RULES_CHANGED 拒绝。换钥、锚点并发发布、清单回退、数据库回退和热读拒绝均通过。
+- 前端冻结安装与构建通过，Vitest 8 项、Chrome 29 项通过。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包 599.82 kB 超过 500 kB 提示线。DIST-42 的本地检查全部执行。未做跨机器、真实商户、模型、线上容量或发布验证。
+
 ## OPS-35
 
-2026-12-21，执行 `python3 -B -m unittest discover -s deploy/pull -v`，18 项通过。覆盖来源、重定向、摘要、归档边界、重复与过期发布、备份失败、迁移、回滚和暂停。两份安装脚本通过 bash -n，使用临时证书和模拟 SSH/SCP 核对导出的公钥证书。工作流 YAML 解析通过。前端冻结安装、标准和 demo 构建、Vitest 8 项通过，仍有大分块提示。临时目录使用原有 JAR 和本轮 demo 构建执行 package.sh、bundle.py 与 payload.py，运行包验证通过。
+2026-12-21，执行当时的更新器测试集，18 项通过。覆盖来源、重定向、摘要、归档边界、重复与过期发布、备份失败、迁移、回滚和暂停。两份安装脚本通过 bash -n，使用临时证书和模拟 SSH/SCP 核对导出的公钥证书。工作流 YAML 解析通过。前端冻结安装、标准和 demo 构建、Vitest 8 项通过，仍有大分块提示。临时目录使用原有 JAR 和本轮 demo 构建执行 package.sh、bundle.py 与 payload.py，运行包验证通过。
 
 真实库启动遇到已有共享内存占用，未清理现有进程。后端 `./mvnw verify` 遇到 PostgreSQL 连接被禁止，214 项中 8 项失败、188 项错误、0 跳过。Docker 套接字无访问权限。未验证真实 Actions 上传下载、定时器、线上切换或故障恢复。首次启用见[手册](../deployment/PULL.md)。
 
@@ -38,7 +348,7 @@ git ls-files backend/src frontend/src frontend/e2e frontend/*.config.ts scripts 
 
 - Maven 160 项通过，失败、错误、跳过均为 0，Spotless 通过。保留原支付并发和六处进程崩溃断言。四进程重启通过，标准付款 27 事件、42 条边。额外使用本机旧构建 `AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py`，隔离 schema 内的旧图 31 个事件保持一致。
 - 前端首次类型检查发现将页面分支条件移入 Hook 后，TypeScript 无法确认任务存在。改为仅在已选择且无需确认的任务上构造工具栏参数。复跑格式、构建、Vitest 8 项、Chrome 20 项均通过，覆盖浅色和石墨、窄屏、键盘、错配响应及付款重建。手机场景使用 Chrome 模拟。Vite 仍提示主包 589.97 kB 超过 500 kB。
-- 比较 a4acafe 及重构后的自有样式。按入口顺序展开本地导入，忽略空白并合并拆开的相邻同条件媒体查询后，规则序列一致。文件范围和模块对照见[结构审查](../architecture/REVIEW.md#refactor-21)。
+- 比较 a4acafe 及重构后的自有样式。按入口顺序展开本地导入，忽略空白并合并拆开的相邻同条件媒体查询后，规则序列一致。拆分原则见 [ADR 0012](../adr/0012-module-boundaries.md)。
 
 ## RECOVERY-20
 
@@ -130,7 +440,7 @@ python3 scripts/restart-test.py
 - 新增桌面和窄屏主题测试。键盘切换、刷新恢复、选中事件与裁决不变、连线换色、320px 下禁止本地存储和抽屉开关均通过。
 - 首次构建发现 HeroUI Button 不支持 title 属性，改用可见文案和 aria-label。首轮截图发现 React Flow 内置 light 类会覆盖外层主题，节点和工具栏出现反色。修复继承后加入实际计算样式断言。
 - Hallmark sloplint 使用 app 范围检查前端源码和本地默认浅色首页。初次预算框边界对比度低于工具要求，调整后为 0 FAIL、0 REFLEX、3 WARN。两项提示将导航图标按钮视作内容槽，另一项比较导航文字与白色面板。截图确认按钮为紧凑控件，导航文字实际位于深色背景上。石墨主题另以 Chrome 截图和断言检查。未进行真机或屏幕阅读器测试。
-- 复现时在项目根运行 `node .agents/skills/hallmark/scripts/sloplint.mjs frontend/src --scope app --genre modern-minimal --render --url http://127.0.0.1:5173/`，需已启动本机工作台、Chrome 和可解析的 puppeteer-core。仅本次检查在私有目录使用临时依赖，无需将它加入应用。
+- 复现依赖仅存于本机的 `.agents` 目录，在项目根运行 `node .agents/skills/hallmark/scripts/sloplint.mjs frontend/src --scope app --genre modern-minimal --render --url http://127.0.0.1:5173/`，需已启动本机工作台、Chrome 和可解析的 puppeteer-core。仅本次检查在私有目录使用临时依赖，无需将它加入应用。
 
 ## UI-15
 
@@ -450,3 +760,47 @@ ORDER BY occurred_at,attempt_id;
 ```
 
 观察到 Index Scan using rejected_attempts_pkey，Index Searches 1，返回 1 行，quicksort 25 kB。含样本选取的执行时间 0.102 ms。当前没有为每任务少量拒绝另加排序索引，不据此推断大任务吞吐。
+
+## 已提交结果重放
+
+2026-12-22，测试库切换规则后先复现 5 个 409。修复后在 backend 执行 `./mvnw test -Dtest=RuleReplayTest,ConfirmationRecoveryTest,FrozenEvidenceTest,PaymentConcurrencyIntegrationTest`，24 项通过。一次编译中间产物丢失，串行重跑恢复。旧样本按事件序号排列后可满足自引用外键，无需禁用约束。样本取自改动前本地 JAR，在隔离 schema 采集，保存 263 个事件、授权、台账、预期结果和公钥，未保存 Cookie、私钥。
+
+## POLICY-39 · 规则版本与裁决明细
+
+2026-12-22，在 backend 运行 `./mvnw test -Dtest=PolicyUpgradeTest,PolicyIntegrityTest,RuleReplayTest,FrozenEvidenceTest,ConfirmationRecoveryTest,ApprovalIntegrationTest,LegacyEvidenceIntegrationTest,EvidenceExecutionIntegrationTest`，43 项通过，含跨 JVM 改规则及旧版公钥样本。
+
+## RECON-40 · 外部输入正向溯源
+
+2026-12-22，`./mvnw package -Dtest=ForwardTraceTest,RiskIntegrationTest,PolicyIntegrityTest` 31 项通过。采购枚举全部场景、排期普通日历与合成显式依赖、换版、跨任务及后缀损坏均有覆盖。Bun 构建与 Vitest 8 项通过。Chrome 证据专项首次桌面跳转焦点丢失，改为报告挂载后聚焦，`bun run test:e2e e2e/evidence.spec.ts` 9 项通过，检查 1440 浅色和 390 石墨布局。
+
+## 本地慢速搜索与并发撤销
+
+2026-12-22，`./mvnw test -Dtest=SlowSearchTest,ConfirmationRecoveryTest,ToolArchitectureTest,ToolCoverageIntegrationTest,EvidenceCollectionIntegrationTest` 25 项通过。工具内额外等待 350 ms，正常确认 405 ms，3 次搜索。真实 2 秒截止后重试成功 2066 ms，忽略中断后迟到 2070 ms，均 4 次搜索、1 次超时、3 份有效报价。均选 A，48600 分，1 单 0 付款。旧尝试返回 123 分，释放前后证据、调用和台账相同。另补充日历并行失败重放，签名结果所指的失败可早于其他并行分支终态。
+
+三条独立 PostgreSQL 连接分别确认、撤销、观测。撤销等待期间普通读取仍见 PENDING_CONFIRMATION、0 单。每 10 ms 采样，最后一次观测锁已等待 402.351 ms，撤销调用 411.840 ms（不计外层提交）。订单先提交，随后撤销成功，状态 RUNNING 且授权失效。再次付款得 REVOKED，状态 DENIED，仍 1 单 0 付款。单机单次数据，不外推吞吐和极值。
+
+## 本轮完整回归
+
+2026-12-22，macOS、JDK 25.0.2、Spring Boot 4.2、PostgreSQL 19.0、Bun 1.4.5。本机启动脚本检查项目库，所有业务测试只连 agent_trust_test。没有新增或修改 Flyway 迁移。以下从仓库根运行。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+(cd backend && ./mvnw test -Dagenttrust.verification=FULL -Dtest=TraceIntegrationTest,IncrementalVerificationTest,RuleReplayTest,FrozenEvidenceTest,PolicyIntegrityTest,ForwardTraceTest,PaymentConcurrencyIntegrationTest,HistoryAnchorTest,ConfirmationRecoveryTest)
+(cd frontend && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run build:demo && bun run test && bun run test:e2e)
+python3 scripts/restart-test.py
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+```
+
+- Maven 276 项，失败、错误、跳过均为 0。Spotless 通过。包含同参异因、签名合法但遗漏报价、32 条独立连接付款和 8 个崩溃点。另跑 FULL 模式 68 项通过，与主回归有重叠。第二次慢速实验观测到锁等待至少 378.003 ms，撤销调用 398.583 ms，最终仍为一笔订单、零付款。
+- 四 JVM 验证标准付款 27 事件、42 条边。仅公钥进程重建风险与正向列表，其他持有者查询返回 404。历史公钥换钥、并发发布、锚点截断、整任务缺失和热读取回退均通过，回退后网关返回 409，无新增付款或裁决。
+- 另在目标目录准备两个可信旧 JAR。5fa9218 用本地 Git 归档的 backend 单独运行 Maven 打包，pre-policy 为本轮修改前的本地 JAR。二者均不入库。以下脚本各自创建并清理独立测试 schema，不能互换两种旧版。
+
+```sh
+AGENT_TRUST_LEGACY_JAR=target/legacy-5fa9218.jar python3 scripts/restart-test.py
+python3 scripts/policy-test.py backend/target/pre-policy.jar
+```
+
+- schema 1 的 31 条旧事件未改变，旧申请 409 RULES_CHANGED。规则版本上线前的 schema 2 任务可重放原回执、首次确认和拒绝原因。三处继续执行被阻止，五份图未变，两次撤销成功。最初试跑误把撤销的空响应当 JSON，改为核对 HTTP 状态、空体及 REVOKE 事件后通过。合成任务的 ROOT 被修改后，新的公钥进程报告 UNVERIFIED、INVALID、UNKNOWN。
+- 前端冻结安装、Prettier、标准与 demo 构建通过。Vitest 8 项、Chrome 29 项通过，手机使用浏览器视口模拟。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包约 600 kB，超过 500 kB 提示线。本轮未测多任务慢查询耗尽连接池、外部商户、模型、远端 CI 或部署。

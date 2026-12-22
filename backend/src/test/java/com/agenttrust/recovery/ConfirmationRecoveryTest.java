@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.TaskWorkflow;
-import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -79,7 +78,7 @@ class ConfirmationRecoveryTest extends CallJournalTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"STANDARD", "NO_COMMON_SLOT", "OMIT_LAST_ATTENDEE"})
+    @ValueSource(strings = {"STANDARD", "NO_COMMON_SLOT", "INVALID_CALENDAR", "OMIT_LAST_ATTENDEE"})
     void schedulingReplaysTheOriginalOutcome(String inputs) {
         var id = scheduling.submit(user, "为ann,bob预约一个30分钟会议").task().id();
         var first = scheduling.confirm(id, user, 1, inputs);

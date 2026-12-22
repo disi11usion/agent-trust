@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public final class Telemetry implements AutoCloseable {
     public static final String WORKFLOW = "invoke_workflow procurement";
-    public static final String SEARCH = "execute_tool catalog_search";
+    public static final String TOOL = "execute_tool ";
     private final SdkTracerProvider provider;
     private final Tracer tracer;
 
@@ -86,7 +86,7 @@ public final class Telemetry implements AutoCloseable {
         } catch (RuntimeException unavailable) {
             return lookup::get;
         }
-        return () -> scoped(parent::makeCurrent, () -> observe(SEARCH, tool, lookup));
+        return () -> scoped(parent::makeCurrent, () -> observe(TOOL + tool, tool, lookup));
     }
 
     public static <T> T scoped(Supplier<Scope> open, Supplier<T> operation) {

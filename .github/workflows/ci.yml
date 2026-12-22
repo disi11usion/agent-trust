@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [deployment,main]
   push:
-    branches: [main,deployment]
+    branches: [deployment]
   workflow_dispatch:
 
 permissions:
@@ -15,42 +15,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: PostgreSQL, JVM restart and workbench
+  frontend:
+    name: Workbench build and unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.5'
+      - &install
+        name: Install workbench dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+      - name: Build and test the workbench
+        working-directory: frontend
+        run: |
+          bun run prettier --check src e2e
+          bun run build
+          bun run test
+
+  rust:
+    name: Rust checks and Linux cross-builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - name: Test the Rust workspace and cross-build static Linux programs
+        run: |
+          (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+          python3 -B deploy/build.py --linux amd64
+          python3 -B deploy/build.py --linux arm64
+
+  backend:
+    name: Backend verification with PostgreSQL 19
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - *checkout
+      - &java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
           cache-dependency-path: backend/pom.xml
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: '1.4.5'
-
-      - name: Build and test the workbench
-        working-directory: frontend
-        run: |
-          bun install --frozen-lockfile
-          bun run prettier --check src e2e
-          bun run build
-          bun run test
-
-      - name: Start isolated PostgreSQL 19 and create the application role
+      - &podman
+        name: Install verified Podman 6.2.1
+        run: bash deploy/tests/install-ci.sh
+      - &postgres
+        name: Start isolated PostgreSQL 19 and create the application role
         shell: bash
         run: |
           export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
@@ -58,54 +83,129 @@ jobs:
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$AGENT_TRUST_DB_PASSWORD"
           echo "AGENT_TRUST_DB_PASSWORD=$AGENT_TRUST_DB_PASSWORD" >> "$GITHUB_ENV"
-          docker run --detach --name agent-trust-ci --env POSTGRES_PASSWORD \
-            --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" postgres:19
-          timeout 90 bash -c 'until docker exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
-          docker exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
-
+          volume=$(podman volume create --uid 999 --gid 999 "agent-trust-ci-$GITHUB_RUN_ID-$GITHUB_JOB")
+          echo "$volume" > "$RUNNER_TEMP/agent-trust-ci.volume"
+          podman run --detach --name agent-trust-ci --env POSTGRES_PASSWORD \
+            --user 999:999 --read-only --memory 768m --tmpfs /tmp:mode=1777 \
+            --volume "$volume:/var/lib/postgresql" --cidfile "$RUNNER_TEMP/agent-trust-ci.cid" \
+            --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+          timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
+          podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
       - name: Verify migrations, signed evidence and payment concurrency
+        # Cached Spring contexts must leave slots for recovery JVMs. Keep the 10-connection maximum.
+        env:
+          SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
+          SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '15000'
         working-directory: backend
         run: ./mvnw --batch-mode --no-transfer-progress verify
+      - &cleanup
+        name: Remove the disposable database
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/agent-trust-ci.cid" ]; then
+            podman rm -f "$(cat "$RUNNER_TEMP/agent-trust-ci.cid")"
+          fi
+          if [ -s "$RUNNER_TEMP/agent-trust-ci.volume" ]; then
+            podman volume rm "$(cat "$RUNNER_TEMP/agent-trust-ci.volume")"
+          fi
 
+  integration:
+    name: JVM restart, upgrades and distributed agents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      AGENT_TRUST_DB_PORT: '55432'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - *java
+      - &package
+        name: Package the backend for integration
+        working-directory: backend
+        run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+      - name: Build native agent and merchant fixtures
+        working-directory: mock-agents
+        run: cargo build --release --locked
+      - *podman
+      - *postgres
       - name: Verify signed history and public-key-only reconstruction across four JVMs
         run: python3 scripts/restart-test.py
+      - name: Exercise upgrades, trust, signed roles and the merchant with PostgreSQL 19 clients
+        run: |
+          old=$(mktemp -d)
+          git archive 415708302ba4b8f21347470222c8267498fabafa backend | tar -x -C "$old"
+          (cd "$old/backend" && ./mvnw --batch-mode --no-transfer-progress -DskipTests package)
+          cp "$old"/backend/target/agent-trust-*.jar backend/target/pre-policy.jar
+          clients=$(mktemp -d)
+          for tool in psql pg_dump pg_restore; do
+            install -m 755 deploy/tests/ci_pg.py "$clients/$tool"
+          done
+          export PATH="$clients:$PATH"
+          python3 scripts/policy-test.py backend/target/pre-policy.jar
+          python3 scripts/trust-test.py
+          python3 scripts/anchor-test.py
+          python3 -B scripts/roles-test.py
+          python3 -B scripts/search-test.py
+          python3 -B scripts/payment-recovery-test.py
+      - *cleanup
 
+  e2e:
+    name: Workbench browser journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      AGENT_TRUST_DB_PORT: '55432'
+    steps:
+      - *checkout
+      - *java
+      - *node
+      - *bun
+      - *install
+      - *package
+      - *podman
+      - *postgres
       - name: Run desktop, touch and keyboard journeys
         working-directory: frontend
         run: |
           google-chrome --version
           bun run test:e2e
+      - *cleanup
 
-      - name: Verify deployment selection, integrity and recovery
-        run: python3 -B -m unittest discover -s deploy/pull -v
-
+  verify:
+    name: PostgreSQL, JVM restart and workbench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    needs: [frontend, rust, backend, integration, e2e]
+    if: ${{ !cancelled() }}
+    steps:
+      # Keep the existing required check red when a prerequisite fails or is skipped.
+      - name: Require all parallel checks
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'skipped') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - *checkout
+      - *java
+      - *node
+      - *bun
+      - *install
+      - *package
+      - name: Verify deployment selection, Podman isolation and recovery
+        run: PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+      - *podman
       - name: Rehearse the local HTTPS stack without publishing
+        id: rehearsal
         run: |
           (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
-          sh deploy/prepare.sh rehearsal
-          sh deploy/package.sh
-          docker compose --env-file deploy/private/rehearsal/runtime.env -p agent-trust-rehearsal -f deploy/compose.yaml up -d --wait --wait-timeout 120
-          python3 deploy/rehearse.py
-          bash deploy/check-backup.sh
-          (cd frontend && node check-demo.mjs)
-
-      - name: Remove the isolated rehearsal stack
-        if: always()
-        run: |
-          if [ -f deploy/private/rehearsal/runtime.env ]; then
-            docker compose --env-file deploy/private/rehearsal/runtime.env -p agent-trust-rehearsal -f deploy/compose.yaml down -v
-          fi
-
-      - name: Remove the disposable database
-        if: always()
-        run: docker rm -fv agent-trust-ci || true
-
-      - name: Bundle the verified runtime
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
-        run: |
-          python3 deploy/bundle.py
+          python3 -B deploy/local.py start --built
           python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
-
+          (cd deploy/bundles && sha256sum -c SHA256SUMS)
+          python3 -B deploy/rehearse.py all
+          (cd frontend && node check-demo.mjs)
+      - name: Remove the isolated rehearsal stack
+        if: always() && steps.rehearsal.outcome != 'skipped' && steps.rehearsal.outcome != ''
+        run: |
+          if command -v podman >/dev/null; then python3 -B deploy/local.py stop; fi
       - name: Publish the deployment artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
