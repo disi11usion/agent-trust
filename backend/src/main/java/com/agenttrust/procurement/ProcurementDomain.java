@@ -22,7 +22,13 @@ public class ProcurementDomain implements ActionDomain {
     static final List<String> REQUEST_FIELDS =
             List.of("productId", "merchantId", "amountMinor", "currency", "quantity", "payee");
 
-    private static final EvidenceProfile PROFILE = new EvidenceProfile(ID, Set.of("PLAN"), Set.of("CREATE_ORDER"));
+    private final EvidenceProfile profile = new EvidenceProfile(
+            ID,
+            Set.of("PLAN"),
+            Set.of("CREATE_ORDER"),
+            this::roleAction,
+            new com.agenttrust.evidence.ToolScope(
+                    "SEARCH", "catalog_search", "SearchAgent-", "merchantId", "required", Set.of("productId")));
 
     private final LedgerRepository ledger;
     private final ProcurementExecutor executor;
@@ -34,7 +40,7 @@ public class ProcurementDomain implements ActionDomain {
 
     @Override
     public EvidenceProfile evidenceProfile() {
-        return PROFILE;
+        return profile;
     }
 
     @Override

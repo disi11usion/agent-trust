@@ -21,12 +21,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (status.value() == 422) {
-            log.error("security_audit code=MALFORMED_EVIDENCE status=422");
+            String code =
+                    ex instanceof com.agenttrust.trace.JournalConflict issue ? issue.getReason() : "MALFORMED_EVIDENCE";
+            log.error("security_audit code={} status=422", code);
             var problem = ProblemDetail.forStatusAndDetail(status, "证据格式异常，无法进行可信重建");
-            problem.setProperty("code", "MALFORMED_EVIDENCE");
+            problem.setProperty("code", code);
             body = problem;
         }
         return super.handleExceptionInternal(ex, body, headers, status, request);
+    }
+
+    @ExceptionHandler(com.agenttrust.evidence.RejectedAttempt.AuditFailure.class)
+    public ProblemDetail auditUnavailable() {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "拒绝证据写入失败，调用已阻止");
+        problem.setProperty("code", "AUDIT_WRITE_FAILED");
+        return problem;
     }
 
     @ExceptionHandler(CancellationException.class)

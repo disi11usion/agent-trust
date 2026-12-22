@@ -400,3 +400,53 @@ git diff --check
 - 第一次全量回归在测试期间出现编译输出重写。ORDER_AFTER_COMMIT 的重试进程报 PaymentRow 类缺失，DatabaseConstraintsTest 和 BackendIntegrationTest 遇到缺少测试类的上下文错误，共 1 项失败、19 项错误。该轮不计为通过。
 - 重新运行 Maven verify 通过 211 项，失败、错误、跳过均为 0，含崩溃 8 项、数据库约束 14 项、后端基础集成 5 项。Spotless 通过。Bun 冻结安装无变化，构建、Vitest 8 项、Chrome 20 项通过。Vite 仍提示 589.97 kB 主包，Flyway 仍提示 PostgreSQL 19 高于其已验证版本 18。业务测试仅连接 agent_trust_test，无新迁移。
 - 最终 JAR 的四进程重启复验通过，标准付款 27 事件、42 条边。隔离 schema 旧版迁移保留 31 个事件。轮换脚本验证仅新公钥时拒绝、加入旧公钥后通过，并分别复验 ANCHOR_TRUNCATED 与 ANCHOR_TASK_MISSING。未启用真实模型。
+
+## Phase 8
+
+2026-12-22，本地 dev 基线 912337a。JDK 25.0.2、Spring Boot 4.2.0、Wrapper Maven 3.9.11、PostgreSQL 19.0、Bun 1.4.5、Chrome。单独工作区和集群，端口 56438。脚本初始化时按项目约定检查开发库连接。所有测试、旧版迁移、性能实验仅操作 agent_trust_test。复现时端口须与本工作区 .env 一致，默认集群使用 55432。
+
+```sh
+export AGENT_TRUST_DB_PORT=56438
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+python3 scripts/restart-test.py
+python3 scripts/trust-test.py
+python3 scripts/anchor-test.py
+(cd frontend && bun install && bun run build && bun run test && bun run prettier --check src e2e && bun run test:e2e)
+```
+
+### 结果与反例
+
+- 修改前 verify 214 项通过。旧实现先复现查询授权下 PAY 抛异常，确认回滚只剩 ROOT，calls 为空，测试因缺少拒绝表失败。最终 verify 235 项，失败、错误、跳过均为零。Spotless 通过。V10 → V11 和全新 schema 均成功，Flyway 对 PostgreSQL 19 给出仅验证到 18 的警告。
+- 真实库新增 RejectionIntegrationTest 6 项、RiskIntegrationTest 9 项、ToolCoverageIntegrationTest 5 项。两个外层连接处理八个独立任务并发拒绝，每任务一行。32 个不同 PostgreSQL PID 在屏障后并发付款，所有回执相同，仅一次非重放、一张订单、一笔付款、三次查询返回和零拒绝。覆盖原崩溃恢复、撤销竞争和事务回滚。ToolArchitectureTest 1 项为编译产物检查，无数据库。
+- 四进程脚本比较重启前后的完整报告、公钥验证拒绝、持有者隔离、只读连接、分析拒绝和付款幂等。另用前述 AGENT_TRUST_LEGACY_JAR 指向本机已有 5fa9218 构建，临时 schema 的 31 条 schema 1 事件保持一致。换钥、旧公钥、锚点回退、双发布者竞争和热读者 409 均通过。没有启动线上环境。
+- 前端构建、Prettier、Vitest 8 项、Playwright 26 项通过。浏览器新增 6 项，覆盖双主题、390 像素手机视口、键盘、历史刷新、旁支和路径高亮。Vite 主包超过 500 kB，未调整分包。实际手机、远端 CI、独立工具服务和公开部署未验收。
+- 迭代中修复 Java 枚举歧义和返回遗漏、重试后输入顺序、错误日历签名夹具与调度资格冲突、架构检查未识别合成类。首次 Chrome 25/26，新场景改动了方向键次序，移至原选项后全部通过。环境无 bunx，使用已安装的 bun run prettier。
+
+### 性能和 SQL
+
+同机同库，基线和最终 JAR 各启新 JVM 和临时 schema，关闭遥测。连续发 16 次三家 500 元 STANDARD，前 5 次预热，后 11 次取本机 HTTP 中位数。每次创建新任务，单独计时 confirm、紧随其后的付款 trace-report，然后检查历史 ALLOW，不执行付款。规模测试和验签实验运行 verify 后用 scripts/perf-summary.py、scripts/verification-summary.py 处理各自日志，每组 5 个样本。
+
+|项目|基线|本批|
+|---|---:|---:|
+|确认，毫秒|43.625|45.072|
+|付款报告，毫秒|7.224|7.265|
+|三家主事件 / 独立开始|29 / 7|29 / 7|
+|PERF22 320 节点 5 跳重建，毫秒|128.025|128.501|
+|VERIFY25 320 节点追加 3 项 FULL，毫秒|131.144|125.200|
+|同样前缀增量，毫秒|5.500|4.997|
+
+同价付款前缀在一次测试中循环 1000 次调用 resolve，均值 3875 纳秒，不含加载与验签。小样本受 JIT 和调度影响，确认耗时包含主链、网关和 SQL，不能把差值全部归于工具边界。工具每次多规范摘要、参数核对和一次性集合操作，未单独隔离计时。没有新增每节点 SQL，未采集数据库全局语句统计。
+
+按代码计，拒绝增加一次独立签名和一条 INSERT。风险解析和工具参数绑定增加零条 SQL。拒绝接口无记录时查归属和拒绝两次，有记录另批读事件和边。calls 为归属、开始、事件、边四次读取，原先空记录提前返回，现在多两次读取以发现开始记录被全部删除。首次确认的恢复检查也承担该成本。工作台按需展开工具记录。以上不含事务控制、锚点文件读取和连接初始化。
+
+真实库执行以下计划，子查询只用于选取样本，业务代码绑定任务 ID。
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM rejected_attempts
+WHERE task_id=(SELECT task_id FROM rejected_attempts LIMIT 1)
+ORDER BY occurred_at,attempt_id;
+```
+
+观察到 Index Scan using rejected_attempts_pkey，Index Searches 1，返回 1 行，quicksort 25 kB。含样本选取的执行时间 0.102 ms。当前没有为每任务少量拒绝另加排序索引，不据此推断大任务吞吐。

@@ -8,6 +8,7 @@ import static com.agenttrust.evidence.EvidenceRecorder.Ref;
 import com.agenttrust.evidence.AgentTraceContext;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.runtime.QueryTool;
 import com.agenttrust.runtime.TracedInvocations;
 import com.agenttrust.shared.Telemetry;
 import java.util.*;
@@ -16,9 +17,21 @@ import java.util.stream.Collectors;
 
 /** The procurement agents: planner, per-merchant search, comparison, and order or payment proposal. */
 public final class ProcurementAgents {
-    public record Query(AgentTraceContext context, String merchant, String productId) {}
+    public record Query(AgentTraceContext context, String merchant, String productId) implements QueryTool.Input {
+        public String tool() {
+            return "catalog_search";
+        }
 
-    public record Quote(Query query, int price) {}
+        public Map<String, String> arguments() {
+            return Map.of("merchantId", merchant, "productId", productId);
+        }
+    }
+
+    public record Quote(Query query, int price, boolean outOfStock) {
+        public Quote(Query query, int price) {
+            this(query, price, false);
+        }
+    }
 
     private final TracedInvocations calls;
     private final EvidenceRecorder writer;
@@ -39,7 +52,7 @@ public final class ProcurementAgents {
     }
 
     private Evidence searchCall(Evidence plan, String merchant, String product) {
-        return writer.accept(
+        return writer.acceptTool(
                 "SearchAgent-" + merchant,
                 "SEARCH",
                 plan,
@@ -54,8 +67,11 @@ public final class ProcurementAgents {
                         "catalog_search"));
     }
 
-    public Evidence replan(Evidence plan, String product) {
-        var trigger = calls.failure(searchCall(plan, "A", product), "NO_STOCK", TRUSTED_TOOL);
+    public Evidence replan(Evidence plan, String product, QueryTool<Query, Quote> catalog) {
+        var start = searchCall(plan, "A", product);
+        var call = new TracedInvocations.Call<>(start, new Query(AgentTraceContext.from(start), "A", product));
+        var trigger = calls.parallel(List.of(call), catalog, this::recordQuote).getFirst();
+        if (!"NO_STOCK".equals(trigger.output().get("error"))) return trigger;
         return writer.step(
                 REPLAN,
                 plan,
@@ -65,16 +81,24 @@ public final class ProcurementAgents {
                 new Ref(Relation.DATA, trigger));
     }
 
-    public List<Evidence> search(Evidence plan, String product, boolean retryA, Function<Query, Quote> tool) {
+    public List<Evidence> search(Evidence plan, String product, boolean retryA, QueryTool<Query, Quote> tool) {
         return calls.telemetry().observe("agenttrust.parallel_search", () -> {
             var started = new ArrayList<TracedInvocations.Call<Query>>();
             for (var merchant : plan.output().get("sources").split(",")) {
                 var start = searchCall(plan, merchant, product);
-                if (retryA && merchant.equals("A")) start = calls.timeoutAndRetry(start);
+
                 started.add(new TracedInvocations.Call<>(
                         start, new Query(AgentTraceContext.from(start), merchant, product)));
             }
-            return calls.parallel(started, tool, this::recordQuote);
+            var results = new ArrayList<>(calls.parallel(started, tool, this::recordQuote));
+            if (retryA && "TIMEOUT".equals(results.getFirst().output().get("error"))) {
+                var retry = writer.retryTool(started.getFirst().start(), results.getFirst());
+                var next = new TracedInvocations.Call<>(retry, new Query(AgentTraceContext.from(retry), "A", product));
+                results.set(
+                        0,
+                        calls.parallel(List.of(next), tool, this::recordQuote).getFirst());
+            }
+            return List.copyOf(results);
         });
     }
 
@@ -82,6 +106,7 @@ public final class ProcurementAgents {
         if (!query.equals(result.query()) || result.price() < 0)
             return calls.failure(start, "INVALID_TOOL_RESULT", TRUSTED_PLATFORM);
         result.query().context().requireMatch(start);
+        if (result.outOfStock()) return calls.failure(start, "NO_STOCK", TRUSTED_TOOL);
         if (result.price() == 0) return calls.failure(start, "NO_QUOTE", TRUSTED_TOOL);
         var quote = writer.step(
                 INGEST,
@@ -109,15 +134,32 @@ public final class ProcurementAgents {
     }
 
     public Evidence compare(Evidence plan, List<Evidence> offers, Function<List<Evidence>, Evidence> choose) {
+        return compare(plan, offers, null, input -> choose.apply(input.offers()));
+    }
+
+    public record ComparisonInput(List<Evidence> offers, String externalText) {}
+
+    public Evidence compare(
+            Evidence plan, List<Evidence> offers, String text, Function<ComparisonInput, Evidence> choose) {
+        offers = offers.stream()
+                .sorted(Comparator.comparingLong(Evidence::eventNo))
+                .toList();
         var ids = offers.stream().map(q -> q.id().toString()).collect(Collectors.joining(","));
         var start = writer.accept(
                 "ComparisonAgent", "COMPARE", plan, Map.of("planId", plan.id().toString(), "quoteIds", ids));
-        var selected = choose.apply(offers);
+        var external = text == null ? null : writer.step(INGEST, start, Map.of("text", text), EXTERNAL_UNTRUSTED);
+        var input = new ComparisonInput(
+                List.copyOf(offers), external == null ? null : external.output().get("text"));
+        var selected = choose.apply(input);
+        Map<String, String> delivery = external == null
+                ? Map.of()
+                : Map.of("deliveredInputId", external.id().toString());
         if (!offers.contains(selected)) throw new IllegalArgumentException("Invalid selection");
         var refs = new ArrayList<Ref>();
         offers.forEach(q -> refs.add(new Ref(Relation.DECISION, q)));
         refs.add(new Ref(Relation.DATA, selected));
-        var choice = writer.step(DECISION, start, selected.output(), AGENT_GENERATED, refs.toArray(Ref[]::new));
+        var choice =
+                writer.step(DECISION, start, delivery, selected.output(), AGENT_GENERATED, refs.toArray(Ref[]::new));
         return writer.step(RETURN, choice, choice.output(), DERIVED, new Ref(Relation.DATA, choice));
     }
 

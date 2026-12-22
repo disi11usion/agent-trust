@@ -10,6 +10,7 @@ import { DraftFields } from "./DraftFields";
 import { FlowPreview } from "./FlowPreview";
 import type { Task, Proposal } from "../../lib/model";
 
+import { TaskAudit } from "../trace/TaskAudit";
 import { Authorization } from "./Authorization";
 import { SCHEDULING, requestText, type Draft } from "./draft";
 
@@ -121,6 +122,7 @@ export function Setup({
                 <ArrowRight size={18} />
               </Button>
             </form>
+            {task && <TaskAudit taskId={task.id} pending />}
             <p className="privacy">
               <LockKeyhole size={14} />
               {import.meta.env.MODE === "demo"

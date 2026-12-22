@@ -5,8 +5,10 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Source.*;
 import static com.agenttrust.evidence.EvidenceRecorder.Ref;
 
+import com.agenttrust.evidence.AgentTraceContext;
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
+import com.agenttrust.runtime.QueryTool;
 import com.agenttrust.runtime.TracedInvocations;
 import com.agenttrust.shared.Telemetry;
 import java.util.*;
@@ -16,7 +18,15 @@ import java.util.stream.Collectors;
 /** Calendar lookups per attendee, a scheduler that picks a slot, and a booking agent that proposes it. */
 public final class SchedulingAgents {
     /** One attendee's free/busy query. */
-    public record Lookup(String attendee) {}
+    public record Lookup(AgentTraceContext context, String attendee) implements QueryTool.Input {
+        public String tool() {
+            return "calendar_freebusy";
+        }
+
+        public Map<String, String> arguments() {
+            return Map.of("attendee", attendee);
+        }
+    }
 
     /** The calendar's answer: busy ranges as "HH:MM-HH:MM" joined by commas. */
     public record Availability(Lookup query, String busy) {}
@@ -30,15 +40,15 @@ public final class SchedulingAgents {
     }
 
     /** Looks up every confirmed attendee in parallel; returns RETURN or FAILURE events in attendee order. */
-    public List<Evidence> lookup(Evidence authorization, Function<Lookup, Availability> calendar) {
+    public List<Evidence> lookup(Evidence authorization, QueryTool<Lookup, Availability> calendar) {
         var started = new ArrayList<TracedInvocations.Call<Lookup>>();
         for (var attendee : authorization.output().get("attendees").split(",")) {
-            var start = writer.accept(
+            var start = writer.acceptTool(
                     "CalendarAgent-" + attendee,
                     "LOOKUP",
                     authorization,
                     Map.of("attendee", attendee, "tool", "calendar_freebusy"));
-            started.add(new TracedInvocations.Call<>(start, new Lookup(attendee)));
+            started.add(new TracedInvocations.Call<>(start, new Lookup(AgentTraceContext.from(start), attendee)));
         }
         return calls.parallel(started, calendar, this::record);
     }

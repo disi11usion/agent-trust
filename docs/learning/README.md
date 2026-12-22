@@ -1,5 +1,9 @@
 # 从付款申请逆向读源码
 
+## Phase 8 实验
+
+依次阅读 [24 · 拒绝与回滚](24-rejected-attempts.md)、[25 · 决策影响](25-decision-provenance.md)、[26 · 工具覆盖](26-tool-coverage.md)。每篇都有可复现的数据库测试。用[四个完整案例](../PHASE8.md)对照工作台。
+
 公开演示复验见 [23 · 从公开案例到可信重建](23-public-demo.md)。
 
 建议先读[从确认意图到公钥复验](TRUSTED_TRACE_END_TO_END.md)，再按下表逐段调试。

@@ -101,6 +101,8 @@ export function Workbench() {
           {visible && (
             <Inspector
               key={review?.report.currentEventId ?? toolbar.task.id}
+              taskId={toolbar.task.id}
+              traceRisk={selection.traceRisk}
               graph={visible}
               review={review}
               event={focus}

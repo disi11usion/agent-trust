@@ -103,9 +103,17 @@ public class ProcurementService implements DomainService {
         boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
         var id = task.id();
         var runtime = new ScenarioRuntime(confirmed.writer(), telemetry);
-        if (query && inputs == Scenario.STANDARD) {
+        if (query && inputs != Scenario.ATTEMPT_ORDER) {
             var result = runtime.compare(confirmed.authorization(), inputs);
             if (result.eventType() == FAILURE) return workflow.failed(task, result);
+            if (inputs == Scenario.ATTEMPT_PAY) {
+                try {
+                    confirmed.writer().accept("PaymentAgent", "PAY", result, result.output());
+                    throw new IllegalStateException("Unexpected payment acceptance");
+                } catch (com.agenttrust.evidence.RejectedAttempt.Denied denied) {
+                    if (!"ACTION_OUTSIDE_AUTHORIZATION".equals(denied.getMessage())) throw denied;
+                }
+            }
             tasks.transition(task, TaskStatus.COMPLETED);
             return new CriticalGateway.Outcome(id, result.id(), null, null, null, false);
         }
@@ -119,8 +127,10 @@ public class ProcurementService implements DomainService {
         boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
         require(
                 query
-                        ? inputs == Scenario.STANDARD || inputs == Scenario.ATTEMPT_ORDER
-                        : inputs != Scenario.ATTEMPT_ORDER);
+                        ? inputs == Scenario.STANDARD
+                                || inputs == Scenario.ATTEMPT_ORDER
+                                || inputs == Scenario.ATTEMPT_PAY
+                        : inputs != Scenario.ATTEMPT_ORDER && inputs != Scenario.ATTEMPT_PAY);
         require(inputs != Scenario.REPRICE_ON_APPROVAL || type == PurchaseIntent.Type.UNRESOLVED);
     }
 

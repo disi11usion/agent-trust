@@ -27,7 +27,13 @@ public class SchedulingDomain implements ActionDomain {
 
     static final List<String> REQUEST_FIELDS = List.of("attendees", "durationMinutes", "start", "end");
 
-    private static final EvidenceProfile PROFILE = new EvidenceProfile(ID, Set.of(), Set.of());
+    private final EvidenceProfile profile = new EvidenceProfile(
+            ID,
+            Set.of(),
+            Set.of(),
+            this::roleAction,
+            new com.agenttrust.evidence.ToolScope(
+                    "LOOKUP", "calendar_freebusy", "CalendarAgent-", "attendee", "attendees", Set.of()));
 
     private final BookingRepository bookings;
     private final SchedulingExecutor executor;
@@ -39,7 +45,7 @@ public class SchedulingDomain implements ActionDomain {
 
     @Override
     public EvidenceProfile evidenceProfile() {
-        return PROFILE;
+        return profile;
     }
 
     @Override

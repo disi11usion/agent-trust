@@ -143,6 +143,13 @@ public final class TraceReconstructor {
                 complete,
                 List.copyOf(required),
                 List.copyOf(findings),
+                integrity.trusted()
+                                && auth != null
+                                && request != null
+                                && request == timeline.getLast()
+                                && request.eventType() == EXEC_REQ
+                        ? UntrustedInputAnalysis.resolve(graph, request, lineage)
+                        : List.of(),
                 request == null || request.eventType() == FAILURE ? null : request.requestHash(),
                 request == null ? null : request.historyHash(),
                 paths);

@@ -26,6 +26,7 @@ public record TraceReport(
         boolean businessCompleteness,
         List<String> missingEvidence,
         List<Finding> anomalies,
+        List<RiskSignal> riskSignals,
         String requestHash,
         String evidenceSnapshot,
         Map<String, List<UUID>> parameterPaths) {

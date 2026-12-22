@@ -43,3 +43,7 @@ flowchart TD
 ## VERIFY-25 增量验签
 
 上文 V 次签名验证对应冷读与全量模式。默认每次仍计算 V 个检查点摘要，若逐项匹配的前缀长度为 K，则实际执行 V−K 次 Ed25519 验签。缓存位于 EvidenceVerifier 实例内，模式可用 `--agenttrust.verification=FULL` 切回全量。历史目标即使处于已验证前缀内也要核对完整后缀。回退只恢复历史报告，无法使未通过对账的请求获准执行。见 [ADR 0017](../adr/0017-incremental-verification.md)。
+
+## Phase 8 · 目标限定的风险分析
+
+完整历史核验和前缀降级规则保持不变。只有可信 EXEC_REQ 前缀才会进入 UntrustedInputAnalysis.resolve。按逆拓扑顺序从申请只走 DATA 和 DECISION，每个上游记一个通往目标的后继。每个使用者以签名输入 ID 对照前缀节点索引，寻找同父、同尝试、同授权且在决策前的外部 INGEST。来源可以是旁支。缺少明示交付时不推定接触。按来源和使用者去重、排序，无额外 SQL。[复杂度与边界](../adr/0022-decision-exposure.md)

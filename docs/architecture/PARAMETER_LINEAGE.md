@@ -20,3 +20,7 @@ flowchart LR
 ParameterLineage.paths 从目标字段出发，按 (eventId, field) 找上游，遇到多个操作数分别入队，再按事件去重展示。按报告中的 parameterLineage 查看完整字段边，路径 ID 列表只用于定位。付款金额的七个节点依次为 INGEST、搜索 RETURN、比价 DECISION、比价 RETURN、下单 EXEC_REQ、锁单 EXEC_RESULT、付款 EXEC_REQ。orderId 始于锁单结果，maximumBudget 是授权约束，不在申请上虚构一个金额来源边。COPY 表示预期复制，PRICE_PLUS_SHIPPING_MINUS_DISCOUNT 表示确定性派生，EXTERNAL_UNTRUSTED 表示已观测但不可信的外部输入。
 
 外部 B 在独立 INGEST 被接收，在 PaymentAgent 的 EXEC_REQ 才改写收款方。路径只表示有证据支持的传递，不能证明外部身份、唯一因果关系或恶意。检查器同时显示原始锁定订单 A。没有来源时仅显示 UNKNOWN 和 UNVERIFIED。
+
+## Phase 8 · 字段与决策分开
+
+同价选择的 amountMinor 来自报价计算，交付文本只说明可见性。EXTERNAL_PAYEE 则有指向外部 INGEST 的 DATA、payeeSource 和对应字段值。ProcurementLineage 给出 UNVERIFIED，重建沿用旧 Finding，风险数组只增加定位。传播图只展示原始依赖，高亮不改变原图。[逐步实验](../learning/25-decision-provenance.md)

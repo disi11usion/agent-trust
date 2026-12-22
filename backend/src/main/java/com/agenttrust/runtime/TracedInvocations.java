@@ -3,14 +3,12 @@ package com.agenttrust.runtime;
 import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Source.*;
-import static com.agenttrust.evidence.EvidenceRecorder.Ref;
 
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceRecorder;
 import com.agenttrust.shared.Telemetry;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.function.Function;
 
 /**
  * Runs agent tool calls in parallel and records their outcomes as evidence.
@@ -55,27 +53,21 @@ public final class TracedInvocations {
         return writer.step(FAILURE, start, Map.of("error", code), source);
     }
 
-    /** Records a timeout of {@code start} followed by a retry; returns the RETRY event to call again from. */
-    public Evidence timeoutAndRetry(Evidence start) {
-        var timeout = failure(start, "TIMEOUT", TRUSTED_PLATFORM);
-        return writer.step(
-                RETRY,
-                timeout,
-                Map.of("call", start.id().toString()),
-                Map.of(),
-                TRUSTED_PLATFORM,
-                new Ref(Relation.RETRY_OF, timeout));
-    }
-
     /** Runs every call concurrently with one deadline each and returns their outcomes in call order. */
-    public <Q, R> List<Evidence> parallel(List<Call<Q>> calls, Function<Q, R> tool, ResultRecorder<Q, R> recorder) {
+    public <Q extends QueryTool.Input, R> List<Evidence> parallel(
+            List<Call<Q>> calls, QueryTool<Q, R> tool, ResultRecorder<Q, R> recorder) {
+        calls = List.copyOf(calls);
+        for (var call : calls) {
+            var q = call.query();
+            writer.claimTool(call.start(), q.context(), q.tool(), q.arguments());
+        }
         var jobs = new ArrayList<Job<Q, R>>();
         var pool = Executors.newVirtualThreadPerTaskExecutor();
         try {
             for (var call : calls) {
                 long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
-                var future =
-                        pool.submit(telemetry.tool(() -> new Completed<>(tool.apply(call.query()), System.nanoTime())));
+                var future = pool.submit(telemetry.tool(
+                        call.query().tool(), () -> new Completed<>(tool.invoke(call.query()), System.nanoTime())));
                 jobs.add(new Job<>(call, future, deadline));
             }
             var results = new ArrayList<Evidence>();
@@ -103,6 +95,7 @@ public final class TracedInvocations {
             job.future().cancel(true);
             return failure(start, "TIMEOUT", TRUSTED_PLATFORM);
         } catch (ExecutionException error) {
+            if (error.getCause() instanceof QueryTool.TimedOut) return failure(start, "TIMEOUT", TRUSTED_PLATFORM);
             if (error.getCause() instanceof Error fatal) throw fatal;
             return failure(start, "TOOL_EXCEPTION", TRUSTED_PLATFORM);
         }

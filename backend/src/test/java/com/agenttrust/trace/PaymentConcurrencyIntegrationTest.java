@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 class PaymentConcurrencyIntegrationTest extends TraceTestSupport {
+    @org.springframework.beans.factory.annotation.Autowired
+    CallHistory history;
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
@@ -132,6 +135,12 @@ class PaymentConcurrencyIntegrationTest extends TraceTestSupport {
                             && r.receipt() != null
                             && r.receipt().equals(results.getFirst().receipt()));
             assertThat(payments(result.taskId())).isOne();
+            assertThat(ledger.orders(result.taskId())).hasSize(1);
+            assertThat(history.rejections(result.taskId(), user)).isEmpty();
+            assertThat(history.calls(result.taskId(), user))
+                    .filteredOn(a -> a.toolName() != null)
+                    .hasSize(3)
+                    .allMatch(a -> "RETURNED".equals(a.toolStatus()));
         }
     }
 }

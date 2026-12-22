@@ -1,5 +1,15 @@
 # 可信采集与重建任务
 
+## Phase 8 · 可信证据采集与决策溯源第一批
+
+本地实现，未发布。详见[交接与复现](docs/PHASE8.md)和[实测](docs/testing/TEST_STRATEGY.md#phase-8)。
+
+|编号|可验证结果|决策|
+|---|---|---|
+|COLLECT-36|已提交 ROOT 下越权 PAY 随业务回滚仍可验签，缺失的父事件标 UNKNOWN|[0021](docs/adr/0021-rejected-attempts.md)|
+|LINEAGE-37|同价接触提示与实际字段违规分离，后者继续由原规则拒绝|[0022](docs/adr/0022-decision-exposure.md)|
+|COLLECT-38|采购和排期共用派发边界，工具状态与独立受理记录配对|[0023](docs/adr/0023-query-boundary.md)|
+
 ## Phase 7 · 个人作品演示
 
 2026-12-21，OPS-35 · [工作台自动发布](docs/deployment/PULL.md)已完成本地配置。仅 deployment 的 push 通过测试后上传运行包，服务器每 5 分钟检查更新，备份后更新 api 与 edge。18 项模拟测试通过，完整验收受本机网络限制。未推送、未安装、未启用。见[复验记录](docs/testing/TEST_STRATEGY.md#ops-35)。

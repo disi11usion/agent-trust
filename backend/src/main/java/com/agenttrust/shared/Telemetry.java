@@ -45,6 +45,10 @@ public final class Telemetry implements AutoCloseable {
     }
 
     public <T> T observe(String name, Supplier<T> operation) {
+        return observe(name, null, operation);
+    }
+
+    private <T> T observe(String name, String tool, Supplier<T> operation) {
         if (tracer == null) return operation.get();
         Span span;
         try {
@@ -54,9 +58,8 @@ public final class Telemetry implements AutoCloseable {
                 builder.setAttribute("gen_ai.operation.name", "invoke_workflow")
                         .setAttribute("gen_ai.agent.name", "procurement")
                         .setAttribute("gen_ai.agent.invocation.root", true);
-            if (name.equals(SEARCH))
-                builder.setAttribute("gen_ai.operation.name", "execute_tool")
-                        .setAttribute("gen_ai.tool.name", "catalog_search");
+            if (tool != null)
+                builder.setAttribute("gen_ai.operation.name", "execute_tool").setAttribute("gen_ai.tool.name", tool);
             span = builder.startSpan();
         } catch (RuntimeException unavailable) {
             return operation.get();
@@ -75,7 +78,7 @@ public final class Telemetry implements AutoCloseable {
         }
     }
 
-    public <T> Callable<T> tool(Supplier<T> lookup) {
+    public <T> Callable<T> tool(String tool, Supplier<T> lookup) {
         if (tracer == null) return lookup::get;
         Context parent;
         try {
@@ -83,7 +86,7 @@ public final class Telemetry implements AutoCloseable {
         } catch (RuntimeException unavailable) {
             return lookup::get;
         }
-        return () -> scoped(parent::makeCurrent, () -> observe(SEARCH, lookup));
+        return () -> scoped(parent::makeCurrent, () -> observe(SEARCH, tool, lookup));
     }
 
     public static <T> T scoped(Supplier<Scope> open, Supplier<T> operation) {

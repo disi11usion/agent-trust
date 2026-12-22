@@ -80,6 +80,28 @@ final class EvidenceChain {
         return recorded.get(verdict.parentEventId());
     }
 
+    boolean known(Evidence caller) {
+        return caller != null && recorded.get(caller.id()) == caller;
+    }
+
+    RejectedAttempt.Denied reject(String agent, String action, Evidence caller, Map<String, String> args, String code) {
+        try {
+            journal.record(RejectedAttempt.sign(
+                    rootEvent(),
+                    profile.id(),
+                    known(caller) ? caller : null,
+                    authorization,
+                    agent,
+                    action,
+                    args,
+                    code,
+                    keys));
+        } catch (RuntimeException failure) {
+            throw new RejectedAttempt.AuditFailure(failure);
+        }
+        return new RejectedAttempt.Denied(code);
+    }
+
     UUID delegate(String agent, String permission) {
         return store.delegate(task, authorization.authorizationVersion(), agent, permission);
     }

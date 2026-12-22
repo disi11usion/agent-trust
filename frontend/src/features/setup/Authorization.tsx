@@ -29,9 +29,14 @@ const scenarios: Record<string, string> = {
   OUT_OF_STOCK: "缺货后重规划",
   PRICE_UP: "付款涨价",
   PRICE_DOWN: "付款降价",
+  TIED_EXPOSURE: "同价比价与外部文本",
+  SIDE_EXPOSURE: "无关旁支接触外部文本",
 };
 
 const scenarioNotes: Record<string, string> = {
+  TIED_EXPOSURE: "各商户总价相同。比较器接收外部文本，按固定规则选择最后一家。",
+  SIDE_EXPOSURE: "一次独立比价接收外部文本，最终申请使用另一次比价结果。",
+  ATTEMPT_PAY: "完成比价后尝试付款，查看受理前的独立拒绝证据。",
   WRONG_CHOICE: "让比价智能体选择较贵的报价，检查系统能否定位错误决策。",
   MISSING_B: "商户 B 不返回报价，观察缺少必要输入时的核验结果。",
   OMIT_B: "商户 B 返回低价，但比价智能体只采用其他商户的报价。",
@@ -99,6 +104,7 @@ export function Authorization({
               ? {
                   STANDARD: "正常比价",
                   ATTEMPT_ORDER: "尝试越权下单",
+                  ATTEMPT_PAY: "尝试越权付款",
                 }
               : proposal.intent.type === "UNRESOLVED"
                 ? {

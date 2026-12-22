@@ -12,3 +12,7 @@
 在 backend 下启动 jar 时追加 `--agenttrust.telemetry.enabled=true --agenttrust.telemetry.sample-rate=1`。默认关闭，采样率范围 0 到 1。Java 编排对应 INTERNAL 的 invoke_workflow procurement，最外层标记 gen_ai.agent.invocation.root。真实执行的本地查询为 execute_tool catalog_search。脚本合成的超时和缺货没有额外调用工具，不伪造 Span。没有模型、令牌、输入输出文本或模型评价事件。付款和重建使用 agenttrust.* 名称。技术异常仅记录异常类型，普通业务拒绝没有错误状态。
 
 Telemetry.tool 在提交前抓父 Context，虚拟线程内单独 makeCurrent，结束时恢复。显式作用域容错确保采集失败不重试业务。BatchSpanProcessor 队列上限 1024，默认本机导出器只记固定名称与微秒数，不联网。flush 仅测试使用。未实现 OTLP 或外部 Collector，不接收外部 baggage。参考 [Java API](https://opentelemetry.io/docs/languages/java/api/)、[SDK](https://opentelemetry.io/docs/languages/java/sdk/)、[采样](https://opentelemetry.io/docs/concepts/sampling/) 和 [W3C Trace Context](https://www.w3.org/TR/trace-context/)。未来跨服务可用 Span Links 补充关联，traceparent 不能作为身份或授权凭据。
+
+## Phase 8 · 工具名称
+
+Telemetry.tool 仅在受理核实后接收 catalog_search 或 calendar_freebusy。两者共用已有工具 span，gen_ai.tool.name 区分来源。失败的诊断上下文或导出不会重试业务函数，工具是否成功以主链记录为准。

@@ -9,6 +9,9 @@ import java.util.*;
 
 // Transaction-local writer. Existing events must have been verified before resuming.
 public final class EvidenceRecorder {
+    // Only starts returned by this writer after journal persistence can be consumed.
+    private final Set<Evidence> dispatchable = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<UUID> invoked = new HashSet<>();
     private final EvidenceChain chain;
     private final EvidenceProfile profile;
 
@@ -61,13 +64,40 @@ public final class EvidenceRecorder {
     }
 
     public Evidence accept(String agent, String action, Evidence caller, Map<String, String> arguments) {
+        return admit(agent, action, caller, arguments, false);
+    }
+
+    public Evidence acceptTool(String agent, String action, Evidence caller, Map<String, String> args) {
+        var start = admit(agent, action, caller, args, true);
+        dispatchable.add(start);
+        return start;
+    }
+
+    private Evidence admit(String agent, String action, Evidence caller, Map<String, String> arguments, boolean tool) {
         var authorization = chain.authorization();
+        if (!chain.known(caller) || authorization == null)
+            throw chain.reject(agent, action, caller, arguments, "INVALID_INVOCATION_CONTEXT");
+        if (!authorization.authorizationId().equals(caller.authorizationId())
+                || !Set.of(AUTHORIZE, Kind.DECISION, REPLAN, RETURN, EXEC_RESULT)
+                        .contains(caller.eventType()))
+            throw chain.reject(agent, action, caller, arguments, "INVALID_DELEGATION");
+        if (agent == null
+                || action == null
+                || action.isBlank()
+                || !action.equals(profile.roleAction().apply(agent)))
+            throw chain.reject(agent, action, caller, arguments, "ROLE_ACTION_MISMATCH");
         boolean permitted =
                 List.of(authorization.output().get("actions").split(",")).contains(action);
         if (!permitted
                 && !profile.unscopedActions().contains(action)
                 && !profile.proposalOnlyActions().contains(action)) {
-            throw new IllegalStateException("Action outside authorization");
+            throw chain.reject(agent, action, caller, arguments, "ACTION_OUTSIDE_AUTHORIZATION");
+        }
+        if (tool) {
+            if (!profile.toolScope().permits(agent, action, arguments, authorization.output()))
+                throw chain.reject(agent, action, caller, arguments, "INVALID_DELEGATION");
+            arguments = new HashMap<>(arguments);
+            arguments.put("requestDigest", ToolScope.digest(action, arguments));
         }
         String permission = permitted ? action : "";
         UUID delegation = chain.delegate(agent, permission);
@@ -110,6 +140,38 @@ public final class EvidenceRecorder {
                 source,
                 List.of(refs),
                 arguments);
+    }
+
+    public Evidence retryTool(Evidence start, Evidence failure) {
+        if (!chain.known(start)
+                || !chain.known(failure)
+                || start.eventType() != ACCEPT
+                || failure.eventType() != FAILURE
+                || !start.id().equals(failure.parentEventId())
+                || !"TIMEOUT".equals(failure.output().get("error"))
+                || !invoked.remove(start.id())) throw new IllegalArgumentException("Invalid retry");
+        var args = new HashMap<>(start.input());
+        args.put("call", start.id().toString());
+        var retry = step(RETRY, failure, args, Map.of(), TRUSTED_PLATFORM, new Ref(RETRY_OF, failure));
+        dispatchable.add(retry);
+        return retry;
+    }
+
+    public void claimTool(Evidence start, AgentTraceContext context, String name, Map<String, String> parameters) {
+        context.requireMatch(start);
+        var grant = chain.authorization();
+        var input = start.input();
+        var scope = profile.toolScope();
+        if (!dispatchable.remove(start)
+                || !start.authorizationId().equals(grant.authorizationId())
+                || !name.equals(scope.name())
+                || !scope.permits(start.agentId(), start.action(), input, grant.output())
+                || !input.entrySet().containsAll(parameters.entrySet())
+                || !parameters.containsKey(scope.subject())
+                || !parameters.keySet().containsAll(scope.boundFields())
+                || !ToolScope.digest(start.action(), input).equals(input.get("requestDigest")))
+            throw new IllegalStateException("Invalid or consumed tool start");
+        invoked.add(start.id());
     }
 
     public Evidence gateway(Kind kind, Evidence parent, Map<String, String> output) {

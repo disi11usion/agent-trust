@@ -26,7 +26,13 @@ export function useTraceSelection(
     snapshot && task && current && matchesReview(snapshot, task.id, current.id)
       ? snapshot
       : undefined;
-  const path = field ? review?.report.parameterPaths[field] : undefined;
+  const [risk, setRisk] = useState<string[]>();
+  const path =
+    risk && review
+      ? risk
+      : field
+        ? review?.report.parameterPaths[field]
+        : undefined;
   const visible = graph && project(graph, review, views[0]);
   const focus =
     visible?.events.find((e) => e.id === selected) ??
@@ -78,11 +84,13 @@ export function useTraceSelection(
   }
 
   function showView(name: string) {
+    setRisk(undefined);
     setField(undefined);
     setView(name);
   }
 
   function traceField(name: string) {
+    setRisk(undefined);
     setField(name);
     setView(name === "maximumBudget" ? views[0] : "参数血缘");
     expand(true);
@@ -119,6 +127,17 @@ export function useTraceSelection(
     field,
     inspect,
     showView,
+    traceRisk(ids: string[], id: string) {
+      showView(views[0]);
+      setRisk(ids);
+      expand(true);
+      select(id);
+      requestAnimationFrame(() =>
+        document
+          .getElementById("event-detail")
+          ?.scrollIntoView({ block: "start" }),
+      );
+    },
     traceField,
     selectEvidence,
   };

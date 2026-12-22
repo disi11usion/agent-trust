@@ -60,3 +60,11 @@ historicalAssessment 按历史请求重算，firstDeviation 仅在有可定位�
 |COMPLETED|RETURN、EXEC_REQ 或采购规划的 DECISION|该角色交付了输出。EXEC_REQ 仅表示申请已提出，付款、预订仍看原报告的 execution|
 
 调用状态独立于历史 TraceReport。旧尝试不会因为相同 callKey 的新尝试完成而改变。查询不写数据库，不修改任务状态、授权或签名。
+
+## Phase 8 · 风险和独立历史接口
+
+riskSignals 是按来源排序的派生数组。code、level、sourceEventId、decisionEventId、affectedRequestId、agentId、propagationPath、affectedFields 标出证据与使用者。直接在申请中覆盖字段时使用者就是申请。EXPOSURE 路径首段仅表示签名输入引用。DEPENDENCY 表示显式依赖，VIOLATION 复用硬拒绝所依据的字段血缘。空数组不能证明从未接触。
+
+GET /api/tasks/{id}/rejected-attempts 按发生时间和尝试 ID 返回 attempt、rejectionStage、signatureStatus、callerStatus、authorizationStatus。阶段 BEFORE_ACCEPT。上游缺失标 UNKNOWN。跨持有者 404，签名错误 422 INVALID_REJECTION_SIGNATURE，审计写入失败 503 AUDIT_WRITE_FAILED。两类历史均使用只读可重复读快照。
+
+calls 保持 status，新增 toolName、requestDigest 和 toolStatus。工具的 RETURNED、FAILED、TIMEOUT、INVALID_RESULT、UNKNOWN、LEGACY 对应返回、失败、超时、无效结果、缺少终态和旧版无参数摘要。新受理缺独立记录返回 422 MISSING_TOOL_START，冲突或不匹配拒绝给出已完成结论。记录按全任务查询，不能把较晚的结果加入所选历史前缀。

@@ -47,3 +47,7 @@ V7 后，ACCEPT 和 RETRY 在受理方法返回前额外写入一次 [独立开�
 ## 排期的失败证据
 
 LOOKUP 的 ACCEPT 记录 attendee 和 tool，INGEST 保存该人的忙碌区间。合法空字符串代表全天空闲，空返回对象或空区间片段按 INVALID_TOOL_RESULT 处理。查询身份错配时仅记录预期对象及符合标识格式的实际对象。排期受理绑定 lookupIds，成功时 DECISION 连接实际输入。无解时由 SchedulerAgent 记录 NO_COMMON_SLOT，FAILURE 的 DATA 仅允许指向 RETURN，任务 FAILED，保留现有签名。追溯失败事件只读取它的历史前缀。
+
+## Phase 8 · 新增语义与旧记录
+
+主事件仍为 schema 2。新查询 ACCEPT 和 RETRY 的 input.requestDigest 覆盖动作、工具名和规范参数，重试的 call 指向原受理。返回以相同尝试的 INGEST 为父，并有 DATA 边。比较器接收外部输入时 DECISION.input.deliveredInputId 指向同次受理下的 INGEST。它不增加原始边。拒绝使用独立签名域 rejected-attempt/v1，绝不插入 FAILURE。历史事件不补签。

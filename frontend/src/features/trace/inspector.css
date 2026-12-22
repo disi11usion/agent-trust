@@ -104,3 +104,53 @@
   border-top: 1px solid var(--border);
   padding-top: 16px;
 }
+
+.risk-signal h3 {
+  color: var(--warning);
+}
+.risk-signal[data-level="VIOLATION"] h3,
+.audit-rejection h3 {
+  color: var(--danger);
+}
+.risk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 10px 4px;
+}
+.risk-route {
+  font-variant-numeric: tabular-nums;
+}
+.risk-route span {
+  white-space: nowrap;
+}
+.tool-audit,
+.setup-card .audit-rejection {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tool-audit summary {
+  cursor: pointer;
+  color: var(--trace);
+  font-weight: 600;
+}
+.tool-audit div {
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.tool-audit p,
+.setup-card .audit-rejection p {
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.6;
+}
+
+.risk-signal blockquote {
+  padding-inline-start: 10px;
+  margin-block: 8px;
+  border-inline-start: 2px dashed var(--warning);
+  font-size: 13px;
+}
