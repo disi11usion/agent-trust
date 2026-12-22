@@ -54,6 +54,17 @@ impl RoleTicket {
     fn execute(&self) -> Option<Value> {
         let rows = &self.parameters;
         match (self.agent_id.as_str(), self.action.as_str()) {
+            ("PlannerAgent", "PLAN") if rows.len() == 1 => {
+                let fields = &rows[0];
+                let sources = fields.get("required")?;
+                if fields.len() != 2
+                    || fields.get("productId")? != "KB-1"
+                    || !matches!(sources.as_str(), "A,B" | "A,B,C")
+                {
+                    return None;
+                }
+                Some(json!({"sources":sources}))
+            }
             ("ComparisonAgent", "COMPARE") if (1..=3).contains(&rows.len()) => {
                 let mut candidates = Vec::new();
                 for row in rows {

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AgentKeys {
     public static final List<String> ROLES = List.of("SearchAgent-A", "SearchAgent-B", "SearchAgent-C");
-    public static final List<String> WORKERS = List.of("ComparisonAgent");
+    public static final List<String> WORKERS = List.of("ComparisonAgent", "PlannerAgent");
 
     static String identity(String agent) {
         return agent;

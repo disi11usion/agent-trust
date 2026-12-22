@@ -49,10 +49,11 @@ record SearchRound(
                 transport.lookup(starts.stream().map(SearchRound::query).toList()));
     }
 
-    Search start(TaskWorkflow.Confirmed confirmed, Scenario scenario, UUID owner) {
+    Step start(TaskWorkflow.Confirmed confirmed, Scenario scenario, UUID owner) {
         var writer = confirmed.writer();
-        var plan = new ProcurementAgents(writer, telemetry, TIMEOUT_MS).plan(confirmed.authorization());
         tasks.transition(confirmed.task(), TaskStatus.AUTHORIZED);
+        if (transport.enabled()) return roles.plan(writer, owner, confirmed.authorization(), scenario);
+        var plan = new ProcurementAgents(writer, telemetry, TIMEOUT_MS).plan(confirmed.authorization());
         return initial(writer, plan, scenario == Scenario.OUT_OF_STOCK, owner, confirmed.authorization(), scenario);
     }
 
@@ -170,6 +171,17 @@ record SearchRound(
             Evidence start,
             com.agenttrust.remote.RoleCalls.Reply reply) {
         var result = roles.receive(writer, events, start, reply);
+        if (result.eventType() == DECISION)
+            return initial(
+                    writer,
+                    result,
+                    scenario == Scenario.OUT_OF_STOCK,
+                    owner,
+                    events.stream()
+                            .filter(e -> e.eventType() == AUTHORIZE)
+                            .toList()
+                            .getLast(),
+                    scenario);
         if (result.eventType() == RETURN && "SIDE_EXPOSURE".equals(start.input().get("roleFixture")))
             return roles.compareAgain(writer, owner, events, start);
         return new Done(finish(task, scenario, writer, new ProcurementAgents(writer, telemetry, TIMEOUT_MS), result));

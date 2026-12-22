@@ -119,7 +119,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let role = env::var("AGENT_ID")?;
     if !matches!(
         role.as_str(),
-        "SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C" | "ComparisonAgent"
+        "SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C" | "ComparisonAgent" | "PlannerAgent"
     ) {
         return Err("invalid role".into());
     }

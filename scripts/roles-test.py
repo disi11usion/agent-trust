@@ -8,7 +8,8 @@ from restart_fixture import migration_schema, public_keys
 from restart_server import service, request, backend
 from search_fixture import agents, ports, stop
 from merchant_fixture import Merchant
-from role_fixture import ROLES, comparison_faults
+from role_fixture import ROLES, comparison_faults, launch
+from contextlib import ExitStack
 
 os.chdir(backend)
 purchase = "比较三家商户，购买最低价的同款机械键盘，预算500元"
@@ -68,7 +69,7 @@ def check(path, result, role, reason="RESULT_UNKNOWN"):
 
 with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
     root, port = Path(temp), ports()
-    with agents(root,port) as (processes,relay), Merchant(root,port+4):
+    with agents(root,port) as (processes,relay), Merchant(root,port+4), ExitStack() as restarts:
         with service(temp,schema_query=query):
             reference = observe()
         with service(temp,schema_query=query,search_keys=root/"pins",search_port=port):
@@ -85,6 +86,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
                 check(*run(),role)
                 if role=="ComparisonAgent":
                     comparison_faults(root,port+5,run,check)
+                launch(restarts, root, port, processes, role)
     with service(public_keys(temp),schema_query=query,verify_only=True,search_keys=root/"pins"):
         assert request(path+"/graph")==graph
         assert request("/api/events/"+result["eventId"]+"/trace-report")["execution"]["status"]=="COMMITTED"

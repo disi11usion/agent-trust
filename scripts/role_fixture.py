@@ -12,7 +12,7 @@ import uuid
 from restart_fixture import generate_keys
 from search_fixture import binary, sign, stop, wire
 
-ROLES = ["ComparisonAgent"]
+ROLES = ["ComparisonAgent", "PlannerAgent"]
 
 
 def workers(stack, root, base, processes):
@@ -24,20 +24,25 @@ def workers(stack, root, base, processes):
         pins = root / "pins" / name
         pins.mkdir(parents=True)
         (pins / (sha256(key).hexdigest() + ".pub")).write_bytes(key)
-        port = base + 5 + index
-        process = subprocess.Popen([binary], env=dict(AGENT_ID=name, AGENT_PORT=str(port),
-            PLATFORM_PUBLIC=str(root / "platform.pub"), AGENT_PRIVATE=str(folder / "platform.pk8")))
-        processes[name] = process
-        stack.callback(stop, process)
-        for _ in range(100):
-            assert process.poll() is None
-            try:
-                assert wire(port, "/healthz") == b"ok"
-                break
-            except urllib.error.URLError:
-                time.sleep(.025)
-        else:
-            raise TimeoutError(name)
+        launch(stack, root, base, processes, name)
+
+
+def launch(stack, root, base, processes, name):
+    folder = root / name
+    port = base + 5 + ROLES.index(name)
+    process = subprocess.Popen([binary], env=dict(AGENT_ID=name, AGENT_PORT=str(port),
+        PLATFORM_PUBLIC=str(root / "platform.pub"), AGENT_PRIVATE=str(folder / "platform.pk8")))
+    processes[name] = process
+    stack.callback(stop, process)
+    for _ in range(100):
+        assert process.poll() is None
+        try:
+            assert wire(port, "/healthz") == b"ok"
+            break
+        except urllib.error.URLError:
+            time.sleep(.025)
+    else:
+        raise TimeoutError(name)
 
 
 class Fault(BaseHTTPRequestHandler):

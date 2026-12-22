@@ -14,6 +14,17 @@ import org.springframework.stereotype.Component;
 
 @Component
 record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches) {
+    SearchRound.Remote plan(EvidenceRecorder writer, UUID owner, Evidence grant, Scenario scenario) {
+        var values = Map.of(
+                "required",
+                grant.output().get("required"),
+                "productId",
+                grant.output().get("productId"));
+        var start = writer.accept(
+                "PlannerAgent", "PLAN", grant, RoleCalls.arguments(values, List.of(values), scenario.name()));
+        return new SearchRound.Remote(roles.issue(owner, start, List.of(values)));
+    }
+
     SearchRound.Remote compare(
             EvidenceRecorder writer,
             UUID owner,
@@ -67,7 +78,11 @@ record ProcurementRoles(RoleCalls roles, DispatchRepository dispatches) {
         var result = roles.receive(start, reply);
         var terminal = result.error() != null
                 ? writer.step(FAILURE, start, result.proof(), Map.of("error", result.error()), TRUSTED_PLATFORM)
-                : comparison(writer, events, start, result);
+                : switch (start.action()) {
+                    case "PLAN" -> writer.step(DECISION, start, result.proof(), result.content(), AGENT_GENERATED);
+                    case "COMPARE" -> comparison(writer, events, start, result);
+                    default -> throw new IllegalArgumentException("Unexpected role");
+                };
         dispatches.finish(start, terminal, writer);
         return terminal;
     }
