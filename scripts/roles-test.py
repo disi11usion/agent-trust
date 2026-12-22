@@ -50,7 +50,11 @@ def observe():
             approved = decision(request(path+"/approve", dict(version=2,eventId=event,requestHash=digest)))
         if result.get("paymentRequestId"):
             paid = decision(request("/api/events/"+result["paymentRequestId"]+"/execute", {}))
-        outcomes[name] = first, approved, paid
+        # A matching verdict alone could hide a changed amount, an omitted effect or a wrong payee.
+        proposals = [(e["action"], e["output"].get("merchantId"), e["output"].get("amountMinor"),
+                      e["output"].get("payee")) for e in request(path+"/graph")["events"]
+                     if e["eventType"] == "EXEC_REQ"]
+        outcomes[name] = first, approved, paid, proposals, rows(path)
     for name in ["STANDARD","OMIT_LAST_ATTENDEE","LATE_SLOT","NO_COMMON_SLOT","INVALID_CALENDAR"]:
         for minutes in [30,60]:
             path, result=meeting(name,minutes)
@@ -83,7 +87,7 @@ def check(path, result, role, reason="RESULT_UNKNOWN"):
 
 with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
     root, port = Path(temp), ports()
-    with agents(root,port) as (processes,relay), Merchant(root,port+4), ExitStack() as restarts:
+    with agents(root,port) as (processes,relay), Merchant(root,port+4) as merchant, ExitStack() as restarts:
         with service(temp,schema_query=query):
             reference = observe()
         with service(temp,schema_query=query,search_keys=root/"pins",search_port=port):
@@ -104,6 +108,17 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
             assert rows(path)=="1|0|0"
             for role, proc in processes.items():
                 print(role, "RSS KiB", int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(proc.pid)], text=True)))
+            stop(merchant.process)
+            try:
+                missing, unavailable = run()
+                assert rows(missing) == "0|0|0" and not unavailable.get("paymentRequestId")
+                searches = [a for a in request(missing+"/calls") if a["action"] == "SEARCH"]
+                assert len(searches) == 6 and all(a["toolStatus"] == "UNKNOWN" for a in searches)
+                for role in "ABC":
+                    assert sum(a["agentId"] == "SearchAgent-" + role for a in searches) == 2
+                print("Merchant stopped: two UNKNOWN attempts per role, no effects")
+            finally:
+                merchant.restart()
             for role in ("A","B","C"):
                 stop(processes[role])
                 missing, unavailable=run()

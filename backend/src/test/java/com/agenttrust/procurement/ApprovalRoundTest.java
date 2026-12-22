@@ -9,6 +9,8 @@ import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -63,6 +65,79 @@ class ApprovalRoundTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void replacementCannotResumeThroughInitialEndpoints(boolean explicit) {
+        var id = service.submit(user, "比较两家商户，同款机械键盘，合理就行").task().id();
+        var held = service.confirm(id, user, 1, REPRICE_ON_APPROVAL);
+        var hash = traces.review(held.eventId(), user).report().requestHash();
+        assertThatThrownBy(() -> confirmation.approve(id, user, 2, held.eventId(), hash, q -> {
+                    throw new AssertionError("lost");
+                }))
+                .hasMessage("lost");
+        expireApproval(id);
+        var before = traces.history(id, user);
+        assertThatThrownBy(() -> {
+                    if (explicit) service.recover(id, user, 2, "STANDARD");
+                    else service.confirm(id, user, 2, STANDARD);
+                })
+                .hasMessageContaining("409");
+        assertThat(traces.history(id, user)).isEqualTo(before);
+        assertThat(ledger.orders(id)).isEmpty();
+        var outcome = service.approve(id, user, 2, held.eventId(), hash);
+        assertThat(outcome.assessment().decision()).isEqualTo(com.agenttrust.gateway.Verdict.DENY);
+        assertThat(ledger.orders(id)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void replacementRequiresIntactFirstConfirmation(boolean result) {
+        var id = service.submit(user, "比较两家商户，同款机械键盘，合理就行").task().id();
+        var held = service.confirm(id, user, 1, STANDARD);
+        var hash = traces.review(held.eventId(), user).report().requestHash();
+        var before = traces.history(id, user);
+        assertThat(jdbc.sql(
+                                result
+                                        ? "UPDATE confirmation_runs SET result_signature='bad' WHERE task_id=:id"
+                                        : "UPDATE confirmation_runs SET signature='bad' WHERE task_id=:id")
+                        .param("id", id)
+                        .update())
+                .isOne();
+        assertThatThrownBy(() -> service.approve(id, user, 2, held.eventId(), hash))
+                .hasMessageContaining("409");
+        assertThat(traces.history(id, user)).isEqualTo(before);
+        assertThat(ledger.orders(id)).isEmpty();
+    }
+
+    private void expireApproval(UUID id) {
+        assertThat(jdbc.sql(
+                                "UPDATE confirmation_runs SET lease_expires_at=clock_timestamp() WHERE task_id=:id AND approval_lease")
+                        .param("id", id)
+                        .update())
+                .isOne();
+    }
+
+    @Test
+    void damagedCompletionDuringReplacementBlocksContinuation() {
+        var id = service.submit(user, "比较两家商户，同款机械键盘，合理就行").task().id();
+        var held = service.confirm(id, user, 1, STANDARD);
+        var hash = traces.review(held.eventId(), user).report().requestHash();
+        assertThatThrownBy(() -> confirmation.approve(id, user, 2, held.eventId(), hash, q -> {
+                    if ("A".equals(q.merchant())) {
+                        assertThat(jdbc.sql("UPDATE confirmation_runs SET result_signature='bad' WHERE task_id=:id")
+                                        .param("id", id)
+                                        .update())
+                                .isOne();
+                    }
+                    return new ProcurementAgents.Quote(q, 45000);
+                }))
+                .hasMessageContaining("409");
+        assertThat(ledger.orders(id)).isEmpty();
+        assertThat(ledger.payments(id)).isEmpty();
+        workflow.revoke(id, user, 2);
+        assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.CANCELLED);
+    }
+
     @Test
     void recoverApprovalOnceWithOriginalHash() {
         var id = service.submit(user, "比较两家商户，同款机械键盘，合理就行").task().id();
@@ -74,11 +149,7 @@ class ApprovalRoundTest {
                 .hasMessage("lost");
         assertThatThrownBy(() -> service.approve(id, user, 2, held.eventId(), hash))
                 .hasMessageContaining("IN_FLIGHT");
-        assertThat(jdbc.sql(
-                                "UPDATE confirmation_runs SET lease_expires_at=clock_timestamp() WHERE task_id=:id AND approval_lease")
-                        .param("id", id)
-                        .update())
-                .isOne();
+        expireApproval(id);
         assertThatThrownBy(() -> service.approve(id, user, 2, held.eventId(), "bad"))
                 .hasMessageContaining("409");
         assertThat(service.approve(id, user, 2, held.eventId(), hash).paymentRequestId())

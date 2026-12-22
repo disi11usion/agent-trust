@@ -67,7 +67,7 @@ demo_compose logs --tail 30 api
 df -h /
 ```
 
-- API 与数据库在内部网络，只有 Caddy 注入客户端地址。每 IP 每 UTC 分钟 60 次 API、5 次新建，每 UTC 日 30 次新建，超限返回 429。计数保存在单 JVM。每 60 秒取至多 100 条创建已满 24 小时的任务，跳过被锁的行。停机或积压会延迟清理。日志轮转上限每服务 3 个 10 MB 文件。
+- API 与数据库在内部网络，只有 Caddy 注入客户端地址。每 IP 每 UTC 分钟 60 次 API、5 次新建，每 UTC 日 30 次新建，超限返回 429。计数保存在单 JVM。每 60 秒取至多 100 条创建已满 24 小时的任务，跳过被锁的行。停机或积压会延迟清理。容器标准输出日志轮转上限每服务 3 个 10 MB 文件。平台的任务清理不会删除独立商户的追加日志。商户启动时将日志读入内存，需监测文件大小与内存。每个角色进程缓存最多 16384 个尝试，满后拒绝新尝试，重启会丢失本进程的查回能力。
 - 持续 5xx、证书临近过期、容器反复重启或磁盘超过 80% 时优先排查。若发现访客隔离异常，先用 `demo_compose stop edge` 隔离入口。容器重启策略只在退出时生效。站外告警与异地备份需另行配置，自动发布见 [OPS-35](PULL.md)。
 - 正式备份前，离线生成并保管接收方私钥。只把可信接收方公钥证书交给服务器。在具备 Docker 权限的受信任环境中运行 `bash backup.sh demo /绝对路径/recipient.crt`。若 Ubuntu 用户需 sudo，使用 `sudo bash backup.sh demo /绝对路径/recipient.crt`。脚本短暂停止代理、平台和商户写入，将数据库、平台和角色身份材料、商户日志分别加密至 private/demo/backups，生成后应转移到离线受控存储。不要向第三方上传内部材料。备份不随在线任务自动过期，演示数据应另设短期销毁策略。
 - 恢复到隔离的新环境，先验证来源与完整性。用 `openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump` 恢复归档。对 signing.cms 同样解密为 tar，核对清单后还原 keys、roles、pins 和 reader 文件及权限。用相同接收方密钥解密 merchant.cms，恢复 journal 目录及配套商户密钥。另行保留 runtime.env、边缘证书及主机配置。新库由 init-db.sh 初始化角色，先只启动 postgres，在空库以 demo_app 运行 `pg_restore --exit-on-error --no-owner --no-acl`，确认原密钥、公钥归档和历史报告后再切流。不要把生产材料带回测试库。

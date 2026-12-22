@@ -51,6 +51,32 @@ class LeaseTest {
                 """).param("id", id).update()).isOne();
     }
 
+    @Autowired
+    com.agenttrust.evidence.DispatchRepository dispatches;
+
+    @Autowired
+    com.agenttrust.workflow.TaskWorkflow workflow;
+
+    @Test
+    void expiredHolderCannotReleaseButOwnerCanStillRevoke() {
+        var id = submit();
+        assertThatThrownBy(() -> service.confirm(id, user, 1, STANDARD, q -> {
+                    throw new AssertionError("lost");
+                }))
+                .hasMessage("lost");
+        var holder = dispatches.lease(id).owner();
+        expire(id);
+        var pending = dispatches.pending(id, calls.checkedEvents(tasks.owned(id, user)));
+        assertThatThrownBy(() -> dispatches.publish(id, holder, pending, 2000))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("409");
+        assertThatThrownBy(() -> dispatches.release(id, holder)).hasMessageContaining("409");
+        assertThat(dispatches.lease(id).owner()).isEqualTo(holder);
+        workflow.revoke(id, user, 1);
+        assertThat(tasks.owned(id, user).status()).isEqualTo(TaskStatus.CANCELLED);
+        assertThat(ledger.orders(id)).isEmpty();
+    }
+
     @Test
     void staleOwnerCannotCommit() throws Exception {
         var id = submit();

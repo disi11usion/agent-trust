@@ -7,7 +7,10 @@ import java.security.*;
 import java.util.*;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.*;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
 
 /** Never sign a reconstructed JSON value. Verify bytes before binding the payload. */
 public record Envelope(String payload, String keyId, String signature) {
@@ -19,6 +22,11 @@ public record Envelope(String payload, String keyId, String signature) {
                             DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
             .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .withCoercionConfig(
+                    LogicalType.Textual,
+                    config -> config.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                            .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                            .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
             .build();
 
     public static byte[] message(String kind, byte[] payload) {

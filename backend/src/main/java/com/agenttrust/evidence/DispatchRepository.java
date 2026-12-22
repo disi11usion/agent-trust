@@ -5,8 +5,10 @@ import static com.agenttrust.shared.Preconditions.require;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Always lock the task first. The lease fences writers, never authorizes a tool. */
 @Repository
@@ -19,6 +21,10 @@ public class DispatchRepository {
 
     public record Lease(UUID owner, boolean live) {}
 
+    private static ResponseStatusException conflict() {
+        return new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
     public Lease lease(UUID task) {
         return jdbc.sql("""
                 SELECT lease_owner AS owner,lease_expires_at>clock_timestamp() AS live
@@ -28,8 +34,7 @@ public class DispatchRepository {
                 .param("task", task)
                 .query(Lease.class)
                 .optional()
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.CONFLICT));
+                .orElseThrow(DispatchRepository::conflict);
     }
 
     public void acquire(UUID task, UUID owner, int version) {
@@ -51,14 +56,15 @@ public class DispatchRepository {
         var deadline = jdbc.sql("""
                 UPDATE confirmation_runs SET lease_expires_at=clock_timestamp()
                     + :millis * interval '1 millisecond' + interval '10 seconds'
-                WHERE task_id=:task AND lease_owner=:owner
+                WHERE task_id=:task AND lease_owner=:owner AND lease_expires_at>clock_timestamp()
                 RETURNING lease_expires_at - interval '10 seconds'
                 """)
                 .param("task", task)
                 .param("owner", owner)
                 .param("millis", timeoutMillis)
                 .query(OffsetDateTime.class)
-                .single();
+                .optional()
+                .orElseThrow(DispatchRepository::conflict);
         for (var e : starts) {
             require(jdbc.sql("""
                     INSERT INTO tool_dispatches(task_id,attempt_id,start_event_id,authorization_version,
@@ -144,10 +150,19 @@ public class DispatchRepository {
     }
 
     public void release(UUID task, UUID owner) {
+        clearLease(task, owner, false);
+    }
+
+    private void clearLease(UUID task, UUID owner, boolean revoked) {
         require(jdbc.sql("""
                 UPDATE confirmation_runs SET lease_owner=NULL, lease_expires_at=NULL, approval_lease=false
-                WHERE task_id=:task AND lease_owner=:owner
-                """).param("task", task).param("owner", owner).update() == 1);
+                WHERE task_id=:task AND lease_owner=:owner AND (:revoked OR lease_expires_at>clock_timestamp())
+                """)
+                        .param("task", task)
+                        .param("owner", owner)
+                        .param("revoked", revoked)
+                        .update()
+                == 1);
     }
 
     public void cancel(UUID task, List<Evidence> events) {
@@ -157,7 +172,7 @@ public class DispatchRepository {
                 UPDATE tool_dispatches SET status='CANCELLED',finished_at=clock_timestamp()
                 WHERE task_id=:task AND status='PENDING'
                 """).param("task", task).update() == expected.size());
-        release(task, lease.owner());
+        clearLease(task, lease.owner(), true);
     }
 
     public void discard(AgentTraceContext context, String digest) {

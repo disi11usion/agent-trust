@@ -35,7 +35,7 @@ def ports():
     raise RuntimeError("No consecutive loopback ports")
 
 
-def wire(port, path, data=None, expected=200):
+def exchange(port, path, data=None):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data,
                                  headers={"Content-Type": "application/json"})
     try:
@@ -43,8 +43,13 @@ def wire(port, path, data=None, expected=200):
     except urllib.error.HTTPError as error:
         response = error
     with response:
-        assert response.status == expected, (path, response.status, expected)
-        return response.read()
+        return response.status, response.read()
+
+
+def wire(port, path, data=None, expected=200):
+    status, body = exchange(port, path, data)
+    assert status == expected, (path, status, expected)
+    return body
 
 
 def sign(folder, value, kind="ticket"):
@@ -96,13 +101,15 @@ class Relay(BaseHTTPRequestHandler):
     def relay(self, body=None):
         fixture = self.server
         try:
-            raw = wire(fixture.upstream, self.path, body)
+            status, raw = exchange(fixture.upstream, self.path, body)
         except urllib.error.URLError:
             self.send_error(503)
             return
         if body is None:
             fixture.lookups += 1
-        elif fixture.mode == "pause":
+        if status != 200 or body is None:
+            return self.forward(status, raw)
+        if fixture.mode == "pause":
             fixture.ready.set()
             fixture.release.wait(5)
             return
@@ -132,7 +139,10 @@ class Relay(BaseHTTPRequestHandler):
                 raw = json.dumps(changed).encode()
         else:
             fixture.previous = raw
-        self.send_response(200)
+        self.forward(status, raw)
+
+    def forward(self, status, raw):
+        self.send_response(status)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)

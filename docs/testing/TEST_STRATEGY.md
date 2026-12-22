@@ -1,5 +1,30 @@
 # 可信采集与重建验收记录
 
+## 分布式改造复核
+
+2026-12-23，比较本地 main f8eb4b1 和 dev/dist 2a42a44，共 17 次提交、166 个文件。修复说明见 [ADR 0034](../adr/0034-distributed-review.md)。未改已应用迁移和冻结样本。
+
+### 复现与结果
+
+使用下方 DIST-46 的原生验证命令。先执行 `./scripts/local-db.sh start`，后端用 Maven Wrapper，测试连接 PostgreSQL 19.0 的 agent_trust_test。各 JVM 脚本串行运行。
+
+|项目|本轮实测|
+|---|---|
+|审批、租约和输入类型|修复前专项 21 项失败 6 项。修复后同组 21 项通过，再加入等待期间签名损坏、过期续租和其他标量类型检查。ApprovalRoundTest 7 项、LeaseTest 6 项、EnvelopeTest 4 项通过|
+|完整后端|Spotless 和 Maven verify 通过，320 项，失败、错误、跳过均为 0。包含 15 个崩溃点和 3 项付款并发测试|
+|慢搜索|池大小 10，32 个并发等待 500 ms，峰值 32，46.24 次/秒，p50 646.12 ms，p95 690.55 ms。独立撤销测试 openOrLocked=0、active=0，撤销 7.365 ms，迟到结果 3 份。单次本机采样|
+|跨 JVM|restart、policy、trust、anchor 均通过。另以 target/legacy-5fa9218.jar 验证 31 个旧事件不变。规则变化拦截 3 次，原图 5 份保持不变|
+|Rust|新测试复现仅含订单编号也能产生付款提议。修复后 fmt、Clippy、7 项测试和 release 构建通过。amd64、arm64 的 agent 与 merchant 均为静态 Linux ELF|
+|原生角色联测|roles-test.py 对照 14 种采购与 5 种排期的两种时长。采购同时比对提议商户、金额、收款方和副作用。逐个停角色，停商户后 A、B、C 各两次 UNKNOWN，无订单、付款或预订。search-test.py 覆盖 10 类异常、查回、签名清单与离线复核。payment-recovery-test.py 验证恢复后 0 自动付款，显式执行并重放后 1 笔付款|
+|工作台|锁定安装、Prettier、常规和演练构建、Vitest 8 项、Chrome 29 项通过。Vite 仍报告主包超过 500 kB|
+|更新器与打包|模拟缺失服务由重复或未知实例替代，修复前两例未拒绝，修复后更新器共 23 项通过。package.sh、bundle.py、payload.py、两份文件校验和通过|
+
+### 容器限制
+
+本轮启动 local.py 时无 docker CLI 和本机套接字，Podman 无可运行虚拟机。独立 docker-compose 5.8.1 配置检查通过。用占位配置核对渲染模型中的 14 个服务、17 个网络、服务身份、只读根文件系统、端口与 3008 MiB 内存上限。另用原生进程调用演练断言，验证比价停机、商户停机、B 停机、平台重启后两份回执和 HTTP 版本拒绝。初次检查发现中继把上游 502 和 404 当作测试断言异常，已改为转发真实状态并重新联测。
+
+未执行本轮真实容器启停、HTTPS、断网、容器内存采样、整套回退、加密还原与容器版浏览器检查。下方 DIST-46 的运行数据为早前记录。未触发远程 CI 或线上发布。
+
 ## 后端清理
 
 2026-12-23，dev/dist，本机 PostgreSQL 19.0，业务测试仅连接 agent_trust_test。用 `docker compose --env-file deploy/private/dist46/private/rehearsal/runtime.env -p agent-trust-dist46 -f deploy/compose.yaml config --quiet` 检查已有本机演练配置，未启动容器或操作旧卷。

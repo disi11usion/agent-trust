@@ -28,7 +28,11 @@ public record RoleCalls(AgentProofs proofs, AgentTransport http, DispatchReposit
 
     public record Reply(AgentTraceContext context, byte[] raw) {}
 
-    public record Result(String error, Map<String, String> content, Map<String, String> proof) {}
+    public record Result(String error, Map<String, String> content, Map<String, String> proof) {
+        public Result {
+            proof = Map.copyOf(proof);
+        }
+    }
 
     public static Map<String, String> arguments(
             Map<String, String> args, List<Map<String, String>> values, String fixture) {
@@ -94,8 +98,7 @@ public record RoleCalls(AgentProofs proofs, AgentTransport http, DispatchReposit
         reply.context().requireMatch(start);
         require(row != null && row.response() == null);
         if (reply.raw() != null) proofs.store().receive(start.taskId(), start.attemptId(), reply.raw());
-        var result = RoleWire.check(start, row, reply.raw(), proofs.platform(), proofs.keys());
-        return new Result(result.error(), result.content(), result.proof());
+        return RoleWire.check(start, row, reply.raw(), proofs.platform(), proofs.keys());
     }
 
     public void discard(Reply reply) {

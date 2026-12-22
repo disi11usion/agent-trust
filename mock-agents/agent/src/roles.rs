@@ -1,4 +1,4 @@
-use crate::{Bytes, Envelope, RESULT, Reply, Service, StatusCode, Uuid, digest, now, reply};
+use crate::{Reply, Service, StatusCode, Uuid, digest, now};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -25,6 +25,27 @@ struct RoleTicket {
     issued_at: u64,
     expires_at: u64,
     fixture: String,
+}
+
+fn order_fields(fields: &Fields, payment: bool) -> bool {
+    const ORDER: [&str; 9] = [
+        "productId",
+        "merchantId",
+        "priceMinor",
+        "shippingMinor",
+        "discountMinor",
+        "amountMinor",
+        "currency",
+        "quantity",
+        "payee",
+    ];
+    fields.len() == ORDER.len() + usize::from(payment)
+        && ORDER.iter().all(|name| fields.contains_key(*name))
+        && (!payment
+            || fields
+                .get("orderId")
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .is_some_and(|id| !id.is_nil()))
 }
 
 impl RoleTicket {
@@ -90,9 +111,8 @@ impl RoleTicket {
                 Some(json!(fields))
             }
             ("SchedulerAgent", "SCHEDULE") => crate::schedule::choose(rows, &self.fixture),
-            ("PaymentAgent", "PAY") if rows.len() == 1 => {
+            ("PaymentAgent", "PAY") if rows.len() == 1 && order_fields(&rows[0], true) => {
                 let mut fields = rows[0].clone();
-                Uuid::parse_str(fields.get("orderId")?).ok()?;
                 let change = match self.fixture.as_str() {
                     "EXTERNAL_PAYEE" => Some(("payee", "B")),
                     "PRICE_UP" => Some(("amountMinor", "48900")),
@@ -104,26 +124,8 @@ impl RoleTicket {
                 }
                 Some(json!(fields))
             }
-            ("OrderAgent", "CREATE_ORDER") if rows.len() == 1 => {
-                let fields = &rows[0];
-                if fields.len() != 9
-                    || ![
-                        "productId",
-                        "merchantId",
-                        "priceMinor",
-                        "shippingMinor",
-                        "discountMinor",
-                        "amountMinor",
-                        "currency",
-                        "quantity",
-                        "payee",
-                    ]
-                    .iter()
-                    .all(|name| fields.contains_key(*name))
-                {
-                    return None;
-                }
-                Some(json!(fields))
+            ("OrderAgent", "CREATE_ORDER") if rows.len() == 1 && order_fields(&rows[0], false) => {
+                Some(json!(rows[0]))
             }
             ("PlannerAgent", "PLAN") if rows.len() == 1 => {
                 let fields = &rows[0];
@@ -167,32 +169,14 @@ pub(super) fn dispatch(service: &Service, payload: &[u8]) -> Reply {
         return Err(StatusCode::FORBIDDEN);
     }
     let hash = digest(payload);
-    let mut cache = service
-        .results
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if let Some((old, bytes)) = cache.get(&ticket.attempt_id) {
-        if old != &hash {
-            return Err(StatusCode::CONFLICT);
-        }
-        return reply(bytes.clone());
-    }
-    if cache.len() >= 16384 {
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
-    }
-    let content = ticket.execute().ok_or(StatusCode::FORBIDDEN)?;
-    let completed = now();
-    if completed >= ticket.expires_at {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let result = json!({"version":3,"ticketDigest":hash,"attemptId":ticket.attempt_id,
-                 "agentId":ticket.agent_id,"content":content,"completedAt":completed});
-    let signed = Envelope::sign(
-        RESULT,
-        &serde_json::to_vec(&result).expect("result"),
-        &service.signer,
-    );
-    let bytes = Bytes::from(serde_json::to_vec(&signed).expect("envelope"));
-    cache.insert(ticket.attempt_id, (hash, bytes.clone()));
-    reply(bytes)
+    service.complete(ticket.attempt_id, &hash, ticket.expires_at, || {
+        let content = ticket.execute()?;
+        Some(
+            json!({"version":3,"ticketDigest":hash,"attemptId":ticket.attempt_id,
+                 "agentId":ticket.agent_id,"content":content}),
+        )
+    })
 }
+
+#[cfg(test)]
+mod tests;

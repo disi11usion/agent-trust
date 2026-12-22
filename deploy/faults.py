@@ -3,15 +3,16 @@ from concurrent.futures import ThreadPoolExecutor
 import subprocess
 from inspect_stack import topology, memory
 from local import PROJECT
-from rehearse import compose, connect, restart, request, submit, confirm, sql
+from rehearse import compose, connect, restart, request, submit, confirm, sql, verify_quotes
 
 
-def verify_blocked(name):
+def verify_blocked(name, expected):
     task, owner = submit()
     result = confirm(task, owner)
     graph = request(f"/api/tasks/{task}/graph", cookie=owner)
     errors = [e for e in graph["events"] if e["eventType"] == "FAILURE"]
     assert errors and not result.get("paymentRequestId"), name
+    assert {e["agentId"] for e in errors} == expected, errors
     assert not any(e["eventType"] == "EXEC_RESULT" for e in graph["events"])
     assert sql(f"SELECT (SELECT count(*) FROM orders WHERE task_id='{task}'), "
                f"(SELECT count(*) FROM mock_payments WHERE task_id='{task}')") == "0|0"
@@ -21,7 +22,7 @@ def verify_blocked(name):
 def stopped(name):
     compose("stop", name)
     try:
-        verify_blocked(name)
+        verify_blocked(name, {"ComparisonAgent"} if name == "comparisonagent" else {"SearchAgent-A", "SearchAgent-B"})
     finally:
         compose("up", "-d", "--no-deps", "--wait", "--wait-timeout", "60", name)
 
@@ -31,7 +32,7 @@ def disconnected():
     network = PROJECT + "_searchagent-b"
     subprocess.run(["docker", "network", "disconnect", network, container], check=True)
     try:
-        verify_blocked("network partition B")
+        verify_blocked("network partition B", {"SearchAgent-B"})
     finally:
         subprocess.run(["docker", "network", "connect", "--alias", "searchagent-b", network, container], check=True)
 
@@ -63,7 +64,7 @@ def run():
     assert confirm(task, owner) == dict(outcome, replay=True)
     assert sql(f"SELECT count(*) FROM orders WHERE task_id='{task}'") == "1"
     assert sql(f"SELECT count(*) FROM mock_payments WHERE task_id='{task}'") == "0"
-    assert all(e["status"] == "MATCH" for e in request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"])
+    verify_quotes(task, owner)
     recovered, token = submit()
     assert confirm(recovered, token)["paymentRequestId"]
     print("PASS platform restart, original receipt, merchant journal and new order after reconnect")

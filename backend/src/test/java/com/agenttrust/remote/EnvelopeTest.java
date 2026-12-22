@@ -8,6 +8,8 @@ import java.security.*;
 import java.security.spec.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EnvelopeTest {
     record Vector(String publicKey, String otherKey, Envelope envelope) {}
@@ -15,6 +17,17 @@ class EnvelopeTest {
     PublicKey key(String encoded) throws Exception {
         return KeyFactory.getInstance("Ed25519")
                 .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(encoded)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"48600", "486.00", "true"})
+    void signedFieldsCannotChangeJsonType(String value) {
+        var payload = """
+            {"version":3,"ticketDigest":"digest","attemptId":"00000000-0000-0000-0000-000000000001",
+             "agentId":"OrderAgent","content":{"amountMinor":%s},"completedAt":123}
+            """.formatted(value);
+        assertThatThrownBy(() -> Envelope.JSON.readValue(payload, RoleWire.Response.class))
+                .isInstanceOf(tools.jackson.core.JacksonException.class);
     }
 
     @Test

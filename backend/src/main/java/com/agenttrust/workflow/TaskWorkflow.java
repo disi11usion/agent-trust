@@ -6,7 +6,6 @@ import static com.agenttrust.shared.Preconditions.require;
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.authorization.Intent;
 import com.agenttrust.authorization.Proposal;
-import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.domain.DomainRegistry;
 import com.agenttrust.evidence.CallJournal;
 import com.agenttrust.evidence.Evidence;
@@ -83,7 +82,7 @@ public class TaskWorkflow {
 
     /**
      * Locks a pending task, re-verifies its signed root against the stored request and intent, and records the
-     * first authorization. The caller's transaction then runs the domain's agents and enters the gateway.
+     * first authorization. The caller commits the first dispatch before waiting for a tool.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Confirmed confirm(UUID id, String user, int version, String domainId) {
@@ -152,10 +151,5 @@ public class TaskWorkflow {
         if (waiting || searching) tasks.transition(task, TaskStatus.CANCELLED);
         new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, events)
                 .gateway(REVOKE, tail, Map.of("user", user));
-    }
-
-    /** The registered domain for an id, for services that resume a task. */
-    public ActionDomain domain(Task task) {
-        return domains.of(task);
     }
 }

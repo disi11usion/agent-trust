@@ -44,8 +44,12 @@ record PurchaseConfirmation(
     Outcome run(
             UUID id, String user, int version, Scenario scenario, QueryTool<Query, Quote> catalog, boolean explicit) {
         keys.requireSigner();
+        // Only approve() may resume a replacement after verifying the held request and digest.
+        require(version == 1);
         var request = new Request(id, user, version, scenario, UUID.randomUUID(), explicit);
-        return telemetry.observe(Telemetry.WORKFLOW, () -> execute(request, catalog));
+        return telemetry.observe(
+                Telemetry.WORKFLOW,
+                () -> loop(request, catalog, transaction.execute(_ -> advance(request, null, null))));
     }
 
     private record Initial(Request request, Step step) {}
@@ -66,10 +70,6 @@ record PurchaseConfirmation(
     }
 
     // No transaction spans a tool wait or the interval between two duplicate checks.
-    private Outcome execute(Request request, QueryTool<Query, Quote> catalog) {
-        return loop(request, catalog, transaction.execute(_ -> advance(request, null, null)));
-    }
-
     private Outcome loop(Request request, QueryTool<Query, Quote> catalog, Step step) {
         while (true) {
             switch (step) {
@@ -134,6 +134,7 @@ record PurchaseConfirmation(
         }
         require(task.status() == TaskStatus.AUTHORIZED);
         RulesVersion.requireCurrent(domain, events.getFirst());
+        if (replacement) recovery.requireHeldResult(task, events, scenario.name());
         var lease = dispatches.lease(id);
         if (arriving) require(lease.live() && owner.equals(lease.owner()));
         var pending = dispatches.pending(id, events);

@@ -4,6 +4,7 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.evidence.*;
+import com.agenttrust.remote.RoleCalls.Result;
 import java.util.*;
 
 /** Shared signed wire format for roles other than merchant-backed catalog search. */
@@ -60,9 +61,7 @@ record RoleWire(
             Map<String, String> content,
             long completedAt) {}
 
-    record Checked(String error, Map<String, String> content, Map<String, String> proof) {}
-
-    static Checked check(
+    static Result check(
             Evidence start, ExchangeRepository.Row row, byte[] response, PlatformKeys platform, AgentKeys keys) {
         var env = Envelope.JSON.readValue(row.ticket(), Envelope.class);
         var raw = env.bytes();
@@ -72,7 +71,7 @@ record RoleWire(
                 && ticket.requestDigest.equals(start.input().get("roleDigest")));
         var proof = new HashMap<String, String>();
         proof.put("roleTicketDigest", Canonical.sha256(raw));
-        if (response == null) return new Checked("RESULT_UNKNOWN", Map.of(), proof);
+        if (response == null) return new Result("RESULT_UNKNOWN", Map.of(), proof);
         proof.put("roleEnvelopeDigest", Canonical.sha256(response));
         try {
             var signed = Envelope.JSON.readValue(response, Envelope.class);
@@ -89,15 +88,15 @@ record RoleWire(
             var content = Map.copyOf(result.content);
             var error = RoleContract.error(ticket, content);
             proof.put("roleOutputDigest", digest(List.of(content)));
-            return new Checked(error, content, proof);
+            return new Result(error, content, proof);
         } catch (RuntimeException invalid) {
-            return new Checked("INVALID_AGENT_RESULT", Map.of(), proof);
+            return new Result("INVALID_AGENT_RESULT", Map.of(), proof);
         }
     }
 
     static boolean verify(
             EvidenceGraph graph, Map<UUID, ExchangeRepository.Row> rows, PlatformKeys platform, AgentKeys keys) {
-        var checked = new HashMap<UUID, Checked>();
+        var checked = new HashMap<UUID, Result>();
         for (var e : graph.timeline) {
             if ((e.eventType() == ACCEPT || e.eventType() == RETRY) && e.input().containsKey("roleDigest")) {
                 var row = rows.get(e.attemptId());
@@ -110,10 +109,11 @@ record RoleWire(
                 continue;
             }
             if (e.eventType() == INGEST && e.sourceType() == Evidence.Source.EXTERNAL_UNTRUSTED) continue;
-            if (!e.input().entrySet().containsAll(result.proof.entrySet())) return false;
-            if (result.error != null) {
-                if (e.eventType() != FAILURE || !result.error.equals(e.output().get("error"))) return false;
-            } else if (!RoleContract.matches(e, result.content, graph)) return false;
+            if (!e.input().entrySet().containsAll(result.proof().entrySet())) return false;
+            if (result.error() != null) {
+                if (e.eventType() != FAILURE
+                        || !result.error().equals(e.output().get("error"))) return false;
+            } else if (!RoleContract.matches(e, result.content(), graph)) return false;
         }
         return true;
     }

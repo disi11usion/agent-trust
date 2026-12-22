@@ -24,12 +24,14 @@ use std::{
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
+type Results = HashMap<Uuid, (String, Bytes)>;
+
 struct Service {
     role: String,
     platform: VerifyingKey,
     merchant_port: u16,
     signer: SigningKey,
-    results: Mutex<HashMap<Uuid, (String, Bytes)>>,
+    results: Mutex<Results>,
 }
 
 fn now() -> u64 {
@@ -42,6 +44,48 @@ fn now() -> u64 {
 type Reply = Result<([(header::HeaderName, &'static str); 1], Bytes), StatusCode>;
 fn reply(bytes: Bytes) -> Reply {
     Ok(([(header::CONTENT_TYPE, "application/json")], bytes))
+}
+
+fn cached(cache: &Results, attempt: Uuid, hash: &str) -> Result<Option<Bytes>, StatusCode> {
+    match cache.get(&attempt) {
+        Some((old, bytes)) if old == hash => Ok(Some(bytes.clone())),
+        Some(_) => Err(StatusCode::CONFLICT),
+        None if cache.len() >= 16384 => Err(StatusCode::SERVICE_UNAVAILABLE),
+        None => Ok(None),
+    }
+}
+
+impl Service {
+    // Recheck after any network wait, then sign and store only the winning result.
+    fn complete(
+        &self,
+        attempt: Uuid,
+        hash: &str,
+        expires: u64,
+        build: impl FnOnce() -> Option<serde_json::Value>,
+    ) -> Reply {
+        let mut cache = self
+            .results
+            .lock()
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if let Some(bytes) = cached(&cache, attempt, hash)? {
+            return reply(bytes);
+        }
+        let mut result = build().ok_or(StatusCode::FORBIDDEN)?;
+        let completed = now();
+        if completed >= expires {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        result["completedAt"] = completed.into();
+        let signed = Envelope::sign(
+            RESULT,
+            &serde_json::to_vec(&result).expect("result"),
+            &self.signer,
+        );
+        let bytes = Bytes::from(serde_json::to_vec(&signed).expect("envelope"));
+        cache.insert(attempt, (hash.to_owned(), bytes.clone()));
+        reply(bytes)
+    }
 }
 
 async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
@@ -62,49 +106,21 @@ async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
             .results
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        if let Some((old, bytes)) = cache.get(&ticket.attempt_id) {
-            if old != &hash {
-                return Err(StatusCode::CONFLICT);
-            }
-            return reply(bytes.clone());
-        }
-        if cache.len() >= 16384 {
-            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        if let Some(bytes) = cached(&cache, ticket.attempt_id, &hash)? {
+            return reply(bytes);
         }
     }
     // No cache lock crosses an HTTP wait. A concurrent duplicate must reuse the winning result.
     let quote = catalog::fetch(service.merchant_port, body)
         .await
         .ok_or(StatusCode::BAD_GATEWAY)?;
-    let mut cache = service
-        .results
-        .lock()
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if let Some((old, bytes)) = cache.get(&ticket.attempt_id) {
-        return if old == &hash {
-            reply(bytes.clone())
-        } else {
-            Err(StatusCode::CONFLICT)
-        };
-    }
-    if cache.len() >= 16384 {
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
-    }
-    let completed = now();
-    if completed >= ticket.expires_at {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let result = serde_json::json!({"version":2,"ticketDigest":hash,"attemptId":ticket.attempt_id,
+    service.complete(ticket.attempt_id, &hash, ticket.expires_at, || {
+        Some(
+            serde_json::json!({"version":2,"ticketDigest":hash,"attemptId":ticket.attempt_id,
           "agentId":ticket.agent_id,"status":quote.status,"content":quote.content,
-          "merchantReceipt":quote.merchant_receipt,"completedAt":completed});
-    let signed = Envelope::sign(
-        RESULT,
-        &serde_json::to_vec(&result).expect("result"),
-        &service.signer,
-    );
-    let bytes = Bytes::from(serde_json::to_vec(&signed).expect("envelope"));
-    cache.insert(ticket.attempt_id, (hash, bytes.clone()));
-    reply(bytes)
+          "merchantReceipt":quote.merchant_receipt}),
+        )
+    })
 }
 
 async fn lookup(State(service): State<Arc<Service>>, Path(attempt): Path<Uuid>) -> Reply {

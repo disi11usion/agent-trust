@@ -50,7 +50,7 @@ flowchart TD
 
 SearchTransport 在授权事务中准备一次性批次。local 保留内存目录，remote 由平台签发派工单并按角色投递到三个独立的回环 HTTP 服务。等待响应和接管时查询原尝试都在事务外。平台重获任务锁后，AgentProofs 将信封与已签受理逐项核对。EvidenceVerifier 每次重读原始信封，公钥读者不访问智能体。DIST-43 的历史远程报价保留 AGENT_GENERATED。
 
-ApprovalPreparation 将版本二授权和首轮派工一并提交，保留版本一的完成签名。重发原 approve 可在租约到期后接管。网关与本地台账仍在平台，最终提交边界不变。[协议决策](../adr/0029-remote-search.md) · [本地运行](../../mock-agents/README.md)
+confirm 和 recover 只处理版本一。ApprovalPreparation 复核原申请及摘要，将版本二授权与首轮派工一并提交。初次审批和每轮继续执行都要验证版本一的认领、场景和完成签名。租约到期后只能携带原申请和摘要重发 approve 接管审批。网关与本地台账仍在平台，最终提交边界不变。[协议决策](../adr/0029-remote-search.md) · [本地运行](../../mock-agents/README.md)
 
 ## DIST-44 · 商户和对账
 
@@ -86,7 +86,7 @@ flowchart LR
 
 | 包 | 职责 | 主要类 |
 |---|---|---|
-| evidence | 证据格式、规范编码、签名、持久化、建图与验签。不依赖其他业务包 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, DispatchRepository, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
+| evidence | 证据格式、规范编码、签名、持久化、建图与验签。远程证明交给 AgentProofs 核验 | Evidence, EvidenceProfile, Canonical, PlatformKeys, EvidenceRecorder, EvidenceChain, CallJournal, DispatchRepository, EvidenceRepository, EvidenceGraph, GraphValidation, EvidenceVerifier, AgentTraceContext |
 | trace | 按目标申请重建前缀、通用血缘路径与报告，只读 | TraceService, HistoricalAssessment, CallHistory, TraceReconstructor, ParameterLineage, TraceReport |
 | gateway | 历史判断、执行网关、裁决落库、领域执行器接口与通用执行核对 | CriticalGateway, Executor, Assessment, ExecutionCheck, Verdict, Decision, DecisionRepository |
 | workflow | 各领域共用的提交、首次确认、执行与撤销；领域工作流接口 | TaskWorkflow, ConfirmationRecovery, DomainService |
@@ -95,7 +95,7 @@ flowchart LR
 | authorization | 领域中立的意图、授权版本（limits 为 jsonb）与首次确认摘要 | Intent, Grant, Proposal, AuthorizationRepository |
 | task | 任务行与状态 | Task, TaskStatus, TaskRepository |
 | procurement | 采购领域实现：意图解析、智能体、证据规则、血缘规则、请求策略、执行器、订单与付款台账 | ProcurementDomain, PurchaseIntent, ProcurementAgents, ProcurementEvidenceChecks, QuoteComparison, ProcurementLineage, ProcurementExecutor, ProcurementLedger, ProcurementService, PurchaseConfirmation, SearchRound, LedgerRepository |
-| remote | 派工与结果信封、公钥目录、回环 HTTP 适配、存证复验 | Ticket, Envelope, AgentKeys, AgentTransport, ExchangeRepository, AgentProofs |
+| remote | 派工与结果信封、公钥目录、私网 HTTP 适配、存证复验与只读对账 | Ticket, Envelope, AgentKeys, AgentTransport, ExchangeRepository, AgentProofs, RoleCalls, RoleWire, MerchantReconciliation |
 | procurement.demo | 本地确定性模拟与故障场景 | Scenario, MockCatalog |
 | scheduling | 第二个示例领域：会议排期 | SchedulingDomain, SchedulingAgents, SchedulingEvidence, SchedulingInputs, SchedulingLineage, SchedulingExecutor, SchedulingLedger, SchedulingService, MeetingRound, BookingRepository |
 | web | HTTP 协议转换与本地持有者 Cookie | TaskController, TraceController, OwnerCookie |

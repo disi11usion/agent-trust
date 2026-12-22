@@ -39,11 +39,15 @@ def preflight():
     compose = ["sudo", "-n", "docker", "compose", "--env-file", "private/demo/runtime.env",
                "-p", "agent-trust-demo", "-f", "compose.yaml"]
     ids = subprocess.check_output([*compose, "ps", "--status", "running", "-q"], text=True).split()
-    if len(ids) != 14:
+    required = {*WORKERS, "postgres", "api", "edge"}
+    if len(ids) != len(required):
         raise RuntimeError("Expected the provisioned DIST-46 stack")
-    states = subprocess.check_output(["sudo", "-n", "docker", "inspect", "-f",
-                                      "{{.State.Health.Status}}", *ids], text=True).splitlines()
-    if states != ["healthy"] * len(ids):
+    fields = '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Health.Status}}'
+    states = subprocess.check_output(["sudo", "-n", "docker", "inspect", "-f", fields, *ids],
+                                     text=True).splitlines()
+    if len(states) != len(required) or {row.partition(" ")[0] for row in states} != required:
+        raise RuntimeError("Unexpected service list in the deployment stack")
+    if any(row.partition(" ")[2] != "healthy" for row in states):
         raise RuntimeError("Repair unhealthy services before activation")
     usage = sum(int(subprocess.check_output(["sudo", "-n", "docker", "exec", cid,
                                              "cat", "/sys/fs/cgroup/memory.current"])) for cid in ids)

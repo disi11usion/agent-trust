@@ -57,6 +57,12 @@ def confirm(task, token, scenario="STANDARD"):
     return request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": scenario}, token)
 
 
+def verify_quotes(task, owner):
+    entries = request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"]
+    assert sorted((e["agentId"], e["status"]) for e in entries) == [
+        ("SearchAgent-A", "MATCH"), ("SearchAgent-B", "MATCH")]
+
+
 def restart():
     compose("restart", "api")
     compose("up", "-d", "--wait", "--wait-timeout", "120")
@@ -86,7 +92,7 @@ if __name__ == "__main__":
     assert [v["id"] for v in request("/api/tasks", cookie=visitor)] == [other]
     request(f"/api/tasks/{task}/graph", cookie=visitor, status=404)
     payment = confirm(task, owner)["paymentRequestId"]
-    assert [e["status"] for e in request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"]] == ["MATCH", "MATCH"]
+    verify_quotes(task, owner)
     action = f"/api/events/{payment}/execute"
     report = f"/api/events/{payment}/trace-report"
     request(action, {}, visitor, status=404)

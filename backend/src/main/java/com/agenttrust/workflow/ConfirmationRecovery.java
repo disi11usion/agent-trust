@@ -49,6 +49,41 @@ public class ConfirmationRecovery {
 
     public record Entry(Run claim, TaskWorkflow.Confirmed confirmed, Outcome replay) {}
 
+    private static String fingerprint(Task task, Evidence root, String inputs) {
+        return Canonical.hash(
+                "mock-confirmation-v1",
+                task.id(),
+                task.userId(),
+                task.domainId(),
+                root.id(),
+                root.historyHash(),
+                1,
+                inputs);
+    }
+
+    private void requireClaim(Run saved, Evidence root, String digest) {
+        require(root.id().equals(saved.rootEventId())
+                && digest.equals(saved.fingerprint())
+                && keys.verify(saved.keyId(), digest, saved.signature()));
+    }
+
+    /** Approval borrows the original run's lease but must never replace its signed outcome. */
+    public void requireHeldResult(Task task, List<Evidence> events, String inputs) {
+        var root = events.getFirst();
+        var saved = runs.find(task.id());
+        require(saved.isPresent());
+        var run = saved.orElseThrow();
+        requireClaim(run, root, fingerprint(task, root, inputs));
+        var held = events.stream()
+                .filter(e -> e.eventType() == Evidence.Kind.EXEC_REQ && e.authorizationVersion() == 1)
+                .findFirst();
+        require(held.isPresent()
+                && held.get().id().equals(run.eventId())
+                && run.followUp() == null
+                && keys.verify(
+                        run.resultKey(), run.resultDigest(held.get(), null, run.resultKey()), run.resultSignature()));
+    }
+
     // Caller holds the task lock. A resumed run must not issue another grant.
     public Entry begin(
             Task task, int version, String domain, String inputs, boolean explicit, Consumer<Intent> validate) {
@@ -58,15 +93,12 @@ public class ConfirmationRecovery {
         var initial = store.events(id, 1);
         require(initial.size() == 1);
         var root = initial.getFirst();
-        var digest = Canonical.hash(
-                "mock-confirmation-v1", id, user, domain, root.id(), root.historyHash(), version, inputs);
+        var digest = fingerprint(task, root, inputs);
         var previous = runs.find(id);
         require(!explicit || previous.isPresent());
         if (previous.isPresent()) {
             var saved = previous.get();
-            require(root.id().equals(saved.rootEventId())
-                    && digest.equals(saved.fingerprint())
-                    && keys.verify(saved.keyId(), digest, saved.signature()));
+            requireClaim(saved, root, digest);
             if (saved.eventId() != null) return new Entry(saved, null, recorded.confirmation(task, saved, keys));
             if (task.status() == TaskStatus.AUTHORIZED || task.status() == TaskStatus.CANCELLED)
                 return new Entry(saved, null, null);
@@ -84,13 +116,12 @@ public class ConfirmationRecovery {
         return new Entry(claim, confirmed, null);
     }
 
-    public Outcome complete(Run claim, Outcome outcome) {
+    public void complete(Run claim, Outcome outcome) {
         var id = claim.taskId();
         var event = store.events(id, Long.MAX_VALUE).stream()
                 .filter(e -> e.id().equals(outcome.eventId()))
                 .findFirst()
                 .orElseThrow();
         runs.complete(claim, event, outcome.paymentRequestId(), keys);
-        return outcome;
     }
 }

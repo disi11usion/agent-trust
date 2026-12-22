@@ -15,6 +15,7 @@ import com.agenttrust.task.Task;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.task.TaskStatus;
 import com.agenttrust.trace.TraceService;
+import com.agenttrust.workflow.ConfirmationRecovery;
 import com.agenttrust.workflow.TaskWorkflow;
 import java.util.*;
 import org.springframework.stereotype.Component;
@@ -27,7 +28,8 @@ record ApprovalPreparation(
         ProcurementDomain domain,
         CallJournal journal,
         PlatformKeys keys,
-        TraceService traces) {
+        TraceService traces,
+        ConfirmationRecovery recovery) {
     record Prepared(Scenario scenario, TaskWorkflow.Confirmed confirmed) {}
 
     Prepared prepare(Task task, int version, UUID eventId, String requestHash) {
@@ -73,6 +75,7 @@ record ApprovalPreparation(
                     && requestHash.equals(grant.output().get("approvedRequestHash")));
             return new Prepared(inputs, null);
         }
+        recovery.requireHeldResult(task, events, inputs.name());
         require(authorizations.live(id, version - 1));
         require(authorizations.revoke(id, version - 1));
         var writer = new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), id, events);

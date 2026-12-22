@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from local import BASE, COMPOSE, HOST
-from rehearse import compose, connect, confirm, request, sql, submit
+from rehearse import compose, connect, confirm, request, sql, submit, verify_quotes
 from inspect_stack import topology
 
 sys.path.insert(0, str(BASE / "pull"))
@@ -64,7 +64,7 @@ def verify():
     assert confirm(task, owner) == dict(order, replay=True)
     assert sql(f"SELECT count(*) FROM orders WHERE task_id='{task}'") == "1"
     assert sql(f"SELECT count(*) FROM mock_payments WHERE task_id='{task}'") == "0"
-    assert all(r["status"] == "MATCH" for r in request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"])
+    verify_quotes(task, owner)
     topology()
     print("PASS real bundle rollback, 13 recreated services twice, same database, signed history and merchant calls")
 
