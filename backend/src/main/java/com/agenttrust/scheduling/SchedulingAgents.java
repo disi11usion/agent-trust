@@ -41,6 +41,10 @@ public final class SchedulingAgents {
 
     /** Looks up every confirmed attendee in parallel; returns RETURN or FAILURE events in attendee order. */
     public List<Evidence> lookup(Evidence authorization, QueryTool<Lookup, Availability> calendar) {
+        return calls.parallel(acceptLookups(authorization), calendar, this::record);
+    }
+
+    List<TracedInvocations.Call<Lookup>> acceptLookups(Evidence authorization) {
         var started = new ArrayList<TracedInvocations.Call<Lookup>>();
         for (var attendee : authorization.output().get("attendees").split(",")) {
             var start = writer.acceptTool(
@@ -50,10 +54,10 @@ public final class SchedulingAgents {
                     Map.of("attendee", attendee, "tool", "calendar_freebusy"));
             started.add(new TracedInvocations.Call<>(start, new Lookup(AgentTraceContext.from(start), attendee)));
         }
-        return calls.parallel(started, calendar, this::record);
+        return List.copyOf(started);
     }
 
-    private Evidence record(Evidence start, Lookup query, Availability result) {
+    Evidence record(Evidence start, Lookup query, Availability result) {
         if (!query.equals(result.query())) {
             var failure = new HashMap<>(Map.of("error", "INVALID_TOOL_RESULT", "expected", query.attendee()));
             if (result.query() != null

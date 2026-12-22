@@ -1,0 +1,109 @@
+package com.agenttrust.scheduling;
+
+import static com.agenttrust.evidence.Evidence.Kind.*;
+import static com.agenttrust.scheduling.MeetingConfirmation.*;
+import static com.agenttrust.scheduling.SchedulingAgents.*;
+import static com.agenttrust.shared.Preconditions.require;
+
+import com.agenttrust.evidence.*;
+import com.agenttrust.gateway.CriticalGateway;
+import com.agenttrust.runtime.*;
+import com.agenttrust.runtime.TracedInvocations.*;
+import com.agenttrust.scheduling.SchedulingService.Scenario;
+import com.agenttrust.shared.Telemetry;
+import com.agenttrust.task.Task;
+import com.agenttrust.workflow.TaskWorkflow;
+import java.util.*;
+import org.springframework.stereotype.Component;
+
+@Component
+record MeetingRound(
+        DispatchRepository dispatches, TaskWorkflow workflow, CriticalGateway gateway, Telemetry telemetry) {
+    Step start(Request request, TaskWorkflow.Confirmed confirmed) {
+        var writer = confirmed.writer();
+        var agents = new SchedulingAgents(writer, telemetry, 2000);
+        return publish(request, writer, agents.acceptLookups(confirmed.authorization()));
+    }
+
+    private Step publish(Request req, EvidenceRecorder writer, List<Call<Lookup>> calls) {
+        var batch = new TracedInvocations(writer, telemetry, 2000).prepare(calls);
+        dispatches.publish(
+                req.id(), req.owner(), calls.stream().map(Call::start).toList(), 2000);
+        return new CalendarWork(batch);
+    }
+
+    Arrived collect(CalendarWork work, QueryTool<Lookup, Availability> calendar) {
+        return new Arrived(TracedInvocations.invokeBatch(work.batch(), calendar, telemetry));
+    }
+
+    void discard(Arrived arrived) {
+        for (var a : arrived.lookups())
+            dispatches.discard(
+                    a.query().context(),
+                    Canonical.hash(
+                            "discarded-calendar/v1",
+                            a.query().context().attemptId(),
+                            a.error(),
+                            a.result() == null ? null : a.result().busy()));
+    }
+
+    private Lookup lookup(Evidence e) {
+        return new Lookup(AgentTraceContext.from(e), e.input().get("attendee"));
+    }
+
+    Step advance(
+            Request req,
+            Task task,
+            List<Evidence> events,
+            List<Evidence> starts,
+            EvidenceRecorder writer,
+            Arrived arrived) {
+        var agents = new SchedulingAgents(writer, telemetry, 2000);
+        var results = new ArrayList<Evidence>();
+        require(arrived == null || starts.size() == arrived.lookups().size());
+        for (int i = 0; i < starts.size(); i++) {
+            var start = starts.get(i);
+            var q = lookup(start);
+            var answer = arrived == null
+                    ? new Answer<Lookup, Availability>(q, null, "RESULT_UNKNOWN")
+                    : arrived.lookups().get(i);
+            require(answer.query().equals(q));
+            var result = answer.error() == null
+                    ? agents.record(start, q, answer.result())
+                    : writer.step(FAILURE, start, Map.of("error", answer.error()), Evidence.Source.TRUSTED_PLATFORM);
+            dispatches.finish(start, result, writer);
+            results.add(result);
+        }
+        if (arrived == null && starts.stream().allMatch(e -> e.eventType() == ACCEPT)) {
+            var retries = new ArrayList<Call<Lookup>>();
+            for (int i = 0; i < starts.size(); i++) {
+                var retry = writer.retryTool(starts.get(i), results.get(i));
+                retries.add(new Call<>(retry, lookup(retry)));
+            }
+            return publish(req, writer, retries);
+        }
+        return schedule(task, req, events.get(1), agents, results);
+    }
+
+    private Step schedule(Task task, Request req, Evidence auth, SchedulingAgents agents, List<Evidence> lookups) {
+        var inputs = req.scenario();
+        var failure = lookups.stream().filter(e -> e.eventType() == FAILURE).findFirst();
+        if (failure.isPresent()) return new Done(workflow.failed(task, failure.get()));
+        List<Evidence> used = inputs == Scenario.OMIT_LAST_ATTENDEE ? lookups.subList(0, lookups.size() - 1) : lookups;
+        var scope = auth.output();
+        int minutes = Integer.parseInt(scope.get("durationMinutes"));
+        var scheduled = agents.schedule(
+                auth,
+                used,
+                busy -> inputs == Scenario.LATE_SLOT
+                        ? Optional.of(java.time.LocalTime.parse(scope.get("windowEnd"))
+                                .minusMinutes(minutes)
+                                .toString())
+                        : Slots.earliest(scope.get("windowStart"), scope.get("windowEnd"), minutes, busy)
+                                .map(slot -> slot.start().toString()));
+
+        if (scheduled.eventType() == FAILURE) return new Done(workflow.failed(task, scheduled));
+        var request = agents.propose(scheduled);
+        return new Done(gateway.enter(task, request.id(), inputs.name()));
+    }
+}

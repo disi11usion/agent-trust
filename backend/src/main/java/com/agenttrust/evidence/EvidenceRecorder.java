@@ -154,7 +154,7 @@ public final class EvidenceRecorder {
                 || failure.eventType() != FAILURE
                 || !start.id().equals(failure.parentEventId())
                 || !("TIMEOUT".equals(failure.output().get("error"))
-                        || "SEARCH".equals(start.action())
+                        || Set.of("SEARCH", "LOOKUP").contains(start.action())
                                 && "RESULT_UNKNOWN".equals(failure.output().get("error")))
                 || !invoked.remove(start.id())) throw new IllegalArgumentException("Invalid retry");
         var args = new HashMap<>(start.input());

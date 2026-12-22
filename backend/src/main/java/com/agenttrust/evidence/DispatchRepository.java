@@ -138,8 +138,9 @@ public class DispatchRepository {
                         .param("status", status(result))
                         .update()
                 == 1);
-        if (result.eventType() == FAILURE && start.eventType() == ACCEPT && "SEARCH".equals(start.action()))
-            writer.failedDispatch(start);
+        if (result.eventType() == FAILURE
+                && start.eventType() == ACCEPT
+                && Set.of("SEARCH", "LOOKUP").contains(start.action())) writer.failedDispatch(start);
     }
 
     public void release(UUID task, UUID owner) {
