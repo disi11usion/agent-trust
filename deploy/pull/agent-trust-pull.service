@@ -4,6 +4,9 @@ After=agent-trust.service
 Requisite=agent-trust.service
 [Service]
 Type=oneshot
+# conmon may stay in the invoking unit after starting a detached container.
+# Only the manager should receive the oneshot stop signal.
+KillMode=process
 WorkingDirectory=%h/agent-trust
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 UMask=0077
