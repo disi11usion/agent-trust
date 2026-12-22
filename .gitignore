@@ -26,4 +26,4 @@ deploy/private/
 deploy/bundles/
 .codex/
 .cursor/
-.agents
+.agents/

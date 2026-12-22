@@ -38,6 +38,7 @@ for (const compact of [false, true]) {
       await expect(page.locator(".risk-signal")).toContainText(
         "无法证明该内容决定了最终选择",
       );
+      await expect(page.locator(".risk-signal blockquote")).toHaveCount(1);
       const source = page.getByRole("button", { name: /^来源 #/ });
       await source.focus();
       await source.press("Enter");

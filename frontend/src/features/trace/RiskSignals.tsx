@@ -77,9 +77,6 @@ export function RiskSignals({
             申请 {number(target)}
           </Button>
         </div>
-        {byId.get(source)?.output.text && (
-          <blockquote>{byId.get(source)?.output.text}</blockquote>
-        )}
         <p>
           {exposure
             ? "来源与决策由交付记录关联。高亮决策后的依赖路径。"
