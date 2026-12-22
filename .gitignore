@@ -27,3 +27,4 @@ deploy/bundles/
 .codex/
 .cursor/
 .agents/
+.claude/
