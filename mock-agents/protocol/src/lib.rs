@@ -90,4 +90,5 @@ mod tests {
 }
 pub mod external;
 pub mod intake;
+pub mod settlement;
 pub mod transport;

@@ -67,6 +67,7 @@ pub struct Ticket {
     // Missing is not equivalent to an explicit first attempt.
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub retry_of: Option<Uuid>,
+    pub mandate_id: Option<Uuid>,
 }
 
 fn hash(value: &str) -> bool {
@@ -97,7 +98,8 @@ impl Ticket {
             && at < self.expires_at
             && self.expires_at - self.issued_at <= if search { 2000 } else { 30000 }
             && self.request_digest == digest(&serde_json::to_vec(rows).expect("parameters"))
-            && (self.in_scope || self.action == "CREATE_ORDER")
+            // Scope is a separate execution gate. The merchant must obtain a signed denial even for out-of-scope calls.
+            && (self.in_scope || matches!(self.action.as_str(),"CREATE_ORDER"|"PAY"|"EXEC_ORDER"|"EXEC_PAY"))
             && match (role, self.action.as_str()) {
                 ("SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C", "SEARCH") => {
                     self.upstream.len() == 1 && rows.len() == 1 && self.search(&rows[0])
@@ -106,6 +108,7 @@ impl Ticket {
                 ("ComparisonAgent", "COMPARE") => {
                     (1..=3).contains(&rows.len()) && self.upstream.len() == rows.len()
                 }
+                ("Merchant", "EXEC_ORDER"|"EXEC_PAY") | ("PaymentAgent","PAY") => self.mandate_id.is_some_and(|id|!id.is_nil()) && self.upstream.len()==1 && rows.len()==1,
                 ("OrderAgent", "CREATE_ORDER") => self.upstream.len() == 1 && rows.len() == 1,
                 _ => false,
             }
