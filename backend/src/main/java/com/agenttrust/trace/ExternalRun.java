@@ -29,9 +29,7 @@ public record ExternalRun(
                 .findFirst()
                 .orElse(null);
         long expires = Long.parseLong(grant.input().get("mandateExpires"));
-        String state = current.stream().anyMatch(e -> e.eventType() == REVOKE)
-                ? "REVOKED"
-                : end != null ? "ENDED" : System.currentTimeMillis() >= expires ? "INTERRUPTED" : "RUNNING";
+        String state = state(current, end, expires);
         var gaps = new LinkedHashSet<String>();
         Map<UUID, TraceReport.CallState> states;
         if (report != null) {
@@ -70,5 +68,41 @@ public record ExternalRun(
                 report == null ? null : report.requestHash(),
                 assessment,
                 states);
+    }
+
+    private static String state(List<Evidence> current, Evidence end, long expires) {
+        if (current.stream().anyMatch(e -> e.eventType() == REVOKE)) return "REVOKED";
+        if (end != null) return "ENDED";
+        return System.currentTimeMillis() >= expires ? "INTERRUPTED" : "RUNNING";
+    }
+
+    // Show only a provisional lifecycle. No decision or action can be derived from a broken chain.
+    static ExternalRun untrusted(List<Evidence> events, Evidence grant) {
+        if (grant == null || grant.authorizationId() == null || grant.authorizationVersion() == null) return null;
+        long expires;
+        try {
+            expires = Long.parseLong(grant.input().get("mandateExpires"));
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+        if (expires <= 0) return null;
+        var current = events.stream()
+                .filter(e -> grant.authorizationId().equals(e.authorizationId()))
+                .toList();
+        var end = current.stream()
+                .filter(e -> e.eventType() == RUN_END)
+                .findFirst()
+                .orElse(null);
+        return new ExternalRun(
+                state(current, end, expires),
+                grant.authorizationVersion(),
+                expires,
+                null,
+                null,
+                List.of("UNTRUSTED_EVIDENCE"),
+                null,
+                null,
+                null,
+                Map.of());
     }
 }

@@ -32,6 +32,12 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
     }
 
     public boolean verify(EvidenceGraph graph) {
+        return issue(graph) == null;
+    }
+
+    /** Identify the failed check without returning envelopes, signatures or credentials. */
+    public String issue(EvidenceGraph graph) {
+        String problem = "INTAKE_ROOT";
         try {
             var root = graph.timeline.getFirst();
             valid("external".equals(root.output().get("flow"))
@@ -40,9 +46,11 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
             var grants = new HashMap<Integer, Evidence>();
             for (var e : graph.timeline) if (e.eventType() == AUTHORIZE) grants.put(e.authorizationVersion(), e);
             if (Permit.managed(root)) {
+                problem = "MANDATE_COUNT";
                 var permits = store.mandates(graph.taskId);
                 valid(permits.size() == grants.size());
                 for (var stored : permits) {
+                    problem = "MANDATE_PROOF:" + stored.eventId();
                     var authorization = grants.get(stored.authorizationVersion());
                     valid(stored.eventId().equals(authorization.id())
                             && stored.mandateId()
@@ -50,11 +58,17 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                                             .mandateId()));
                 }
             }
+            problem = "INTAKE_MESSAGES";
             var rows = store.rows(graph.taskId);
             var calls = new HashMap<UUID, Binding>();
             var covered = new HashSet<UUID>();
-            for (var row : rows) if (row.kind().equals("call-intent")) calls.put(row.attemptId(), binding(graph, row));
+            for (var row : rows)
+                if (row.kind().equals("call-intent")) {
+                    problem = "INTAKE_TICKET:" + row.eventId();
+                    calls.put(row.attemptId(), binding(graph, row));
+                }
             for (var row : rows) {
+                problem = "INTAKE_MESSAGE:" + row.eventId();
                 var event = graph.nodes.get(row.eventId());
                 var signed = protocol.read(row.kind(), row.rawBody());
                 valid(event.authorizationVersion() == row.authorizationVersion()
@@ -120,10 +134,12 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                                 && end.authorizationId().equals(event.authorizationId()));
                 }
             }
-            return graph.timeline.stream()
-                    .allMatch(e -> Set.of(ROOT, AUTHORIZE, REVOKE).contains(e.eventType()) || covered.contains(e.id()));
+            for (var e : graph.timeline)
+                if (!Set.of(ROOT, AUTHORIZE, REVOKE).contains(e.eventType()) && !covered.contains(e.id()))
+                    return "MISSING_MESSAGE:" + e.id();
+            return null;
         } catch (RuntimeException invalid) {
-            return false;
+            return problem;
         }
     }
 }

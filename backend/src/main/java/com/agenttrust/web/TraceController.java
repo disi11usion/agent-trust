@@ -53,18 +53,18 @@ class TraceController {
     }
 
     @GetMapping("/tasks/{id}/graph")
-    TraceService.History graph(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
-        return traces.history(id, owner(token));
+    TraceService.GraphView graph(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
+        return traces.graph(id, owner(token));
     }
 
     @GetMapping("/tasks/{id}/events")
     List<Evidence> events(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
-        return graph(token, id).events();
+        return traces.history(id, owner(token)).events();
     }
 
     @GetMapping("/tasks/{id}/decisions")
     List<Decision> decisions(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
-        return graph(token, id).decisions();
+        return traces.history(id, owner(token)).decisions();
     }
 
     @GetMapping("/events/{id}/trace-report")

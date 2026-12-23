@@ -25,6 +25,17 @@ final class CallEvidence {
             switch (event.eventType()) {
                 case ACCEPT, RETRY -> {
                     starts.add(event);
+                    if (event.input().containsKey("reusedFailure")) {
+                        var cause = UUID.fromString(event.input().get("reusedFailure"));
+                        findings.add(new TraceReport.Finding(
+                                "REUSED_REPLAN_FAILURE",
+                                event.parentEventId(),
+                                "UNUSED",
+                                cause.toString(),
+                                event.input().get("signer"),
+                                List.of(),
+                                List.of(event.parentEventId(), cause)));
+                    }
                     if (event.input().containsKey("anomaly"))
                         findings.add(new TraceReport.Finding(
                                 event.input().get("anomaly"),

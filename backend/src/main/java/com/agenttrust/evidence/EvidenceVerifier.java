@@ -131,11 +131,13 @@ public final class EvidenceVerifier {
             signatures = false;
             issues.add("AGENT_PROOF");
         }
-        if (!graph.timeline.isEmpty()
-                && graph.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL
-                && (intake == null || !intake.verify(graph))) {
-            signatures = false;
-            issues.add("INTAKE_PROOF");
+        if (!graph.timeline.isEmpty() && graph.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL) {
+            String error = intake == null ? "NO_INTAKE_VERIFIER" : intake.issue(graph);
+            if (error != null) {
+                signatures = false;
+                issues.add("INTAKE_PROOF");
+                issues.add(error);
+            }
         }
         milestone.accept("signature");
         String issue = anchors.issue(graph);

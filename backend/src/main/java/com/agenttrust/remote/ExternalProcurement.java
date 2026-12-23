@@ -33,7 +33,7 @@ public record ExternalProcurement(
     public boolean external(UUID task, String user) {
         var owned = tasks.owned(task, user);
         return ProcurementDomain.ID.equals(owned.domainId())
-                && Permit.managed(events.events(task, 1).getFirst());
+                && events.events(task, 1).getFirst().schemaVersion() == Evidence.EXTERNAL;
     }
 
     private List<Evidence> checked(Task task) {

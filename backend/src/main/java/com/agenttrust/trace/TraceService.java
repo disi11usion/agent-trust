@@ -73,6 +73,16 @@ public class TraceService {
         }
     }
 
+    public sealed interface GraphView permits History, DamagedGraph {}
+
+    public record DamagedGraph(
+            List<tools.jackson.databind.JsonNode> events,
+            List<Evidence.Edge> dependencies,
+            List<Decision> decisions,
+            Proposal proposal,
+            GraphIntegrity integrity)
+            implements GraphView {}
+
     public record History(
             List<Evidence> events,
             List<Evidence.Edge> dependencies,
@@ -80,7 +90,13 @@ public class TraceService {
             Proposal proposal,
 
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            ExternalRun run) {}
+            ExternalRun run,
+
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            GraphIntegrity integrity)
+            implements GraphView {}
+
+    public record GraphIntegrity(boolean trusted, List<String> unverifiedSegments) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Review review(UUID id, String user) {
@@ -142,6 +158,24 @@ public class TraceService {
         return loadHistory(tasks.owned(task, user));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public GraphView graph(UUID task, String user) {
+        var owned = tasks.owned(task, user);
+        try {
+            return loadHistory(owned);
+        } catch (ResponseStatusException malformed) {
+            if (malformed.getStatusCode().value() != 422) throw malformed;
+            var rows = store.storedGraphRows(task);
+            if (rows.stream().noneMatch(e -> e.path("schemaVersion").asInt(0) == Evidence.EXTERNAL)) throw malformed;
+            return new DamagedGraph(
+                    rows,
+                    store.edges(task, Long.MAX_VALUE),
+                    decisionStore.decisions(task),
+                    null,
+                    new GraphIntegrity(false, List.of("MALFORMED_EVIDENCE")));
+        }
+    }
+
     private History loadHistory(Task owned) {
         var task = owned.id();
         var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION
@@ -149,31 +183,12 @@ public class TraceService {
                 : null;
         var events = store.events(task, Long.MAX_VALUE);
         var edges = store.edges(task, Long.MAX_VALUE);
-        ExternalRun run = null;
-        if (!events.isEmpty() && "57".equals(events.getFirst().output().get("intakeVersion"))) {
-            var domain = domains.of(owned);
-            var graph = new EvidenceGraph(task, events.getLast().id(), events, edges);
-            var integrity = verifier.verify(graph, domain.id());
-            com.agenttrust.shared.Preconditions.require(integrity.trusted()
-                    && owned.userId().equals(events.getFirst().output().get("user"))
-                    && owned.originalRequest().equals(events.getFirst().output().get("request")));
-            var grant = events.reversed().stream()
-                    .filter(e -> e.eventType() == Evidence.Kind.AUTHORIZE)
-                    .findFirst()
-                    .orElse(null);
-            if (grant != null) {
-                var target = events.reversed().stream()
-                        .filter(e -> e.eventType() == Evidence.Kind.EXEC_REQ
-                                && grant.authorizationId().equals(e.authorizationId()))
-                        .findFirst()
-                        .orElse(null);
-                var report = target == null
-                        ? null
-                        : reconstructor.describe(domain, task, target.id(), graph, integrity, _ -> {});
-                run = ExternalRun.read(domain, graph, grant, report, report == null ? null : assess(owned, report));
-            }
-        }
-        return new History(events, edges, decisionStore.decisions(task), proposal, run);
+        var decisions = decisionStore.decisions(task);
+        if (events.stream().noneMatch(e -> e.schemaVersion() == Evidence.EXTERNAL))
+            return new History(events, edges, decisions, proposal, null, null);
+        var view = ExternalHistory.inspect(
+                owned, events, edges, domains.of(owned), verifier, reconstructor, report -> assess(owned, report));
+        return new History(events, edges, decisions, proposal, view.run(), view.integrity());
     }
 
     public record Snapshot(TraceReport report, EvidenceGraph full, String issue) {
