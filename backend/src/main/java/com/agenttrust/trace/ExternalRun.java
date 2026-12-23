@@ -139,13 +139,6 @@ public record ExternalRun(
     // Show only a provisional lifecycle. No decision or action can be derived from a broken chain.
     static ExternalRun untrusted(List<Evidence> events, Evidence grant) {
         if (grant == null || grant.authorizationId() == null || grant.authorizationVersion() == null) return null;
-        long expires;
-        try {
-            expires = Long.parseLong(grant.input().get("mandateExpires"));
-        } catch (NumberFormatException invalid) {
-            return null;
-        }
-        if (expires <= 0) return null;
         var current = events.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
                 .toList();
@@ -153,10 +146,17 @@ public record ExternalRun(
                 .filter(e -> e.eventType() == PAYMENT_CONFIRM)
                 .findFirst()
                 .orElse(grant);
+        long expires;
+        try {
+            expires = Long.parseLong(run.input().get("mandateExpires"));
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+        if (expires <= 0) return null;
         String mandate = run.input().get("mandateId");
         var end = current.stream()
                 .filter(e -> e.eventType() == RUN_END
-                        && (mandate == null || e.attemptId().toString().equals(mandate)))
+                        && (mandate == null || mandate.equals(Objects.toString(e.attemptId(), null))))
                 .findFirst()
                 .orElse(null);
         return new ExternalRun(

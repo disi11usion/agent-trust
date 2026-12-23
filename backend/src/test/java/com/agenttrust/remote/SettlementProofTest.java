@@ -129,6 +129,17 @@ class SettlementProofTest extends ExternalSupport {
         assertThat(events.events(d.task, Long.MAX_VALUE))
                 .filteredOn(e -> e.eventType().name().equals("RUN_END"))
                 .hasSize(2);
+        assertThat(jdbc.sql("""
+                UPDATE procurement_mandates SET envelope=envelope||decode('20','hex')
+                WHERE task_id=:task AND payment_request_id=:event
+                """).param("task", d.task).param("event", event).update())
+                .isOne();
+        var graph = api("/" + d.task + "/graph", null, 200);
+        assertThat(graph.at("/integrity/trusted").asBoolean(true)).isFalse();
+        assertThat(graph.at("/run/expiresAt").asLong())
+                .isEqualTo(data.get("expiresAt").asLong());
+        assertThat(graph.get("run").hasNonNull("paymentAssessment")).isFalse();
+        api(path, Map.of(), 409);
     }
 
     @Test
