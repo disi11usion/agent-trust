@@ -7,6 +7,15 @@ use protocol::{
 };
 use serde_json::json;
 
+// Flattening preserves the original four-field declaration for legacy mandates.
+#[derive(serde::Serialize)]
+struct Ending {
+    #[serde(flatten)]
+    end: RunEnd,
+    #[serde(rename = "mandateId", skip_serializing_if = "Option::is_none")]
+    mandate_id: Option<Uuid>,
+}
+
 pub struct Output {
     pub event: Uuid,
     pub content: Fields,
@@ -63,20 +72,27 @@ impl Run {
     }
 
     pub async fn run(&self) {
-        let result = self.purchase().await;
+        let result = if self.mandate.purpose == "PAYMENT" {
+            self.pay().await
+        } else {
+            self.purchase().await
+        };
         if result == Err("REVOKED") {
             return;
         }
-        let message = RunEnd {
-            task_id: self.mandate.task_id,
-            authorization_id: self.mandate.authorization_id,
-            status: if result.is_ok() {
-                "COMPLETED"
-            } else {
-                "FAILED"
-            }
-            .into(),
-            reason: result.err().unwrap_or("").into(),
+        let message = Ending {
+            end: RunEnd {
+                task_id: self.mandate.task_id,
+                authorization_id: self.mandate.authorization_id,
+                status: if result.is_ok() {
+                    "COMPLETED"
+                } else {
+                    "FAILED"
+                }
+                .into(),
+                reason: result.err().unwrap_or("").into(),
+            },
+            mandate_id: self.mandate.settlement().then_some(self.mandate.mandate_id),
         };
         if let Err(reason) = self
             .submit("/v1/evidence/runs/end", "run-end", &message)
@@ -84,6 +100,44 @@ impl Run {
         {
             eprintln!("Run end rejected: {reason}");
         }
+    }
+
+    pub async fn register(
+        &self,
+        role: &str,
+        action: &str,
+        upstream: &[Uuid],
+        parameters: &[Fields],
+        retry_of: Option<Uuid>,
+    ) -> Outcome<(Ticket, Bytes)> {
+        let service = &self.service;
+        let mandate = &self.mandate;
+        if now() >= mandate.expires_at {
+            return Err("EXPIRED");
+        }
+        let attempt = fresh_id().map_err(|_| "ATTEMPT_ID")?;
+        let intent = json!({"taskId":mandate.task_id,"attemptId":attempt,"callee":role,"action":action,
+                "upstream":upstream,"parameters":parameters,"retryOf":retry_of,"mandate":self.original});
+        let raw = self
+            .submit("/v1/evidence/calls", "call-intent", &intent)
+            .await?;
+        let ticket: Ticket =
+            open(&raw, "call-ticket", &service.platform).ok_or("INVALID_TICKET")?;
+        if !ticket.valid(role, parameters, now())
+            || ticket.mandate_id != mandate.settlement().then_some(mandate.mandate_id)
+            || ticket.action != action
+            || ticket.task_id != mandate.task_id
+            || ticket.attempt_id != attempt
+            || ticket.authorization_id != mandate.authorization_id
+            || ticket.authorization_version != mandate.authorization_version
+            || ticket.scenario != mandate.scenario
+            || ticket.expires_at > mandate.expires_at
+            || ticket.upstream != upstream
+            || ticket.retry_of != retry_of
+        {
+            return Err("INVALID_TICKET");
+        }
+        Ok((ticket, raw))
     }
 
     pub async fn invoke(
@@ -94,34 +148,12 @@ impl Run {
         parameters: Vec<Fields>,
     ) -> Outcome<Output> {
         let service = &self.service;
-        let mandate = &self.mandate;
         let peer = service.peers.get(role).ok_or("UNKNOWN_AGENT")?;
         let mut retry_of = None;
         loop {
-            if now() >= mandate.expires_at {
-                return Err("EXPIRED");
-            }
-            let attempt = fresh_id().map_err(|_| "ATTEMPT_ID")?;
-            let intent = json!({"taskId":mandate.task_id,"attemptId":attempt,"callee":role,"action":action,
-                "upstream":upstream,"parameters":parameters,"retryOf":retry_of,"mandate":self.original});
-            let raw = self
-                .submit("/v1/evidence/calls", "call-intent", &intent)
+            let (ticket, raw) = self
+                .register(role, action, &upstream, &parameters, retry_of)
                 .await?;
-            let ticket: Ticket =
-                open(&raw, "call-ticket", &service.platform).ok_or("INVALID_TICKET")?;
-            if !ticket.valid(role, &parameters, now())
-                || ticket.action != action
-                || ticket.task_id != mandate.task_id
-                || ticket.attempt_id != attempt
-                || ticket.authorization_id != mandate.authorization_id
-                || ticket.authorization_version != mandate.authorization_version
-                || ticket.scenario != mandate.scenario
-                || ticket.expires_at > mandate.expires_at
-                || ticket.upstream != upstream
-                || ticket.retry_of != retry_of
-            {
-                return Err("INVALID_TICKET");
-            }
             let call = Call {
                 ticket: encode(&raw),
                 parameters: parameters.clone(),

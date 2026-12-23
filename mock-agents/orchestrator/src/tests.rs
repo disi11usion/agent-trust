@@ -181,3 +181,5 @@ fn failed_sync_leaves_no_spent_marker() {
     assert!(claim(&dir, id).unwrap());
     fs::remove_dir_all(&dir).unwrap();
 }
+
+mod payment;

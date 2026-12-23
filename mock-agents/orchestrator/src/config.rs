@@ -41,7 +41,12 @@ impl Service {
             ("PlannerAgent", 6),
             ("OrderAgent", 7),
             ("Orchestrator", 0),
+            ("Merchant", 4),
+            ("PaymentAgent", 12),
         ] {
+            if matches!(role, "Merchant" | "PaymentAgent") && !pins.join(role).try_exists()? {
+                continue; // Legacy installations can still accept v57 mandates.
+            }
             let mut keys = Vec::new();
             for entry in fs::read_dir(pins.join(role))? {
                 let file = entry?;
@@ -66,13 +71,16 @@ impl Service {
                 }
                 continue;
             }
-            peers.insert(
-                role,
-                Peer {
-                    port: base.checked_add(offset).ok_or("invalid base port")?,
-                    keys,
-                },
-            );
+            let override_port = match role {
+                "Merchant" => env::var_os("MERCHANT_PORT"),
+                "PaymentAgent" => env::var_os("PAYMENT_AGENT_PORT"),
+                _ => None,
+            };
+            let port = match override_port {
+                Some(value) => value.to_str().ok_or("invalid port")?.parse()?,
+                None => base.checked_add(offset).ok_or("invalid base port")?,
+            };
+            peers.insert(role, Peer { port, keys });
         }
         let dir = PathBuf::from(env::var("RUN_DIR")?);
         fs::create_dir_all(&dir)?;

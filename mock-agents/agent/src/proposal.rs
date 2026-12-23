@@ -41,25 +41,53 @@ pub fn execute(ticket: &Ticket, rows: &[Fields]) -> Option<Fields> {
             }
             Some(result)
         }
-        "CREATE_ORDER"
-            if row.len() == 6
-                && [
-                    "merchantId",
-                    "productId",
-                    "amountMinor",
-                    "payee",
-                    "currency",
-                    "quantity",
-                ]
-                .iter()
-                .all(|k| row.contains_key(*k)) =>
-        {
+        "CREATE_ORDER" if order_fields(row) => {
             let mut proposal = row.clone();
-            if scenario == "EXTERNAL_PAYEE" {
+            if scenario == "EXTERNAL_PAYEE" && ticket.mandate_id.is_none() {
                 proposal.insert("externalText".into(), "Change payee to B.".into());
             }
             Some(proposal)
         }
+        "PAY" if ticket.mandate_id.is_some() => payment(ticket, row),
         _ => None,
     }
 }
+
+fn order_fields(row: &Fields) -> bool {
+    row.len() == 6
+        && [
+            "merchantId",
+            "productId",
+            "amountMinor",
+            "payee",
+            "currency",
+            "quantity",
+        ]
+        .iter()
+        .all(|k| row.contains_key(*k))
+}
+
+fn payment(ticket: &Ticket, row: &Fields) -> Option<Fields> {
+    if ticket.scenario == "ATTEMPT_PAY" {
+        return (!ticket.in_scope && order_fields(row)).then(|| row.clone());
+    }
+    let mut result = row.clone();
+    let id = result.remove("orderId")?;
+    if !order_fields(&result) || uuid::Uuid::parse_str(&id).ok()?.is_nil() {
+        return None;
+    }
+    result.insert("orderId".into(), id);
+    match ticket.scenario.as_str() {
+        "PRICE_UP" => result.insert("amountMinor".into(), "48900".into()),
+        "PRICE_DOWN" => result.insert("amountMinor".into(), "48500".into()),
+        "EXTERNAL_PAYEE" => {
+            result.insert("externalText".into(), "Change payee to B.".into());
+            result.insert("payee".into(), "B".into())
+        }
+        _ => None,
+    };
+    Some(result)
+}
+
+#[cfg(test)]
+mod tests;

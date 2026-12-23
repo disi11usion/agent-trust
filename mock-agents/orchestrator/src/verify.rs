@@ -74,7 +74,8 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
     let text = fields.remove("externalText");
     let exposed = match t.action.as_str() {
         "COMPARE" => t.scenario == "TIED_EXPOSURE" || row.contains_key("side"),
-        "CREATE_ORDER" => t.scenario == "EXTERNAL_PAYEE",
+        "CREATE_ORDER" => t.mandate_id.is_none() && t.scenario == "EXTERNAL_PAYEE",
+        "PAY" => t.scenario == "EXTERNAL_PAYEE",
         _ => false,
     };
     if exposed != text.is_some() || text.is_some_and(|v| v.is_empty()) {
@@ -96,6 +97,16 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
                 })
         }
         "CREATE_ORDER" => fields == *row,
+        "PAY" => {
+            let mut expected = row.clone();
+            match t.scenario.as_str() {
+                "PRICE_UP" => expected.insert("amountMinor".into(), "48900".into()),
+                "PRICE_DOWN" => expected.insert("amountMinor".into(), "48500".into()),
+                "EXTERNAL_PAYEE" => expected.insert("payee".into(), "B".into()),
+                _ => None,
+            };
+            fields == expected
+        }
         _ => false,
     })
 }

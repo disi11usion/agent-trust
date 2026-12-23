@@ -2,6 +2,7 @@ mod admission;
 mod config;
 mod exchange;
 mod purchase;
+mod settlement;
 #[cfg(test)]
 mod tests;
 mod verify;
@@ -15,7 +16,7 @@ use axum::{
 };
 use config::Service;
 use protocol::{
-    external::{encode, open},
+    external::{Fields, encode, open},
     transport::Admission,
 };
 use serde::Deserialize;
@@ -43,10 +44,32 @@ struct Mandate {
     expires_at: i64,
     required: String,
     intent_type: String,
+    #[serde(default, deserialize_with = "present")]
+    intake_version: Option<u16>,
+    #[serde(default, deserialize_with = "present")]
+    parameters: Option<Fields>,
+}
+
+// Legacy mandates omit both fields. Explicit null cannot select the older protocol.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 impl Mandate {
+    fn settlement(&self) -> bool {
+        self.intake_version == Some(58)
+    }
+
     fn valid(&self, at: i64) -> bool {
+        let payment = self.purpose == "PAYMENT";
+        match (self.intake_version, &self.parameters) {
+            (None, None) if !payment => {}
+            (Some(58), Some(fields)) if !payment && fields.is_empty() => {}
+            (Some(58), Some(fields)) if payment && settlement::valid_payment(fields) => {}
+            _ => return false,
+        }
         [self.mandate_id, self.task_id, self.authorization_id]
             .iter()
             .all(|v| !v.is_nil())
@@ -76,7 +99,9 @@ impl Mandate {
             )
             && match (self.purpose.as_str(), self.authorization_version) {
                 ("START", 1) => self.target.is_empty(),
-                ("APPROVE", 2) => Uuid::parse_str(&self.target).is_ok_and(|id| !id.is_nil()),
+                ("APPROVE", 2) | ("PAYMENT", 1 | 2) => {
+                    Uuid::parse_str(&self.target).is_ok_and(|id| !id.is_nil())
+                }
                 _ => false,
             }
     }
@@ -113,6 +138,13 @@ async fn start(
         open(&body, "mandate", &service.platform).ok_or(StatusCode::UNAUTHORIZED)?;
     if !mandate.valid(now()) {
         return Err(StatusCode::FORBIDDEN);
+    }
+    if mandate.settlement()
+        && ["Merchant", "PaymentAgent"]
+            .iter()
+            .any(|role| !service.peers.contains_key(role))
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     Run {
         service,
