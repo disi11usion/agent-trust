@@ -61,19 +61,20 @@ public record UserEvidence(EvidenceRepository store, PlatformKeys keys, Procurem
     }
 
     public Evidence revoke(Task task, List<Evidence> history, String reason) {
-        var last = history.getLast();
-        return writer(task, history)
-                .append(
-                        REVOKE,
-                        "Gateway",
-                        last,
-                        last.authorizationId(),
-                        last.authorizationVersion(),
-                        null,
-                        UUID.randomUUID(),
-                        "REVOKE",
-                        Map.of("user", task.userId(), "reason", reason),
-                        TRUSTED_PLATFORM,
-                        List.of());
+        // Revocation concerns the active grant. A peer-controlled tail may already be at maximum depth.
+        var chain = writer(task, history);
+        var grant = chain.authorization();
+        return chain.append(
+                REVOKE,
+                "Gateway",
+                grant,
+                grant.authorizationId(),
+                grant.authorizationVersion(),
+                null,
+                UUID.randomUUID(),
+                "REVOKE",
+                Map.of("user", task.userId(), "reason", reason),
+                TRUSTED_PLATFORM,
+                List.of());
     }
 }

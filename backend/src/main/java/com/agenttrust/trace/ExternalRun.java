@@ -2,6 +2,7 @@ package com.agenttrust.trace;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
 
+import com.agenttrust.domain.ActionDomain;
 import com.agenttrust.evidence.*;
 import com.agenttrust.gateway.Assessment;
 import java.util.*;
@@ -18,7 +19,8 @@ public record ExternalRun(
         String requestHash,
         Assessment assessment,
         Map<UUID, TraceReport.CallState> callStates) {
-    static ExternalRun read(EvidenceGraph graph, Evidence grant, TraceReport report, Assessment assessment) {
+    static ExternalRun read(
+            ActionDomain domain, EvidenceGraph graph, Evidence grant, TraceReport report, Assessment assessment) {
         var current = graph.timeline.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
                 .toList();
@@ -39,15 +41,21 @@ public record ExternalRun(
         } else {
             var findings = new ArrayList<TraceReport.Finding>();
             var missing = new ArrayList<String>();
+            // A query can finish at the comparison. Only its consumed inputs can cover a silent attempt.
+            var comparison = current.reversed().stream()
+                    .filter(e -> e.eventType() == RETURN && "COMPARE".equals(e.action()))
+                    .findFirst();
+            comparison.ifPresent(target -> {
+                graph.trace(target.id());
+                domain.checkEvidence(graph, grant, missing, findings);
+            });
             states = CallEvidence.check(graph, missing, findings, null, grant);
             gaps.addAll(missing);
             findings.forEach(f -> gaps.add(f.code()));
             if (!state.equals("RUNNING")) {
                 if (!"SEARCH_PRODUCT".equals(grant.output().get("intentType"))
                         || "ATTEMPT_ORDER".equals(grant.input().get("scenario"))) gaps.add("EXEC_REQ");
-                if (current.stream()
-                        .noneMatch(e -> e.eventType() == RETURN && e.action().equals("COMPARE")))
-                    gaps.add("COMPARISON");
+                if (comparison.isEmpty()) gaps.add("COMPARISON");
             }
         }
         if (state.equals("INTERRUPTED")) gaps.add("RUN_END");

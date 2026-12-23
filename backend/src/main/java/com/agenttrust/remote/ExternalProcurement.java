@@ -78,9 +78,17 @@ public record ExternalProcurement(
             String scenario = initial.input().get("scenario");
             if (tail.authorizationVersion() == version)
                 return replay(list, version, scenario, request.toString(), hash);
-            require(tail.eventType() == RUN_END
-                    && "COMPLETED".equals(tail.output().get("status"))
-                    && auth.live(id, 1));
+            // A registered result and its matching ACK may both arrive after RUN_END.
+            var ends = list.stream()
+                    .filter(e -> e.eventType() == RUN_END
+                            && initial.authorizationId().equals(e.authorizationId()))
+                    .toList();
+            require(ends.size() == 1
+                    && "COMPLETED".equals(ends.getFirst().output().get("status"))
+                    && tail.authorizationVersion() == 1
+                    && tail.eventType() != REVOKE
+                    && auth.live(id, 1)
+                    && ExternalBounds.canReplace(list.size()));
             var target = tasks.target(request, user, true);
             require(target.taskId().equals(id));
             var review = traces.review(task, traces.snapshot(task, request, target.eventNo()));
@@ -108,7 +116,8 @@ public record ExternalProcurement(
             require(list.size() > 1 && list.getLast().authorizationVersion() == version);
             if (list.getLast().eventType() == REVOKE) return;
             require(auth.revoke(id, version));
-            users.revoke(task, list, "USER_REVOKED");
+            var revocation = users.revoke(task, list, "USER_REVOKED");
+            ExternalBounds.user(events, revocation);
         });
     }
 
@@ -159,6 +168,7 @@ public record ExternalProcurement(
                         "target",
                         m.target()));
         store.issue(event, m, bytes);
+        ExternalBounds.user(events, event);
         return response(m, bytes);
     }
 

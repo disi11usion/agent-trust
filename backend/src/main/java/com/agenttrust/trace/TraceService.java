@@ -170,7 +170,7 @@ public class TraceService {
                 var report = target == null
                         ? null
                         : reconstructor.describe(domain, task, target.id(), graph, integrity, _ -> {});
-                run = ExternalRun.read(graph, grant, report, report == null ? null : assess(owned, report));
+                run = ExternalRun.read(domain, graph, grant, report, report == null ? null : assess(owned, report));
             }
         }
         return new History(events, edges, decisionStore.decisions(task), proposal, run);

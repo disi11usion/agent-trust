@@ -119,12 +119,6 @@ record IntakeService(
                 check(Arrays.equals(row.rawBody(), signed.raw()), 409, "CONFLICT");
                 return row.response();
             }
-        int cost = message instanceof Result r
-                        && r.content() != null
-                        && r.content().containsKey("externalText")
-                ? 3
-                : message instanceof Intent || message instanceof Result ? 2 : 1;
-        check(list.size() + cost <= 256, 429, "EVENT_LIMIT");
         var writer = new IntakeWriter(
                 events, platform, domain.evidenceProfile(), graph, attempt, signed.actor(), signed.digest());
         Evidence event;
@@ -172,6 +166,7 @@ record IntakeService(
                         List.of());
             }
         }
+        ExternalBounds.message(events, event, list.getFirst());
         store.save(signed, version, event.id(), answer);
         return answer;
     }

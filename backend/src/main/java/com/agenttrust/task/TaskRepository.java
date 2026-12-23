@@ -1,5 +1,6 @@
 package com.agenttrust.task;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -37,13 +38,24 @@ public class TaskRepository {
                 .single();
     }
 
-    public record TaskSummary(UUID id, String originalRequest, TaskStatus status, String domainId, boolean paid) {}
+    public record TaskSummary(
+            UUID id,
+            String originalRequest,
+            TaskStatus status,
+            String domainId,
+            boolean paid,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean external) {}
 
+    // Display hint only. The unique (task_id, event_no) index identifies the single ROOT candidate.
     public List<TaskSummary> history(String user) {
         return jdbc.sql("""
                 SELECT t.id,t.original_request,t.status,t.domain_id,EXISTS (
                     SELECT 1 FROM mock_payments p WHERE p.task_id=t.id
-                ) AS paid
+                ) AS paid, (
+                    SELECT true FROM execution_events r
+                    WHERE r.task_id=t.id AND r.event_no=1 AND r.event_type='ROOT'
+                      AND r.schema_version=3 AND r.output_summary->>'flow'='external'
+                ) AS external
                 FROM tasks t WHERE t.user_id=:user ORDER BY t.created_at DESC LIMIT 100
                 """).param("user", user).query(TaskSummary.class).list();
     }

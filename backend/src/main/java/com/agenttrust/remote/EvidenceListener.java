@@ -7,13 +7,26 @@ import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.*;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.stereotype.Component;
 
 /** Separate socket and route table, never mounted on the MVC or Unix connector. */
 @Component
-@ConditionalOnProperty(name = "agenttrust.flow", havingValue = "external")
+@Conditional(EvidenceListener.Enabled.class)
 final class EvidenceListener {
+    // Switching the default for new tasks need not disconnect already issued external mandates.
+    static final class Enabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            var env = context.getEnvironment();
+            return env.getProperty(
+                    "agenttrust.evidence.enabled",
+                    Boolean.class,
+                    "external".equals(env.getProperty("agenttrust.flow")));
+        }
+    }
+
     private static final Map<String, String> ROUTES = Map.of(
             "/v1/evidence/calls",
             "call-intent",
