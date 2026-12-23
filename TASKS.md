@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## DIST-55 · 远程并发、商户日志与角色缓存
+
+2026-12-23，从 main 的 e5eba78 新建 fix/remote-dispatch-retention。本机真实进程首轮复现 22/32 成功。商户在 32 个处理名额前增加有界等待，平台区分 429、408 和无效结果。最终连续三轮 32/32 成功，PostgreSQL 逐任务核实 96 笔独立订单。新增脚本已加入 CI 配置。
+
+商户仅在备份告警后处理末尾未写完的 JSON，写入失败探针返回 503。按回执时间保留至少 24 小时，轮转保留重复次数和签名。角色按派工到期时间再保留 10 分钟，读写时清理。已更正 ROADMAP 第 7 条。未推送、合并或部署。
+
+[ADR 0038](docs/adr/0038-remote-capacity.md) · [复现与回归](docs/testing/TEST_STRATEGY.md#dist-55) · [实验](docs/learning/30-merchant-reconciliation.md)
+
 ## DIST-54 · 宿主机 Caddy
 
 [ADR 0037](docs/adr/0037-host-caddy.md) 统一生产入口与签发续期。13 个业务 Pod、15 个内部网络，移除线上 edge Pod。自动更新改为重建 12 个应用 Pod，工作台原子切换并用本机 HTTPS 验证。macOS 本地演练保留隔离入口。上线路径见[手册](docs/deployment/DEMO.md)。

@@ -71,6 +71,14 @@ def faults(relay):
     assert result["paymentRequestId"] and relay.lookups == 1
     assert all(e["eventType"] != "RETRY" for e in events(path))
     print("Dropped response recovered by GET without retry")
+    for status in (429, 408):
+        relay.mode = status
+        before = relay.lookups
+        path, result = run()
+        assert result["paymentRequestId"] and relay.lookups == before + 1
+        assert all(e["eventType"] != "RETRY" for e in events(path))
+        assert all(r["merchantCount"] == 1 and r["status"] == "MATCH" for r in reconcile(path))
+        print(status, "recovered signed cached result by GET without redispatch")
 
 
 def scenarios():
@@ -124,6 +132,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
                 rss = subprocess.check_output(["ps", "-o", "rss=", "-p", str(proc.pid)], text=True)
                 print("SearchAgent-" + name if name in ("A", "B", "C") else name, "RSS KiB", int(rss))
             print("Merchant RSS KiB", int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(merchant.process.pid)], text=True)))
+            before_crash = relay.lookups
             relay.mode = "pause"
             pending = create()
             with ThreadPoolExecutor(1) as pool:
@@ -141,7 +150,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
                     break
                 time.sleep(.25)
             resumed = request(pending + "/recover", confirm)
-            assert resumed["paymentRequestId"] and relay.lookups == 2
+            assert resumed["paymentRequestId"] and relay.lookups == before_crash + 1
             assert not any(e["eventType"] == "RETRY" for e in events(pending))
             assert sql("SELECT count(*) FROM orders WHERE task_id=:'task';", pending) == "1"
             print("Killed platform recovered three original signed attempts without redispatch")

@@ -1,4 +1,6 @@
+mod cache;
 mod catalog;
+use cache::Results;
 mod roles;
 mod schedule;
 use axum::{
@@ -16,15 +18,12 @@ use ed25519_dalek::{
 };
 use protocol::{Envelope, RESULT, TICKET, Ticket, digest};
 use std::{
-    collections::HashMap,
     env, fs,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::Semaphore;
 use uuid::Uuid;
-
-type Results = HashMap<Uuid, (String, Bytes)>;
 
 struct Service {
     role: String,
@@ -34,7 +33,14 @@ struct Service {
     results: Mutex<Results>,
 }
 
+#[cfg(test)]
+mod tests;
+
 fn now() -> u64 {
+    #[cfg(test)]
+    if let Some(at) = tests::CLOCK.get() {
+        return at;
+    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system time")
@@ -44,15 +50,6 @@ fn now() -> u64 {
 type Reply = Result<([(header::HeaderName, &'static str); 1], Bytes), StatusCode>;
 fn reply(bytes: Bytes) -> Reply {
     Ok(([(header::CONTENT_TYPE, "application/json")], bytes))
-}
-
-fn cached(cache: &Results, attempt: Uuid, hash: &str) -> Result<Option<Bytes>, StatusCode> {
-    match cache.get(&attempt) {
-        Some((old, bytes)) if old == hash => Ok(Some(bytes.clone())),
-        Some(_) => Err(StatusCode::CONFLICT),
-        None if cache.len() >= 16384 => Err(StatusCode::SERVICE_UNAVAILABLE),
-        None => Ok(None),
-    }
 }
 
 impl Service {
@@ -68,7 +65,7 @@ impl Service {
             .results
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        if let Some(bytes) = cached(&cache, attempt, hash)? {
+        if let Some(bytes) = cache.cached(attempt, hash)? {
             return reply(bytes);
         }
         let mut result = build().ok_or(StatusCode::FORBIDDEN)?;
@@ -83,7 +80,7 @@ impl Service {
             &self.signer,
         );
         let bytes = Bytes::from(serde_json::to_vec(&signed).expect("envelope"));
-        cache.insert(attempt, (hash.to_owned(), bytes.clone()));
+        cache.insert(attempt, hash, bytes.clone(), expires);
         reply(bytes)
     }
 }
@@ -102,11 +99,11 @@ async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
     }
     let hash = digest(&payload);
     {
-        let cache = service
+        let mut cache = service
             .results
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        if let Some(bytes) = cached(&cache, ticket.attempt_id, &hash)? {
+        if let Some(bytes) = cache.cached(ticket.attempt_id, &hash)? {
             return reply(bytes);
         }
     }
@@ -124,11 +121,11 @@ async fn dispatch(State(service): State<Arc<Service>>, body: Bytes) -> Reply {
 }
 
 async fn lookup(State(service): State<Arc<Service>>, Path(attempt): Path<Uuid>) -> Reply {
-    let cache = service
+    let mut cache = service
         .results
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    reply(cache.get(&attempt).ok_or(StatusCode::NOT_FOUND)?.1.clone())
+    reply(cache.lookup(attempt).ok_or(StatusCode::NOT_FOUND)?)
 }
 
 #[tokio::main(flavor = "current_thread")]
