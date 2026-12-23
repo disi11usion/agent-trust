@@ -125,7 +125,7 @@ export function Setup({
                 <ArrowRight size={18} />
               </Button>
             </form>
-            {task && <TaskAudit taskId={task.id} pending />}
+            {task && <TaskAudit taskId={task.id} pending external={external} />}
             <p className="privacy">
               <LockKeyhole size={14} />
               {import.meta.env.MODE === "demo"

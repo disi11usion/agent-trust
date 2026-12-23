@@ -90,12 +90,44 @@ test("approval after reload binds v1 and starts v2 on a narrow graphite screen",
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  const audit = page.locator(".tool-audit");
+  await audit.locator("summary").click();
+  await expect(audit).toContainText("商户侧结果以签名回执和对账为准");
+  await expect(audit.locator("div")).toHaveCount(3);
+  // Drop only the first graph read after approval. All writes hit the real services once.
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST")
+      writes.push(new URL(request.url()).pathname);
+  });
+  await page.route("**/graph", (route) => route.abort("failed"), { times: 1 });
   await dispatch(page, true);
   await expect(status(page)).toContainText("v2");
   await expect(status(page)).toContainText("已结束");
   await expect(status(page)).toContainText("ALLOW");
   await expect(page.getByRole("button", { name: /付款|补充确认/ })).toHaveCount(
     0,
+  );
+  expect(writes).toEqual([expect.stringMatching(/\/approve$/), "/run/v1/runs"]);
+  await expect(audit.locator("div")).toHaveCount(6);
+  await page.locator(".event-picker .select__trigger").click();
+  await page.getByRole("option", { name: /v1 下单申请/ }).click();
+  const review = page.waitForResponse((res) =>
+    res.url().endsWith("/trace-report"),
+  );
+  await page.getByRole("button", { name: "重建调用链" }).click();
+  const { report } = await (await review).json();
+  const last = report.executionTimeline.at(-1);
+  expect(report.current.authorizationVersion).toBe(1);
+  expect(last.authorizationVersion).toBe(2);
+  await expect(page.locator("#evidence")).toContainText(
+    "复验目标 #" + report.current.eventNo,
+  );
+  await expect(page.locator("#evidence")).toContainText(
+    "完整任务快照 · 截至 #" + last.eventNo,
+  );
+  await expect(page.locator(".decision")).toContainText(
+    "完整任务摘要 " + last.historyHash,
   );
 });
 

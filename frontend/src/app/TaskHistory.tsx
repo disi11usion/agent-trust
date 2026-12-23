@@ -6,7 +6,7 @@ const status: Record<string, string> = {
   COMPLETED: "已比价",
   WAITING_APPROVAL: "待人工确认",
   CANCELLED: "已取消",
-  AUTHORIZED: "已授权",
+  AUTHORIZED: "执行中",
   RUNNING: "待执行",
   DENIED: "已拦截",
   FAILED: "调用失败",

@@ -19,6 +19,7 @@ import {
   type Graph,
 } from "../lib/model";
 import { api } from "../lib/api";
+import { graphQuery } from "../lib/graphQuery";
 import { defaultDraft, requestText } from "../features/setup/draft";
 
 // A public example can only preselect a scenario. Authorization still requires a click.
@@ -50,13 +51,7 @@ export function useWorkbench() {
     queryFn: () => api<Task[]>("/tasks"),
   });
   const task = tasks.data?.find((t) => t.id === active) ?? tasks.data?.[0];
-  const graph = useQuery({
-    queryKey: ["graph", task?.id],
-    enabled: !!task,
-    queryFn: () => api<Graph>("/tasks/" + task!.id + "/graph"),
-    refetchInterval: ({ state }) =>
-      state.data?.run?.state === "RUNNING" ? 1200 : false,
-  });
+  const graph = useQuery(graphQuery(task?.id));
   const run = graph.data?.run;
   const external = !!run || graph.data?.events[0]?.output.flow === "external";
   const selection = useTraceSelection(task, graph.data);
