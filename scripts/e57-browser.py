@@ -1,0 +1,30 @@
+"""Run the external UI suite with real local services, a disposable schema and isolated child PIDs."""
+import os
+import signal
+import subprocess
+import time
+from urllib.error import URLError
+
+from external_fixture import backend, exchange, fixture, stop
+
+with fixture() as stack:
+    ui = stack.base+12
+    env = dict(os.environ, E57_API_PORT=str(stack.api), E57_RUN_PORT=str(stack.runner), E57_UI_PORT=str(ui),
+               E57_ORCHESTRATOR_PID=str(stack.peers["Orchestrator"].pid),
+               E57_PLANNER_PID=str(stack.peers["PlannerAgent"].pid))
+    app = backend.parent/"frontend"
+    server = subprocess.Popen([str(app/"node_modules/.bin/vite"),"--port",str(ui),"--strictPort"], cwd=app, env=env)
+    try:
+        for _ in range(150):
+            try:
+                exchange(ui, "/")
+                break
+            except URLError:
+                time.sleep(.1)
+        else:
+            raise TimeoutError("Vite")
+        subprocess.run(["bun","run","test:external"], cwd=app, env=env, check=True, timeout=240)
+        stack.no_effects()
+    finally:
+        stack.peers["PlannerAgent"].send_signal(signal.SIGCONT)
+        stop(server)
