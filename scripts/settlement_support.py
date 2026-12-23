@@ -169,3 +169,24 @@ def proposal_evidence(user, graph, scenario):
     if graph["run"]["version"] == 2:
         assert sum(e["eventType"] == "RUN_END" for e in events) == 2
         assert sum(e["action"] == "SEARCH" and e["eventType"] == "ACCEPT" for e in events) == 6
+
+
+def await_payment_receipt(user, graph, target):
+    """An ended run cannot change its declaration. Wait only for the same payment's signed result."""
+    deadline = time.monotonic() + 15
+    mandate = graph["run"]["mandateId"]
+    while True:
+        run = graph["run"]
+        assert graph["integrity"]["trusted"] and run["mandateId"] == mandate
+        assert run["purpose"] == "PAYMENT" and run["paymentRequestId"] == target
+        assert (run["state"], run["outcome"], run["reason"]) == ("ENDED", "FAILED", "RECEIPT_PENDING")
+        payment, = [e for e in run["executions"] if e["requestId"] == target]
+        assert not payment["afterRevocation"]
+        if payment["state"] == "EXECUTED":
+            assert not run["gaps"]
+            return graph
+        assert payment["state"] == "AWAITING_RECEIPT"
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Payment receipt never reconciled")
+        time.sleep(.25)
+        graph = user.api("/graph")

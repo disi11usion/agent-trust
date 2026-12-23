@@ -4,7 +4,7 @@ import argparse
 from external_fixture import fixture
 from settlement_concurrency import capacity, duplicates
 from settlement_crashes import merchant_crashes, platform_crashes
-from settlement_late import expiry, revoke_first, revoke_second
+from settlement_late import expiry, pending_run, revoke_first, revoke_second
 from settlement_orders import altered_orders
 from settlement_rejections import altered_parameters, conclusions, receipts
 from settlement_support import merchant_api
@@ -39,6 +39,7 @@ def main():
             if "capacity" in selected:
                 capacity(s)
             if "late" in selected:
+                pending_run(s)
                 revoke_first(s)
                 revoke_second(s)
                 expiry(s)

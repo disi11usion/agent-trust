@@ -2,6 +2,16 @@
 
 ## EVID-60
 
+### PR 21 并发与补报
+
+[4cd332a 的 CI](https://github.com/disi11usion/agent-trust/actions/runs/51285345363) 原样重跑后仍有三个失败任务。两轮查价第一组分别只有 34/96、10/96 成功，平台在接收结果或 ACK 时发现凭证过期。18 组场景对照通过后，并发付款遇到 RECEIPT_PENDING。平台停机测试在收据丢失后把后台重发转给已停止的进程，引发连接拒绝。
+
+本机使用 agent_trust_test 和隔离进程复现后两项。显式停机窗口只接收同一份回执的原字节重试，恢复后核对相同收据。仅当 PAYMENT 以 FAILED / RECEIPT_PENDING 结束时，最多等待 15 秒观察同一凭证和申请的补报。签名、无缺口、未撤销、唯一执行、商户台账及清单对账均须通过。其他失败立即报错，不重发付款，不修改运行声明。
+
+本地 `./mvnw spotless:apply verify` 通过 116 项，三轮查价均 96/96，分别耗时 233、214、202 毫秒。使用 `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2` 单独运行 IntakeBurstTest、VerifiedEnvelopesTest、IntakeStructureTest，8 项通过，三轮分别为 986、792、766 毫秒。这个参数只限制 JVM 可见处理器数，未复刻 GitHub 机器。另用 `-Dagenttrust.verification=FULL` 跑 IntakeStructureTest、SettlementProofTest、GraphIntegrityTest、IntakeRejectionTest、IntakeTest、FrozenEvidenceTest，29 项通过。验签缓存范围见[信任模型](../architecture/TRUST_MODEL.md#外部信封的增量复验)。
+
+用同一构建执行 `python3 -B scripts/settlement-faults.py` 全部六组和 `python3 -B scripts/settlement-scenarios.py`。停机重发、结束后补报、过期、撤销、拒收、容量和两组 32 路重复付款通过。18 组对照及三轮各 32 人下单付款全部通过，分别耗时 2.335、2.351、2.350 秒。以上是本机结果。
+
 ### 当前程序与历史基线
 
 默认 `fixture()` 启动工作区的 Java、编排进程、角色和商户。历史进程只在显式选择时启动。以下脚本均在仓库根用 `python3 -B scripts/<文件名>` 运行。下文各历史阶段的数字与命令保留当时口径。

@@ -6,6 +6,10 @@
 
 [ADR 0043](docs/adr/0043-container-evidence.md) · [实测与未覆盖项](docs/testing/TEST_STRATEGY.md#evid-60) · [学习实验](docs/learning/37-container-recovery.md)。
 
+### PR 21 并发与故障回归
+
+在增量重建中复用完全相同的已验签信封，保留独立全量复验。平台停机时核对商户按原字节补报，超时结束的付款以签名回执和台账复核。保留查价 2 秒期限、96 路并发、三轮 32 个用户及唯一付款检查。[CI 诊断与本地复验](docs/testing/TEST_STRATEGY.md#pr-21-并发与补报) · [学习实验](docs/learning/37-container-recovery.md#为什么平台看到付款时编排仍可能显示失败)。
+
 ### EVID-58 至 60 审查修复
 
 基线 25600d0。确认、批准、撤销和付款确认在访问数据库前检查签名身份。当前证据和故障测试改用版本 58，归档测试显式选择版本。合并采购测试，保留风险信号、重规划和并发断言。清理旧凭证分支、旧商户报价入口和内部执行快照，保留历史台账、公钥与冻结样本。详见[测试范围与实测](docs/testing/TEST_STRATEGY.md#当前程序与历史基线)和[验签实验](docs/learning/37-container-recovery.md#区分当前程序与历史回放)。

@@ -7,9 +7,15 @@ import com.agenttrust.evidence.*;
 import java.util.*;
 import org.springframework.stereotype.Component;
 
-/** Detached bytes are checked again even on a platform checkpoint cache hit. */
+/** Detached proofs remain independent of platform checkpoint cache hits. */
 @Component
 public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, SettlementProofs settlements) {
+    /** A separate reader for one incremental verifier, never injected into live command handlers. */
+    public IntakeProofs incrementalReader() {
+        var reader = new IntakeProtocol(protocol.keys(), protocol.platform(), new VerifiedEnvelopes(4096));
+        return new IntakeProofs(reader, store, new SettlementProofs(reader, settlements.store()));
+    }
+
     record Binding(Evidence start, CallTicket ticket, String digest) {}
 
     Binding binding(EvidenceGraph graph, IntakeStore.Row row) {

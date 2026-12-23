@@ -8,7 +8,12 @@ import org.springframework.stereotype.Component;
 
 /** Only the unsigned outer wrapper is decoded before signature verification. */
 @Component
-record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
+record IntakeProtocol(AgentKeys keys, PlatformKeys platform, VerifiedEnvelopes signatures) {
+    @org.springframework.beans.factory.annotation.Autowired
+    IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
+        this(keys, platform, new VerifiedEnvelopes(0));
+    }
+
     static final String ORCHESTRATOR = "Orchestrator";
 
     record Mandate(
@@ -128,7 +133,7 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
         try {
             var env = JSON.readValue(raw, Envelope.class);
             actor = keys.signer(env.keyId());
-            payload = env.open(kind, keys.get(actor, env.keyId()));
+            payload = signatures.agent(kind, env, keys.get(actor, env.keyId()));
         } catch (RuntimeException invalid) {
             throw new Reject(401, "SIGNATURE");
         }
@@ -158,10 +163,7 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
     }
 
     <T> T open(String kind, Envelope envelope, Class<T> type) {
-        var payload = envelope.bytes();
-        if (!platform.verifyEnvelope(kind, envelope.keyId(), payload, envelope.signature()))
-            throw new IllegalArgumentException();
-        return JSON.readValue(payload, type);
+        return JSON.readValue(signatures.platform(kind, envelope, platform), type);
     }
 
     Mandate mandate(Intent intent, Evidence grant) {
@@ -210,7 +212,7 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
     void merchant(CallTicket ticket, Evidence start, Result result, String status) {
         try {
             var env = result.merchantReceipt();
-            var raw = env.open("merchant-receipt", keys.get(AgentKeys.MERCHANT, env.keyId()));
+            var raw = signatures.agent("merchant-receipt", env, keys.get(AgentKeys.MERCHANT, env.keyId()));
             var receipt = JSON.readValue(raw, MerchantReceipt.class);
             // Failures have no price fields. Recover the catalog identity from the signed start.
             String price = "OK".equals(status) ? result.content().get("priceMinor") : "0";

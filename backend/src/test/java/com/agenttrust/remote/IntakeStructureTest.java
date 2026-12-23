@@ -13,6 +13,29 @@ class IntakeStructureTest extends IntakeSupport {
     IntakeProofs proofs;
 
     @Test
+    void warmAndFullChecksAgreeAfterStoredEnvelopeChanges(@Autowired EvidenceVerifier verifier) throws Exception {
+        var d = driver();
+        d.purchase(false, false, false);
+        var graph = new EvidenceGraph(
+                d.task, d.request, events.events(d.task, Long.MAX_VALUE), events.edges(d.task, Long.MAX_VALUE));
+        var trusted = verifier.verify(graph, domain.id());
+        assertThat(trusted.trusted()).isTrue();
+        assertThat(verifier.verifyFull(graph, domain.id())).isEqualTo(trusted);
+        assertThat(jdbc.sql("""
+            UPDATE evidence_messages SET response=convert_to(
+                jsonb_set(convert_from(response,'UTF8')::jsonb,'{signature}','"invalid"'::jsonb)::text,'UTF8')
+            WHERE task_id=:task AND kind='call-intent' AND attempt_id=:attempt
+            """)
+                        .param("task", d.task)
+                        .param("attempt", d.order.attempt())
+                        .update())
+                .isOne();
+        var damaged = verifier.verify(graph, domain.id());
+        assertThat(damaged.trusted()).isFalse();
+        assertThat(verifier.verifyFull(graph, domain.id())).isEqualTo(damaged);
+    }
+
+    @Test
     void structuredFieldsAreRecheckedIndependently() throws Exception {
         var d = driver();
         d.purchase(false, false, false);

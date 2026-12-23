@@ -10,7 +10,7 @@ from external_fixture import fixture, exchange, User, PURCHASE, QUERY, OPEN
 from restart_fixture import migration_schema
 import restart_server
 from legacy_runtime import internal as legacy_issuer
-from settlement_support import digest, proposal_evidence, verified
+from settlement_support import await_payment_receipt, digest, proposal_evidence, verified
 
 SCENARIOS = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -66,7 +66,10 @@ def start(s, user, permit, purpose, repeat=False):
     run = graph["run"]
     assert graph["integrity"]["trusted"] and graph["events"][0]["output"]["intakeVersion"] == "58"
     assert run["mandateId"] == signed["mandateId"] and run["purpose"] == purpose
-    assert run["version"] == signed["authorizationVersion"] and run["outcome"] == "COMPLETED", (
+    assert run["version"] == signed["authorizationVersion"]
+    if purpose == "PAYMENT" and run["reason"] == "RECEIPT_PENDING":
+        return await_payment_receipt(user, graph, signed["target"])
+    assert run["outcome"] == "COMPLETED", (
         purpose, run["state"], run["outcome"], run["reason"])
     return graph
 

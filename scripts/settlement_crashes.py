@@ -3,6 +3,7 @@ from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import RemoteDisconnected
+from threading import Event
 import os
 import signal
 import subprocess
@@ -126,9 +127,15 @@ def uncommitted(s):
 
 
 def lost_reply(s, path):
-    dropped = []
+    dropped, retried = [], Event()
 
     def drop(endpoint, raw):
+        # A durable receipt is retried while the deliberately killed JVM is still offline.
+        if dropped and endpoint == path == EXECUTIONS:
+            assert s.platform_proc.poll() == -signal.SIGKILL
+            assert raw == dropped[0][0]
+            retried.set()
+            return 503, b""
         if endpoint != path or dropped:
             return
         envelope = exchange(s.evidence, endpoint, raw)
@@ -154,6 +161,7 @@ def lost_reply(s, path):
                 p.check_ledger(0)
             else:
                 assert status == 200 and b"PENDING" in body and p.count("settlement_executions") == 1
+                assert retried.wait(5), "Missing background delivery during the outage"
                 assert p.check_ledger(1) == dropped[0][0]
     with s.platform():
         raw, original = dropped[0]
