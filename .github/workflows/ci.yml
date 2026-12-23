@@ -2,9 +2,9 @@ name: AgentTrust CI
 
 on:
   pull_request:
-    branches: [deployment,main]
+    branches: [deploy,main]
   push:
-    branches: [deployment]
+    branches: [deploy]
   workflow_dispatch:
 
 permissions:
@@ -335,7 +335,7 @@ jobs:
         run: |
           if command -v podman >/dev/null; then python3 -B deploy/local.py stop; fi
       - name: Publish the deployment artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
+        if: github.event_name == 'push' && github.ref == 'refs/heads/deploy' && !github.event.deleted
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: agent-trust-demo-${{ github.sha }}-${{ github.run_attempt }}

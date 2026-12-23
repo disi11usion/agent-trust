@@ -1,4 +1,4 @@
-"""Read one verified push from the deployment branch. No write credentials required."""
+"""Read one verified push from the deploy branch. No write credentials required."""
 import hashlib
 import json
 import re
@@ -40,18 +40,18 @@ class GitHub:
             return json.load(response)
 
     def head(self):
-        sha = self.get("/git/ref/heads/deployment")["object"]["sha"]
+        sha = self.get("/git/ref/heads/deploy")["object"]["sha"]
         if not re.fullmatch("[a-f0-9]{40}", sha):
             raise ValueError("Unexpected commit ID")
         return sha
 
     def candidate(self, sha):
-        runs = self.get("/actions/workflows/ci.yml/runs?branch=deployment&event=push"
+        runs = self.get("/actions/workflows/ci.yml/runs?branch=deploy&event=push"
                         f"&head_sha={sha}&per_page=10")["workflow_runs"]
         if not runs:
             return None
         run = max(runs, key=lambda item: item["run_number"])
-        if (run["head_sha"] != sha or run["head_branch"] != "deployment"
+        if (run["head_sha"] != sha or run["head_branch"] != "deploy"
                 or run["head_repository"]["full_name"] != REPO or run["event"] != "push"
                 or run["path"] != ".github/workflows/ci.yml"
                 or run["status"] != "completed" or run["conclusion"] != "success"):

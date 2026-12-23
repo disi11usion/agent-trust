@@ -11,7 +11,7 @@
 |`./scripts/check.sh rust`|格式、Clippy 和单测|Linux amd64、arm64 交叉编译和故障注入构建|
 |`./scripts/check.sh deploy`|部署选择、隔离、恢复和切换的 Python 单测|Podman HTTPS、停机、回退和备份还原|
 
-在仓库根运行 `./scripts/check.sh` 执行全部日常检查。先按 README 初始化项目数据库。只有后端组使用 agent_trust_test，Maven 结束后才启动业务子进程。CI 的 PR 用一个隔离数据库，三个前置任务成功后由原必需检查汇总并运行部署单测。手动运行 CI 和 deployment 推送都要求九个前置任务成功，再通过汇总和容器演练。上传仍限 deployment 推送。升级测试要求固定提交可达。
+在仓库根运行 `./scripts/check.sh` 执行全部日常检查。先按 README 初始化项目数据库。只有后端组使用 agent_trust_test，Maven 结束后才启动业务子进程。CI 的 PR 用一个隔离数据库，三个前置任务成功后由原必需检查汇总并运行部署单测。手动运行 CI 和 deploy 推送都要求九个前置任务成功，再通过汇总和容器演练。上传仍限 deploy 推送。升级测试要求固定提交可达。
 
 ### 按需复验
 
