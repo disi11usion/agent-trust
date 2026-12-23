@@ -1,0 +1,92 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ed25519_dalek::SigningKey;
+use protocol::{
+    Envelope, digest,
+    external::{Call, Ticket, verify_receipt},
+};
+use serde_json::json;
+use uuid::Uuid;
+
+fn ticket() -> (Ticket, Call) {
+    let id = Uuid::from_u128(7);
+    let args = json!([{"merchantId":"A","productId":"KB-1"}]);
+    let payload = json!({"taskId":id,"attemptId":id,"authorizationId":id,"authorizationVersion":1,
+      "eventId":id,"eventHash":"f".repeat(64),"caller":"Orchestrator","callee":"SearchAgent-A",
+      "action":"SEARCH","requestDigest":digest(args.to_string().as_bytes()),"inScope":true,
+      "scenario":"STANDARD","issuedAt":100,"expiresAt":2100,"upstream":[id],"retryOf":null});
+    let key = SigningKey::from_bytes(&[1; 32]);
+    let signed = Envelope::sign("call-ticket", payload.to_string().as_bytes(), &key);
+    let raw = serde_json::to_vec_pretty(&signed).unwrap();
+    let call: Call =
+        serde_json::from_value(json!({"ticket":STANDARD.encode(&raw),"parameters":args})).unwrap();
+    let parsed = call.open(&key.verifying_key()).unwrap();
+    assert_eq!(parsed.1, digest(&raw));
+    assert!(
+        call.open(&SigningKey::from_bytes(&[2; 32]).verifying_key())
+            .is_none()
+    );
+    (parsed.0, call)
+}
+
+#[test]
+fn search_rejects_transfer_expiry_scope_and_parameter_substitution() {
+    let (mut t, mut call) = ticket();
+    let role = "SearchAgent-A";
+    assert!(t.valid(role, &call.parameters, 100));
+    assert!(!t.valid("SearchAgent-B", &call.parameters, 100));
+    assert!(!t.valid(role, &call.parameters, 99));
+    assert!(!t.valid(role, &call.parameters, 2100));
+    t.in_scope = false;
+    assert!(!t.valid(role, &call.parameters, 100));
+    t.in_scope = true;
+    call.parameters[0].insert("productId".into(), "KB-2".into());
+    assert!(!t.valid(role, &call.parameters, 100));
+    t.request_digest = digest(&serde_json::to_vec(&call.parameters).unwrap());
+    assert!(!t.valid(role, &call.parameters, 100));
+}
+
+#[test]
+fn receipt_binds_both_envelopes_and_the_attempt() {
+    let (ticket, _) = ticket();
+    let key = SigningKey::from_bytes(&[1; 32]);
+    let id = Uuid::from_u128(11);
+    let proof = json!({"taskId":ticket.task_id,"attemptId":ticket.attempt_id,"ticketDigest":digest(b"ticket "),
+                    "resultDigest":digest(b" result"),"eventId":id,"eventHash":"a".repeat(64)});
+    let check = |p: &serde_json::Value| {
+        let signed = Envelope::sign("result-receipt", p.to_string().as_bytes(), &key);
+        verify_receipt(
+            &serde_json::to_vec(&signed).unwrap(),
+            &key.verifying_key(),
+            &ticket,
+            &digest(b"ticket "),
+            b" result",
+        )
+    };
+    assert_eq!(check(&proof), Some(id));
+    for (field, wrong) in [
+        ("taskId", json!(id)),
+        ("attemptId", json!(id)),
+        ("ticketDigest", json!(digest(b"ticket"))),
+        ("resultDigest", json!(digest(b"result"))),
+        ("eventId", json!(Uuid::nil())),
+        ("eventHash", json!("invalid")),
+    ] {
+        let mut changed = proof.clone();
+        changed[field] = wrong;
+        assert_eq!(check(&changed), None);
+    }
+}
+
+#[test]
+fn ticket_requires_an_explicit_retry_reference_or_null() {
+    let (_, mut call) = ticket();
+    let mut payload: serde_json::Value = {
+        let envelope: Envelope =
+            serde_json::from_slice(&STANDARD.decode(&call.ticket).unwrap()).unwrap();
+        serde_json::from_slice(&STANDARD.decode(envelope.payload).unwrap()).unwrap()
+    };
+    payload.as_object_mut().unwrap().remove("retryOf");
+    let platform = SigningKey::from_bytes(&[1; 32]);
+    call.ticket = STANDARD.encode(protocol::external::sign("call-ticket", &payload, &platform));
+    assert!(call.open(&platform.verifying_key()).is_none());
+}

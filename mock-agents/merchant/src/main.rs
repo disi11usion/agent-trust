@@ -1,6 +1,7 @@
 mod admission;
 mod catalog;
 mod journal;
+mod registered;
 use admission::Admission;
 use axum::{
     Json, Router,
@@ -148,7 +149,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let admission = state.admission.clone();
     let app = Router::new()
         .route("/v1/quotes", post(quotes))
-        .route("/v1/calls/{task}", get(calls))
+        .route("/v1/calls/{task}", get(calls));
+    let app = if protocol::network().0 == "127.0.0.1" {
+        app.route("/v1/catalog", post(registered::catalog))
+    } else {
+        app
+    };
+    let app = app
         .layer(DefaultBodyLimit::max(16384))
         .layer(middleware::from_fn(move |req, next| {
             admission.clone().serve(req, next)

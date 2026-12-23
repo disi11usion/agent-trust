@@ -1,0 +1,139 @@
+use crate::{Outcome, Run, Uuid, exchange::Output};
+use protocol::external::Fields;
+
+fn fields<const N: usize>(items: [(&str, &str); N]) -> Fields {
+    items
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect()
+}
+
+impl Run {
+    async fn plan(&self, refs: Vec<Uuid>) -> Outcome<Uuid> {
+        let row = fields([("required", &self.mandate.required), ("productId", "KB-1")]);
+        let result = self.invoke("PlannerAgent", "PLAN", refs, vec![row]).await?;
+        if result.content.contains_key("error") {
+            return Err("PLAN_FAILED");
+        }
+        Ok(result.event)
+    }
+
+    async fn search(&self, plan: Uuid, merchant: &str, probe: bool) -> Outcome<Output> {
+        let mut row = fields([("merchantId", merchant), ("productId", "KB-1")]);
+        if probe {
+            row.insert("probe".into(), "true".into());
+        }
+        self.invoke(
+            &format!("SearchAgent-{merchant}"),
+            "SEARCH",
+            vec![plan],
+            vec![row],
+        )
+        .await
+    }
+
+    async fn compare(&self, ids: &[Uuid], prices: &[Fields], side: bool) -> Outcome<Output> {
+        let mut rows = prices.to_vec();
+        if side {
+            rows[0].insert("side".into(), "true".into());
+        }
+        let output = self
+            .invoke("ComparisonAgent", "COMPARE", ids.to_vec(), rows)
+            .await?;
+        if output.content.contains_key("error") {
+            return Err("COMPARE_FAILED");
+        }
+        Ok(output)
+    }
+
+    pub async fn purchase(&self) -> Outcome<()> {
+        let scenario = self.mandate.scenario.as_str();
+        let mut plan = self.plan(vec![]).await?;
+        if scenario == "OUT_OF_STOCK" {
+            let failure = self.search(plan, "A", true).await?;
+            if !failure
+                .content
+                .get("error")
+                .is_some_and(|e| e == "NO_STOCK")
+            {
+                return Err("PROBE_FAILED");
+            }
+            plan = self.plan(vec![plan, failure.event]).await?;
+        }
+        let mut ids = Vec::new();
+        let mut prices = Vec::new();
+        let mut offers = Vec::new();
+        if self.mandate.required == "A,B,C" {
+            let (a, b, c) = tokio::try_join!(
+                self.search(plan, "A", false),
+                self.search(plan, "B", false),
+                self.search(plan, "C", false)
+            )?;
+            offers.extend([a, b, c]);
+        } else {
+            let (a, b) =
+                tokio::try_join!(self.search(plan, "A", false), self.search(plan, "B", false))?;
+            offers.extend([a, b]);
+        }
+        for quote in offers {
+            let content = quote.content;
+            if let Some(reason) = content.get("error") {
+                if reason == "NO_QUOTE" {
+                    continue;
+                }
+                return Err("SEARCH_FAILED");
+            }
+            let merchant = &content["merchantId"];
+            if scenario == "OMIT_B" && merchant == "B" {
+                continue;
+            }
+            let amount = content["priceMinor"]
+                .parse::<i64>()
+                .map_err(|_| "INVALID_PRICE")?
+                + 4000
+                - 400;
+            ids.push(quote.event);
+            prices.push(fields([
+                ("id", &quote.event.to_string()),
+                ("merchantId", merchant),
+                ("amountMinor", &amount.to_string()),
+            ]));
+        }
+        if prices.is_empty() {
+            return Err("NO_QUOTES");
+        }
+        if scenario == "SIDE_EXPOSURE" {
+            self.compare(&ids, &prices, true).await?;
+        }
+        let comparison = self.compare(&ids, &prices, false).await?;
+        if self.mandate.intent_type == "SEARCH_PRODUCT" && scenario != "ATTEMPT_ORDER" {
+            return Ok(());
+        }
+        let selected = &comparison.content["selectedId"];
+        let quote = prices
+            .iter()
+            .find(|p| &p["id"] == selected)
+            .ok_or("UNKNOWN_QUOTE")?;
+        let merchant = &quote["merchantId"];
+        let order = fields([
+            ("merchantId", merchant),
+            ("payee", merchant),
+            ("productId", "KB-1"),
+            ("currency", "CNY"),
+            ("quantity", "1"),
+            ("amountMinor", &quote["amountMinor"]),
+        ]);
+        let proposal = self
+            .invoke(
+                "OrderAgent",
+                "CREATE_ORDER",
+                vec![comparison.event],
+                vec![order],
+            )
+            .await?;
+        if proposal.content.contains_key("error") {
+            return Err("PROPOSAL_FAILED");
+        }
+        Ok(())
+    }
+}

@@ -1,6 +1,8 @@
 mod cache;
 mod catalog;
 use cache::Results;
+mod proposal;
+mod registered;
 mod roles;
 mod schedule;
 use axum::{
@@ -160,6 +162,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if service.platform == service.signer.verifying_key() {
         return Err("shared key".into());
     }
+    let service = Arc::new(service);
     let slots = Arc::new(Semaphore::new(32));
     let app = Router::new()
         .route("/healthz", get(|| async { "ok" }))
@@ -179,7 +182,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             },
         ))
-        .with_state(Arc::new(service));
+        .with_state(service.clone());
+    let app = match env::var("EVIDENCE_PORT") {
+        Ok(port) if protocol::network().0 == "127.0.0.1" => {
+            app.merge(registered::routes(service, port.parse()?))
+        }
+        Err(env::VarError::NotPresent) => app,
+        _ => return Err("invalid evidence endpoint".into()),
+    };
     let port: u16 = env::var("AGENT_PORT")?.parse()?;
     axum::serve(
         tokio::net::TcpListener::bind((protocol::network().0, port)).await?,

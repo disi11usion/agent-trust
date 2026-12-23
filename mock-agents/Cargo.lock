@@ -459,6 +459,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "orchestrator"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "ed25519-dalek",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -493,11 +506,16 @@ dependencies = [
 name = "protocol"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "base64",
  "ed25519-dalek",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tokio",
  "uuid",
 ]
 

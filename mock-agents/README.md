@@ -2,6 +2,15 @@
 
 平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三个搜索进程分别代表 A、B、C，用平台派工单访问同一个独立的 Rust 模拟商户。另有七个独立进程处理比价、规划、下单提议、付款提议、排期、预订提议和模拟日历。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
 
+## EVID-57 独立采购编排
+
+仅用于本机回环演练。独立编排止于下单申请，既不付款也不连接数据库。编排进程只拿自己的 PKCS#8 DER 私钥和公钥集合。按 [ADR 0040](../docs/adr/0040-external-procurement.md) 配置平台，保留以下 internal 启动方式。
+
+- 商户仍用原密钥、读取凭据和日志，新增 `POST /v1/catalog`。搜索、规划、比价、下单进程增加 `EVIDENCE_PORT` 后开放 `POST /v1/calls`。平台接收结果并签发收据后才交付，旧查询接口无法读取这些结果。
+- 在 `AGENT_PINS` 下，按角色建目录，每个 SPKI DER 公钥文件名为其 SHA-256 小写十六进制摘要加 `.pub`。需要 Orchestrator、SearchAgent-A/B/C 各自的目录、ComparisonAgent、PlannerAgent 和 OrderAgent。各角色、平台不可共用密钥。
+- 运行 `target/release/orchestrator` 需要 `ORCHESTRATOR_PORT`、`EVIDENCE_PORT`、`AGENT_BASE_PORT`、`AGENT_PRIVATE`、`PLATFORM_PUBLIC`、`AGENT_PINS`、`RUN_DIR`。三个搜索端口依次为基准、+1、+2，比价、规划、下单为 +5、+6、+7。使用独立且持久的本地目录保存已使用凭证编号，重启复用该目录，不自动续跑。空标记文件只保存编号，没有自动清理。
+- `GET /healthz` 检查存活。将平台返回的 mandate 解码后原样提交到 `POST /v1/runs`。有效凭证首次和重复提交均返回 202，表示受理，实际结果查平台证据。请求无须 Cookie。
+
 ## 单机容器
 
 运行 `python3 -B deploy/local.py start` 和 `python3 -B deploy/local.py stop` 可单独管理项目演练栈。构建机用 `python3 -B deploy/build.py --linux amd64` 或 `python3 -B deploy/build.py --linux arm64` 生成静态 Linux 程序。本地通过 Podman 原生 [Pod 模板](../deploy/podman/agent.yaml) 启动。AGENT_NETWORK=compose 是现有程序选择容器网络与内部服务名的开关，无需运行 Compose。不要在宿主机直接设置此变量。以下原生运行命令仍仅监听回环地址。

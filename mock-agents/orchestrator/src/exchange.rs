@@ -1,0 +1,144 @@
+use crate::{Bytes, Duration, Outcome, Run, StatusCode, Uuid, fresh_id, now, retryable, verify};
+use protocol::{
+    digest,
+    external::{Call, Fields, Ticket, encode, open, sign},
+    intake::RunEnd,
+    transport::post,
+};
+use serde_json::json;
+
+pub struct Output {
+    pub event: Uuid,
+    pub content: Fields,
+}
+
+impl Run {
+    async fn submit(
+        &self,
+        path: &str,
+        kind: &str,
+        value: &impl serde::Serialize,
+    ) -> Outcome<Bytes> {
+        let bytes = sign(kind, value, &self.service.signer);
+        match post(
+            self.service.evidence,
+            path,
+            bytes.into(),
+            Duration::from_secs(4),
+        )
+        .await
+        {
+            Some((StatusCode::OK, bytes)) => Ok(bytes),
+            Some((StatusCode::GONE, bytes))
+                if serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .is_ok_and(|v| v["reason"] == "REVOKED") =>
+            {
+                Err("REVOKED")
+            }
+            Some(_) => Err("EVIDENCE_REJECTED"),
+            None => Err("EVIDENCE_UNAVAILABLE"),
+        }
+    }
+
+    pub async fn run(&self) {
+        let result = self.purchase().await;
+        if result == Err("REVOKED") {
+            return;
+        }
+        let message = RunEnd {
+            task_id: self.mandate.task_id,
+            authorization_id: self.mandate.authorization_id,
+            status: if result.is_ok() {
+                "COMPLETED"
+            } else {
+                "FAILED"
+            }
+            .into(),
+            reason: result.err().unwrap_or("").into(),
+        };
+        if let Err(reason) = self
+            .submit("/v1/evidence/runs/end", "run-end", &message)
+            .await
+        {
+            eprintln!("Run end rejected: {reason}");
+        }
+    }
+
+    pub async fn invoke(
+        &self,
+        role: &str,
+        action: &str,
+        upstream: Vec<Uuid>,
+        parameters: Vec<Fields>,
+    ) -> Outcome<Output> {
+        let service = &self.service;
+        let mandate = &self.mandate;
+        let peer = service.peers.get(role).ok_or("UNKNOWN_AGENT")?;
+        let mut retry_of = None;
+        loop {
+            if now() >= mandate.expires_at {
+                return Err("EXPIRED");
+            }
+            let attempt = fresh_id().map_err(|_| "ATTEMPT_ID")?;
+            let intent = json!({"taskId":mandate.task_id,"attemptId":attempt,"callee":role,"action":action,
+                "upstream":upstream,"parameters":parameters,"retryOf":retry_of,"mandate":self.original});
+            let raw = self
+                .submit("/v1/evidence/calls", "call-intent", &intent)
+                .await?;
+            let ticket: Ticket =
+                open(&raw, "call-ticket", &service.platform).ok_or("INVALID_TICKET")?;
+            if !ticket.valid(role, &parameters, now())
+                || ticket.action != action
+                || ticket.task_id != mandate.task_id
+                || ticket.attempt_id != attempt
+                || ticket.authorization_id != mandate.authorization_id
+                || ticket.authorization_version != mandate.authorization_version
+                || ticket.scenario != mandate.scenario
+                || ticket.expires_at > mandate.expires_at
+                || ticket.upstream != upstream
+                || ticket.retry_of != retry_of
+            {
+                return Err("INVALID_TICKET");
+            }
+            let call = Call {
+                ticket: encode(&raw),
+                parameters: parameters.clone(),
+            };
+            let body = serde_json::to_vec(&call).expect("call");
+            let budget = (ticket.expires_at - now()).clamp(0, 5000) as u64;
+            let reply = post(
+                peer.port,
+                "/v1/calls",
+                body.into(),
+                Duration::from_millis(budget),
+            )
+            .await;
+            let Some((StatusCode::OK, bytes)) = reply else {
+                // Silence proves neither a result nor a failure. Wait for the original registration to expire.
+                if action != "SEARCH" || retry_of.is_some() {
+                    return Err("RESULT_UNKNOWN");
+                }
+                while now() < ticket.expires_at {
+                    let wait = (ticket.expires_at - now()).max(1) as u64;
+                    tokio::time::sleep(Duration::from_millis(wait)).await;
+                }
+                retry_of = Some(ticket.event_id);
+                continue;
+            };
+            let (output, ack) =
+                verify::delivery(service, peer, &ticket, &digest(&raw), &parameters, &bytes)
+                    .ok_or("INVALID_DELIVERY")?;
+            self.submit("/v1/evidence/acks", "call-ack", &ack).await?;
+            if action == "SEARCH"
+                && output
+                    .content
+                    .get("error")
+                    .is_some_and(|error| retryable(error, retry_of.is_some()))
+            {
+                retry_of = Some(output.event);
+                continue;
+            }
+            return Ok(output);
+        }
+    }
+}

@@ -1,7 +1,7 @@
 mod storage;
 use crate::catalog;
 use ed25519_dalek::SigningKey;
-use protocol::{Quote, RECEIPT, Receipt, Ticket, digest};
+use protocol::{Quote, RECEIPT, Receipt, digest};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -114,9 +114,9 @@ impl Journal {
         Ok(())
     }
 
-    pub fn quote(
+    pub fn quote<'a>(
         &mut self,
-        t: &Ticket,
+        t: impl Into<catalog::Query<'a>>,
         hash: &str,
         now: u64,
         key: &SigningKey,
@@ -124,6 +124,7 @@ impl Journal {
         if !self.healthy {
             return Err(Error::Unavailable);
         }
+        let t = t.into();
         let quote = if let Some(entry) = self.attempts.get(&t.attempt_id) {
             if entry.call.receipt.ticket_digest != hash {
                 return Err(Error::Conflict);
