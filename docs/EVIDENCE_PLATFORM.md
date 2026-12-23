@@ -1,6 +1,6 @@
 # 平台重新定位：独立证据平台改造方案
 
-2026-12-23 · 状态：EVID-56、EVID-57 已验收，EVID-58 已实现待验收，第四步起仍为设计 · 代码基线：`main`，已包含 `e8ae972`
+2026-12-23 · 状态：EVID-56、EVID-57 已验收，EVID-58 已实现，EVID-59 已实现待验收，第五步仍为设计 · 代码基线：`main`，已包含 `e8ae972`
 
 初稿依据基线源码编写。前两步的实现差异见 [ADR 0039](adr/0039-evidence-intake.md) 与 [ADR 0040](adr/0040-external-procurement.md)，实测见[测试记录](testing/TEST_STRATEGY.md#evid-57)。与代码不符时以代码为准，并在 ADR 中说明。
 
@@ -14,7 +14,7 @@
 - 授权和裁决是次要功能。授权作为证据保存，裁决改为可查询的签名结论。
 - 平台不直接拦截付款。商户执行前查询结论，结论不可信时由商户拒绝。
 
-|部分|现在|改造后|
+|部分|初稿基线|改造后|
 |---|---|---|
 |收集、签名、串链、重建、溯源、对账|平台|平台，核心|
 |用户确认的授权|平台|平台保存为证据，并签发用户凭证|
@@ -169,7 +169,7 @@ flowchart LR
 
 ## 5. 实施步骤
 
-新旧流程用配置 `agenttrust.flow=internal|external` 切换。第四步完成前默认 `internal`，`external` 失败时不得退回 `internal`。每个任务在 ROOT 中记录所用流程，不能中途切换。
+前三步曾用配置 `agenttrust.flow=internal|external` 切换。第四步起只创建 external 任务，旧配置不能恢复 internal。每个任务在 ROOT 中记录所用流程，不能中途切换。
 
 ### 第一步 EVID-56：证据接收接口
 
@@ -228,6 +228,8 @@ flowchart LR
 按凭证编号分开记录运行和结束声明，允许同一申请在付款凭证过期后重新确认。平台保存签名证据，商户保存执行事实。[实测结果及差异](testing/TEST_STRATEGY.md#evid-58)。完整验收标准见 [EVIDENCE_STEP3 第 8 节](EVIDENCE_STEP3.md#8-验收)，包含相同和不同凭证各 32 路并发、三轮 32 个用户、真实进程强退、延迟补报、对账和旧证据兼容。
 
 ### 第四步 EVID-59：迁移会议排期，删除旧流程
+
+已实现，见 [ADR 0042](adr/0042-external-scheduling.md) 和[第四步实测](testing/TEST_STRATEGY.md#evid-59)。根目录运行 `python3 -B scripts/local-stack.py start`，停止用 `stop`。采购和排期共享平台的只读重建与结论接口。日历以独立进程、密钥和文件运行。以下为验收要求。
 
 - 排期编排移到编排智能体，预订台账移到模拟日历。
 - 默认改为 `external`，删除内部编排、派工、租约、确认恢复、同步 Mock 和不再使用的角色调用代码。

@@ -1,5 +1,11 @@
 # 可信采集与重建任务
 
+## EVID-59 · 外部排期与旧流程退役，已实现待验收
+
+新任务统一 external，采购沿用 58，会议使用 59。Rust 编排进程并行采集日程，独立的模拟日历验结论、预订和补报。平台保留两领域历史读取，移除内部派工、租约、恢复和业务台账写入。Java 主源码从 14,220 行降到 10,803 行。运行 `python3 -B scripts/local-stack.py start`，用同一命令的 status 和 stop 检查、停止。未进入 EVID-60。
+
+[ADR 0042](docs/adr/0042-external-scheduling.md) · [实测与范围](docs/testing/TEST_STRATEGY.md#evid-59) · [从预订回溯日程](docs/learning/36-calendar.md)。以下章节记录各步交付时的行为。
+
 ## EVID-58 · 模拟商户执行，待验收
 
 从 e59ae39 开始，按[第三步设计](docs/EVIDENCE_STEP3.md)和 [ADR 0041](docs/adr/0041-merchant-execution.md)实施。新 external 采购把下单、付款交给模拟商户。平台按凭证区分运行，在任务锁内独立重建、签发短期结论，接收并复验执行回执。V17、V18 仅追加。版本 57 保持只读，默认 internal，会议不变。

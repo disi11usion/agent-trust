@@ -1,5 +1,9 @@
 # PostgreSQL 19 数据模型
 
+## EVID-59 · 预订
+
+复用 V17 的凭证和 V18 的结论、执行回执表，不需要新迁移。新流程中 meeting_bookings、orders、mock_payments 和 policy_decisions 不新增业务行，历史表仍供只读复验。日历以独立文件限制每个任务和授权版本一笔预订。
+
 ## V17 和 V18 · 外部采购执行证据
 
 V17 将 procurement_mandates 主键改为任务、授权版本、凭证编号。部分唯一索引 one_initial_mandate 约束每版至多一张非付款凭证，付款凭证通过组合外键引用本版申请。evidence_messages 增加可空 mandate_id，结束声明用凭证编号占位，历史空值沿用任务编号。原文不改。

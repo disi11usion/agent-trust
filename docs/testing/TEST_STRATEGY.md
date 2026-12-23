@@ -1,5 +1,27 @@
 # 可信采集与重建验收记录
 
+## EVID-59
+
+2026-12-23，本机简化验收。从 dc7bff0 开始，仅使用模拟采购与会议、真实回环进程和 PostgreSQL 19.0 的 agent_trust_test。[ADR 0042](../adr/0042-external-scheduling.md) 记录旧断言迁移及源码行数。
+
+|命令|实测|
+|---|---|
+|`AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start`|确认连接 agent_trust_test|
+|`(cd backend && ./mvnw spotless:apply verify)`|110 项通过，错误、失败、跳过均为 0。含架构约束、10 份冻结样本的逐项复验、签名、授权、完整性与旧账读取|
+|`(cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)`|本地离线构建，53 项测试通过，格式与 Clippy 通过。含日历重启恢复、角色隔离、越界拒绝|
+|`python3 -B scripts/scheduling-test.py`|真实进程与文件。三人 30 分钟为 12:00 至 12:30，四人 60 分钟为 12:00 至 13:00。重复提交同一凭证各执行一次，对账 MATCH，平台 meeting_bookings 为 0|
+|`python3 -B scripts/settlement-scenarios.py cases`|采购 14 个命名场景，连同开放预算、仅查询和补充确认共 18 组。延续 58 的差异断言。外部任务的 orders 和 mock_payments 为 0|
+|`python3 -B scripts/history-test.py`|同库升级，四张图及四份报告一致。确认、恢复、撤销、执行四次写入均 409 RULES_CHANGED。原两单、一付、一预订不变|
+|`python3 -B scripts/external-switch-test.py`|版本 57 图和报告一致，禁止继续确认|
+|`python3 -B scripts/policy-test.py <旧版JAR>`|使用此前从 4157083 构建的 JAR。旧规则报告及图保持一致，当前程序拒绝旧写操作，仅公钥启动时识别受损历史|
+|`python3 -B scripts/local_stack_test.py`|8 项隔离检查通过。另用 AGENT_TRUST_TEST_ONLY=1、AGENT_TRUST_HTTP_PORT=20680、AGENT_TRUST_BASE_PORT=20700 运行 local-stack.py 的 start --no-build --no-ui、status、stop，Java 和 13 个 Rust 进程全部就绪并停止|
+
+排期另外四个场景均无预订。OMIT_LAST_ATTENDEE 检出遗漏、时段冲突和非最早，LATE_SLOT 检出 NOT_EARLIEST。NO_COMMON_SLOT 与 INVALID_CALENDAR 在提出申请前失败，分别保留 NO_COMMON_SLOT、INVALID_TOOL_RESULT。运行声明、评估和执行观察分开断言。
+
+初始两项测试分别复现了平台仍有派工客户端、排期仍为 internal。清理依赖时遗漏公钥映射导致编译失败，已恢复映射。首次冻结复验因早期记录缺少 intakeVersion 返回 422，分支判断改为兼容缺失字段。首次全量验证中旧列表断言仍假定新会议为 internal，已移至历史升级测试。追加日程来源断言后先复现 TRUSTED_TOOL，再改为仅对新日程使用 AGENT_GENERATED，复跑通过。
+
+按本次精简要求，没有运行旧生产端专属的 43 个测试类、所有旧脚本、并发压测、强退矩阵、前端、容器或部署。未在 GitHub 运行 CI。工作流本地 YAML 解析和历史检出依赖检查通过。历史断言可以用 `python3 -B scripts/legacy_runtime.py` 另行执行，需要包含 dc7bff0、e59ae39 的 Git 历史。
+
 ## EVID-58
 
 2026-12-23，本地分支 dev/redesign-plantform，起点 e59ae39。以下是本轮实测，验收依据为[第三步设计第 8 节](../EVIDENCE_STEP3.md#8-验收)，实现取舍见 [ADR 0041](../adr/0041-merchant-execution.md)。仅模拟数据，Java 与 Rust 独立进程，PostgreSQL 19.0 的 agent_trust_test。新脚本每次分配临时 schema、密钥、端口和真实执行文件。internal 对照使用另一套数据库 schema。所有 external 测试均检查平台 orders 和 mock_payments 为零。

@@ -1,5 +1,9 @@
 # 追溯 API 和报告
 
+## EVID-59 · 排期
+
+BOOK_MEETING 的申请在 run.requestId，评估在 run.assessment。运行声明 COMPLETED 仍可能对应 DENIED。请检查 run.executions 中的预订观察和 EXEC_RESULT 的 bookingId。没有公共时段、日历无效时没有申请，可用 FAILURE 的事件编号读取报告。run.gaps 保留错误和未配对的调用。旧 internal 写入口统一返回 409 RULES_CHANGED。
+
 ## EVID-58 · 申请、结论和执行分开看
 
 图的 run.state 沿用原四值。下单仍看 requestId、requestHash、assessment。付款另看 paymentRequestId、paymentAssessment。mandateId 和 purpose 区分当前运行，PAYMENT_CONFIRM 不产生新版授权。POST /api/events/{id}/execute 对版本 58 的 PAY 只签发付款凭证。已观察到合法付款则返回 completed=true 和 executionId。
