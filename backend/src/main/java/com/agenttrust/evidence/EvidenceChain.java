@@ -27,6 +27,13 @@ final class EvidenceChain {
     private Evidence authorization;
     private String history;
 
+    private final int schema;
+
+    EvidenceChain(
+            EvidenceRepository store, PlatformKeys keys, EvidenceProfile profile, UUID task, List<Evidence> verified) {
+        this(store, null, keys, profile, task, verified, EXTERNAL);
+    }
+
     EvidenceChain(
             EvidenceRepository store,
             CallJournal journal,
@@ -34,8 +41,20 @@ final class EvidenceChain {
             EvidenceProfile profile,
             UUID task,
             List<Evidence> verified) {
+        this(store, Objects.requireNonNull(journal), keys, profile, task, verified, SCHEMA);
+    }
+
+    private EvidenceChain(
+            EvidenceRepository store,
+            CallJournal journal,
+            PlatformKeys keys,
+            EvidenceProfile profile,
+            UUID task,
+            List<Evidence> verified,
+            int schema) {
+        this.schema = schema;
         // Historical v1 tasks remain readable, never resumed or re-signed.
-        if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
+        if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != schema))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
         this.journal = journal;
         this.store = store;
@@ -51,7 +70,7 @@ final class EvidenceChain {
         history = event.historyHash();
         if (event.eventType() == AUTHORIZE) authorization = event;
         // Replay ACCEPTs in order to recover stable slots. A RETRY reuses its delegation's slot.
-        if (event.eventType() == ACCEPT) {
+        if (schema == SCHEMA && event.eventType() == ACCEPT) {
             var slot = new Slot(event.authorizationVersion(), event.agentId(), event.action());
             int occurrence = occurrences.merge(slot, 1, Integer::sum);
             callKeys.put(
@@ -167,7 +186,7 @@ final class EvidenceChain {
                 source,
                 kind == FAILURE ? "FAILED" : "SUCCESS",
                 Instant.now().truncatedTo(ChronoUnit.MICROS),
-                SCHEMA,
+                schema,
                 null,
                 null,
                 null,
@@ -180,6 +199,7 @@ final class EvidenceChain {
         Evidence event = raw.sealed(hash, next, keys.keyId, signature);
         store.append(event, edges);
         remember(event);
+        if (schema == EXTERNAL) return event;
         if (kind == ROOT) journal.createdRoot(root);
         // Dispatch cannot proceed until the signed start is durable, even if the workflow later rolls back.
         if (kind == ACCEPT || kind == RETRY) {

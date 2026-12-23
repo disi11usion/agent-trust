@@ -40,7 +40,7 @@ https://{$DEMO_HOST} {
 			header_down Cache-Control "private, no-store"
 		}
 	}
-	@internal path /actuator /actuator/* /error
+	@internal path /actuator /actuator/* /error /v1/evidence /v1/evidence/*
 	handle @internal {
 		respond 404
 	}

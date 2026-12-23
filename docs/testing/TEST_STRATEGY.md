@@ -1,5 +1,48 @@
 # 可信采集与重建验收记录
 
+## EVID-56
+
+2026-12-23，main 43b74bd，macOS arm64、JDK 25、PostgreSQL 19.0、Bun 1.4.5。使用本机 agent_trust_test、临时密钥和模拟采购。没有连接线上服务。以下新流程的实测单位是从首次登记到结束响应的整条链，不含创建任务和随后报告复验。旧流程回归另列。
+
+|验收|自动化入口与实测|
+|---|---|
+|完整采购|IntakeTest.bothOrdersAndReverification。6 次调用、19 次 POST，报告 COMPLETE。金额沿五个事件追到 45000 + 4000 − 400 = 48600 分，无订单。修改已存结果原文后可信性失效|
+|遗漏 B|missingBAndDrift。登记包含 B，比价结果未使用，报告 DECISION_INPUT:B 和 OMITTED_QUOTE|
+|转交改价|同一测试的另一任务。B 的 49800 分被改成 1 分，PARAMETER_DRIFT 指向登记事件和 Orchestrator，未把改价误报成授权越界|
+|伪造、冒充、转用、重放、篡改、过期|IntakeRejectionTest 和 allGapsAreReported。未知密钥、错误签名域、坏签名、非指定角色、换任务或凭证、原文冲突、商户报价改动、到期或撤销均拒收，按原文和原因查表。坏签名的非法 JSON 为 401，签名有效的非法 JSON 为 400。同字节合法重发返回首次响应。超范围动作有登记但 inScope 为假|
+|五种状态与乱序|bothOrdersAndReverification 两种顺序均为 6 个 MATCHED。allGapsAreReported 验证 UNCONFIRMED、UNREPORTED、MISMATCH、UNKNOWN 均进入缺失项。等最后一个请求字节时，noConnectionWhileWaitingForBody 实测 Hikari 活跃连接为零|
+|8 路重复|duplicateOverEightConnections 用 8 个独立 HTTP 客户端、同一屏障，8 份凭证字节一致，库中一条登记消息，ROOT、AUTHORIZE 后只追加两个事件|
+|32 个并行任务|parallelChains 最终 verify 中 32/32，608 次 POST，15.70 条链/秒，端到端 p50 1960 ms、p95 2036 ms、最大 2037 ms。每条链单独查库复验。修复历史评估前一轮为 10.63 条链/秒、p95 2986 ms。独立单轮观测，不能归因为性能改善或视为容量保证|
+|入口隔离|publicAndPrivateBoundaries 实测公开 TCP 和 Unix 套接字拒绝证据路径，内部 /api/tasks 返回 404，超长正文 413。evidence-edge-test.py 用固定镜像断网加载两套 Caddy 站点处理规则，各自模拟首页可读，根路径和四条 POST 均为 404。替换监听地址、证书和静态目录，没有上线或访问公网|
+
+### 复现
+
+已有本机测试库时在根目录串行运行。旧 JAR 单独编译，避免重写当前 target。断网入口测试另需已经运行的本机 Podman 和项目固定的 Caddy 镜像。
+
+```sh
+AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
+(cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
+(cd backend && ./mvnw spotless:apply verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+for name in restart search roles payment-recovery trust anchor remote-load; do python3 -B "scripts/$name-test.py" || exit 1; done
+old=$(mktemp -d)
+git archive 415708302ba4b8f21347470222c8267498fabafa backend | tar -x -C "$old"
+(cd "$old/backend" && ./mvnw --batch-mode --no-transfer-progress -DskipTests package)
+python3 -B scripts/policy-test.py "$old"/backend/target/agent-trust-*.jar
+PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+python3 -B scripts/evidence-edge-test.py
+```
+
+### 失败与回归
+
+- 先写测试。初始内部端口拒绝连接，启动脚本替身观测到非测试库，Java 夹具构造器和 Rust 协议模块尚不存在。实现后修正同名 Intent 导入、schema 3 报告 404、调用状态缺失、偏移误报越权和 PostgreSQL 不接受空字符导致的 503。没有修改旧测试、已应用迁移或冻结样本。
+- 首次 pg_ctl 判断受沙箱影响，已有集群在运行，随后用仅测试库模式自检通过。Unix 套接字测试改用独立临时目录。部署单测补齐 CI 的 PYTHONPATH，Podman 启动与离线探测放在同一进程会话并恢复关机状态。
+- Rust 格式、Clippy 严格检查、14 项测试和 release 构建通过。Java Spotless 通过，首轮 332 项，补测后最终 334 项全部通过，零跳过。前端锁文件未变，构建、8 项 Vitest 和 29 项 Chrome 测试通过。额外 43 项部署单测通过。Flyway 提示 PostgreSQL 19 超出已验证版本 18，Vite 提示主块 599.82 kB。
+- 复核 TraceReport 外层时，补测复现规划被误判为 INVALID_DELEGATION，以及只读规则误显示为 5。修复后两项专项通过。规划不产生新的用户权限。只读规则 6 与旧执行入口拒绝 schema 3 分开断言。
+- 最终 JAR 的 restart、search、roles、payment-recovery、trust、anchor、remote-load 和 policy 均通过。重启复验 27 事件 42 边和只读公钥，14 个采购、5 个排期场景与本地模式相符。付款恢复未自动支付，显式执行并重放后仅一笔。换钥、截断、缺失任务、锚点并发与热读回退均符合预期。
+- 旧 internal 远程压测连续三轮各 32/32，96 个任务均各有一笔订单。商户短写后 503，重启保留原文并可继续报价。旧 JAR 从 4157083 归档构建，升级后 5 份图未变、3 次 RULES_CHANGED、2 次撤销，公钥进程拒绝被改动的规则版本。
+- 第 6 节列出的检查无跳过。未运行远端 CI、生产 HTTPS 或发布演练。跨进程脚本针对旧业务流程，新流程采用真实回环 HTTP 和测试 Java 驱动，尚未迁移 Rust 编排或商户执行。
+
 ## DIST-55
 
 2026-12-23，macOS arm64，基线 main e5eba78。真实进程采用一个平台 JVM、十个 Rust 角色、一家模拟商户和 PostgreSQL 19.0。项目启动脚本自检项目库，业务测试只连接 agent_trust_test。并发脚本建立临时 schema、独立密钥和 32 个 Cookie 会话。直连三个搜索进程，绕过测试中继。每轮先创建 32 个三商户 STANDARD 任务，再用屏障同步确认。按任务检查 ALLOW、付款提议和数据库全部订单的分组计数。

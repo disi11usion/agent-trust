@@ -111,6 +111,16 @@ class PodmanTest(unittest.TestCase):
             self.assertNotIn("api-inlet", api)
             self.assertIn("https://" + engine.DOMAIN, api)
 
+    def test_evidence_excluded_from_spa_and_public_proxy(self):
+        from fnmatch import fnmatchcase
+        for name in ("Caddyfile", "Caddyfile.origin"):
+            config = (engine.BASE / "host" / name).read_text()
+            deny = re.search(r"@internal path (.+)\n\s*handle @internal \{\s*respond 404", config)
+            self.assertIsNotNone(deny)
+            for path in ("/v1/evidence", "/v1/evidence/calls", "/v1/evidence/runs/end"):
+                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in deny[1].split()), path)
+                self.assertFalse(fnmatchcase(path, "/api/*"))
+
     def test_origin_boundary(self):
         config = (engine.BASE / "host/Caddyfile.origin").read_text()
         for rule in ("issuer acme", "disable_tlsalpn_challenge", "respond @missing 403",

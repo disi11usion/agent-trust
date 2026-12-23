@@ -32,6 +32,7 @@ public record Evidence(
     }
 
     public static final int SCHEMA = 2;
+    public static final int EXTERNAL = 3;
 
     public enum Kind {
         ROOT,
@@ -48,6 +49,8 @@ public record Evidence(
         RETRY,
         REPLAN,
         REVOKE,
+        ACK,
+        RUN_END,
         CANCEL
     }
 

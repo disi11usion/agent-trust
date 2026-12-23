@@ -90,3 +90,18 @@ DIST-42 中，未返回的搜索受理为 INCOMPLETE，租约接管后原尝试�
 对外接口保持原样。新角色受理的 input 包含 roleDigest 和 roleFixture。结果事件中的 roleTicketDigest、roleEnvelopeDigest、roleKeyId 和 roleOutputDigest 分别绑定派工、原始结果信封、签名密钥与结构化输出。未收到响应时只记录派工摘要和失败原因。已有远程搜索继续使用前一版字段。
 
 远程付款提议失败时，确认结果可包含已经提交的下单 eventId、ALLOW 和订单 receipt，但 paymentRequestId 为空，任务为 FAILED。以付款申请及其后续执行证明判断是否付款。只读查询不会补发任何申请。
+
+## EVID-56 · 外部采购证据
+
+schema 3 的 ACK 可晚于申请，报告保留整个已核验任务的时间线，以末事件的 historyHash 作为 evidenceSnapshot，requestHash 仍属于所查申请。平台先核验原始信封、检查点及历史，再核对调用声明。callStates 按尝试编号索引，旧报告不增加空字段。
+
+|值|含义|
+|---|---|
+|MATCHED|结果信封摘要与确认一致|
+|UNCONFIRMED|只有被调用方上报结果|
+|UNREPORTED|只有调用方确认|
+|MISMATCH|两份摘要不一致|
+|UNKNOWN|凭证到期且双方均未提交|
+|PENDING|两份声明尚未到达，凭证仍有效|
+
+除 MATCHED 外均列入 missingEvidence。PARAMETER_DRIFT 指向编排方签名登记，OMITTED_QUOTE 指向比价决策。历史评估不能充当商户可执行的签名结论。review 的规则版本按 ROOT 区分，旧执行入口不接受外部任务。详见[学习实验](../learning/33-evidence-intake.md)。

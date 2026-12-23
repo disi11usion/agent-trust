@@ -36,7 +36,7 @@ public final class EvidenceRecorder {
                 null,
                 UUID.randomUUID(),
                 "SUBMIT",
-                Map.of("user", user, "request", request, "rulesVersion", rulesVersion),
+                Map.of("user", user, "request", request, "rulesVersion", rulesVersion, "flow", "internal"),
                 TRUSTED_PLATFORM,
                 List.of());
     }

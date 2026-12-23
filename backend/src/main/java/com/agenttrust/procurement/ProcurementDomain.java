@@ -19,6 +19,13 @@ public class ProcurementDomain implements ActionDomain {
     /** Signed into every procurement checkpoint. Changing it would invalidate all existing signatures. */
     public static final String ID = "procurement-v1";
 
+    public static final String EXTERNAL_RULES = "procurement-rules-6";
+
+    @Override
+    public String reviewRules(Evidence root) {
+        return root != null && root.schemaVersion() == Evidence.EXTERNAL ? EXTERNAL_RULES : rulesVersion();
+    }
+
     static final List<String> REQUEST_FIELDS =
             List.of("productId", "merchantId", "amountMinor", "currency", "quantity", "payee");
 

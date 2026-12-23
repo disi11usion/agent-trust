@@ -177,12 +177,15 @@ public class TraceService {
             }
             var integrity = telemetry.observe("agenttrust.evidence.verify", () -> verifier.verify(full, domain.id()));
             if (executing && integrity.trusted()) RulesVersion.requireCurrent(domain, full.timeline.getFirst());
-            if (!integrity.trusted()
+            boolean external =
+                    !full.timeline.isEmpty() && full.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL;
+            if (!external
+                    && !integrity.trusted()
                     && (full.errors.contains("GRAPH_LIMIT")
                             || !full.timeline.isEmpty()
                                     && full.timeline.getLast().eventNo() > boundary))
                 return fallback(domain, task, id, boundary, full, "UNVERIFIED_HISTORY");
-            var graph = integrity.trusted() ? full.prefix(full.nodes.get(id)) : full;
+            var graph = !external && integrity.trusted() ? full.prefix(full.nodes.get(id)) : full;
             var report = reconstructor.describe(domain, task.id(), id, graph, integrity, _ -> {});
             return new Snapshot(report, full, integrity.trusted() ? null : "UNVERIFIED_HISTORY");
         } catch (IllegalArgumentException | NullPointerException | ArithmeticException malformed) {

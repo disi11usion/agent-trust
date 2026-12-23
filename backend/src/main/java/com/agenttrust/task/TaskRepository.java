@@ -99,13 +99,15 @@ public class TaskRepository {
         return target(event, user, false);
     }
 
-    public Target target(UUID event, String user, boolean includeFailure) {
+    public Target target(UUID event, String user, boolean review) {
         return jdbc.sql("""
                 SELECT e.task_id,e.event_no FROM execution_events e JOIN tasks t ON t.id=e.task_id
-                WHERE e.id=:event AND t.user_id=:user AND (e.event_type='EXEC_REQ' OR (:includeFailure AND e.event_type='FAILURE')) AND e.schema_version IN (1,2)
+                WHERE e.id=:event AND t.user_id=:user
+                  AND (e.event_type='EXEC_REQ' OR (:review AND e.event_type='FAILURE'))
+                  AND (e.schema_version IN (1,2) OR (:review AND e.schema_version=3))
                 """)
                 .param("event", event)
-                .param("includeFailure", includeFailure)
+                .param("review", review)
                 .param("user", user)
                 .query(Target.class)
                 .optional()

@@ -43,7 +43,9 @@ final class GraphValidation {
             previous = event;
             if (!root.id().equals(event.rootEventId())
                     || event.eventNo() != depths.size() + 1L
-                    || (event.schemaVersion() != 1 && event.schemaVersion() != SCHEMA)
+                    || (event.schemaVersion() != 1
+                            && event.schemaVersion() != SCHEMA
+                            && event.schemaVersion() != EXTERNAL)
                     || event.schemaVersion() != root.schemaVersion()
                     || !(event.eventType() == FAILURE ? "FAILED" : "SUCCESS").equals(event.status())) {
                 graph.errors.add("INVALID_SEQUENCE:" + event.id());
@@ -74,7 +76,7 @@ final class GraphValidation {
                 continue;
             }
             var parent = callers.getFirst();
-            if (event.schemaVersion() == SCHEMA
+            if (event.schemaVersion() >= SCHEMA
                     && (!parent.agentId().equals(event.input().get("caller"))
                             || !parent.id().toString().equals(event.input().get("from"))))
                 graph.errors.add("INVALID_CONTEXT:" + event.id());
@@ -93,6 +95,8 @@ final class GraphValidation {
                     case DECISION -> event.eventType() == DECISION;
                     case DATA ->
                         Set.of(RETURN, DECISION, EXEC_REQ, EXEC_RESULT, REPLAN).contains(event.eventType())
+                                || event.schemaVersion() == EXTERNAL
+                                        && Set.of(DELEGATE, INGEST, FAILURE).contains(event.eventType())
                                 || event.eventType() == FAILURE
                                         && graph.nodes.get(edge.upstreamId()).eventType() == RETURN;
                     case INVOCATION -> true;
@@ -110,6 +114,13 @@ final class GraphValidation {
                 && e.delegationId().equals(parent.delegationId());
         boolean sameAttempt = same && e.attemptId().equals(parent.attemptId());
         return switch (e.eventType()) {
+            case ACK ->
+                e.schemaVersion() == EXTERNAL
+                        && Set.of(ACCEPT, RETRY).contains(parent.eventType())
+                        && e.attemptId().equals(parent.attemptId())
+                        && "Orchestrator".equals(e.agentId());
+            case RUN_END ->
+                e.schemaVersion() == EXTERNAL && parent.eventType() == AUTHORIZE && "Orchestrator".equals(e.agentId());
             case AUTHORIZE ->
                 parent.eventType() == ROOT
                         && e.sourceType() == Source.USER_CONFIRMED

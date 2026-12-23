@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## EVID-56 · 独立证据接收，待验收
+
+2026-12-23，从 main 43b74bd 新建 dev/redesign-plantform。论文基线的本地标签 paper-baseline 固定在 e5eba78。按[方案第一步](docs/EVIDENCE_PLATFORM.md)与 [ADR 0039](docs/adr/0039-evidence-intake.md) 实现回环端口、四个签名消息入口、V15 原文与拒收记录、Java 与 Rust 固定向量、schema 3 复验和仅供测试的采购驱动。既有 internal 仍为默认，工作台、旧迁移与冻结样本未改。
+
+本机 [EVID-56 验收表和复现](docs/testing/TEST_STRATEGY.md#evid-56) 覆盖 8 个场景。外部模拟链截至下单申请和运行结束，19 份消息、31 个事件。并发 32/32，金额可追溯到三项操作数。[学习实验](docs/learning/33-evidence-intake.md) 说明如何区分漏用报价、编排改价和收到确认缺失。
+
+本步没有新增独立编排进程、用户操作入口、结论接口、商户台账或部署。等用户验收后再讨论 EVID-57。以下为旧流程阶段记录。
+
 ## DIST-55 · 远程并发、商户日志与角色缓存
 
 2026-12-23，从 main 的 e5eba78 新建 fix/remote-dispatch-retention。本机真实进程首轮复现 22/32 成功。商户在 32 个处理名额前增加有界等待，平台区分 429、408 和无效结果。最终连续三轮 32/32 成功，PostgreSQL 逐任务核实 96 笔独立订单。新增脚本已加入 CI 配置。

@@ -61,11 +61,13 @@ public final class TraceReconstructor {
                 .filter(e -> e.eventType() == AUTHORIZE)
                 .findFirst()
                 .orElse(null);
+        boolean external = root != null && root.schemaVersion() == Evidence.EXTERNAL;
         if (request == null
                 || !Set.of(EXEC_REQ, FAILURE).contains(request.eventType())
-                || request != timeline.getLast()) required.add("EXEC_REQ");
+                || !external && request != timeline.getLast()) required.add("EXEC_REQ");
         if (auth == null) required.add("AUTHORIZE");
         Map<String, List<UUID>> paths = Map.of();
+        Map<UUID, CallState> states = Map.of();
         if (integrity.trusted() && required.isEmpty()) {
             var expires = java.time.Instant.parse(auth.output().get("expires"));
             boolean revoked = false;
@@ -90,6 +92,7 @@ public final class TraceReconstructor {
                             request.output().get("actual")));
                 if (!domain.roleAction(request.agentId()).equals(request.action())) required.add("FAILURE_ROLE");
             }
+            if (external) states = CallEvidence.check(graph, required, findings);
             domain.checkEvidence(graph, auth, required, findings);
             milestone.accept("branches");
             lineage = domain.lineage(graph, auth, request);
@@ -146,12 +149,13 @@ public final class TraceReconstructor {
                 integrity.trusted()
                                 && auth != null
                                 && request != null
-                                && request == timeline.getLast()
+                                && (external || request == timeline.getLast())
                                 && request.eventType() == EXEC_REQ
                         ? UntrustedInputAnalysis.resolve(graph, request, lineage)
                         : List.of(),
                 request == null || request.eventType() == FAILURE ? null : request.requestHash(),
-                request == null ? null : request.historyHash(),
-                paths);
+                request == null ? null : external ? timeline.getLast().historyHash() : request.historyHash(),
+                paths,
+                states);
     }
 }

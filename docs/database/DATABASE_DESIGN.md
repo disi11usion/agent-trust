@@ -240,3 +240,24 @@ ROLLBACK;
 [V13](../../backend/src/main/resources/db/migration/V13__approval_lease.sql) 追加 approval_lease，按是否已有首次完成记录区分租约阶段。阶段二通过原批准申请、已签裁决、版本二授权摘要与版本号验证，不覆盖首次确认记录。
 
 [V14](../../backend/src/main/resources/db/migration/V14__agent_exchanges.sql) 按任务和尝试存储原始派工及可空响应，分别限制到 16 KiB。同一尝试只插入一次，响应仅能从空写入，组合外键绑定 tool_dispatches。校验时用主键左前缀按任务一次读取，按尝试编号在内存匹配。没有额外逐节点查询。清理时先删 agent_exchanges，再删 tool_dispatches。旧本地任务不回填。
+
+## V15 · EVID-56
+
+[V15](../../backend/src/main/resources/db/migration/V15__evidence_messages.sql) 沿用原事件表及其外键，扩展签名约束与唯一根索引到 schema 3，不重写旧签名。evidence_messages 保存请求原文、首次响应与对应事件。一次消息可以生成两个连续事件，event_id 指向这一组的最后事件，两个事件都签入 wireDigest。登记凭证中的 eventId 指向 DELEGATE 或 RETRY。复合外键防止消息引用其他任务的事件。主键首列 task_id 支持按任务整批复验，唯一键避免一个末事件绑定两份消息。
+
+evidence_rejections 没有任务外键。无效签名必须在解析业务编号前拒绝，故清理依赖 received_at 索引和 24 小时期限。该表记录拒收诊断，不属于受平台检查点保护的业务历史。DemoRetention 按外键顺序先删除过期任务的消息再删除事件。未改变旧 agent_exchanges 的存储和复验。
+
+2026-12-23 在 PostgreSQL 19 的 agent_trust_test 上对 IntakeStore.rows 做只读抽查。该模拟任务有 19 条消息、31 个事件，测试身份的订单和付款分别为 0 和 0。下面是此次 EXPLAIN (ANALYZE, BUFFERS) 的关键行，查询按 task_id 等值过滤，省去任务编号。
+
+```text
+Bitmap Heap Scan on evidence_messages (actual time=0.022..0.041 rows=19.00 loops=1)
+  Heap Blocks: exact=6
+  Buffers: shared hit=8
+  -> Bitmap Index Scan on evidence_messages_task_id_event_id_key
+     (actual time=0.006..0.006 rows=19.00 loops=1)
+     Index Searches: 1
+Planning Time: 0.260 ms
+Execution Time: 0.064 ms
+```
+
+规划器使用已有唯一键的左前缀，未增加单列任务索引。该耗时仅对应一次热缓存查询，不含传输和验签。

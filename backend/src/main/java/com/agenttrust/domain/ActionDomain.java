@@ -35,6 +35,11 @@ public interface ActionDomain {
     /** Bump both domains for shared graph, authorization, provenance or policy changes. */
     String rulesVersion();
 
+    /** Read-only interpretation can differ from the version accepted by the internal gateway. */
+    default String reviewRules(Evidence root) {
+        return rulesVersion();
+    }
+
     // Scope --------------------------------------------------------------------------------------------
 
     /** Parses a user request into the scope proposed for confirmation; rejects unsupported text. */

@@ -14,7 +14,7 @@ public record RulesVersion(String recorded, String current, Status status) {
     }
 
     public static RulesVersion inspect(ActionDomain domain, Evidence root, boolean trusted) {
-        var current = domain.rulesVersion();
+        var current = domain.reviewRules(root);
         if (!trusted || root == null) return new RulesVersion(null, current, Status.UNVERIFIED);
         var recorded = root.output().get("rulesVersion");
         return new RulesVersion(
@@ -24,7 +24,9 @@ public record RulesVersion(String recorded, String current, Status status) {
     }
 
     public static void requireCurrent(ActionDomain domain, Evidence verifiedRoot) {
-        if (inspect(domain, verifiedRoot, true).status() != Status.MATCH)
+        if (verifiedRoot == null
+                || verifiedRoot.schemaVersion() == Evidence.EXTERNAL
+                || inspect(domain, verifiedRoot, true).status() != Status.MATCH)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "RULES_CHANGED");
     }
 }

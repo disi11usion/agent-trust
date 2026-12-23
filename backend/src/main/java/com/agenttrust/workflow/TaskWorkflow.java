@@ -30,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class TaskWorkflow {
+    @org.springframework.beans.factory.annotation.Value("${agenttrust.flow:internal}")
+    private String flow;
+
     private final com.agenttrust.evidence.DispatchRepository dispatches;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
@@ -71,6 +74,9 @@ public class TaskWorkflow {
     @Transactional
     public Proposal submit(String user, String request, String domainId) {
         keys.requireSigner();
+        if (!"internal".equals(flow))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "External submission unavailable");
         var domain = domains.of(domainId);
         Intent intent = domain.intent(request);
         var task = tasks.create(user, request, domain.id());

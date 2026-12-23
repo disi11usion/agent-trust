@@ -18,6 +18,7 @@ public final class EvidenceVerifier {
 
     private final PlatformKeys keys;
     private final com.agenttrust.remote.AgentProofs agents;
+    private final com.agenttrust.remote.IntakeProofs intake;
     private final HistoryAnchors anchors;
     private final Mode mode;
     private final VerifiedPrefixes prefixes = new VerifiedPrefixes();
@@ -27,7 +28,7 @@ public final class EvidenceVerifier {
     }
 
     public EvidenceVerifier(PlatformKeys keys, HistoryAnchors anchors, Mode mode) {
-        this(keys, anchors, mode, null);
+        this(keys, anchors, mode, null, null);
     }
 
     @Autowired
@@ -35,7 +36,9 @@ public final class EvidenceVerifier {
             PlatformKeys keys,
             HistoryAnchors anchors,
             @Value("${agenttrust.verification:INCREMENTAL}") Mode mode,
-            com.agenttrust.remote.AgentProofs agents) {
+            com.agenttrust.remote.AgentProofs agents,
+            com.agenttrust.remote.IntakeProofs intake) {
+        this.intake = intake;
         this.agents = agents;
         this.anchors = anchors;
         this.keys = keys;
@@ -127,6 +130,12 @@ public final class EvidenceVerifier {
         if (remote && (agents == null || !agents.verify(graph))) {
             signatures = false;
             issues.add("AGENT_PROOF");
+        }
+        if (!graph.timeline.isEmpty()
+                && graph.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL
+                && (intake == null || !intake.verify(graph))) {
+            signatures = false;
+            issues.add("INTAKE_PROOF");
         }
         milestone.accept("signature");
         String issue = anchors.issue(graph);

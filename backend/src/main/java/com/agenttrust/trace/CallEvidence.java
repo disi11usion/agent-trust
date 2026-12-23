@@ -1,0 +1,55 @@
+package com.agenttrust.trace;
+
+import static com.agenttrust.evidence.Evidence.Kind.*;
+
+import com.agenttrust.evidence.*;
+import com.agenttrust.trace.TraceReport.CallState;
+import java.util.*;
+
+/** Pair sibling declarations by attempt, independent of arrival order. */
+final class CallEvidence {
+    private CallEvidence() {}
+
+    static Map<UUID, CallState> check(EvidenceGraph graph, List<String> missing, List<TraceReport.Finding> findings) {
+        var results = new HashMap<UUID, String>();
+        var received = new HashMap<UUID, String>();
+        var starts = new ArrayList<Evidence>();
+        for (var event : graph.timeline) {
+            switch (event.eventType()) {
+                case ACCEPT, RETRY -> starts.add(event);
+                case ACK -> received.put(event.attemptId(), event.output().get("resultDigest"));
+                case DECISION, RETURN, EXEC_REQ, FAILURE ->
+                    results.put(event.attemptId(), event.input().get("wireDigest"));
+                case DELEGATE -> {
+                    var fields = event.input();
+                    if ("true".equals(fields.get("drift")))
+                        findings.add(new TraceReport.Finding(
+                                "PARAMETER_DRIFT",
+                                event.id(),
+                                fields.get("expectedDigest"),
+                                fields.get("requestDigest"),
+                                event.output().get("issuer"),
+                                List.of(),
+                                List.of(event.id())));
+                }
+                default -> {}
+            }
+        }
+        var states = new LinkedHashMap<UUID, CallState>();
+        long now = System.currentTimeMillis();
+        for (var start : starts) {
+            var id = start.attemptId();
+            String result = results.get(id), ack = received.get(id);
+            CallState state;
+            if (result == null && ack == null)
+                state = now >= Long.parseLong(start.input().get("expiresAt")) ? CallState.UNKNOWN : CallState.PENDING;
+            else if (result == null) state = CallState.UNREPORTED;
+            else if (ack == null) state = CallState.UNCONFIRMED;
+            else state = ack.equals(result) ? CallState.MATCHED : CallState.MISMATCH;
+            states.put(id, state);
+            if (state != CallState.MATCHED) missing.add(state + ":" + id);
+            if ("false".equals(start.input().get("inScope"))) missing.add("OUT_OF_SCOPE:" + id);
+        }
+        return Map.copyOf(states);
+    }
+}

@@ -37,6 +37,7 @@ class DemoRetention {
             "DELETE FROM meeting_bookings WHERE task_id IN (:ids)",
             "DELETE FROM orders WHERE task_id IN (:ids)",
             "DELETE FROM policy_decisions WHERE task_id IN (:ids)",
+            "DELETE FROM evidence_messages WHERE task_id IN (:ids)",
             "DELETE FROM agent_exchanges WHERE task_id IN (:ids)",
             "DELETE FROM tool_dispatches WHERE task_id IN (:ids)",
             "DELETE FROM confirmation_runs WHERE task_id IN (:ids)",
@@ -49,6 +50,8 @@ class DemoRetention {
             "DELETE FROM user_intents WHERE task_id IN (:ids)");
 
     void remove(List<UUID> ids) {
+        jdbc.sql("DELETE FROM evidence_rejections WHERE received_at < now() - interval '24 hours'")
+                .update();
         if (ids.isEmpty()) return;
         for (var statement : DELETE_CHILDREN) {
             jdbc.sql(statement).param("ids", ids).update();

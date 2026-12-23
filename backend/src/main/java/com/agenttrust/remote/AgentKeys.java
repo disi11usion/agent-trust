@@ -59,6 +59,7 @@ public class AgentKeys {
         var factory = KeyFactory.getInstance("Ed25519");
         var identities = new ArrayList<>(ROLES);
         identities.add(MERCHANT);
+        identities.add("Orchestrator");
         identities.addAll(WORKERS);
         for (String role : identities) {
             var path = Path.of(directory, role);
@@ -77,9 +78,15 @@ public class AgentKeys {
                         keys.put(id, key);
                     }
                 }
-            if (remote && keys.isEmpty()) throw new InvalidKeyException("Missing pin for " + role);
+            if (remote && !role.equals("Orchestrator") && keys.isEmpty())
+                throw new InvalidKeyException("Missing pin for " + role);
             pins.put(role, Map.copyOf(keys));
         }
+    }
+
+    String signer(String id) {
+        for (var entry : pins.entrySet()) if (entry.getValue().containsKey(id)) return entry.getKey();
+        throw new IllegalArgumentException("Unknown signer");
     }
 
     PublicKey get(String role, String id) {

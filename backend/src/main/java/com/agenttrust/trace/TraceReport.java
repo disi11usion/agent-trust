@@ -29,7 +29,19 @@ public record TraceReport(
         List<RiskSignal> riskSignals,
         String requestHash,
         String evidenceSnapshot,
-        Map<String, List<UUID>> parameterPaths) {
+        Map<String, List<UUID>> parameterPaths,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        Map<UUID, CallState> callStates) {
+    public enum CallState {
+        PENDING,
+        MATCHED,
+        UNCONFIRMED,
+        UNREPORTED,
+        MISMATCH,
+        UNKNOWN
+    }
+
     public record Finding(
             String code,
             UUID eventId,
