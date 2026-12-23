@@ -72,6 +72,27 @@ final class History60 {
                 .orElse(null);
     }
 
+    /** The registration that a result answers. */
+    Stored call(Stored result) {
+        return find("ACCEPT", result.attempt());
+    }
+
+    Stored execution(UUID request) {
+        return all.stream()
+                .filter(s -> s.type().equals("EXEC_RESULT") && request.equals(id(s.body(), "requestId")))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Requests with a trusted conclusion, whether or not a receipt has arrived. */
+    Set<UUID> promised(List<Stored> events) {
+        var requests = new HashSet<UUID>();
+        for (var s : events)
+            if (s.type().equals("VERDICT") && str(s.reply(), "value").equals("TRUSTED"))
+                requests.add(id(s.body(), "requestId"));
+        return requests;
+    }
+
     boolean revoked() {
         return authorization == null
                 || current().stream().anyMatch(s -> s.type().equals("REVOKE"))
@@ -103,13 +124,8 @@ final class History60 {
             Signed signed,
             Function<Event60, byte[]> answer) {
         // Keep a position for each late receipt and for revocation, even across a change of grant.
-        long pending = all.stream()
-                .filter(s ->
-                        s.type().equals("VERDICT") && str(s.reply(), "value").equals("TRUSTED"))
-                .map(s -> id(s.body(), "requestId"))
-                .distinct()
-                .filter(r -> all.stream()
-                        .noneMatch(x -> x.type().equals("EXEC_RESULT") && r.equals(id(x.body(), "requestId"))))
+        long pending = promised(all).stream()
+                .filter(request -> execution(request) == null)
                 .count();
         int reserve = type.equals("REVOKE") ? 0 : 1;
         if (type.equals("EXEC_RESULT")) pending--;
@@ -145,74 +161,5 @@ final class History60 {
                 replyKind(type).isEmpty() ? null : platform(store.keys(), replyKind(type), response));
         store.persist(this, e);
         return e;
-    }
-
-    void verify() {
-        var db = store.db();
-        db.sql("""
- select t.authorization_version,t.agent_id,t.digest,c.contract,c.first_body from task_contracts t
- join agent_contracts c using(agent_id,digest) where t.task_id=:id
- """)
-                .param("id", task)
-                .query((rs, i) -> {
-                    var agent = rs.getString(2);
-                    var digest = rs.getString(3);
-                    require(digest.equals(sha256(rs.getBytes(4)))
-                            && store.registry().approved.get(digest).agentId().equals(agent));
-                    var initial = store.registry().open("agent-manifest", rs.getBytes(5));
-                    require(agent.equals(initial.actor())
-                            && sha256(decode(str(initial.data(), "contract"))).equals(digest));
-                    catalogs.computeIfAbsent(rs.getInt(1), _ -> new TreeMap<>()).put(agent, digest);
-                    return true;
-                })
-                .list();
-        db.sql("select event_id,field,salt from evidence_salts where task_id=:t")
-                .param("t", task)
-                .query((rs, i) -> salts.computeIfAbsent(rs.getObject(1, UUID.class), _ -> new TreeMap<>())
-                        .put(rs.getString(2), rs.getBytes(3)))
-                .list();
-        var grants = all.stream().filter(s -> s.type().equals("AUTHORIZE")).toList();
-        var checked = db.sql("""
- select a.*, (extract(epoch from expires_at)*1000)::bigint as expiry,i.limits->>'digest' as declaration
- from authorizations a join user_intents i on i.task_id=a.task_id and i.version=a.intent_version
- where a.task_id=:id order by a.version
- """)
-                .param("id", task)
-                .query((rs, i) -> {
-                    var grant = grants.get(i);
-                    var v = i + 1;
-                    var meta = grant.meta();
-                    var g = meta.get("grant");
-                    var catalog = catalogs.get(v);
-                    require(v == rs.getInt("version")
-                            && grant.version(v)
-                            && rs.getObject("id", UUID.class).equals(id(meta, "authorizationId"))
-                            && rs.getLong("expiry") == num(meta, "expiresAt")
-                            && owner.equals(rs.getString("user_id")));
-                    var declaration = byId.get(grant.event().parentEventId());
-                    require(declaration.type().equals("DECLARE")
-                            && sha256(declaration.raw()).equals(rs.getString("declaration"))
-                            && num(declaration.body(), "version") == rs.getInt("intent_version")
-                            && canonical(declaration.body().get("requestedGrant"))
-                                    .equals(canonical(g)));
-                    require(str(meta, "declarationDigest").equals(rs.getString("declaration"))
-                            && digest(JSON.valueToTree(catalog)).equals(str(meta, "catalogDigest")));
-                    require(canonical(g).equals(str(JSON.readTree(rs.getString("limits")), "grant")));
-                    scope = Scope.read(
-                            g,
-                            catalog.values().stream()
-                                    .map(store.registry().approved::get)
-                                    .toList());
-                    require(scope.actions().equals(Arrays.asList((String[])
-                            rs.getArray("allowed_actions").getArray())));
-                    require((rs.getObject("revoked_at") != null)
-                            == all.stream()
-                                    .anyMatch(e -> e.version(v) && e.type().equals("REVOKE")));
-                    return true;
-                })
-                .list();
-        require(checked.size() == grants.size() && catalogs.size() == grants.size());
-        for (var s : all)
-            if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT")) Results60.verify(this, s);
     }
 }

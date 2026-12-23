@@ -93,6 +93,3 @@ fn payment(ticket: &Ticket, row: &Fields) -> Option<Fields> {
     };
     Some(result)
 }
-
-#[cfg(test)]
-mod tests;

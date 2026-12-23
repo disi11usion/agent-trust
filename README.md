@@ -33,7 +33,7 @@ python3 -B scripts/local-stack.py stop
 
 ## 验证
 
-数据库启动后运行 `./scripts/check.sh`。完整回归另执行 `(cd backend && ./mvnw -Pfull verify)` 与 `python3 -B scripts/settlement-scenarios.py all`。浏览器测试要求真实本地栈，见[测试记录](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
+数据库启动后运行 `./scripts/check.sh`。涉及并发、强退或协议时另执行 `python3 -B scripts/settlement-scenarios.py all`。浏览器测试要求真实本地栈，见[测试记录](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
 
 签名证明谁报告了什么。双方串通隐瞒整个调用、执行方隐瞒独立台账、平台签名密钥泄露都超出保证范围。没有独立锚点时不能发现整库回滚。结论最长有效两秒，后续撤销无法消除已经发生的执行。
 

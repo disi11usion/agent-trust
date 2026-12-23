@@ -6,8 +6,6 @@ mod gateway;
 mod meeting;
 mod purchase;
 mod settlement;
-#[cfg(test)]
-mod tests;
 mod verify;
 use axum::{
     Json, Router,

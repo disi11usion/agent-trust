@@ -2,10 +2,8 @@ package com.agenttrust.remote;
 
 import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
-import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import java.util.*;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +19,7 @@ record ExecutorReconciliation(ExecutorClient client, Registry registry) {
                 if (s.type().equals("EXEC_RESULT") && name.equals(s.agent())) expected.add(sha256(s.raw()));
                 if (s.body() != null
                         && s.body().hasNonNull("witness")
-                        && name.equals(h.action(h.find("ACCEPT", s.attempt())).witness()))
+                        && name.equals(h.action(h.call(s)).witness()))
                     expected.add(sha256(decode(str(s.body(), "witness"))));
             }
             try {
@@ -40,19 +38,19 @@ record ExecutorReconciliation(ExecutorClient client, Registry registry) {
                         require(name.equals(item.actor()) && h.task.equals(id(item.data(), "taskId")));
                         String digest = sha256(raw);
                         entries.add(obj(
-                                "agentId",
-                                name,
-                                "digest",
-                                digest,
-                                "status",
-                                expected.remove(digest) ? "MATCH" : "EXTRA"));
+                                kv("agentId", name),
+                                kv("digest", digest),
+                                kv("status", expected.remove(digest) ? "MATCH" : "EXTRA")));
                     }
                 }
-                for (var digest : expected) entries.add(obj("agentId", name, "digest", digest, "status", "MISSING"));
+                for (var digest : expected)
+                    entries.add(obj(kv("agentId", name), kv("digest", digest), kv("status", "MISSING")));
             } catch (Exception failure) {
-                entries.add(obj("agentId", name, "status", "UNAVAILABLE"));
+                if (failure instanceof InterruptedException)
+                    Thread.currentThread().interrupt();
+                entries.add(obj(kv("agentId", name), kv("status", "UNAVAILABLE")));
             }
         }
-        return obj("entries", entries);
+        return obj(kv("entries", entries));
     }
 }

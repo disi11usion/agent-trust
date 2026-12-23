@@ -2,11 +2,8 @@ package com.agenttrust.remote;
 
 import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
-import static com.agenttrust.remote.Registry.*;
-import static com.agenttrust.remote.Wire.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import com.agenttrust.contract.*;
 import com.agenttrust.evidence.PlatformKeys;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
@@ -47,9 +44,15 @@ final class Wire {
         return Base64.getDecoder().decode(data);
     }
 
-    static ObjectNode obj(Object... items) {
+    record Pair(String key, Object value) {}
+
+    static Pair kv(String key, Object value) {
+        return new Pair(key, value);
+    }
+
+    static ObjectNode obj(Pair... pairs) {
         var n = JSON.createObjectNode();
-        for (int i = 0; i < items.length; i += 2) n.set((String) items[i], JSON.valueToTree(items[i + 1]));
+        for (var p : pairs) n.set(p.key, JSON.valueToTree(p.value));
         return n;
     }
 
@@ -76,7 +79,7 @@ final class Wire {
     }
 
     static String requestDigest(JsonNode n) {
-        return digest(obj("parameters", n.get("parameters"), "inputs", n.get("inputs")));
+        return digest(obj(kv("parameters", n.get("parameters")), kv("inputs", n.get("inputs"))));
     }
 
     static Map<String, String> fields(JsonNode n) {

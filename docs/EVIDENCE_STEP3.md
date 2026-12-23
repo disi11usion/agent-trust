@@ -2,7 +2,7 @@
 
 > 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
 
-2026-12-23 · 原设计基于 `7a7fdaf`，实际从 EVID-57 审查修复 `e59ae39` 开始。已实现，待验收。[实现选择](adr/0041-merchant-execution.md) · [实测记录](testing/TEST_STRATEGY.md#evid-58)
+2026-12-23 · 原设计基于 `7a7fdaf`，实际从 EVID-57 审查修复 `e59ae39` 开始。已实现，待验收。[实现选择](adr/0041-merchant-execution.md) · [实测记录](testing/TEST_STRATEGY.md)
 
 本文细化[改造方案](EVIDENCE_PLATFORM.md)的 3.5 节和第三步。两者不一致时以本文为准。与代码不符时以代码为准，并在 ADR 0041 中说明。
 

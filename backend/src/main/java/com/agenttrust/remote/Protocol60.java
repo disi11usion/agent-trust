@@ -1,13 +1,12 @@
 package com.agenttrust.remote;
 
-import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import java.util.*;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 
 @Component
 record Protocol60(Mandates60 service, Declarations60 declarations) {
@@ -22,10 +21,7 @@ record Protocol60(Mandates60 service, Declarations60 declarations) {
             return new Protocol60.Response(200, response);
         } catch (Denied d) {
             return manifests.reject(kind, raw, d.status, d.getMessage());
-        } catch (IllegalArgumentException
-                | NullPointerException
-                | tools.jackson.core.JacksonException
-                | ArithmeticException ex) {
+        } catch (IllegalArgumentException | NullPointerException | JacksonException | ArithmeticException ex) {
             return manifests.reject(kind, raw, 400, "CONTRACT_VIOLATION");
         }
     }

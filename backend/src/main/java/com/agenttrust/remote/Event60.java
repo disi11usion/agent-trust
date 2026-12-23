@@ -1,8 +1,6 @@
 package com.agenttrust.remote;
 
-import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
-import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
@@ -74,7 +72,7 @@ record Event60(
     }
 
     String hash() {
-        return digest(obj("profile", PROFILE, "event", this));
+        return digest(obj(kv("profile", PROFILE), kv("event", this)));
     }
 
     static String head(String prior, String event, byte[] response) {

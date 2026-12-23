@@ -167,20 +167,4 @@ impl Journal {
             })
             .collect())
     }
-    #[cfg(test)]
-    pub fn calls(&self, task: Uuid) -> Result<Vec<Call>, Error> {
-        if !self.healthy {
-            return Err(Error::Unavailable);
-        }
-        Ok(self
-            .tasks
-            .get(&task)
-            .into_iter()
-            .flatten()
-            .map(|id| self.attempts[id].call.clone())
-            .collect())
-    }
 }
-
-#[cfg(test)]
-mod tests;

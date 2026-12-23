@@ -19,4 +19,4 @@
 
 回退沿用更新器的候选切换、隔离失败版本和恢复逻辑，本地将重启步骤替换为重建 13 个非数据库 Pod。备份演练在停写后分别加密转储、身份和商户日志，核对文件并在无网络的临时 PostgreSQL 中恢复。实测只覆盖本地 Podman，不代表线上部署或跨机恢复。线上 Compose 与 Podman 模板分开维护，测试检查固定镜像摘要和角色集合，今后更改挂载或启动参数也需同步核对。
 
-[运行手册](../deployment/DEMO.md#本机复现) · [实测](../testing/TEST_STRATEGY.md#podman)
+[运行手册](../deployment/DEMO.md#本机复现) · [实测](../testing/TEST_STRATEGY.md)

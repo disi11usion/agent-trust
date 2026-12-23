@@ -24,4 +24,4 @@
 
 每个角色最多缓存 16384 条原始签名结果。每次写入检查和 GET 使用按到期时间排列的索引清理过期条目。失效时间取票据到期后 10 分钟，覆盖 10 秒数据库租约和本机 JVM 重启。GET 不续期，同尝试不同摘要仍返回 409。全部有效时拒收新尝试，保留接管所需的结果。超过窗口或角色自身重启会丢失结果，沿用未知结果处理。窗口不延长派工执行资格。
 
-[复验记录](../testing/TEST_STRATEGY.md#dist-55) · [学习实验](../learning/30-merchant-reconciliation.md)
+[复验记录](../testing/TEST_STRATEGY.md) · [学习实验](../learning/30-merchant-reconciliation.md)

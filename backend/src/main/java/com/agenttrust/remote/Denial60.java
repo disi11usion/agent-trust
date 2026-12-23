@@ -1,11 +1,9 @@
 package com.agenttrust.remote;
 
-import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import java.util.*;
 
 /** A damaged history may yield a signed negative answer only for a recoverable ticket. */

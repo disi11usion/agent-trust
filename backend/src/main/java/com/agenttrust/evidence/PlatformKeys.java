@@ -1,5 +1,6 @@
 package com.agenttrust.evidence;
 
+import com.agenttrust.remote.Envelope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -75,11 +76,11 @@ public final class PlatformKeys {
     }
 
     public String signEnvelope(String kind, byte[] payload) {
-        return sign(com.agenttrust.remote.Envelope.message(kind, payload));
+        return sign(Envelope.message(kind, payload));
     }
 
     public boolean verifyEnvelope(String kind, String id, byte[] payload, String signature) {
-        return verifyBytes(id, com.agenttrust.remote.Envelope.message(kind, payload), signature);
+        return verifyBytes(id, Envelope.message(kind, payload), signature);
     }
 
     private String sign(byte[] data) {
@@ -96,10 +97,6 @@ public final class PlatformKeys {
 
     public boolean verify(String id, String digest, String signature) {
         return verifyBytes(id, digest.getBytes(StandardCharsets.US_ASCII), signature);
-    }
-
-    public boolean verifyTicket(String id, byte[] payload, String signature) {
-        return verifyBytes(id, com.agenttrust.remote.Envelope.message("ticket", payload), signature);
     }
 
     private boolean verifyBytes(String id, byte[] bytes, String signature) {

@@ -5,7 +5,7 @@ import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
+import com.agenttrust.evidence.HistoryAnchors;
 import com.agenttrust.evidence.PlatformKeys;
 import com.agenttrust.remote.Event60.Stored;
 import java.util.*;
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 @Component
-record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, com.agenttrust.evidence.HistoryAnchors anchors) {
+record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnchors anchors) {
     private static final String EVENTS = """
  select e.*,p.envelope,p.mandate_id as permit_id,p.request_id as permit_target, m.kind,m.raw_body,m.response,m.attempt_id as message_key,d.raw_body as declaration,d.digest as declared,d.version as revision,
  (extract(epoch from e.occurred_at)*1000)::bigint as millis
@@ -101,7 +101,7 @@ record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, com.agentt
             require(h.head().equals(taskRow[3])
                     && taskRow[1].equals(str(h.root().meta(), "originalRequest"))
                     && h.owner.equals(str(h.root().meta(), "owner")));
-            h.verify();
+            new Audit60(h).verify();
             anchors.check(task, h.all.stream().map(Stored::historyHash).toList());
         } catch (RuntimeException invalid) {
             throw new Denied(422, "UNTRUSTED_EVIDENCE");

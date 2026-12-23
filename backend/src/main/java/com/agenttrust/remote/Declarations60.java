@@ -52,26 +52,17 @@ record Declarations60(Mandates60 mandates) {
                         .update();
             String prior = h.declaration == null ? null : sha256(h.declaration.raw());
             var target = obj(
-                    "version",
-                    h.declaration == null ? 1 : num(h.declaration.body(), "version") + 1,
-                    "supersedes",
-                    prior);
+                    kv("version", h.declaration == null ? 1 : num(h.declaration.body(), "version") + 1),
+                    kv("supersedes", prior));
             String type = task == null ? "ROOT" : "REQUEST";
             var meta = obj(
-                    "originalRequest",
-                    text,
-                    "requestDigest",
-                    hash(text),
-                    "owner",
-                    owner,
-                    "entryAgent",
-                    actor,
-                    "entryContract",
-                    digest,
-                    "protocolVersion",
-                    60,
-                    "renewal",
-                    renew);
+                    kv("originalRequest", text),
+                    kv("requestDigest", hash(text)),
+                    kv("owner", owner),
+                    kv("entryAgent", actor),
+                    kv("entryContract", digest),
+                    kv("protocolVersion", 60),
+                    kv("renewal", renew));
             return mandates.permit(
                     h,
                     h.append(
@@ -120,7 +111,8 @@ record Declarations60(Mandates60 mandates) {
         var catalog = mandates.journal().registry().approved.values();
         for (var ref : refs) Scope.field(catalog, ref, false);
         var next = Scope.read(n.path("requestedGrant"), catalog);
-        var meta = obj("version", v, "kind", "task-declaration", "expands", h.scope == null || next.expands(h.scope));
+        var meta = obj(
+                kv("version", v), kv("kind", "task-declaration"), kv("expands", h.revoked() || next.expands(h.scope)));
         return h.append(
                         "DECLARE",
                         signed.actor(),

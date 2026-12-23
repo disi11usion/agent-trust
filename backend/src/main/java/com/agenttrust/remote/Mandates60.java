@@ -21,7 +21,7 @@ record Mandates60(
         @Value("${agenttrust.entry-agent}") String entry,
         @Value("${agenttrust.orchestrator-agent}") String orchestrator) {
     JsonNode permit(History60 h, Stored s) {
-        return obj("taskId", h.task, "mandate", encode(s.response()), "purpose", str(s.reply(), "purpose"));
+        return obj(kv("taskId", h.task), kv("mandate", encode(s.response())), kv("purpose", str(s.reply(), "purpose")));
     }
 
     Map<String, String> live() {
@@ -45,32 +45,19 @@ record Mandates60(
                 journal.keys(),
                 "mandate",
                 obj(
-                        "protocolVersion",
-                        60,
-                        "taskId",
-                        h.task,
-                        "purpose",
-                        purpose,
-                        "audience",
-                        agent,
-                        "mandateId",
-                        UUID.randomUUID(),
-                        "authorizationId",
-                        auth,
-                        "authorizationVersion",
-                        auth == null ? null : h.version,
-                        "requestText",
-                        text,
-                        "requestDigest",
-                        requestDigest,
-                        "declarationDigest",
-                        declaration,
-                        "target",
-                        target,
-                        "fixture",
-                        fixture,
-                        "expiresAt",
-                        System.currentTimeMillis() + 60000));
+                        kv("protocolVersion", 60),
+                        kv("taskId", h.task),
+                        kv("purpose", purpose),
+                        kv("audience", agent),
+                        kv("mandateId", UUID.randomUUID()),
+                        kv("authorizationId", auth),
+                        kv("authorizationVersion", auth == null ? null : h.version),
+                        kv("requestText", text),
+                        kv("requestDigest", requestDigest),
+                        kv("declarationDigest", declaration),
+                        kv("target", target),
+                        kv("fixture", fixture),
+                        kv("expiresAt", System.currentTimeMillis() + 60000)));
     }
 
     public JsonNode confirm(UUID task, String owner, JsonNode input) {
@@ -92,7 +79,7 @@ record Mandates60(
                 guard(!h.revoked() && fixture.equals(str(h.authorization.reply(), "fixture")), 409, "CONFLICT");
                 return permit(h, h.authorization);
             }
-            guard(d.meta().get("expands").asBoolean(), 409, "ALREADY_AUTHORIZED");
+            guard(h.revoked() || d.meta().get("expands").asBoolean(), 409, "ALREADY_AUTHORIZED");
             var catalog = live();
             guard(
                     catalog.containsKey(orchestrator)
@@ -106,23 +93,18 @@ record Mandates60(
                             .map(journal.registry().approved::get)
                             .toList());
             if (h.authorization != null
-                    && !h.current().stream().anyMatch(s -> s.type().equals("REVOKE"))) revoke(h);
+                    && h.current().stream().noneMatch(s -> s.type().equals("REVOKE"))) revoke(h);
             h.version++;
             var auth = UUID.randomUUID();
             var expires = System.currentTimeMillis() + 3600000;
             new Grants60(journal.db()).save(h, catalog, scope, auth, expires);
             var meta = obj(
-                    "authorizationId",
-                    auth,
-                    "expiresAt",
-                    expires,
-                    "grant",
-                    g,
-                    "declarationDigest",
-                    sha256(d.raw()),
-                    "catalogDigest",
-                    digest(JSON.valueToTree(catalog)));
-            var target = obj("facts", d.body().get("facts"), "actions", scope.actions());
+                    kv("authorizationId", auth),
+                    kv("expiresAt", expires),
+                    kv("grant", g),
+                    kv("declarationDigest", sha256(d.raw())),
+                    kv("catalogDigest", digest(JSON.valueToTree(catalog))));
+            var target = obj(kv("facts", d.body().get("facts")), kv("actions", scope.actions()));
             return permit(
                     h,
                     h.append(
@@ -177,33 +159,22 @@ record Mandates60(
                             && !h.revoked(),
                     409,
                     "STALE");
-            guard(
-                    h.current().stream()
-                            .noneMatch(x -> x.type().equals("EXEC_RESULT")
-                                    && id(x.body(), "requestId").equals(request)),
-                    409,
-                    "EXECUTED");
+            guard(h.execution(request) == null, 409, "EXECUTED");
             if (h.run.type().equals("RECONFIRM")
                     && request.equals(h.run.event().parentEventId())
                     && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()) return permit(h, h.run);
-            guard(Evaluation.assess(h, s, null, false).value().equals("NEEDS_APPROVAL"), 409, "NOT_ELIGIBLE");
+            guard(Evaluation.assess(h, s, null).value().equals("NEEDS_APPROVAL"), 409, "NOT_ELIGIBLE");
             var permit = h.authorization.reply();
             var parameters = s.content();
-            var definition = h.action(h.find("ACCEPT", s.attempt()));
+            var definition = h.action(h.call(s));
             parameters.keySet().removeIf(k -> definition.output().get(k).sensitive());
             var target = obj(
-                    "requestId",
-                    request,
-                    "requestHash",
-                    s.eventHash(),
-                    "parameters",
-                    parameters,
-                    "action",
-                    s.action(),
-                    "facts",
-                    permit.get("target").get("facts"),
-                    "actions",
-                    h.scope.actions());
+                    kv("requestId", request),
+                    kv("requestHash", s.eventHash()),
+                    kv("parameters", parameters),
+                    kv("action", s.action()),
+                    kv("facts", permit.get("target").get("facts")),
+                    kv("actions", h.scope.actions()));
             return permit(
                     h,
                     h.append(
@@ -212,7 +183,7 @@ record Mandates60(
                             "RECONFIRM",
                             request,
                             UUID.randomUUID(),
-                            obj("requestHash", s.eventHash()),
+                            obj(kv("requestHash", s.eventHash())),
                             obj(),
                             null,
                             e -> issue(

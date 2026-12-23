@@ -142,6 +142,13 @@ def revisions(s):
             assert u.wait()["proposals"][0]["executed"]
     u.api("/revoke", dict(version=2))
     assert u.api()["revoked"]
+    # A revoked grant no longer covers anything, so the same scope needs fresh consent.
+    u.launch(u.api("/requests", dict(originalRequest=PURCHASE)), 200)
+    latest = u.api()["declarations"][-1]
+    assert latest["expands"]
+    u.launch(u.api("/confirm", dict(version=4, declarationDigest=latest["digest"])))
+    view = u.wait()
+    assert view["version"] == 3 and not view["revoked"] and view["proposals"][0]["executed"]
     print("Request preservation, narrowing, stale consent, expansion and revocation passed", flush=True)
 
 

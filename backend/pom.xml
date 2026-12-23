@@ -15,22 +15,7 @@
     <name>AgentTrust</name>
     <properties>
         <java.version>25</java.version>
-        <excludedGroups>stress</excludedGroups>
     </properties>
-    <profiles>
-        <!-- Explicit test selection must also work for individual stress tests. -->
-        <profile>
-            <id>full</id>
-            <activation>
-                <property>
-                    <name>test</name>
-                </property>
-            </activation>
-            <properties>
-                <excludedGroups/>
-            </properties>
-        </profile>
-    </profiles>
     <dependencies>
         <dependency>
             <groupId>com.networknt</groupId>
