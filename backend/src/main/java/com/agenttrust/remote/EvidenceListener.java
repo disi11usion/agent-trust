@@ -23,7 +23,7 @@ final class EvidenceListener {
             return env.getProperty(
                     "agenttrust.evidence.enabled",
                     Boolean.class,
-                    "external".equals(env.getProperty("agenttrust.flow")));
+                    !env.getProperty("agenttrust.verify-only", Boolean.class, false));
         }
     }
 

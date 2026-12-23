@@ -12,15 +12,28 @@ import org.springframework.stereotype.Component;
 /** Detached merchant proofs are re-opened on every read, even on a platform signature cache hit. */
 @Component
 record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
+    static String executor(String action) {
+        return "EXEC_BOOK".equals(action) ? "Calendar" : "Merchant";
+    }
+
+    String signer(byte[] raw) {
+        var env = Envelope.JSON.readValue(raw, Envelope.class);
+        return protocol.keys().signer(env.keyId());
+    }
+
     <T> T merchant(String kind, byte[] raw, Class<T> type) {
         byte[] bytes;
         try {
             var env = Envelope.JSON.readValue(raw, Envelope.class);
-            bytes = env.open(kind, protocol.keys().get("Merchant", env.keyId()));
+            var role = protocol.keys().signer(env.keyId());
+            check(Set.of("Merchant", "Calendar").contains(role), 401, "SIGNATURE");
+            bytes = env.open(kind, protocol.keys().get(role, env.keyId()));
         } catch (RuntimeException invalid) {
             throw new Reject(401, "SIGNATURE");
         }
-        return Objects.requireNonNull(Envelope.JSON.readValue(bytes, type));
+        var message = Objects.requireNonNull(Envelope.JSON.readValue(bytes, type));
+        if (message instanceof Execution e) check(signer(raw).equals(executor(e.action())), 403, "IDENTITY");
+        return message;
     }
 
     <T> T platform(String kind, byte[] raw, Class<T> type) {
@@ -40,8 +53,15 @@ record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
                         && t.attemptId().equals(q.attemptId())
                         && call.digest().equals(q.ticketDigest())
                         && t.requestDigest().equals(q.requestDigest())
-                        && "Merchant".equals(t.callee())
-                        && t.action().equals("PAY".equals(request.action()) ? "EXEC_PAY" : "EXEC_ORDER")
+                        && executor(t.action()).equals(t.callee())
+                        && t.action()
+                                .equals(
+                                        switch (request.action()) {
+                                            case "PAY" -> "EXEC_PAY";
+                                            case "BOOK_MEETING" -> "EXEC_BOOK";
+                                            case "CREATE_ORDER" -> "EXEC_ORDER";
+                                            default -> throw new Reject(403, "ACTION");
+                                        })
                         && q.nonce() != null
                         && !q.nonce().equals(new UUID(0, 0)),
                 403,
@@ -81,6 +101,7 @@ record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
             var request = graph.nodes.get(q.requestId());
             bind(q, call, request);
             var t = call.ticket();
+            valid(t.callee().equals(signer(row.queryBody())));
             var v = graph.nodes.get(row.eventId());
             var c = platform("conclusion", row.response(), Conclusion.class);
             valid(row.nonce().equals(q.nonce())
@@ -159,7 +180,11 @@ record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
     static Map<String, String> output(Execution e) {
         var out = new HashMap<>(e.parameters());
         out.put(
-                "EXEC_ORDER".equals(e.action()) ? "orderId" : "paymentId",
+                switch (e.action()) {
+                    case "EXEC_ORDER" -> "orderId";
+                    case "EXEC_BOOK" -> "bookingId";
+                    default -> "paymentId";
+                },
                 e.executionId().toString());
         out.put("executionId", e.executionId().toString());
         out.put("executedAt", Long.toString(e.executedAt()));

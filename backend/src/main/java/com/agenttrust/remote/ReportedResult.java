@@ -21,6 +21,11 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
         var data = used.stream().map(e -> new Ref(Relation.DATA, e)).toArray(Ref[]::new);
         var content = result.content();
         valid(content != null && content.values().stream().allMatch(IntakeProtocol::validText));
+        if ("59".equals(graph.timeline.getFirst().output().get("intakeVersion"))) {
+            reference(List.of(provided).equals(result.used()));
+            valid(result.merchantReceipt() == null);
+            if (!content.containsKey("error")) return MeetingEvidence.result(writer, start, content, used);
+        }
         if (content.keySet().equals(Set.of("error"))) {
             var source = protocol.failureSource(ticket, start, result);
             return writer.step(FAILURE, start, Map.of(), content, source, data);

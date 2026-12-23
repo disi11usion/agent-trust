@@ -24,12 +24,13 @@ record Permit(
 
     static boolean settlement(Evidence root) {
         return root.schemaVersion() == Evidence.EXTERNAL
-                && "58".equals(root.output().get("intakeVersion"));
+                && ("58".equals(root.output().get("intakeVersion"))
+                        || "59".equals(root.output().get("intakeVersion")));
     }
 
     byte[] issue(IntakeProtocol protocol, Map<String, String> parameters) {
         var body = (tools.jackson.databind.node.ObjectNode) Envelope.JSON.valueToTree(this);
-        body.put("intakeVersion", 58);
+        body.put("intakeVersion", "BOOK_MEETING".equals(intentType) ? 59 : 58);
         body.set("parameters", Envelope.JSON.valueToTree(parameters));
         return protocol.sign("mandate", body);
     }
@@ -53,11 +54,15 @@ record Permit(
                 Envelope.JSON.readValue(bytes, Envelope.class),
                 tools.jackson.databind.node.ObjectNode.class);
         boolean payment = grant.eventType() == Evidence.Kind.PAYMENT_CONFIRM;
+        boolean meeting = "BOOK_MEETING".equals(body.path("intentType").asString());
         if (id(grant) != null) {
-            valid(body.remove("intakeVersion").asInt() == 58);
+            valid(body.remove("intakeVersion").asInt() == (meeting ? 59 : 58));
             var values = body.remove("parameters");
-            valid(values.isObject()
-                    && (payment ? values.equals(Envelope.JSON.valueToTree(grant.output())) : values.isEmpty()));
+            if (meeting)
+                valid(!payment && values.equals(Envelope.JSON.valueToTree(MeetingEvidence.scope(grant.output()))));
+            else
+                valid(values.isObject()
+                        && (payment ? values.equals(Envelope.JSON.valueToTree(grant.output())) : values.isEmpty()));
         }
         var m = Envelope.JSON.treeToValue(body, Permit.class);
         valid(id(grant) == null || id(grant).equals(m.mandateId));
@@ -67,8 +72,12 @@ record Permit(
                 && (payment ? "PAYMENT" : m.authorizationVersion == 1 ? "START" : "APPROVE").equals(m.purpose)
                 && grant.input().get("target").equals(m.target)
                 && grant.input().get("scenario").equals(m.scenario)
-                && (payment ? grant.input() : grant.output()).get("required").equals(m.required)
-                && grant.output().getOrDefault("intentType", "PURCHASE_PRODUCT").equals(m.intentType)
+                && (payment ? grant.input() : grant.output())
+                        .get(meeting ? "attendees" : "required")
+                        .equals(m.required)
+                && grant.output()
+                        .getOrDefault("intentType", meeting ? "BOOK_MEETING" : "PURCHASE_PRODUCT")
+                        .equals(m.intentType)
                 && Long.toString(m.expiresAt).equals(grant.input().get("mandateExpires")));
         return m;
     }

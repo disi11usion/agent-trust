@@ -59,8 +59,12 @@ public class MerchantReconciliation {
     }
 
     public Report compare(UUID task, String user) {
-        var local = snapshot.execute(_ -> new Local(load(task, user), settlements.results(task)));
-        var manifest = merchant.calls(task);
+        var local = snapshot.execute(_ -> new Local(
+                load(task, user),
+                settlements.results(task),
+                tasks.owned(task, user).domainId().equals(com.agenttrust.scheduling.SchedulingDomain.ID)));
+        var manifest = merchant.calls(task, local.meeting());
+        String actor = local.meeting() ? "Calendar" : "Merchant";
         var remote = manifest.quotes();
         var entries = new ArrayList<Entry>();
         local.quotes().forEach((attempt, witness) -> {
@@ -78,13 +82,13 @@ public class MerchantReconciliation {
             var status = claim == null
                     ? Status.MERCHANT_MISSING
                     : claim.digest().equals(Canonical.sha256(row.receipt())) ? Status.MATCH : Status.CONTENT_MISMATCH;
-            entries.add(new Entry(execution.attemptId(), "Merchant", status, claim == null ? 0 : 1));
+            entries.add(new Entry(execution.attemptId(), actor, status, claim == null ? 0 : 1));
         }
-        claims.values().forEach(c -> entries.add(new Entry(c.attemptId(), "Merchant", Status.PLATFORM_MISSING, 1)));
+        claims.values().forEach(c -> entries.add(new Entry(c.attemptId(), actor, Status.PLATFORM_MISSING, 1)));
         return new Report(task, List.copyOf(entries));
     }
 
-    private record Local(Map<UUID, Witness> quotes, List<SettlementStore.ResultRow> results) {}
+    private record Local(Map<UUID, Witness> quotes, List<SettlementStore.ResultRow> results, boolean meeting) {}
 
     private Map<UUID, Witness> load(UUID task, String user) {
         var owned = tasks.owned(task, user);

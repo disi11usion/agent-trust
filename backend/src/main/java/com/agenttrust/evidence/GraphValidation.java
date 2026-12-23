@@ -108,7 +108,7 @@ final class GraphValidation {
     }
 
     private static boolean settlement(EvidenceGraph graph) {
-        return "58".equals(graph.timeline.getFirst().output().get("intakeVersion"))
+        return Set.of("58", "59").contains(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""))
                 && graph.timeline.getFirst().schemaVersion() == EXTERNAL;
     }
 
@@ -141,7 +141,14 @@ final class GraphValidation {
                                         .contains(parent.eventType())
                                 || settlement(graph)
                                         && parent.eventType() == EXEC_REQ
-                                        && "Merchant".equals(e.agentId()));
+                                        && ("59"
+                                                                .equals(graph.timeline
+                                                                        .getFirst()
+                                                                        .output()
+                                                                        .get("intakeVersion"))
+                                                        ? "Calendar"
+                                                        : "Merchant")
+                                                .equals(e.agentId()));
             }
             case ACCEPT -> sameAttempt && parent.eventType() == DELEGATE;
             case INGEST, FAILURE -> sameAttempt && Set.of(ACCEPT, RETRY).contains(parent.eventType());
@@ -174,7 +181,14 @@ final class GraphValidation {
                         ? parent.eventType() == VERDICT
                                 && "TRUSTED".equals(parent.output().get("value"))
                                 && e.action().equals(parent.action())
-                                && "Merchant".equals(e.agentId())
+                                && ("59"
+                                                        .equals(graph.timeline
+                                                                .getFirst()
+                                                                .output()
+                                                                .get("intakeVersion"))
+                                                ? "Calendar"
+                                                : "Merchant")
+                                        .equals(e.agentId())
                                 && e.attemptId().equals(parent.attemptId())
                                 && graph.sources(e, Relation.DATA)
                                         .equals(List.of(graph.nodes.get(parent.parentEventId())))

@@ -20,26 +20,33 @@ public final class MerchantClient implements AutoCloseable {
     record Manifest(int version, UUID taskId, UUID nonce, List<Call> calls) {}
 
     private final AgentKeys keys;
-    private final int port;
-    private final String token;
+
+    private record Endpoint(int port, String token, String role) {}
+
+    private final Endpoint merchant;
+    private final Endpoint calendar;
     private final HttpClient client;
 
+    MerchantClient(AgentKeys keys, int port, String reader) throws IOException {
+        this(keys, port, reader, 19097, "");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public MerchantClient(
             AgentKeys keys,
             @Value("${agenttrust.merchant.port:19084}") int port,
-            @Value("${agenttrust.merchant.reader:}") String reader)
+            @Value("${agenttrust.merchant.reader:}") String reader,
+            @Value("${agenttrust.calendar.port:19097}") int calendarPort,
+            @Value("${agenttrust.calendar.reader:}") String calendarReader)
             throws IOException {
-        this.port = port;
         this.keys = keys;
-        token = reader.isBlank() ? null : Files.readString(Path.of(reader)).strip();
-        if (token != null
-                && (!token.matches("[a-f0-9]{64}")
-                        || port < 1024
-                        || port > 65535
-                        || port >= keys.basePort && port < keys.basePort + 3
-                        || port >= keys.basePort + 5 && port < keys.basePort + 5 + AgentKeys.WORKERS.size()))
-            throw new IllegalArgumentException("Invalid merchant reader configuration");
-        client = token == null
+        merchant = endpoint(port, reader, "Merchant");
+        calendar = endpoint(calendarPort, calendarReader, "Calendar");
+        if (merchant.token() != null
+                && calendar.token() != null
+                && (port == calendarPort || merchant.token().equals(calendar.token())))
+            throw new IllegalArgumentException("Overlapping readers");
+        client = merchant.token() == null && calendar.token() == null
                 ? null
                 : HttpClient.newBuilder()
                         .proxy(HttpClient.Builder.NO_PROXY)
@@ -48,26 +55,39 @@ public final class MerchantClient implements AutoCloseable {
                         .build();
     }
 
+    private Endpoint endpoint(int port, String file, String role) throws IOException {
+        String token = file.isBlank() ? null : Files.readString(Path.of(file)).strip();
+        if (token != null
+                && (!token.matches("[a-f0-9]{64}")
+                        || port < 1024
+                        || port > 65535
+                        || port >= keys.basePort && port < keys.basePort + 3
+                        || port >= keys.basePort + 5 && port < keys.basePort + 5 + AgentKeys.WORKERS.size()))
+            throw new IllegalArgumentException("Invalid manifest reader configuration");
+        return new Endpoint(port, token, role);
+    }
+
     record Inventory(Map<UUID, Call> quotes, Map<UUID, Claim> executions) {}
 
     record Claim(UUID attemptId, String digest) {}
 
-    Inventory calls(UUID task) {
-        if (client == null || TransactionSynchronizationManager.isActualTransactionActive())
+    Inventory calls(UUID task, boolean meeting) {
+        var endpoint = meeting ? calendar : merchant;
+        if (endpoint.token() == null || TransactionSynchronizationManager.isActualTransactionActive())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MERCHANT_UNAVAILABLE");
         var nonce = UUID.randomUUID();
         try {
             var request = HttpRequest.newBuilder(
-                            URI.create("http://" + keys.host(AgentKeys.MERCHANT) + ":" + port + "/v1/calls/" + task))
+                            URI.create("http://127.0.0.1:" + endpoint.port() + "/v1/calls/" + task))
                     .timeout(Duration.ofMillis(1500))
-                    .header("Authorization", "Bearer " + token)
+                    .header("Authorization", "Bearer " + endpoint.token())
                     .header("X-Request-Id", nonce.toString())
                     .GET()
                     .build();
             var response = client.send(
                     request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), 262144));
             if (response.statusCode() != 200) throw new IOException("Manifest unavailable");
-            return inventory(response.body(), task, nonce);
+            return inventory(response.body(), task, nonce, endpoint.role());
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MERCHANT_UNAVAILABLE");
@@ -77,12 +97,12 @@ public final class MerchantClient implements AutoCloseable {
     }
 
     Map<UUID, Call> verified(byte[] bytes, UUID task, UUID nonce) {
-        return inventory(bytes, task, nonce).quotes();
+        return inventory(bytes, task, nonce, "Merchant").quotes();
     }
 
-    private Inventory inventory(byte[] bytes, UUID task, UUID nonce) {
+    private Inventory inventory(byte[] bytes, UUID task, UUID nonce, String role) {
         var env = Envelope.JSON.readValue(bytes, Envelope.class);
-        var raw = env.open("merchant-calls", keys.get(AgentKeys.MERCHANT, env.keyId()));
+        var raw = env.open("merchant-calls", keys.get(role, env.keyId()));
         var body = Envelope.JSON.readValue(raw, tools.jackson.databind.node.ObjectNode.class);
         var claims = new HashMap<UUID, Claim>();
         if (body.has("executions")) {
@@ -91,9 +111,10 @@ public final class MerchantClient implements AutoCloseable {
             for (var entry : all) {
                 byte[] original = Base64.getDecoder().decode(entry.asString());
                 var e = Envelope.JSON.readValue(original, Envelope.class);
-                var payload = e.open("execution-receipt", keys.get(AgentKeys.MERCHANT, e.keyId()));
+                var payload = e.open("execution-receipt", keys.get(role, e.keyId()));
                 var claim = Envelope.JSON.readValue(payload, SettlementWire.Execution.class);
                 if (!task.equals(claim.taskId())
+                        || !SettlementProofs.executor(claim.action()).equals(role)
                         || claim.requestId() == null
                         || claim.attemptId() == null
                         || claims.put(
@@ -107,6 +128,7 @@ public final class MerchantClient implements AutoCloseable {
         if (manifest.version != 1
                 || !task.equals(manifest.taskId)
                 || !nonce.equals(manifest.nonce)
+                || role.equals("Calendar") && !manifest.calls.isEmpty()
                 || manifest.calls.size() > 128) throw new IllegalArgumentException("Wrong manifest");
         var result = new LinkedHashMap<UUID, Call>();
         for (var row : manifest.calls) {

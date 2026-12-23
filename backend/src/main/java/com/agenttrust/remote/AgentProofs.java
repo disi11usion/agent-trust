@@ -1,7 +1,6 @@
 package com.agenttrust.remote;
 
 import static com.agenttrust.evidence.Evidence.Kind.*;
-import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.evidence.*;
 import java.util.*;
@@ -10,37 +9,6 @@ import org.springframework.stereotype.Component;
 /** Verify detached wire bytes even on a platform signature cache hit. Never query the network here. */
 @Component
 public record AgentProofs(PlatformKeys platform, AgentKeys keys, ExchangeRepository store) {
-    public Map<UUID, byte[]> issue(List<Evidence> starts, String scenario, boolean probe, long deadline) {
-        var tickets = new HashMap<UUID, byte[]>();
-        for (var e : starts) {
-            var bytes = Envelope.issue(Ticket.from(2, e, deadline, scenario, probe), platform);
-            store.issue(e.taskId(), e.attemptId(), bytes);
-            tickets.put(e.attemptId(), bytes);
-        }
-        return Map.copyOf(tickets);
-    }
-
-    public record Observation(String error, int price, Map<String, String> proof) {}
-
-    public Map<UUID, Observation> receive(
-            List<Evidence> starts, Map<UUID, byte[]> responses, String scenario, boolean probe) {
-        var rows = store.load(starts.getFirst().taskId());
-        var answers = new HashMap<UUID, Observation>();
-        for (var e : starts) {
-            var row = rows.get(e.attemptId());
-            require(row != null && row.response() == null);
-            var envelope = Envelope.JSON.readValue(row.ticket(), Envelope.class);
-            var ticket = Ticket.verified(envelope, platform, e, 2);
-            require(scenario.equals(ticket.fixture().scenario())
-                    && probe == ticket.fixture().probe());
-            var raw = responses.get(e.attemptId());
-            if (raw != null) store.receive(e.taskId(), e.attemptId(), raw);
-            var checked = AgentResult.check(ticket, Canonical.sha256(envelope.bytes()), raw, keys);
-            answers.put(e.attemptId(), new Observation(checked.error(), checked.price(), Map.copyOf(checked.proof())));
-        }
-        return answers;
-    }
-
     static boolean merchantRules(Evidence root) {
         return Set.of("procurement-rules-4", "procurement-rules-5")
                 .contains(root.output().getOrDefault("rulesVersion", ""));

@@ -25,24 +25,8 @@ public class AgentKeys {
         return agent.matches("CalendarAgent-[a-z]{1,16}") ? "CalendarAgent" : agent;
     }
 
-    static int offset(String role) {
-        int index = WORKERS.indexOf(identity(role));
-        return index < 0 ? ROLES.indexOf(role) : 5 + index;
-    }
-
     private final Map<String, Map<String, PublicKey>> pins = new HashMap<>();
     public static final String MERCHANT = "Merchant";
-
-    @Value("${agenttrust.container.network:false}")
-    private boolean containerNetwork;
-
-    String host(String role) {
-        if (MERCHANT.equals(role)) return containerNetwork ? "merchant" : "127.0.0.1";
-        if (offset(role) < 0) throw new IllegalArgumentException("Unknown role destination");
-        return containerNetwork ? identity(role).toLowerCase(Locale.ROOT) : "127.0.0.1";
-    }
-
-    public final boolean remote;
     public final int basePort;
 
     public AgentKeys(
@@ -53,12 +37,13 @@ public class AgentKeys {
             throws Exception {
         if (!Set.of("local", "remote").contains(mode) || port < 1024 || port > 65531 - WORKERS.size())
             throw new IllegalArgumentException("Search configuration");
-        remote = mode.equals("remote");
+        boolean remote = mode.equals("remote");
         basePort = port;
         var seen = new HashSet<String>();
         var factory = KeyFactory.getInstance("Ed25519");
         var identities = new ArrayList<>(ROLES);
         identities.add(MERCHANT);
+        identities.add("Calendar");
         identities.add("Orchestrator");
         identities.addAll(WORKERS);
         for (String role : identities) {
@@ -78,7 +63,7 @@ public class AgentKeys {
                         keys.put(id, key);
                     }
                 }
-            if (remote && !role.equals("Orchestrator") && keys.isEmpty())
+            if (remote && !role.equals("Calendar") && !role.equals("Orchestrator") && keys.isEmpty())
                 throw new InvalidKeyException("Missing pin for " + role);
             pins.put(role, Map.copyOf(keys));
         }

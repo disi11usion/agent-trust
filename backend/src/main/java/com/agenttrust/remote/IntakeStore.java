@@ -23,13 +23,12 @@ class IntakeStore {
             byte[] rawBody,
             byte[] response) {}
 
-    boolean lock(UUID task) {
+    String lock(UUID task) {
         return jdbc.sql("SELECT domain_id FROM tasks WHERE id=:task FOR UPDATE")
                 .param("task", task)
                 .query(String.class)
                 .optional()
-                .filter(com.agenttrust.procurement.ProcurementDomain.ID::equals)
-                .isPresent();
+                .orElseThrow(() -> new IntakeProtocol.Reject(403, "TASK"));
     }
 
     List<Row> rows(UUID task) {

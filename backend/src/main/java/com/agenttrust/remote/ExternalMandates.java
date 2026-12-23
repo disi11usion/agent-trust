@@ -10,17 +10,16 @@ import com.agenttrust.procurement.*;
 import com.agenttrust.procurement.demo.Scenario;
 import com.agenttrust.task.*;
 import com.agenttrust.trace.TraceService;
-import com.agenttrust.workflow.DomainService;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** User-side writes only. Routing is pinned to the stored root, never to a confirmation parameter. */
 @Service
-public record ExternalProcurement(
+public record ExternalMandates(
         TaskRepository tasks,
         AuthorizationRepository auth,
-        ProcurementDomain domain,
+        com.agenttrust.domain.DomainRegistry domains,
         UserEvidence users,
         EvidenceRepository events,
         EvidenceVerifier verifier,
@@ -30,17 +29,17 @@ public record ExternalProcurement(
         TransactionTemplate tx) {
     public record Issued(UUID taskId, int version, long expiresAt, String mandate) {}
 
-    public boolean external(UUID task, String user) {
-        var owned = tasks.owned(task, user);
-        return ProcurementDomain.ID.equals(owned.domainId())
-                && events.events(task, 1).getFirst().schemaVersion() == Evidence.EXTERNAL;
+    public static org.springframework.web.server.ResponseStatusException retired() {
+        return new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "RULES_CHANGED");
     }
 
     List<Evidence> checked(Task task) {
         var list = events.events(task.id(), Long.MAX_VALUE);
         var root = list.getFirst();
-        require(Permit.settlement(root)
-                && task.domainId().equals(domain.id())
+        if (!Permit.settlement(root)) throw retired();
+        var domain = domains.of(task);
+        require(domain.reviewRules(root).equals(root.output().get("rulesVersion"))
                 && task.userId().equals(root.output().get("user"))
                 && task.originalRequest().equals(root.output().get("request"))
                 && verifier.verify(
@@ -55,9 +54,14 @@ public record ExternalProcurement(
             var task = tasks.lock(id, user);
             var list = checked(task);
             require(version == 1);
-            var scenario = DomainService.scenario(Scenario.class, inputs);
-            ProcurementService.validate(
-                    scenario, PurchaseIntent.parse(task.originalRequest()).type());
+            var domain = domains.of(task);
+            if (domain instanceof ProcurementDomain) {
+                Scenario.validate(
+                        inputs, PurchaseIntent.parse(task.originalRequest()).type());
+            } else if (!Set.of("STANDARD", "OMIT_LAST_ATTENDEE", "LATE_SLOT", "NO_COMMON_SLOT", "INVALID_CALENDAR")
+                    .contains(inputs))
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Unknown inputs");
             var intent = domain.intent(task.originalRequest());
             if (list.size() > 1) return replay(list, version, inputs, "", "");
             require(task.status() == TaskStatus.PENDING_CONFIRMATION
@@ -72,7 +76,8 @@ public record ExternalProcurement(
         return tx.execute(_ -> {
             var task = tasks.lock(id, user);
             var list = checked(task);
-            require(version == 2 && list.size() > 2);
+            var domain = domains.of(task);
+            require(domain instanceof ProcurementDomain && version == 2 && list.size() > 2);
             var tail = list.getLast();
             var initial = list.get(1);
             String scenario = initial.input().get("scenario");
@@ -148,7 +153,7 @@ public record ExternalProcurement(
     private Issued issue(
             Task task, List<Evidence> list, int version, Intent intent, String scenario, Evidence candidate) {
         Grant grant = auth.authorize(task, version, intent);
-        var scope = domain.authorizationScope(task.originalRequest(), intent, grant, candidate);
+        var scope = domains.of(task).authorizationScope(task.originalRequest(), intent, grant, candidate);
         var m = new Permit(
                 UUID.randomUUID(),
                 task.id(),
@@ -158,9 +163,9 @@ public record ExternalProcurement(
                 candidate == null ? "" : candidate.id().toString(),
                 scenario,
                 System.currentTimeMillis() + 60000,
-                scope.get("required"),
+                scope.getOrDefault("required", scope.get("attendees")),
                 intent.type());
-        byte[] bytes = m.issue(protocol, Map.of());
+        byte[] bytes = m.issue(protocol, intent.type().equals("BOOK_MEETING") ? intent.limits() : Map.of());
         var event = users.authorize(
                 task,
                 list,

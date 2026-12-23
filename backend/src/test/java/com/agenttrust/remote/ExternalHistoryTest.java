@@ -118,6 +118,9 @@ class ExternalHistoryTest extends ExternalSupport {
         assertThat(summary.get("status").asString()).isEqualTo("AUTHORIZED");
         assertThat(summary.path("external").asBoolean(false)).isTrue();
         api("", Map.of("domain", "scheduling-v1", "originalRequest", "为ann,bob,cai预约一个30分钟会议"), 200);
-        assertThat(api("", null, 200).get(0).has("external")).isFalse();
+        var meeting = api("", null, 200).get(0);
+        assertThat(meeting.get("domainId").asString()).isEqualTo("scheduling-v1");
+        assertThat(meeting.get("external").asBoolean()).isTrue();
+        assertThat(meeting.get("status").asString()).isEqualTo("PENDING_CONFIRMATION");
     }
 }

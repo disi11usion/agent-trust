@@ -6,7 +6,6 @@ import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceProfile;
 import com.agenttrust.gateway.ExecutionCheck;
-import com.agenttrust.gateway.Executor;
 import com.agenttrust.trace.TraceReport.Finding;
 import com.agenttrust.trace.TraceReport.Lineage;
 import java.util.List;
@@ -21,7 +20,7 @@ import java.util.UUID;
  * <p>The core records, signs, verifies and reconstructs evidence, and the gateway rules on side effects, without
  * knowing what the agents do. A domain supplies the rules that give a reconstructed trace its meaning: how a request
  * becomes a scope, which actions have side effects, which inputs a request must have been derived from, which
- * policy limits apply to a request, and how side effects are written and reconciled. Each task records the id of
+ * policy limits apply to a request, and how historical side effects are reconciled. Each task records the id of
  * its domain, and {@link DomainRegistry} resolves it.
  */
 public interface ActionDomain {
@@ -89,9 +88,6 @@ public interface ActionDomain {
     Optional<String> approvalReason(Map<String, String> scope, Evidence request);
 
     // Side effects -------------------------------------------------------------------------------------
-
-    /** Writes side effects for requests the gateway allowed. */
-    Executor executor();
 
     /** Read-only view of the side effects recorded for a task, for {@link ExecutionCheck#verify}. */
     ExecutionCheck.Ledger ledger(UUID taskId);

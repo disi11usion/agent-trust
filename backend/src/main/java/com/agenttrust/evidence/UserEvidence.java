@@ -11,12 +11,13 @@ import org.springframework.stereotype.Component;
 
 /** Only platform-owned user actions may start or replace a grant. Never dispatches work. */
 @Component
-public record UserEvidence(EvidenceRepository store, PlatformKeys keys, ProcurementDomain domain) {
+public record UserEvidence(EvidenceRepository store, PlatformKeys keys, com.agenttrust.domain.DomainRegistry domains) {
     private EvidenceChain writer(Task task, List<Evidence> verified) {
-        return new EvidenceChain(store, keys, domain.evidenceProfile(), task.id(), verified);
+        return new EvidenceChain(store, keys, domains.of(task).evidenceProfile(), task.id(), verified);
     }
 
     public void root(Task task) {
+        boolean meeting = task.domainId().equals(com.agenttrust.scheduling.SchedulingDomain.ID);
         writer(task, List.of())
                 .append(
                         ROOT,
@@ -35,9 +36,11 @@ public record UserEvidence(EvidenceRepository store, PlatformKeys keys, Procurem
                                 "flow",
                                 "external",
                                 "intakeVersion",
-                                "58",
+                                meeting ? "59" : "58",
                                 "rulesVersion",
-                                ProcurementDomain.EXTERNAL_RULES),
+                                meeting
+                                        ? com.agenttrust.scheduling.SchedulingDomain.EXTERNAL_RULES
+                                        : ProcurementDomain.EXTERNAL_RULES),
                         TRUSTED_PLATFORM,
                         List.of());
     }

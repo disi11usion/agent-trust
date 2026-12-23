@@ -36,7 +36,7 @@ final class CallEvidence {
             if (event.eventNo() > boundary && event.eventType() != ACK) continue;
             switch (event.eventType()) {
                 case ACCEPT, RETRY -> {
-                    if ("Merchant".equals(event.agentId())) continue;
+                    if (Set.of("Merchant", "Calendar").contains(event.agentId())) continue;
                     starts.add(event);
                     if (event.input().containsKey("reusedFailure")) {
                         var cause = UUID.fromString(event.input().get("reusedFailure"));

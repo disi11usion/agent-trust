@@ -40,9 +40,12 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
         String problem = "INTAKE_ROOT";
         try {
             var root = graph.timeline.getFirst();
+            boolean calendar = "59".equals(root.output().get("intakeVersion"));
             valid("external".equals(root.output().get("flow"))
-                    && com.agenttrust.procurement.ProcurementDomain.EXTERNAL_RULES.equals(
-                            root.output().get("rulesVersion")));
+                    && (calendar
+                                    ? com.agenttrust.scheduling.SchedulingDomain.EXTERNAL_RULES
+                                    : com.agenttrust.procurement.ProcurementDomain.EXTERNAL_RULES)
+                            .equals(root.output().get("rulesVersion")));
             var grants = new HashMap<Integer, Evidence>();
             for (var e : graph.timeline) if (e.eventType() == AUTHORIZE) grants.put(e.authorizationVersion(), e);
             var runs = new HashMap<UUID, Evidence>();
@@ -114,7 +117,8 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
                                         .equals(call.ticket().requestDigest()));
                     }
                     case Result r -> {
-                        valid(signed.actor().equals(call.ticket().callee())
+                        valid(signed.actor()
+                                        .equals(AgentKeys.identity(call.ticket().callee()))
                                 && call.digest().equals(r.ticketDigest()));
                         IntakeLinks.result(graph, call.start(), event, r);
                         if (r.content().containsKey("externalText")) {

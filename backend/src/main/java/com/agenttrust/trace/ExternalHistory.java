@@ -37,18 +37,20 @@ record ExternalHistory(ExternalRun run, GraphIntegrity integrity) {
                 return broken(events, grant, List.copyOf(issues));
             }
             var verified = new GraphIntegrity(true, List.of());
-            if (grant == null || !Set.of("57", "58").contains(root.output().get("intakeVersion")))
+            if (grant == null
+                    || !Set.of("57", "58", "59").contains(root.output().getOrDefault("intakeVersion", "")))
                 return new ExternalHistory(null, verified);
             var target = events.reversed().stream()
                     .filter(e -> e.eventType() == EXEC_REQ
                             && grant.authorizationId().equals(e.authorizationId())
-                            && (!"58".equals(root.output().get("intakeVersion")) || "CREATE_ORDER".equals(e.action())))
+                            && (!"58".equals(root.output().getOrDefault("intakeVersion", ""))
+                                    || "CREATE_ORDER".equals(e.action())))
                     .findFirst()
                     .orElse(null);
             var report = target == null
                     ? null
                     : reconstructor.describe(domain, task.id(), target.id(), graph, integrity, _ -> {});
-            var payment = "58".equals(root.output().get("intakeVersion"))
+            var payment = "58".equals(root.output().getOrDefault("intakeVersion", ""))
                     ? events.reversed().stream()
                             .filter(e -> e.eventType() == EXEC_REQ
                                     && "PAY".equals(e.action())

@@ -35,7 +35,7 @@ class ExternalFlowTest extends ExternalSupport {
     }
 
     @Test
-    void schedulingStillUsesInternal() throws Exception {
+    void schedulingIssuesAnExternalMandateWithoutDispatching() throws Exception {
         var id = api("", Map.of("domain", "scheduling-v1", "originalRequest", "为ann,bob,cai预约一个30分钟会议"), 200)
                 .get("task")
                 .get("id")
@@ -46,12 +46,19 @@ class ExternalFlowTest extends ExternalSupport {
                         .get("output")
                         .get("flow")
                         .asString())
-                .isEqualTo("internal");
-        assertThat(api("/" + id + "/confirm", Map.of("version", 1, "inputs", "STANDARD"), 200)
-                        .get("assessment")
-                        .get("decision")
-                        .asString())
-                .isEqualTo("ALLOW");
+                .isEqualTo("external");
+        var input = Map.of("version", 1, "inputs", "STANDARD");
+        var first = api("/" + id + "/confirm", input, 200);
+        assertThat(api("/" + id + "/confirm", input, 200)).isEqualTo(first);
+        var signed = PurchaseDriver.verify(
+                Base64.getDecoder().decode(first.get("mandate").asString()), "mandate");
+        assertThat(signed.get("intakeVersion").asInt()).isEqualTo(59);
+        assertThat(signed.get("intentType").asString()).isEqualTo("BOOK_MEETING");
+        assertThat(signed.at("/parameters/attendees").asString()).isEqualTo("ann,bob,cai");
+        var graph = api("/" + id + "/graph", null, 200);
+        assertThat(graph.get("events").size()).isEqualTo(2);
+        assertThat(graph.at("/integrity/trusted").asBoolean()).isTrue();
+        assertThat(graph.at("/run/state").asString()).isEqualTo("RUNNING");
     }
 
     @Test

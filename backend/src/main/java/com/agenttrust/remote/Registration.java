@@ -6,12 +6,15 @@ import static com.agenttrust.remote.IntakeProtocol.*;
 
 import com.agenttrust.evidence.*;
 import com.agenttrust.evidence.EvidenceRecorder.Ref;
-import com.agenttrust.procurement.ProcurementDomain;
 import java.util.*;
 
 /** Compare the caller's declared parameters with independently recovered inputs. */
 record Registration(
-        EvidenceGraph graph, Evidence grant, ProcurementDomain domain, IntakeProtocol protocol, IntakeWriter writer) {
+        EvidenceGraph graph,
+        Evidence grant,
+        com.agenttrust.domain.ActionDomain domain,
+        IntakeProtocol protocol,
+        IntakeWriter writer) {
     record Registered(Evidence start, CallTicket ticket) {}
 
     static List<Evidence> resolve(EvidenceGraph graph, List<UUID> ids) {
@@ -35,7 +38,12 @@ record Registration(
         check(deadline > now, 410, "EXPIRED");
         String agent = call.callee(), action = call.action();
         boolean modern = Permit.settlement(graph.timeline.getFirst());
-        boolean merchantCall = modern && action != null && MerchantRegistration.merchant(agent, action);
+        boolean meeting = domain instanceof com.agenttrust.scheduling.SchedulingDomain;
+        boolean merchantCall = modern
+                && action != null
+                && (meeting
+                        ? "Calendar".equals(agent) && "EXEC_BOOK".equals(action)
+                        : MerchantRegistration.merchant(agent, action));
         check((run.eventType() == PAYMENT_CONFIRM) == "EXEC_PAY".equals(action), 403, "PURPOSE");
         check(
                 merchantCall
@@ -61,6 +69,14 @@ record Registration(
         boolean permitted = action.equals("PLAN")
                 || List.of(scope.get("actions").split(",")).contains(action);
         switch (action) {
+            case "LOOKUP", "SCHEDULE", "BOOK_MEETING", "EXEC_BOOK" -> {
+                reference(meeting && call.retryOf() == null);
+                parent = MeetingEvidence.registration(call, grant, provided, fields, expected);
+                permitted = "EXEC_BOOK".equals(action)
+                        ? domain.checkRequest(parent, scope).isEmpty()
+                        : permitted;
+                permitted &= expected.equals(args);
+            }
             case "PLAN" -> {
                 PlanEvidence.validate(graph, grant, provided, fields);
                 expected.add(Map.of("required", scope.get("required"), "productId", scope.get("productId")));

@@ -69,26 +69,35 @@ public record ExternalRun(
         } else {
             var findings = new ArrayList<TraceReport.Finding>();
             var missing = new ArrayList<String>();
-            // A query can finish at the comparison. Only its consumed inputs can cover a silent attempt.
-            var comparison = current.reversed().stream()
-                    .filter(e -> e.eventType() == RETURN && "COMPARE".equals(e.action()))
-                    .findFirst();
-            comparison.ifPresent(target -> {
-                graph.trace(target.id());
-                domain.checkEvidence(graph, grant, missing, findings);
-            });
-            states = CallEvidence.check(graph, missing, findings, null, grant);
-            gaps.addAll(missing);
-            findings.forEach(f -> gaps.add(f.code()));
-            if (!state.equals("RUNNING")) {
-                if (!"SEARCH_PRODUCT".equals(grant.output().get("intentType"))
-                        || "ATTEMPT_ORDER".equals(grant.input().get("scenario"))) gaps.add("EXEC_REQ");
-                if (comparison.isEmpty()) gaps.add("COMPARISON");
+            if ("59".equals(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""))) {
+                states = Map.of();
+                current.stream()
+                        .filter(e -> e.eventType() == FAILURE)
+                        .forEach(e -> gaps.add(e.output().get("error")));
+                if ("ENDED".equals(state) && gaps.isEmpty()) gaps.add("EXEC_REQ");
+            } else {
+                // A query can finish at the comparison. Only its consumed inputs can cover a silent attempt.
+                var comparison = current.reversed().stream()
+                        .filter(e -> e.eventType() == RETURN && "COMPARE".equals(e.action()))
+                        .findFirst();
+                comparison.ifPresent(target -> {
+                    graph.trace(target.id());
+                    domain.checkEvidence(graph, grant, missing, findings);
+                });
+                states = CallEvidence.check(graph, missing, findings, null, grant);
+                gaps.addAll(missing);
+                findings.forEach(f -> gaps.add(f.code()));
+                if (!state.equals("RUNNING")) {
+                    if (!"SEARCH_PRODUCT".equals(grant.output().get("intentType"))
+                            || "ATTEMPT_ORDER".equals(grant.input().get("scenario"))) gaps.add("EXEC_REQ");
+                    if (comparison.isEmpty()) gaps.add("COMPARISON");
+                }
             }
         }
-        boolean v58 = "58".equals(graph.timeline.getFirst().output().get("intakeVersion"));
-        var observations = v58 ? com.agenttrust.gateway.MerchantObservation.all(graph) : null;
-        if (v58) {
+        boolean settlement =
+                Set.of("58", "59").contains(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""));
+        var observations = settlement ? com.agenttrust.gateway.MerchantObservation.all(graph) : null;
+        if (settlement) {
             var liveMissing = new ArrayList<String>();
             var liveFindings = new ArrayList<TraceReport.Finding>();
             UUID held = assessment != null && assessment.decision() == com.agenttrust.gateway.Verdict.REQUIRE_APPROVAL
@@ -127,7 +136,7 @@ public record ExternalRun(
                 payment == null ? null : payment.currentEventId(),
                 paymentAssessment,
                 observations,
-                v58 ? observations.stream().anyMatch(o -> o.state().equals("AWAITING_RECEIPT")) : null);
+                settlement ? observations.stream().anyMatch(o -> o.state().equals("AWAITING_RECEIPT")) : null);
     }
 
     private static String state(List<Evidence> current, Evidence end, long expires) {

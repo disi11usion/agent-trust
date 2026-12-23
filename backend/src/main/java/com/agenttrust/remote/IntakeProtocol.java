@@ -190,6 +190,10 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
 
     Evidence.Source failureSource(CallTicket ticket, Evidence start, Result result) {
         var error = result.content().get("error");
+        if (result.merchantReceipt() == null
+                && (("SCHEDULE".equals(ticket.action()) && "NO_COMMON_SLOT".equals(error))
+                        || ("LOOKUP".equals(ticket.action()) && "INVALID_TOOL_RESULT".equals(error))))
+            return Evidence.Source.AGENT_GENERATED;
         if ("SEARCH".equals(ticket.action())
                 && Set.of("NO_STOCK", "NO_QUOTE", "TIMEOUT").contains(error)) {
             merchant(ticket, start, result, error);

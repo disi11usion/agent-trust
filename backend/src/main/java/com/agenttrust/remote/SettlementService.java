@@ -7,7 +7,6 @@ import static com.agenttrust.remote.SettlementWire.*;
 
 import com.agenttrust.evidence.*;
 import com.agenttrust.evidence.EvidenceRecorder.Ref;
-import com.agenttrust.procurement.ProcurementDomain;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,14 +19,15 @@ record SettlementService(
         IntakeProtocol protocol,
         EvidenceRepository events,
         EvidenceVerifier verifier,
-        ProcurementDomain domain,
+        com.agenttrust.domain.DomainRegistry domains,
         ConclusionIssuer issuer,
         TransactionTemplate tx) {
     IntakeService.Response receive(String kind, byte[] raw) {
         try {
             if (kind.equals("conclusion-request")) {
                 var query = proofs.merchant(kind, raw, Query.class);
-                return tx.execute(_ -> issuer.issue(query, raw));
+                var signer = proofs.signer(raw);
+                return tx.execute(_ -> issuer.issue(query, raw, signer));
             }
             var receipt = proofs.merchant(kind, raw, Execution.class);
             return tx.execute(_ -> accept(receipt, raw));
@@ -47,7 +47,7 @@ record SettlementService(
 
     private IntakeService.Response accept(Execution e, byte[] raw) {
         UUID task = e.taskId();
-        check(intake.lock(task), 403, "TASK");
+        var domain = domains.of(intake.lock(task));
         var list = events.events(task, Long.MAX_VALUE);
         check(Permit.settlement(list.getFirst()), 403, "FLOW");
         var graph = new EvidenceGraph(task, list.getLast().id(), list, events.edges(task, Long.MAX_VALUE));
@@ -73,10 +73,16 @@ record SettlementService(
                 .anyMatch(v -> v.eventType() == REVOKE && v.authorizationId().equals(e.authorizationId()));
         var verdict = graph.nodes.get(signed.eventId());
         var writer = new IntakeWriter(
-                events, protocol.platform(), domain.evidenceProfile(), graph, e.attemptId(), "Merchant", sha256(raw));
+                events,
+                protocol.platform(),
+                domain.evidenceProfile(),
+                graph,
+                e.attemptId(),
+                SettlementProofs.executor(e.action()),
+                sha256(raw));
         var result = writer.write(
                 EXEC_RESULT,
-                "Merchant",
+                SettlementProofs.executor(e.action()),
                 verdict,
                 null,
                 request.action(),

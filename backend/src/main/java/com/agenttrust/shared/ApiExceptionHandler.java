@@ -46,13 +46,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return super.handleExceptionInternal(ex, body, headers, status, request);
     }
 
-    @ExceptionHandler(com.agenttrust.evidence.RejectedAttempt.AuditFailure.class)
-    public ProblemDetail auditUnavailable() {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "拒绝证据写入失败，调用已阻止");
-        problem.setProperty("code", "AUDIT_WRITE_FAILED");
-        return problem;
-    }
-
     @ExceptionHandler(CancellationException.class)
     public ProblemDetail cancelled() {
         log.warn("security_audit code=REQUEST_INTERRUPTED status=503");

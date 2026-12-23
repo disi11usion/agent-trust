@@ -70,10 +70,6 @@ public final class PlatformKeys {
         return trusted.containsKey(id);
     }
 
-    public String signTicket(byte[] payload) {
-        return sign(com.agenttrust.remote.Envelope.message("ticket", payload));
-    }
-
     public String sign(String digest) {
         return sign(digest.getBytes(StandardCharsets.US_ASCII));
     }

@@ -78,7 +78,10 @@ final class SchedulingInputs {
             var call = parent(graph, lookup);
             if (!required.contains(person)
                     || !lookup.agentId().equals("CalendarAgent-" + person)
-                    || lookup.sourceType() != Source.TRUSTED_TOOL
+                    || lookup.sourceType()
+                            != (lookup.schemaVersion() == Evidence.EXTERNAL
+                                    ? Source.AGENT_GENERATED
+                                    : Source.TRUSTED_TOOL)
                     || !validStart(graph, call)
                     || busy.containsKey(person)) {
                 gap(missing, findings, lookup, "INVALID_LOOKUP", scope.get("attendees"), person);

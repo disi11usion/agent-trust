@@ -8,7 +8,6 @@ import static com.agenttrust.remote.SettlementWire.*;
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.evidence.*;
 import com.agenttrust.gateway.Verdict;
-import com.agenttrust.procurement.ProcurementDomain;
 import com.agenttrust.task.TaskRepository;
 import com.agenttrust.trace.TraceService;
 import java.util.*;
@@ -26,13 +25,15 @@ record ConclusionIssuer(
         AuthorizationRepository auth,
         EvidenceRepository events,
         TraceService traces,
-        ProcurementDomain domain,
+        com.agenttrust.domain.DomainRegistry domains,
         EvidenceVerifier verifier) {
     record Decision(String value, String reason) {}
 
-    IntakeService.Response issue(Query q, byte[] raw) {
+    IntakeService.Response issue(Query q, byte[] raw, String signer) {
         UUID task = q.taskId();
-        check(intake.lock(task), 403, "TASK");
+        var domain = domains.of(intake.lock(task));
+        var actor = domain instanceof com.agenttrust.scheduling.SchedulingDomain ? "Calendar" : "Merchant";
+        check(actor.equals(signer), 403, "IDENTITY");
         var original = intake.rows(task).stream()
                 .filter(r -> r.kind().equals("call-intent") && r.attemptId().equals(q.attemptId()))
                 .findFirst()
@@ -69,7 +70,7 @@ record ConclusionIssuer(
         var t = binding.ticket();
         check(
                 request != null
-                        && "Merchant".equals(t.callee())
+                        && actor.equals(t.callee())
                         && q.ticketDigest().equals(binding.digest())
                         && t.requestDigest().equals(q.requestDigest())
                         && q.requestId()
@@ -83,7 +84,7 @@ record ConclusionIssuer(
                 .filter(e -> e.eventType() == AUTHORIZE)
                 .findFirst()
                 .orElseThrow();
-        var decision = evaluate(q, graph, grant, request, binding, original);
+        var decision = evaluate(q, graph, grant, request, binding, original, domain);
         long now = System.currentTimeMillis();
         long until = Math.min(t.expiresAt(), now + 2000);
         if (until <= now) throw new Reject(410, "EXPIRED");
@@ -111,13 +112,7 @@ record ConclusionIssuer(
             intake.reject("conclusion-request", raw, decision.reason());
         } else {
             var writer = new IntakeWriter(
-                    events,
-                    protocol.platform(),
-                    domain.evidenceProfile(),
-                    graph,
-                    q.attemptId(),
-                    "Merchant",
-                    sha256(raw));
+                    events, protocol.platform(), domain.evidenceProfile(), graph, q.attemptId(), actor, sha256(raw));
             var verdict = writer.write(
                     VERDICT,
                     "Platform",
@@ -155,7 +150,8 @@ record ConclusionIssuer(
             Evidence grant,
             Evidence request,
             IntakeProofs.Binding binding,
-            IntakeStore.Row row) {
+            IntakeStore.Row row,
+            com.agenttrust.domain.ActionDomain domain) {
         var ticket = binding.ticket();
         SettlementProofs.bind(q, binding, request);
         if (!grant.authorizationId().equals(ticket.authorizationId())

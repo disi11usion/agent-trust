@@ -12,7 +12,7 @@ record DetachedDenial(IntakeProtocol protocol, IntakeStore intake, SettlementSto
         check(
                 start != null
                         && request != null
-                        && "Merchant".equals(start.agentId())
+                        && SettlementProofs.executor(start.action()).equals(start.agentId())
                         && q.requestId().toString().equals(start.input().get("requestId")),
                 403,
                 "BINDING");

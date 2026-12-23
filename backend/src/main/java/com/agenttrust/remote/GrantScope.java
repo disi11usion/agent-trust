@@ -5,10 +5,9 @@ import static com.agenttrust.remote.IntakeProtocol.*;
 
 import com.agenttrust.authorization.*;
 import com.agenttrust.evidence.*;
-import com.agenttrust.procurement.ProcurementDomain;
 import java.util.*;
 
-record GrantScope(AuthorizationRepository auth, ProcurementDomain domain) {
+record GrantScope(AuthorizationRepository auth, com.agenttrust.domain.ActionDomain domain) {
     void verify(EvidenceGraph graph, Evidence grant) {
         var task = graph.taskId;
         int version = grant.authorizationVersion();

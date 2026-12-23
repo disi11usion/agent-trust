@@ -5,7 +5,7 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import com.agenttrust.evidence.*;
 import java.util.*;
 
-/** Only for a fully verified v58 graph. A decision by itself never proves execution. */
+/** Only for a fully verified settlement graph. A decision by itself never proves execution. */
 public record MerchantObservation(
         UUID requestId,
         String action,
@@ -67,7 +67,7 @@ public record MerchantObservation(
     public static void calls(
             EvidenceGraph graph, Map<UUID, com.agenttrust.trace.TraceReport.CallState> states, Set<String> gaps) {
         for (var start : graph.timeline) {
-            if (start.eventType() != ACCEPT || !"Merchant".equals(start.agentId())) continue;
+            if (start.eventType() != ACCEPT || !Set.of("Merchant", "Calendar").contains(start.agentId())) continue;
             var id = start.attemptId();
             boolean result = graph.timeline.stream()
                     .anyMatch(e -> id.equals(e.attemptId())

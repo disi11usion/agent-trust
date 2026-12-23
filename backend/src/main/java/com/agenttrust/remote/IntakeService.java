@@ -6,7 +6,6 @@ import static com.agenttrust.remote.IntakeProtocol.*;
 
 import com.agenttrust.authorization.AuthorizationRepository;
 import com.agenttrust.evidence.*;
-import com.agenttrust.procurement.ProcurementDomain;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,7 +20,7 @@ record IntakeService(
         EvidenceVerifier verifier,
         AuthorizationRepository authorizations,
         PlatformKeys platform,
-        ProcurementDomain domain) {
+        com.agenttrust.domain.DomainRegistry domains) {
     record Response(int status, byte[] body) {}
 
     Response receive(String kind, byte[] raw) {
@@ -45,7 +44,7 @@ record IntakeService(
     private byte[] append(Signed signed) {
         var message = signed.message();
         var task = message.taskId();
-        check(store.lock(task), 403, "TASK");
+        var domain = domains.of(store.lock(task));
         var list = events.events(task, Long.MAX_VALUE);
         check(
                 list.size() >= 2
@@ -110,9 +109,17 @@ record IntakeService(
             if (row.attemptId().equals(attempt) && row.kind().equals("call-intent"))
                 binding = proofs.binding(graph, row);
         if (message instanceof Result || message instanceof Ack) {
-            check(binding != null && !"Merchant".equals(binding.ticket().callee()), 403, "TICKET");
             check(
-                    (message instanceof Ack ? ORCHESTRATOR : binding.ticket().callee()).equals(signed.actor()),
+                    binding != null
+                            && !Set.of("Merchant", "Calendar")
+                                    .contains(binding.ticket().callee()),
+                    403,
+                    "TICKET");
+            check(
+                    (message instanceof Ack
+                                    ? ORCHESTRATOR
+                                    : AgentKeys.identity(binding.ticket().callee()))
+                            .equals(signed.actor()),
                     403,
                     "IDENTITY");
             check(

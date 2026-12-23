@@ -33,7 +33,11 @@ final class IntakeLinks {
         valid(List.of(offered).containsAll(used));
         var observation = event.eventType() == RETURN ? graph.nodes.get(event.parentEventId()) : event;
         valid(start.id().equals(observation.parentEventId()));
-        if (observation.eventType() == DECISION && "COMPARE".equals(start.action())) {
+        if (observation.eventType() == DECISION && "SCHEDULE".equals(start.action())) {
+            equalIds(graph, observation, Relation.DECISION, used);
+            valid(observation.output().equals(result.content())
+                    && event.output().equals(result.content()));
+        } else if (observation.eventType() == DECISION && "COMPARE".equals(start.action())) {
             equalIds(graph, observation, Relation.DECISION, used);
             UUID selected = UUID.fromString(result.content().get("selectedId"));
             valid(used.contains(selected));

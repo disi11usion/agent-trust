@@ -65,7 +65,8 @@ public record ExecutionCheck(
             EvidenceGraph graph, UUID target, List<Decision> decisions, Ledger ledger, List<String> foreign) {
         if (!graph.timeline.isEmpty()
                 && graph.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL
-                && "58".equals(graph.timeline.getFirst().output().get("intakeVersion"))) {
+                && Set.of("58", "59")
+                        .contains(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""))) {
             if (!foreign.isEmpty() || !ledger.unpaired().isEmpty() || !decisions.isEmpty())
                 return unknown("UNEXPECTED_LEDGER");
             var request = graph.nodes.get(target);

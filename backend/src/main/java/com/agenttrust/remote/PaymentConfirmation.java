@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public record PaymentConfirmation(
         TaskRepository tasks,
-        ExternalProcurement external,
+        ExternalMandates external,
         IntakeStore store,
         EvidenceRepository events,
         SettlementStore observations,
@@ -25,10 +25,10 @@ public record PaymentConfirmation(
         IntakeProtocol protocol,
         UserEvidence users,
         TransactionTemplate tx) {
-    public Optional<Object> issue(UUID requestId, String user) {
+    public Object issue(UUID requestId, String user) {
         var target = tasks.target(requestId, user, true);
-        if (!external.external(target.taskId(), user)) return Optional.empty();
-        return Optional.of(tx.execute(_ -> {
+
+        return tx.execute(_ -> {
             var task = tasks.lock(target.taskId(), user);
             var list = external.checked(task);
             var request = list.get(Math.toIntExact(target.eventNo()) - 1);
@@ -64,7 +64,7 @@ public record PaymentConfirmation(
                             .findFirst()
                             .orElseThrow()
                             .envelope();
-                    return ExternalProcurement.response(Permit.verify(protocol, prior, raw), raw);
+                    return ExternalMandates.response(Permit.verify(protocol, prior, raw), raw);
                 }
             }
             var permit = new Permit(
@@ -100,7 +100,7 @@ public record PaymentConfirmation(
                             permit.scenario()));
             store.issue(confirmed, permit, bytes);
             ExternalBounds.user(events, confirmed);
-            return ExternalProcurement.response(permit, bytes);
-        }));
+            return ExternalMandates.response(permit, bytes);
+        });
     }
 }

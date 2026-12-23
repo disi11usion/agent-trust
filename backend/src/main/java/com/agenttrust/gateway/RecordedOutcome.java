@@ -20,17 +20,20 @@ public record RecordedOutcome(
         DomainRegistry domains,
         AuthorizationRepository grants) {
 
-    public CriticalGateway.Outcome payment(Task task, UUID id) {
+    public record Outcome(
+            UUID taskId, UUID eventId, Assessment assessment, UUID paymentRequestId, String receipt, boolean replay) {}
+
+    public Outcome payment(Task task, UUID id) {
         var graph = verified(task, id);
         var request = graph.nodes.get(id);
-        var executor = domains.of(task).executor();
+
         require(request.eventType() == EXEC_REQ
                 && domains.of(task).sideEffectActions().contains(request.action())
-                && executor.stage(request.action()) == Executor.Stage.FOLLOW_UP);
+                && "PAY".equals(request.action()));
         return read(task, graph, request, null);
     }
 
-    public CriticalGateway.Outcome confirmation(Task task, ConfirmationRepository.Run run, PlatformKeys keys) {
+    public Outcome confirmation(Task task, ConfirmationRepository.Run run, PlatformKeys keys) {
         require(task.status() != TaskStatus.PENDING_CONFIRMATION);
         var graph = verified(task, run.eventId());
         var event = graph.nodes.get(run.eventId());
@@ -44,18 +47,6 @@ public record RecordedOutcome(
                     && Objects.equals(next.authorizationId(), event.authorizationId()));
         }
         return read(task, graph, event, run.followUp());
-    }
-
-    /** Reconcile a committed inline action before publishing a separately received follow-up request. */
-    public CriticalGateway.Outcome committedInline(Task task, UUID id, UUID followUp) {
-        var graph = verified(task, id);
-        var event = graph.nodes.get(id);
-        require(task.status() == TaskStatus.AUTHORIZED
-                && event.eventType() == EXEC_REQ
-                && domains.of(task).executor().stage(event.action()) == Executor.Stage.INLINE);
-        var original = read(task, graph, event, followUp);
-        require(original.assessment().decision() == Verdict.ALLOW);
-        return new CriticalGateway.Outcome(task.id(), id, original.assessment(), followUp, original.receipt(), false);
     }
 
     private EvidenceGraph verified(Task task, UUID id) {
@@ -79,7 +70,7 @@ public record RecordedOutcome(
         return graph;
     }
 
-    private CriticalGateway.Outcome read(Task task, EvidenceGraph graph, Evidence event, UUID next) {
+    private Outcome read(Task task, EvidenceGraph graph, Evidence event, UUID next) {
         var records = decisions.decisions(task.id());
         var check = domains.reconcile(task, graph, event.id(), records);
         if (event.eventType() != EXEC_REQ) {
@@ -90,7 +81,7 @@ public record RecordedOutcome(
                     && graph.timeline.stream().noneMatch(e -> e.eventType() == EXEC_REQ)
                     && (event.eventType() == FAILURE && task.status() == TaskStatus.FAILED
                             || event.eventType() == RETURN && task.status() == TaskStatus.COMPLETED));
-            return new CriticalGateway.Outcome(task.id(), event.id(), null, null, null, true);
+            return new Outcome(task.id(), event.id(), null, null, null, true);
         }
         var decision = records.stream()
                 .filter(d -> event.id().equals(d.eventId()))
@@ -103,12 +94,11 @@ public record RecordedOutcome(
                             case REQUIRE_APPROVAL -> ExecutionCheck.Phase.WAITING_APPROVAL;
                             case DENY -> ExecutionCheck.Phase.BLOCKED;
                         });
-        if (domains.of(task).executor().stage(event.action()) == Executor.Stage.FOLLOW_UP) {
+        if ("PAY".equals(event.action())) {
             require(check.status() == ExecutionCheck.Phase.COMMITTED
                     && graph.timeline.getLast().id().equals(check.resultId()));
         }
         var assessment = decision.original(graph.nodes.get(check.verdictId()));
-        return new CriticalGateway.Outcome(
-                task.id(), event.id(), assessment, next, next == null ? check.resource() : null, true);
+        return new Outcome(task.id(), event.id(), assessment, next, next == null ? check.resource() : null, true);
     }
 }
