@@ -2,6 +2,12 @@
 
 平台默认使用 `agenttrust.search.mode=local`。切换到 `remote` 后，三个搜索进程分别代表 A、B、C，用平台派工单访问同一个独立的 Rust 模拟商户。另有七个独立进程处理比价、规划、下单提议、付款提议、排期、预订提议和模拟日历。平台仍负责所有授权、证据、网关与数据库操作。只有本地模拟数据适用于此配置。
 
+## EVID-58 模拟商户执行
+
+沿用下方独立编排的角色配置，增加有独立密钥和公钥固定目录的 PaymentAgent。编排方设置 PAYMENT_AGENT_PORT、MERCHANT_PORT，商户同时设置 EVIDENCE_PORT 和绝对路径 MERCHANT_LEDGER。该文件单进程独占，必须与 MERCHANT_JOURNAL 及其压缩临时文件分开。只使用本地模拟数据。启动会验证旧记录并向平台重发签名回执，不能随意删除、替换文件或换掉验签公钥。
+
+商户 POST /v1/execute 收到登记凭证后自行查结论，落盘后上报。PENDING 表示已执行、待补报，不得据此重复付款。START 或 APPROVE 运行可完成订单并提出付款申请，用户另行确认的 PAYMENT 凭证仍通过 POST /v1/runs 提交。见[复现命令](../docs/testing/TEST_STRATEGY.md#evid-58)。强退测试专用的 fault-injection 构建输出到 target/faults，正常构建不启用。
+
 ## EVID-57 独立采购编排
 
 仅用于本机回环演练。独立编排止于下单申请，既不付款也不连接数据库。编排进程只拿自己的 PKCS#8 DER 私钥和公钥集合。按 [ADR 0040](../docs/adr/0040-external-procurement.md) 配置平台，保留以下 internal 启动方式。

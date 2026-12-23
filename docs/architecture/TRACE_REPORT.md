@@ -1,5 +1,13 @@
 # 追溯 API 和报告
 
+## EVID-58 · 申请、结论和执行分开看
+
+图的 run.state 沿用原四值。下单仍看 requestId、requestHash、assessment。付款另看 paymentRequestId、paymentAssessment。mandateId 和 purpose 区分当前运行，PAYMENT_CONFIRM 不产生新版授权。POST /api/events/{id}/execute 对版本 58 的 PAY 只签发付款凭证。已观察到合法付款则返回 completed=true 和 executionId。
+
+run.executions 按申请列出 PROPOSED、DENIED、NEEDS_APPROVAL、AWAITING_RECEIPT、EXECUTED 或 MISMATCH。使用 verdictId、resultId 定位具体证据。executedAt 为商户声明的毫秒数，observedAt 为平台观察时间，afterRevocation 标识撤销后到达。撤销后若仍有可信结论缺回执，run.possiblyExecuted 保持为真。图不可信时最多按当前凭证显示临时状态和到期时间，隐藏评估与执行观察，不能用历史状态授权。
+
+读报告时按申请当时的输入重建评估。随后到达的确认可以证明对应输入已送达，不能让新的申请倒灌到旧决定。签发时还检查当前未解决调用。重复商户查询可能对应多条 VERDICT，执行核对沿 EXEC_RESULT 的父边定位首次真正使用的那条。商户清单有记录、平台缺回执时对账给出 PLATFORM_MISSING，只读操作不补写。
+
 ## EVID-57 · 运行与评估分开读取
 
 外部任务图的 integrity.trusted 为 false 时，先展示 integrity.unverifiedSegments 的核验问题。事件与边仅供持有者排查。run 可缺省，存在时以 UNTRUSTED_EVIDENCE 标记缺口，状态不作为可信结论，不提供申请入口。详见 [ADR 0040](../adr/0040-external-procurement.md)。

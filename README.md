@@ -1,6 +1,6 @@
 # AgentTrust
 
-> 默认演示保持 internal。可选的 [EVID-57 外部采购](docs/adr/0040-external-procurement.md) 由独立 Rust 进程编排，平台收集并重建证据，止于下单申请和只读评估。[本机实测与复现](docs/testing/TEST_STRATEGY.md#evid-57)
+> 默认演示仍用 internal。新建的 [external 采购](docs/adr/0041-merchant-execution.md)由 Rust 进程编排，模拟商户核对平台结论后独立下单，付款另需用户确认。平台保存证据和回执。旧工作台尚无付款入口，其不下单提示只适用于版本 57。[本机验收与复现](docs/testing/TEST_STRATEGY.md#evid-58)
 
 **多智能体可信调用链的采集与重建。**
 

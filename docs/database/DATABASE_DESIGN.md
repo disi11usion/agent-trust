@@ -1,5 +1,15 @@
 # PostgreSQL 19 数据模型
 
+## V17 和 V18 · 外部采购执行证据
+
+V17 将 procurement_mandates 主键改为任务、授权版本、凭证编号。部分唯一索引 one_initial_mandate 约束每版至多一张非付款凭证，付款凭证通过组合外键引用本版申请。evidence_messages 增加可空 mandate_id，结束声明用凭证编号占位，历史空值沿用任务编号。原文不改。
+
+V18 的 settlement_conclusions 保存原始查询和平台签名答复，主键为任务、尝试、随机数。受损链的独立拒绝没有事件编号。settlement_executions 按任务和申请唯一，执行编号全局唯一，组合外键指向同一任务、同一申请的具体结论。是否 TRUSTED 还须独立验签和核对。settlement_conflicts 单独保留该申请首份冲突原文。真实模拟业务记录仅在商户的独立文件内，平台的 orders 和 mock_payments 只供旧流程使用。
+
+实测 PostgreSQL 19.0，agent_trust_test，只读事务内对 SettlementStore.verdicts 和 results 的原查询执行 EXPLAIN (ANALYZE, BUFFERS)。分别有 53、18 行的测试表按同一 task_id 取回 3、1 行。均为 Bitmap Heap Scan 加 Bitmap Index Scan，分别用 settlement_conclusions_task_id_event_id_key 和 settlement_executions_task_id_event_id_key，均 shared hit=2，执行 0.034、0.032 ms。已有唯一索引的首列足够，未再建单列索引。小样本热缓存不代表生产性能。
+
+## 旧流程主干
+
 [V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2～V7 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
 
 ```mermaid

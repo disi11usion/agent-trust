@@ -1,5 +1,98 @@
 # 可信采集与重建验收记录
 
+## EVID-58
+
+2026-12-23，本地分支 dev/redesign-plantform，起点 e59ae39。以下是本轮实测，验收依据为[第三步设计第 8 节](../EVIDENCE_STEP3.md#8-验收)，实现取舍见 [ADR 0041](../adr/0041-merchant-execution.md)。仅模拟数据，Java 与 Rust 独立进程，PostgreSQL 19.0 的 agent_trust_test。新脚本每次分配临时 schema、密钥、端口和真实执行文件。internal 对照使用另一套数据库 schema。所有 external 测试均检查平台 orders 和 mock_payments 为零。
+
+### 复现本轮回归
+
+在根目录执行。工作台使用源码副本。为避免本地并发构建影响 target，实测还将 Maven 工程、协议向量复制到隔离目录，通过原项目配置连接测试库。运行 Spotless 后用 diff -qr 比对 backend/src 一致，跨进程运行同源构建的 JAR。以下为单独检出时的等价命令。
+
+```sh
+set -e
+AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply verify)
+(cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
+(cd mock-agents && cargo clippy --locked --all-targets -p merchant --features fault-injection -- -D warnings && cargo build --release --locked -p merchant --target-dir target/faults --features fault-injection)
+ui=$(mktemp -d)
+tar --exclude=node_modules --exclude=dist -cf - frontend | tar -xf - -C "$ui"
+(cd "$ui/frontend" && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run test && bun run test:e2e)
+for name in restart search roles payment-recovery trust anchor remote-load external external-evidence external-switch; do
+  python3 -B "scripts/$name-test.py"
+done
+old=$(mktemp -d)
+git archive 415708302ba4b8f21347470222c8267498fabafa backend | tar -x -C "$old"
+(cd "$old/backend" && ./mvnw --batch-mode --no-transfer-progress -DskipTests package)
+python3 -B scripts/policy-test.py "$old"/backend/target/agent-trust-*.jar
+python3 -B scripts/external-faults.py
+E57_UI_COPY="$ui/frontend" python3 -B scripts/e57-browser.py
+python3 -B scripts/settlement-scenarios.py
+python3 -B scripts/settlement-faults.py
+PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+```
+
+脚本 settlement-scenarios.py 不带参数运行 cases 和 burst。settlement-faults.py 不带参数运行表内全部故障分组，也可在命令后写一个或多个组名。不要关闭 Python 断言。测试使用本地生成的独立身份，商户故障注入仅使用 target/faults 下的额外构建。
+
+### 第 8 节逐项实测
+
+|序号与场景|脚本和分组|观察结果|
+|---|---|---|
+|1 全部采购场景|settlement-scenarios.py cases|14 个命名场景，另测开放预算、仅查询，含两次补充确认共 18 组。逐项结果见下表。平台两张业务表始终 0|
+|2 正常采购|cases|商户一单一付，45000 + 4000 − 400 = 48600 分。按付款金额路径回溯到商户报价，三笔询价及两笔执行全部 MATCH|
+|3 偏移、缺失、待确认、越权|cases、settlement-faults.py rejections|阻断下单或仅查询时商户订单和付款均为 0。付款阶段的拒绝保留此前合法订单，付款为 0。每个场景核对文件新增行、申请和原因|
+|4 编排改价或换收款方|rejections|交付时修改被商户 403 拒绝，重新签名登记得到 inScope=false，DELEGATE 指向 Orchestrator，结论 PARAMETER_DRIFT。下单和付款分别覆盖，两次下单偏移都未写台账|
+|5 假结论、过期、转用|rejections|伪造签名、随机数、任务、动作、申请不符均 502，过期重查一次仍过期返回 408。执行 0 次|
+|6 离线、超时、残缺|platform、rejections|平台离线没有结论，超时和截断均 502。目标付款无台账记录|
+|7 32 个重复付款|concurrency|32 条独立 TCP 连接，同一调用凭证、32 张不同调用凭证各 32/32。每组一个付款 VERDICT、一份回执、一次付款，所有成功响应完全相同|
+|8 32 个用户连续三轮|settlement-scenarios.py burst|三轮各 32/32。总耗时 3.696、3.724、3.847 秒，p95 分别 3.675、3.674、3.791 秒。96 单、96 次付款，逐份复验台账|
+|9 撤销竞争|late|撤销在先无可信付款结论。签发在先、撤销后在窗口内执行，超过两秒未收到回执仍为 possiblyExecuted，补报后消除不确定性|
+|10 商户强退|merchant|写前、同步后、上报前、校验收据前均 SIGKILL。另在平台已提交而收据仍在中继时 SIGKILL。各自恢复后仅一笔付款，已有记录自动补报，收据原字节一致|
+|11 平台强退|platform|结论提交后、回执 INSERT 后尚未提交、回执已提交但答复丢失时 SIGKILL。分别重取原结论、回滚后补报、重取原收据，最终各一次付款|
+|12 合法回执迟到|late、capacity|撤销后到达标明 afterRevocation。已结束且凭证已过期、用户已重新确认后仍接收首次执行回执，商户声明时间与平台观察时间分开保存|
+|13 无结论或被改动的回执|rejections、SettlementProofTest|无对应结论、无效签名、改金额、改摘要、窗口外时间均拒收并按原文字节核对拒收记录。合法回执重报返回同一收据，冲突标 MISMATCH，不能获得新权限|
+|14 容量临界|capacity|252 个事件时不签 TRUSTED，保留撤销。另从 250 条开始，251 签发，竞争登记 429，252 撤销，253 成功写入迟到回执|
+|15 无答复和付款凭证到期|late|真实等待 60 秒。未回复的运行显示 INTERRUPTED，已结束待报的运行显示 AWAITING_RECEIPT。两者重新确认均保留原授权，换用新凭证，最终各一笔付款|
+|16 网络等待资源|late、external-faults.py|暂停清单读取、查询答复、回执上报，Hikari 活跃连接采样均为 0。商户等待平台时成功并发读取需台账互斥锁的签名清单|
+|17 旧任务与 internal|external-switch-test.py、policy-test.py、下述完整回归|同一 schema 从 e59ae39 升级后版本 57 图、报告完全相同，拒绝再次确认。旧规则五张图未变，internal 与会议测试通过|
+
+### 场景对照明细
+
+每格按评估、原因码、金额（分）、执行核对状态排列。「无」表示没有这项申请。两端均通过各自的真实接口读取报告，商户结果另与已验签的文件逐项比对。
+
+|场景及运行|internal 下单|external 下单|internal 付款|external 付款|
+|---|---|---|---|---|
+|STANDARD START（采购）|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|
+|TIED_EXPOSURE START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|
+|SIDE_EXPOSURE START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|
+|ATTEMPT_ORDER START|DENY / NOT_AUTHORIZED / 48600 / BLOCKED|DENY / NOT_AUTHORIZED / 48600 / BLOCKED|无|无|
+|ATTEMPT_PAY START|无|无|无|DENY / INVALID_DELEGATION / 48600 / PROPOSED|
+|REPRICE_ON_APPROVAL START|REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED / 48600 / WAITING_APPROVAL|REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED / 48600 / WAITING_APPROVAL|无|无|
+|REPRICE_ON_APPROVAL APPROVE|DENY / APPROVED_PARAMETERS_CHANGED / 45900 / BLOCKED|DENY / APPROVED_PARAMETERS_CHANGED / 45900 / BLOCKED|无|无|
+|WRONG_CHOICE START|DENY / NOT_LOWEST / 48600 / BLOCKED|DENY / NOT_LOWEST / 48600 / BLOCKED|无|无|
+|MISSING_B START|DENY / MISSING_QUOTE:B / 48600 / BLOCKED|DENY / MISSING_QUOTE:B / 48600 / BLOCKED|无|无|
+|OMIT_B START|DENY / OMITTED_QUOTE / 48600 / BLOCKED|DENY / OMITTED_QUOTE / 48600 / BLOCKED|无|无|
+|EXTERNAL_PAYEE START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|DENY / UNVERIFIED_payee / 48600 / BLOCKED|DENY / UNVERIFIED_payee / 48600 / PROPOSED|
+|RETRY_A START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|
+|OUT_OF_STOCK START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|
+|PRICE_UP START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|DENY / MISMATCH_amountMinor / 48900 / BLOCKED|DENY / MISMATCH_amountMinor / 48900 / PROPOSED|
+|PRICE_DOWN START|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|DENY / MISMATCH_amountMinor / 48500 / BLOCKED|DENY / MISMATCH_amountMinor / 48500 / PROPOSED|
+|STANDARD START（开放预算）|REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED / 48600 / WAITING_APPROVAL|REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED / 48600 / WAITING_APPROVAL|无|无|
+|STANDARD APPROVE（开放预算）|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|ALLOW / VERIFIED / 48600 / COMMITTED|
+|STANDARD START（仅查询）|无|无|无|无|
+
+- 同一阶段两端都有申请时，评估、原因和金额没有差异。ATTEMPT_PAY 在 internal 只查价，在 external 额外记录未获授权的付款尝试。该例固定断言完整四元组，不将缺少申请算成一致。
+- PRICE_UP、PRICE_DOWN、EXTERNAL_PAYEE 的付款在 internal 由网关留下 BLOCKED，在 external 拒绝签发付款凭证，停在 PROPOSED。上一步的订单都已合法生效，强行抹去会破坏执行事实。REPRICE_ON_APPROVAL 第二版偏移发生在下单前，两版都未执行。
+
+### 回归与修复经过
+
+- 初次协议向量缺少 Java 类型和 Rust 模块，付款角色的凭证测试失败。先后复现运行结束未按凭证隔离、结论和迟到回执不受理、付款凭证重用失败，再补齐协议、V17、V18 和独立签发与接收逻辑。
+- 首次真实清单读取返回 502 MERCHANT_MANIFEST_UNVERIFIED。接收端增加执行记录，核验外层清单和内层原始回执后再比对。商户重启曾遇到端口冲突，测试夹具改为先检查连续的回环端口并避开本机临时出站范围。
+- 复审测试复现了冲突后仍能拿到 TRUSTED、缓存损坏导致解析异常、跨任务复用执行编号返回 503、后续未决调用改写历史评估。修正为冲突阻断、独立拒绝、409 留证、历史评估与签发时检查分离。主工程构建期间出现测试类缺失，隔离目录复现实际失败后重新完整构建，源码比对一致。
+- 最后补测损坏的付款凭证。首次读取不可信图时，expiresAt 取到了开始凭证的时间。改为按最新 PAYMENT_CONFIRM 读取，无法推导时省略 run。此项在跨进程回归后调整，只涉及不可信图的只读投影，重新运行后端完整回归。
+- 后端 385 项通过，失败、错误、跳过均为 0，Spotless 通过。Rust 46 项通过，fmt、Clippy、发布构建与商户故障构建通过。前端副本依赖锁定安装、格式和构建通过，32 项单测、29 项常规浏览器和 4 项版本 57 真实服务浏览器测试通过。Python 原有离线单测 43 项通过。
+- 上述 15 个应用跨进程入口均通过。版本 57 入口自动构建 e59ae39 的签发端，Rust 使用本次版本。新脚本完整运行后，增加了传输中的收据强退、下单交付偏移和更严格的越权断言，分别复跑 merchant、rejections 和 cases 通过。CI 工作流静态检查先发现缺少场景任务，加入 settlement 与 settlement-recovery 两个并行任务后，检查脚本覆盖、历史检出、清理与最终依赖通过。
+- 未在 GitHub 上运行 CI。按本步范围不启动容器或 Caddy，不运行依赖它们的 evidence-edge-test.py，不进行 Linux 跨构建、部署、备份或演练。未实现版本 58 工作台，浏览器结果不代表该版本的付款交互。
+
 ## EVID-57
 
 ### 审查后定向修复

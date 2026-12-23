@@ -1,5 +1,13 @@
 # 可信采集与重建任务
 
+## EVID-58 · 模拟商户执行，待验收
+
+从 e59ae39 开始，按[第三步设计](docs/EVIDENCE_STEP3.md)和 [ADR 0041](docs/adr/0041-merchant-execution.md)实施。新 external 采购把下单、付款交给模拟商户。平台按凭证区分运行，在任务锁内独立重建、签发短期结论，接收并复验执行回执。V17、V18 仅追加。版本 57 保持只读，默认 internal，会议不变。
+
+[第 8 节实测和差异](docs/testing/TEST_STRATEGY.md#evid-58) · [学习实验](docs/learning/35-merchant-execution.md)。付款偏移发生在合法下单之后，原订单仍在，拒付没有付款记录。未开始 EVID-59。
+
+- [ ] 工作台单独调整时依据 intakeVersion 区分旧流程，纠正版本 58 的不执行提示，补齐付款确认、已执行和可能已执行的展示。
+
 ## EVID-57 · 独立采购编排，已验收
 
 审查后修复了不可信图的只读展示、重规划登记和响应丢失重取。四个 external 脚本已加入 CI 的两个并行任务。见 [ADR 0040](docs/adr/0040-external-procurement.md) 和[定向测试记录](docs/testing/TEST_STRATEGY.md#审查后定向修复)。
