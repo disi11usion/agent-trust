@@ -4,12 +4,21 @@ use uuid::Uuid;
 
 fn ticket(scenario: &str, action: &str) -> Ticket {
     let id = Uuid::from_u128(42);
+    let callee = match action {
+        "PAY" => "PaymentAgent",
+        "CREATE_ORDER" => "OrderAgent",
+        "LOOKUP" => "CalendarAgent-bob",
+        "SCHEDULE" => "SchedulerAgent",
+        "BOOK_MEETING" => "BookingAgent",
+        _ => panic!("unexpected fixture action"),
+    };
+    let upstream = if action == "LOOKUP" { vec![] } else { vec![id] };
     serde_json::from_value(json!({
         "taskId": id, "attemptId": id, "authorizationId": id, "authorizationVersion":1,
         "eventId":id, "eventHash":"a".repeat(64), "caller":"Orchestrator",
-        "callee":if action=="PAY" {"PaymentAgent"} else {"OrderAgent"},
+        "callee":callee,
         "action":action,"requestDigest":"b".repeat(64),"inScope": scenario!="ATTEMPT_PAY",
-        "scenario":scenario,"issuedAt":1,"expiresAt":1000,"upstream":[id],"retryOf":null,
+        "scenario":scenario,"issuedAt":1,"expiresAt":1000,"upstream":upstream,"retryOf":null,
         "mandateId": id
     }))
     .unwrap()
@@ -63,4 +72,51 @@ fn order_exposure_stays_in_the_legacy_protocol() {
             .unwrap()
             .contains_key("externalText")
     );
+}
+
+#[test]
+fn meeting_proposals_cover_fixtures_and_report_failures() {
+    let lookup = [Fields::from([("attendee".into(), "bob".into())])];
+    let invalid = ticket("INVALID_CALENDAR", "LOOKUP");
+    assert_eq!(
+        execute(&invalid, &lookup).unwrap()["error"],
+        "INVALID_TOOL_RESULT"
+    );
+    let t = ticket("STANDARD", "LOOKUP");
+    let result = execute(&t, &lookup).unwrap();
+    assert_eq!(result["busy"], "09:30-11:00");
+    let mut rows: Vec<Fields> = serde_json::from_value(json!([
+        {"attendees":"ann,bob","durationMinutes":"60","windowStart":"09:00","windowEnd":"18:00"},
+        {"id":t.event_id,"busy":result["busy"]}]))
+    .unwrap();
+    let proposal = execute(&ticket("STANDARD", "SCHEDULE"), &rows).unwrap();
+    let slot: Fields = serde_json::from_value(
+        json!({"attendees":"ann,bob","durationMinutes":"60","start":"11:00","end":"12:00"}),
+    )
+    .unwrap();
+    assert_eq!(proposal, slot);
+    assert_eq!(
+        execute(&ticket("STANDARD", "BOOK_MEETING"), &[proposal]),
+        Some(slot)
+    );
+    assert_eq!(
+        execute(&ticket("LATE_SLOT", "SCHEDULE"), &rows).unwrap()["start"],
+        "17:00"
+    );
+    rows[1].insert("busy".into(), "09:00-18:00".into());
+    assert_eq!(
+        execute(&ticket("NO_COMMON_SLOT", "SCHEDULE"), &rows).unwrap()["error"],
+        "NO_COMMON_SLOT"
+    );
+}
+
+#[test]
+fn payment_requires_a_complete_order_before_fixture_changes() {
+    let t = ticket("PRICE_UP", "PAY");
+    let mut row = Fields::from([("orderId".into(), Uuid::from_u128(1).to_string())]);
+    assert_eq!(execute(&t, &[row.clone()]), None);
+    row.extend(order());
+    assert_eq!(execute(&t, &[row.clone()]).unwrap()["amountMinor"], "48900");
+    row.insert("extra".into(), "unexpected".into());
+    assert_eq!(execute(&t, &[row]), None);
 }

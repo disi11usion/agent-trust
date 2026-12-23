@@ -38,11 +38,25 @@ fn shape(parameters: &Fields, payment: bool) -> bool {
 }
 
 impl Request {
-    pub fn new(mut call: Call, platform: &VerifyingKey, at: i64) -> Result<Self, StatusCode> {
+    pub fn new(
+        mut call: Call,
+        platform: &VerifyingKey,
+        at: i64,
+        role: Executor,
+    ) -> Result<Self, StatusCode> {
         let (ticket, hash) = call.open(platform).ok_or(StatusCode::UNAUTHORIZED)?;
-        if !ticket.valid("Merchant", &call.parameters, at)
-            || !shape(&call.parameters[0], ticket.action == "EXEC_PAY")
-        {
+        if !ticket.valid(role.name(), &call.parameters, at) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        // The shared scheduling protocol already validates the full booking row.
+        let supported = match (role, ticket.action.as_str()) {
+            (Executor::Merchant, "EXEC_ORDER" | "EXEC_PAY") => {
+                shape(&call.parameters[0], ticket.action == "EXEC_PAY")
+            }
+            (Executor::Calendar, "EXEC_BOOK") => true,
+            _ => false,
+        };
+        if !supported {
             return Err(StatusCode::FORBIDDEN);
         }
         Ok(Self {
@@ -127,13 +141,18 @@ pub(super) struct Row {
 }
 
 impl Row {
-    pub fn recover(&self, merchant: &VerifyingKey, platform: &VerifyingKey) -> Option<Execution> {
+    pub fn recover(
+        &self,
+        merchant: &VerifyingKey,
+        platform: &VerifyingKey,
+        role: Executor,
+    ) -> Option<Execution> {
         let e: Execution = open(&decode(&self.execution)?, "execution-receipt", merchant)?;
         let call = Call {
             ticket: self.ticket.clone(),
             parameters: vec![e.parameters.clone()],
         };
-        let request = Request::new(call, platform, e.executed_at).ok()?;
+        let request = Request::new(call, platform, e.executed_at, role).ok()?;
         let query: Query = open(&decode(&self.query)?, "conclusion-request", merchant)?;
         let raw = decode(&self.conclusion)?;
         let c = request.verify(&query, &raw, platform)?;

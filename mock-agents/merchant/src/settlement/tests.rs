@@ -2,6 +2,7 @@ use super::*;
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
+mod calendar;
 mod replay;
 mod transport;
 
@@ -23,10 +24,14 @@ impl Temp {
         Self(dir.join("ledger"))
     }
     fn open(&self) -> io::Result<Ledger> {
+        self.open_as(Executor::Merchant)
+    }
+    fn open_as(&self, role: Executor) -> io::Result<Ledger> {
         Ledger::open(
             &self.0,
             &merchant().verifying_key(),
             &platform().verifying_key(),
+            role,
         )
     }
 }
@@ -55,6 +60,7 @@ fn call(request: u128, order: Option<Uuid>, scope: bool, amount: &str) -> Reques
         Call { ticket, parameters },
         &platform().verifying_key(),
         at(),
+        Executor::Merchant,
     )
     .unwrap()
 }

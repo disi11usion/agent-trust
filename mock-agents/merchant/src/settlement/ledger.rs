@@ -2,6 +2,7 @@ use super::*;
 use std::{collections::HashSet, fs::File, io::Write, path::Path};
 
 pub(super) struct Ledger {
+    role: Executor,
     file: File,
     pub(super) healthy: bool,
     index: Index,
@@ -11,7 +12,8 @@ pub(super) struct Ledger {
 struct Index {
     entries: HashMap<Uuid, (Execution, Row, Option<String>)>,
     ids: HashSet<Uuid>,
-    orders: HashMap<(Uuid, i32), Uuid>,
+    // Each ledger holds either orders or bookings, one per task and authorization version.
+    primary: HashMap<(Uuid, i32), Uuid>,
     paid: HashSet<Uuid>,
 }
 
@@ -21,14 +23,16 @@ impl Index {
             return false;
         }
         let key = (e.task_id, e.authorization_version);
-        if e.action == "EXEC_ORDER" {
-            return !self.orders.contains_key(&key);
+        if matches!(e.action.as_str(), "EXEC_ORDER" | "EXEC_BOOK") {
+            return !self.primary.contains_key(&key);
         }
-        let Some(request) = self.orders.get(&key) else {
+        let Some(request) = self.primary.get(&key) else {
             return false;
         };
         let order = &self.entries[request].0;
-        order.authorization_id == e.authorization_id
+        order.action == "EXEC_ORDER"
+            && e.action == "EXEC_PAY"
+            && order.authorization_id == e.authorization_id
             && order.execution_id.to_string() == e.parameters["orderId"]
             && !self.paid.contains(&order.execution_id)
             && order
@@ -39,11 +43,11 @@ impl Index {
 
     fn insert(&mut self, e: Execution, row: Row) {
         let key = (e.task_id, e.authorization_version);
-        if e.action == "EXEC_ORDER" {
-            self.orders.insert(key, e.request_id);
+        if matches!(e.action.as_str(), "EXEC_ORDER" | "EXEC_BOOK") {
+            self.primary.insert(key, e.request_id);
         } else {
             self.paid
-                .insert(self.entries[&self.orders[&key]].0.execution_id);
+                .insert(self.entries[&self.primary[&key]].0.execution_id);
         }
         self.ids.insert(e.execution_id);
         self.entries.insert(e.request_id, (e, row, None));
@@ -55,9 +59,10 @@ impl Ledger {
         path: &Path,
         merchant: &VerifyingKey,
         platform: &VerifyingKey,
+        role: Executor,
     ) -> io::Result<Self> {
         let mut index = Index::default();
-        let file = storage::replay(path, merchant, platform, |row, e| {
+        let file = storage::replay(path, merchant, platform, role, |row, e| {
             if !index.allowed(&e) {
                 return Err(io::Error::other("Conflicting execution ledger"));
             }
@@ -65,6 +70,7 @@ impl Ledger {
             Ok(())
         })?;
         Ok(Self {
+            role,
             file,
             healthy: true,
             index,
@@ -129,7 +135,7 @@ impl Ledger {
         signer: &SigningKey,
     ) -> Result<(Execution, Row), StatusCode> {
         let c = offer.decision;
-        if !r.ticket.in_scope || c.value != "TRUSTED" {
+        if r.ticket.callee != self.role.name() || !r.ticket.in_scope || c.value != "TRUSTED" {
             return Err(StatusCode::FORBIDDEN);
         }
         if self.prior(r)?.is_some() {

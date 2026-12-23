@@ -72,7 +72,9 @@ impl Run {
     }
 
     pub async fn run(&self) {
-        let result = if self.mandate.purpose == "PAYMENT" {
+        let result = if self.mandate.meeting() {
+            self.schedule().await
+        } else if self.mandate.purpose == "PAYMENT" {
             self.pay().await
         } else {
             self.purchase().await
@@ -148,7 +150,12 @@ impl Run {
         parameters: Vec<Fields>,
     ) -> Outcome<Output> {
         let service = &self.service;
-        let peer = service.peers.get(role).ok_or("UNKNOWN_AGENT")?;
+        let signer = if action == "LOOKUP" {
+            "CalendarAgent"
+        } else {
+            role
+        };
+        let peer = service.peers.get(signer).ok_or("UNKNOWN_AGENT")?;
         let mut retry_of = None;
         loop {
             let (ticket, raw) = self

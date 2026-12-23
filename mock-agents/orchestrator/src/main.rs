@@ -1,6 +1,7 @@
 mod admission;
 mod config;
 mod exchange;
+mod meeting;
 mod purchase;
 mod settlement;
 #[cfg(test)]
@@ -59,10 +60,21 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 
 impl Mandate {
     fn settlement(&self) -> bool {
-        self.intake_version == Some(58)
+        matches!(self.intake_version, Some(58 | 59))
     }
 
     fn valid(&self, at: i64) -> bool {
+        if [self.mandate_id, self.task_id, self.authorization_id]
+            .iter()
+            .any(|v| v.is_nil())
+            || self.expires_at <= at
+            || self.expires_at > at + 60000
+        {
+            return false;
+        }
+        if self.meeting() {
+            return self.valid_meeting();
+        }
         let payment = self.purpose == "PAYMENT";
         match (self.intake_version, &self.parameters) {
             (None, None) if !payment => {}
@@ -70,12 +82,7 @@ impl Mandate {
             (Some(58), Some(fields)) if payment && settlement::valid_payment(fields) => {}
             _ => return false,
         }
-        [self.mandate_id, self.task_id, self.authorization_id]
-            .iter()
-            .all(|v| !v.is_nil())
-            && self.expires_at > at
-            && self.expires_at <= at + 60000
-            && matches!(self.required.as_str(), "A,B" | "A,B,C")
+        matches!(self.required.as_str(), "A,B" | "A,B,C")
             && matches!(
                 self.intent_type.as_str(),
                 "SEARCH_PRODUCT" | "PURCHASE_PRODUCT" | "UNRESOLVED"
@@ -139,11 +146,14 @@ async fn start(
     if !mandate.valid(now()) {
         return Err(StatusCode::FORBIDDEN);
     }
-    if mandate.settlement()
-        && ["Merchant", "PaymentAgent"]
-            .iter()
-            .any(|role| !service.peers.contains_key(role))
-    {
+    let peers: &[&str] = if mandate.meeting() {
+        &meeting::ROLES
+    } else if mandate.settlement() {
+        &["Merchant", "PaymentAgent"]
+    } else {
+        &[]
+    };
+    if peers.iter().any(|role| !service.peers.contains_key(role)) {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     Run {

@@ -1,4 +1,4 @@
-//! The independent procurement protocol. Old dispatch tickets are a separate signature domain.
+//! The independent agent protocol. Old dispatch tickets are a separate signature domain.
 use crate::{Envelope, digest, intake::Receipt};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{SigningKey, VerifyingKey};
@@ -78,7 +78,7 @@ impl Ticket {
     pub fn valid(&self, role: &str, rows: &[Fields], at: i64) -> bool {
         let search = self.action == "SEARCH";
         self.caller == "Orchestrator"
-            && self.callee == role
+            && (self.callee == role || (role == "CalendarAgent" && self.action == "LOOKUP"))
             && matches!(self.authorization_version, 1 | 2)
             && [
                 self.task_id,
@@ -98,8 +98,11 @@ impl Ticket {
             && at < self.expires_at
             && self.expires_at - self.issued_at <= if search { 2000 } else { 30000 }
             && self.request_digest == digest(&serde_json::to_vec(rows).expect("parameters"))
-            // Scope is a separate execution gate. The merchant must obtain a signed denial even for out-of-scope calls.
-            && (self.in_scope || matches!(self.action.as_str(),"CREATE_ORDER"|"PAY"|"EXEC_ORDER"|"EXEC_PAY"))
+            // Scope is a separate execution gate. Executors must obtain a signed denial even for out-of-scope calls.
+            && (self.in_scope || matches!(
+                self.action.as_str(),
+                "CREATE_ORDER" | "PAY" | "EXEC_ORDER" | "EXEC_PAY" | "EXEC_BOOK"
+            ))
             && match (role, self.action.as_str()) {
                 ("SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C", "SEARCH") => {
                     self.upstream.len() == 1 && rows.len() == 1 && self.search(&rows[0])
@@ -108,9 +111,12 @@ impl Ticket {
                 ("ComparisonAgent", "COMPARE") => {
                     (1..=3).contains(&rows.len()) && self.upstream.len() == rows.len()
                 }
-                ("Merchant", "EXEC_ORDER"|"EXEC_PAY") | ("PaymentAgent","PAY") => self.mandate_id.is_some_and(|id|!id.is_nil()) && self.upstream.len()==1 && rows.len()==1,
+                ("Merchant", "EXEC_ORDER" | "EXEC_PAY") | ("PaymentAgent", "PAY") => {
+                    self.mandate_id.is_some_and(|id| !id.is_nil())
+                        && self.upstream.len() == 1 && rows.len() == 1
+                }
                 ("OrderAgent", "CREATE_ORDER") => self.upstream.len() == 1 && rows.len() == 1,
-                _ => false,
+                _ => crate::meeting::valid(self, rows),
             }
     }
 

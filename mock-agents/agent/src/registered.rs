@@ -14,7 +14,7 @@ use std::{
 pub struct Endpoint {
     service: Arc<Service>,
     evidence: u16,
-    // Never expose an unacknowledged result through the legacy lookup endpoint.
+    // Reuse the exact signed bytes when a delivery or platform receipt is lost.
     reports: Mutex<Results>,
 }
 

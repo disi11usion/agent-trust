@@ -183,3 +183,5 @@ fn failed_sync_leaves_no_spent_marker() {
 }
 
 mod payment;
+
+mod meeting;

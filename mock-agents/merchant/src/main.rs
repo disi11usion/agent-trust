@@ -1,5 +1,6 @@
 mod admission;
 mod catalog;
+mod executor;
 mod journal;
 mod registered;
 mod settlement;
@@ -16,6 +17,7 @@ use ed25519_dalek::{
     SigningKey, VerifyingKey,
     pkcs8::{DecodePrivateKey, DecodePublicKey},
 };
+use executor::Executor;
 use journal::Journal;
 use protocol::{CALLS, Envelope, Quote, TICKET, Ticket, digest};
 use std::{
@@ -150,7 +152,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("Invalid merchant credentials".into());
     }
     let journal_path = env::var("MERCHANT_JOURNAL")?;
-    let engine = settlement::Engine::configured(&signer, platform, &journal_path)?;
+    let role = Executor::configured()?;
+    let engine = settlement::Engine::configured(&signer, platform, &journal_path, role)?;
     let journal = Journal::open(std::path::Path::new(&journal_path), &signer)?;
     let state = Arc::new(Merchant {
         engine: engine.clone(),
@@ -161,14 +164,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         reader: format!("Bearer {token}"),
     });
     let admission = state.admission.clone();
-    let app = Router::new()
-        .route("/v1/quotes", post(quotes))
-        .route("/v1/calls/{task}", get(calls));
-    let app = if protocol::network().0 == "127.0.0.1" {
-        app.route("/v1/catalog", post(registered::catalog))
-    } else {
-        app
-    };
+    let mut app = Router::new().route("/v1/calls/{task}", get(calls));
+    if role == Executor::Merchant {
+        app = app.route("/v1/quotes", post(quotes));
+        if protocol::network().0 == "127.0.0.1" {
+            app = app.route("/v1/catalog", post(registered::catalog));
+        }
+    }
     let app = app
         .layer(DefaultBodyLimit::max(16384))
         .layer(middleware::from_fn(move |req, next| {

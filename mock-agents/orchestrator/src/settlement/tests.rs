@@ -28,13 +28,22 @@ struct Case {
 
 impl Case {
     fn new() -> Self {
+        let row: Fields = serde_json::from_value(json!({
+            "productId":"KB-1","quantity":"1","currency":"CNY","merchantId":"A",
+            "amountMinor":"48600","payee":"A","orderId":id(7)
+        }))
+        .unwrap();
+        Self::for_call("Merchant", "EXEC_PAY", row)
+    }
+
+    fn for_call(role: &'static str, action: &str, row: Fields) -> Self {
         let platform = SigningKey::from_bytes(&[3; 32]);
         let merchant = SigningKey::from_bytes(&[4; 32]);
         let service = Service {
             signer: SigningKey::from_bytes(&[5; 32]),
             platform: platform.verifying_key(),
             peers: HashMap::from([(
-                "Merchant",
+                role,
                 Peer {
                     port: 0,
                     keys: vec![merchant.verifying_key()],
@@ -45,14 +54,9 @@ impl Case {
             slots: Arc::new(Semaphore::new(1)),
             claims: Default::default(),
         };
-        let row: Fields = serde_json::from_value(json!({
-            "productId":"KB-1","quantity":"1","currency":"CNY","merchantId":"A",
-            "amountMinor":"48600","payee":"A","orderId":id(7)
-        }))
-        .unwrap();
         let parameters = vec![row.clone()];
         let request_digest = digest(&serde_json::to_vec(&parameters).unwrap());
-        let mut original = json!({"action":"EXEC_PAY","caller":"Orchestrator","callee":"Merchant","inScope":true,
+        let mut original = json!({"action":action,"caller":"Orchestrator","callee":role,"inScope":true,
             "taskId":id(1),"attemptId":id(2),"authorizationId":id(3),"authorizationVersion":1,"eventId":id(4),
             "eventHash":"c".repeat(64),"requestDigest":request_digest,"scenario":"STANDARD","issuedAt":10,
             "expiresAt":5000,"upstream":[id(8)],"retryOf":null,"mandateId":id(5)});
@@ -62,7 +66,7 @@ impl Case {
             attempt_id: id(2),
             authorization_id: id(3),
             authorization_version: 1,
-            action: "EXEC_PAY".into(),
+            action: action.into(),
             request_id: id(8),
             ticket_digest: digest(&raw),
             request_digest: request_digest.clone(),
@@ -80,7 +84,7 @@ impl Case {
             attempt_id: id(2),
             authorization_id: id(3),
             authorization_version: 1,
-            action: "EXEC_PAY".into(),
+            action: action.into(),
             request_id: id(8),
             ticket_digest: digest(&raw),
             request_digest,

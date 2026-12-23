@@ -8,11 +8,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "ed25519-dalek",
- "http-body-util",
- "hyper",
- "hyper-util",
  "protocol",
- "serde",
  "serde_json",
  "tokio",
  "uuid",

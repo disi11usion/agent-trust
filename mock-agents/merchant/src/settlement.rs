@@ -3,6 +3,7 @@ mod ledger;
 mod proof;
 mod report;
 mod storage;
+use crate::Executor;
 use axum::{Json, body::Bytes, extract::State, http::StatusCode};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use ledger::Ledger;
@@ -55,6 +56,7 @@ fn pause(point: &str) {
 type Outcome = Result<Settlement, StatusCode>;
 
 pub struct Engine {
+    role: Executor,
     signer: SigningKey,
     platform: VerifyingKey,
     port: u16,
@@ -68,10 +70,14 @@ impl Engine {
         signer: &SigningKey,
         platform: VerifyingKey,
         journal: &str,
+        role: Executor,
     ) -> Result<Option<Arc<Self>>, Box<dyn std::error::Error>> {
         let (Some(path), Some(port)) =
             (env::var_os("MERCHANT_LEDGER"), env::var_os("EVIDENCE_PORT"))
         else {
+            if role == Executor::Calendar {
+                return Err("Calendar requires MERCHANT_LEDGER and EVIDENCE_PORT".into());
+            }
             return Ok(None);
         };
         if protocol::network().0 != "127.0.0.1" {
@@ -86,9 +92,10 @@ impl Engine {
         }
         let path = Path::new(&path);
         storage::separate(path, journal)?;
-        let ledger = Ledger::open(path, &signer.verifying_key(), &platform)?;
+        let ledger = Ledger::open(path, &signer.verifying_key(), &platform, role)?;
         let pending = ledger.pending();
         let engine = Arc::new(Self {
+            role,
             signer: signer.clone(),
             platform,
             port,
@@ -182,7 +189,7 @@ pub async fn execute(
     body: Bytes,
 ) -> Result<Json<Settlement>, StatusCode> {
     let call = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let request = Request::new(call, &engine.platform, at())?;
+    let request = Request::new(call, &engine.platform, at(), engine.role)?;
     engine.join(request).await.map(Json)
 }
 

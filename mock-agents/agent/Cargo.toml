@@ -9,8 +9,4 @@ axum = "0.8"
 ed25519-dalek.workspace = true
 tokio = { version = "1", features = ["macros", "rt", "time","net","sync"] }
 serde_json.workspace = true
-serde.workspace = true
 uuid.workspace = true
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-http-body-util = "0.1"

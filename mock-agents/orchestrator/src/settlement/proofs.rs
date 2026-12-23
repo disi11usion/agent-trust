@@ -19,7 +19,13 @@ pub(super) fn verify(
     let first: Ticket = open(&raw, "call-ticket", platform)?;
     let signed = decode(&reply.conclusion)?;
     let c: Conclusion = open(&signed, "conclusion", platform)?;
-    if !first.valid("Merchant", &call.parameters, c.issued_at)
+    let executor = match current.action.as_str() {
+        "EXEC_PAY" | "EXEC_ORDER" => "Merchant",
+        "EXEC_BOOK" => "Calendar",
+        _ => return None,
+    };
+    if current.callee != executor
+        || !first.valid(executor, &call.parameters, c.issued_at)
         || first.task_id != current.task_id
         || first.authorization_id != current.authorization_id
         || first.authorization_version != current.authorization_version
@@ -59,8 +65,8 @@ pub(super) fn verify(
         return None;
     }
     let proof = decode(reply.execution.as_deref()?)?;
-    let merchant = service.peers.get("Merchant")?;
-    let execution: Execution = merchant
+    let peer = service.peers.get(executor)?;
+    let execution: Execution = peer
         .keys
         .iter()
         .find_map(|key| open(&proof, "execution-receipt", key))?;

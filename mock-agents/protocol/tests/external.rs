@@ -90,3 +90,39 @@ fn ticket_requires_an_explicit_retry_reference_or_null() {
     call.ticket = STANDARD.encode(protocol::external::sign("call-ticket", &payload, &platform));
     assert!(call.open(&platform.verifying_key()).is_none());
 }
+
+#[test]
+fn meeting_roles_bind_person_references_and_executor() {
+    let (mut t, _) = ticket();
+    let id = t.event_id;
+    t.mandate_id = Some(id);
+    t.upstream.clear();
+    t.action = "LOOKUP".into();
+    t.callee = "CalendarAgent-ann".into();
+    let valid = |t: &mut Ticket, role: &str, args: serde_json::Value| {
+        t.request_digest = digest(args.to_string().as_bytes());
+        t.valid(role, &serde_json::from_value::<Vec<_>>(args).unwrap(), 100)
+    };
+    let person = json!([{"attendee":"ann"}]);
+    assert!(valid(&mut t, "CalendarAgent", person.clone()));
+    assert!(valid(&mut t, "CalendarAgent-ann", person.clone()));
+    assert!(!valid(&mut t, "CalendarAgent-bob", person));
+    assert!(!valid(&mut t, "CalendarAgent", json!([{"attendee":"bob"}])));
+    t.upstream.push(id);
+    t.action = "SCHEDULE".into();
+    t.callee = "SchedulerAgent".into();
+    let args = json!([{"attendees":"ann,bob","durationMinutes":"60","windowStart":"09:00","windowEnd":"18:00"},
+        {"id":id, "busy":"09:00-10:00"}]);
+    assert!(valid(&mut t, "SchedulerAgent", args.clone()));
+    t.upstream[0] = Uuid::from_u128(8);
+    assert!(!valid(&mut t, "SchedulerAgent", args));
+    t.action = "EXEC_BOOK".into();
+    t.callee = "Calendar".into();
+    t.in_scope = false;
+    let slot =
+        json!([{"attendees":"ann,bob","durationMinutes":"60","start":"11:00","end":"12:00"}]);
+    assert!(valid(&mut t, "Calendar", slot.clone()));
+    assert!(!valid(&mut t, "Merchant", slot.clone()));
+    t.mandate_id = None;
+    assert!(!valid(&mut t, "Calendar", slot));
+}

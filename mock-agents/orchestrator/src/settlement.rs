@@ -58,21 +58,26 @@ impl Run {
         request: Uuid,
         row: &Fields,
     ) -> Outcome<Option<Acknowledgement>> {
+        let executor = if action == "EXEC_BOOK" {
+            "Calendar"
+        } else {
+            "Merchant"
+        };
         let (ticket, raw) = self
             .register(
-                "Merchant",
+                executor,
                 action,
                 &[request],
                 std::slice::from_ref(row),
                 None,
             )
             .await?;
-        let merchant = self.service.peers.get("Merchant").ok_or("UNKNOWN_AGENT")?;
+        let peer = self.service.peers.get(executor).ok_or("UNKNOWN_AGENT")?;
         let call = Call {
             ticket: encode(&raw),
             parameters: vec![row.clone()],
         };
-        let body = Bytes::from(serde_json::to_vec(&call).expect("merchant call"));
+        let body = Bytes::from(serde_json::to_vec(&call).expect("execution call"));
         let mut pending: Option<String> = None;
         for attempt in 0..2 {
             let remaining = ticket.expires_at - now();
@@ -80,8 +85,7 @@ impl Run {
                 break;
             }
             let budget = Duration::from_millis(remaining.min(4800) as u64);
-            let Some((status, bytes)) =
-                post(merchant.port, "/v1/execute", body.clone(), budget).await
+            let Some((status, bytes)) = post(peer.port, "/v1/execute", body.clone(), budget).await
             else {
                 continue;
             };

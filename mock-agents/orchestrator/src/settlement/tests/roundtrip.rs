@@ -101,3 +101,18 @@ async fn repeat_pending_once_and_stop_without_acknowledgement() {
 async fn original_receipt_after_retry_finishes_payment_without_call_ack() {
     payment(true).await;
 }
+
+#[test]
+fn booking_receipt_requires_the_calendar_key_and_current_scope() {
+    let row = serde_json::from_value(json!({"attendees":"ann,bob","durationMinutes":"60",
+        "start":"11:00","end":"12:00"}))
+    .unwrap();
+    let mut c = Case::for_call("Calendar", "EXEC_BOOK", row);
+    assert_eq!(c.check(), Some(ResultState::Executed(c.ack.clone())));
+    c.ticket.in_scope = false;
+    assert_eq!(c.check(), None);
+    c.ticket.in_scope = true;
+    let key = c.service.peers.remove("Calendar").unwrap();
+    c.service.peers.insert("Merchant", key);
+    assert_eq!(c.check(), None);
+}

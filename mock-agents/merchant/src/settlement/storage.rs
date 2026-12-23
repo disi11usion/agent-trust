@@ -32,6 +32,7 @@ pub(super) fn replay(
     path: &Path,
     merchant: &VerifyingKey,
     platform: &VerifyingKey,
+    role: Executor,
     mut remember: impl FnMut(Row, Execution) -> io::Result<()>,
 ) -> io::Result<File> {
     if !path.is_absolute() || path.is_symlink() {
@@ -91,7 +92,7 @@ pub(super) fn replay(
         }
         let row: Row = serde_json::from_slice(&line)?;
         let execution = row
-            .recover(merchant, platform)
+            .recover(merchant, platform, role)
             .ok_or_else(|| io::Error::other("Invalid execution proof"))?;
         remember(row, execution)?;
         line.clear();

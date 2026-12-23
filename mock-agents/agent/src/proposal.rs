@@ -4,6 +4,9 @@ pub fn execute(ticket: &Ticket, rows: &[Fields]) -> Option<Fields> {
     let row = rows.first()?;
     let scenario = ticket.scenario.as_str();
     match ticket.action.as_str() {
+        "LOOKUP" => Some(crate::schedule::lookup(row.get("attendee")?, scenario)),
+        "SCHEDULE" => crate::schedule::choose(rows, scenario),
+        "BOOK_MEETING" if protocol::meeting::slot(row) => Some(row.clone()),
         "PLAN"
             if row.len() == 2
                 && row.get("productId")? == "KB-1"

@@ -64,6 +64,7 @@ async fn setup(path: &Temp) -> (Arc<Engine>, Arc<Fixture>) {
         .with_state(f.clone());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let engine = Engine {
+        role: Executor::Merchant,
         signer: merchant(),
         platform: platform().verifying_key(),
         port,

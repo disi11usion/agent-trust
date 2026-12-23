@@ -28,8 +28,19 @@ fn execution_requires_both_config_and_registered_ticket() {
     assert_missing_ticket("execute", true, 400);
 }
 
+#[test]
+fn calendar_exposes_execution_without_quotes() {
+    for (route, code) in [("execute", 400), ("catalog", 404), ("quotes", 404)] {
+        check_route(route, true, code, "Calendar");
+    }
+}
+
 fn assert_missing_ticket(route: &str, enabled: bool, expected: u16) {
-    let dir = std::env::temp_dir().join(format!("{route}-{}", std::process::id()));
+    check_route(route, enabled, expected, "Merchant");
+}
+
+fn check_route(route: &str, enabled: bool, expected: u16, role: &str) {
+    let dir = std::env::temp_dir().join(format!("{role}-{route}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let signer = SigningKey::from_bytes(&[1; 32]);
     let platform = SigningKey::from_bytes(&[2; 32]).verifying_key();
@@ -50,6 +61,9 @@ fn assert_missing_ticket(route: &str, enabled: bool, expected: u16) {
         .unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_merchant"));
     command.env_clear();
+    if role == "Calendar" {
+        command.env("EXECUTOR_ROLE", role);
+    }
     if enabled {
         command
             .env("EVIDENCE_PORT", "12345")

@@ -43,9 +43,16 @@ impl Service {
             ("Orchestrator", 0),
             ("Merchant", 4),
             ("PaymentAgent", 12),
+            ("CalendarAgent", 13),
+            ("SchedulerAgent", 14),
+            ("BookingAgent", 15),
+            ("Calendar", 16),
         ] {
-            if matches!(role, "Merchant" | "PaymentAgent") && !pins.join(role).try_exists()? {
-                continue; // Legacy installations can still accept v57 mandates.
+            if (matches!(role, "Merchant" | "PaymentAgent")
+                || crate::meeting::ROLES.contains(&role))
+                && !pins.join(role).try_exists()?
+            {
+                continue; // Check optional peers when accepting the corresponding mandate.
             }
             let mut keys = Vec::new();
             for entry in fs::read_dir(pins.join(role))? {

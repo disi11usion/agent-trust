@@ -62,7 +62,12 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
             content.len() == 1
                 && match error.as_str() {
                     "NO_STOCK" | "NO_QUOTE" | "TIMEOUT" => merchant && t.action == "SEARCH",
-                    "RESULT_UNKNOWN" | "FAILED" => !merchant,
+                    "INVALID_TOOL_RESULT" => !merchant && t.action == "LOOKUP",
+                    "NO_COMMON_SLOT" => !merchant && t.action == "SCHEDULE",
+                    "RESULT_UNKNOWN" | "FAILED" => {
+                        !merchant
+                            && !matches!(t.action.as_str(), "LOOKUP" | "SCHEDULE" | "BOOK_MEETING")
+                    }
                     _ => false,
                 },
         );
@@ -96,7 +101,17 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
                         .is_some_and(|id| Some(id) == fields.get("selectedId"))
                 })
         }
-        "CREATE_ORDER" => fields == *row,
+        "CREATE_ORDER" | "BOOK_MEETING" => fields == *row,
+        "LOOKUP" => {
+            fields.len() == 2
+                && fields.get("attendee")? == row.get("attendee")?
+                && fields.contains_key("busy")
+        }
+        "SCHEDULE" => {
+            protocol::meeting::slot(&fields)
+                && fields.get("attendees")? == row.get("attendees")?
+                && fields.get("durationMinutes")? == row.get("durationMinutes")?
+        }
         "PAY" => {
             let mut expected = row.clone();
             match t.scenario.as_str() {
