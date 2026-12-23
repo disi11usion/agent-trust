@@ -79,7 +79,7 @@ export function Home() {
           同一份申请，三种经过
         </h2>
         <p className="muted">
-          申请内容相同，差别只留在过程证据里。下面是内置模拟商户的价格，点开后会现场运行一次。
+          申请内容相同，差别只留在过程证据里。下面是内置模拟商户的价格，确认授权后会现场运行。是否选到最低价由演示页面另行判断。
         </p>
         <div className="columns">
           {guesses.map(({ key, quotes }) => (
@@ -97,8 +97,8 @@ export function Home() {
                 </div>
               ))}
               <p className="last">
-                <span className={`tag ${key === "normal" ? "good" : "bad"}`}>
-                  {cases[key].title}
+                <span className="tag good">
+                  证据完整、来源可查、操作在授权范围内
                 </span>
               </p>
               <Link to={"/cases/" + key}>运行并查看经过</Link>

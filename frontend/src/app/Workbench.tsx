@@ -1,122 +1,227 @@
-import { lazy, Suspense } from "react";
-import { views } from "../lib/graph";
-import { useWorkbench } from "./useWorkbench";
-import { Button, Spinner } from "@heroui/react";
-import { Maximize2, Minimize2 } from "lucide-react";
-import { Shell } from "./Shell";
-import { Setup } from "../features/setup/Setup";
-import { TraceToolbar } from "../features/trace/TraceToolbar";
-import { Inspector } from "../features/trace/Inspector";
-import { Timeline } from "../features/trace/Timeline";
-
-const Canvas = lazy(() => import("../features/trace/Canvas"));
+import { Button } from "@heroui/react";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Plus, FileClock, ArrowRight } from "lucide-react";
+import {
+  type Agent,
+  type View,
+  type Permit,
+  api,
+  deliver,
+} from "../protocol/model";
+import { demo } from "../protocol/plugin";
+import { Consent, Directory } from "../protocol/Consent";
+import { Report } from "../protocol/Report";
+import { cases, isCase } from "../features/cases/cases";
 
 export function Workbench() {
-  const { shell, toolbar, setup, loading, error, refresh, selection } =
-    useWorkbench();
-  const {
-    review,
-    view,
-    expanded,
-    expand,
-    focus,
-    visible,
-    field,
-    path,
-    inspect,
-    showView,
-    traceField,
-    selectEvidence,
-  } = selection;
+  const { id, key } = useParams();
+  const navigate = useNavigate(),
+    location = useLocation(),
+    query = useQueryClient();
+  const examples = demo?.examples ?? [];
+  const index = isCase(key)
+    ? examples.findIndex((e) => e.fixture === cases[key].scenario)
+    : location.hash === "#wrong"
+      ? 1
+      : location.hash === "#omission"
+        ? 2
+        : 0;
+  const [choice, choose] = useState(Math.max(0, index));
+  const [text, edit] = useState(examples[index]?.text ?? "");
+  const [busy, working] = useState(false),
+    [error, fail] = useState("");
+  const [search, filter] = useState("");
+  const agents = useQuery({
+    queryKey: ["agents"],
+    queryFn: () => api<Agent[]>("agents"),
+    refetchInterval: 60000,
+  });
+  const tasks = useQuery({
+    queryKey: ["tasks"],
+    queryFn: () => api<{ id: string; originalRequest: string }[]>("tasks"),
+  });
+  const view = useQuery({
+    queryKey: ["view", id],
+    enabled: !!id,
+    queryFn: () => api<View>("tasks/" + id + "/intent-view"),
+    refetchInterval: (q) => (q.state.data?.state === "RUNNING" ? 1000 : false),
+  });
+  const v = view.isError ? undefined : view.data;
+  useEffect(() => {
+    fail("");
+    document.querySelector<HTMLElement>(".desk60 h1")?.focus();
+  }, [id, v?.version]);
+  async function submit(operation: () => Promise<Permit | void>) {
+    working(true);
+    fail("");
+    try {
+      const permit = await operation();
+      if (permit) {
+        await deliver(permit);
+        if (!id)
+          navigate("/workbench/" + permit.taskId, {
+            state: { fixture: examples[choice]?.fixture },
+          });
+      }
+      await query.invalidateQueries({ queryKey: ["tasks"] });
+      if (id) await view.refetch();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      working(false);
+    }
+  }
+  const d = v?.declarations.at(-1);
+  const agentsList = agents.data ?? [];
+  const selected = examples[choice];
   return (
-    <Shell {...shell}>
-      {error && (
-        <div className="error" role="alert">
-          {error.message}
-          <Button size="sm" variant="ghost" onPress={refresh}>
-            刷新数据
-          </Button>
-        </div>
-      )}
-      {loading ? (
-        <div className="loading">
-          <Spinner aria-label="加载任务" />
-        </div>
-      ) : !toolbar ? (
-        <Setup {...setup} />
-      ) : (
-        <>
-          <article className="workspace">
-            <TraceToolbar {...toolbar} inspect={inspect} />
-            <nav className="views" aria-label="图形视图">
-              {views.map((v) => (
-                <button
-                  key={v}
-                  aria-pressed={view === v}
-                  disabled={
-                    (!review ||
-                      review.report.reconstructionStatus === "INVALID") &&
-                    v !== views[0]
-                  }
-                  onClick={() => showView(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </nav>
-            <div className="plot">
-              {toolbar.graph && (
-                <Suspense fallback={<Spinner aria-label="加载画布" />}>
-                  <Canvas
-                    key={toolbar.task.id}
-                    graph={toolbar.graph}
-                    path={path}
-                    review={review}
-                    view={view}
-                    select={inspect}
-                    selected={focus?.id}
-                    expanded={expanded}
-                  />
-                </Suspense>
+    <div className="desk60">
+      <aside className="library">
+        <Link className="new60" to="/workbench">
+          <Plus size={17} />
+          新建任务
+        </Link>
+        <h2>
+          <FileClock size={17} />
+          任务历史
+        </h2>
+        <input
+          aria-label="搜索任务"
+          placeholder="搜索原文或编号"
+          value={search}
+          onChange={(e) => filter(e.target.value)}
+        />
+        {tasks.data
+          ?.filter((t) => (t.originalRequest + t.id).includes(search))
+          .map((t) => (
+            <Link
+              aria-current={t.id === id ? "page" : undefined}
+              key={t.id}
+              to={"/workbench/" + t.id}
+            >
+              <small>#{t.id.slice(0, 8)}</small>
+              <span>{t.originalRequest}</span>
+            </Link>
+          ))}
+        {!tasks.data?.length && <small>当前浏览器暂无任务</small>}
+      </aside>
+      <div className="reading">
+        {(error || view.error || agents.error) && (
+          <p role="alert" className="bad">
+            {error || view.error?.message || agents.error?.message}
+          </p>
+        )}
+        {!id ? (
+          <>
+            <h1 tabIndex={-1}>{isCase(key) ? cases[key].name : "新建任务"}</h1>
+            <p>平台先保存原文。入口智能体给出理解和建议授权，由你确认。</p>
+            <section>
+              {selected && (
+                <div className="duo">
+                  <label>
+                    演示场景
+                    <select
+                      value={selected.group}
+                      onChange={(e) => {
+                        const i = examples.findIndex(
+                          (x) => x.group === e.target.value,
+                        );
+                        choose(i);
+                        edit(examples[i].text);
+                      }}
+                    >
+                      <option>采购</option>
+                      <option>排期</option>
+                    </select>
+                  </label>
+                  <label>
+                    演示条件
+                    <select
+                      value={choice}
+                      onChange={(e) => {
+                        const i = Number(e.target.value);
+                        choose(i);
+                        edit(examples[i].text);
+                      }}
+                    >
+                      {examples.map(
+                        (x, i) =>
+                          x.group === selected.group && (
+                            <option key={i} value={i}>
+                              {x.label}
+                            </option>
+                          ),
+                      )}
+                    </select>
+                  </label>
+                </div>
               )}
-              <Button
-                size="sm"
-                className="expand"
-                variant="outline"
-                onPress={() => expand(!expanded)}
-              >
-                {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                {expanded ? "按委托折叠" : "展开全部事件"}
-              </Button>
-              <a className="jump" href="#evidence">
-                查看证据 ↓
-              </a>
-            </div>
-            <Timeline
-              events={visible?.events ?? []}
-              selected={focus?.id}
-              select={inspect}
-            />
-          </article>
-          {visible && (
-            <Inspector
-              key={review?.report.currentEventId ?? toolbar.task.id}
-              taskId={toolbar.task.id}
-              run={toolbar.graph?.run}
-              allEvents={toolbar.graph?.events ?? []}
-              busy={toolbar.busy}
-              jump={toolbar.send}
-              traceRisk={selection.traceRisk}
-              graph={visible}
-              review={review}
-              event={focus}
-              field={field}
-              trace={traceField}
-              select={selectEvidence}
-            />
-          )}
-        </>
-      )}
-    </Shell>
+              <label>
+                用户原文
+                <textarea
+                  rows={4}
+                  maxLength={2000}
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                />
+              </label>
+              <div className="head60">
+                <small>仅使用模拟资料 · {text.length} / 2000</small>
+                <Button
+                  isDisabled={busy || !text.trim()}
+                  onPress={() =>
+                    submit(() =>
+                      api<Permit>("tasks", { originalRequest: text }),
+                    )
+                  }
+                >
+                  查看入口声明
+                  <ArrowRight size={16} />
+                </Button>
+              </div>
+            </section>
+            <Directory agents={agentsList} />
+          </>
+        ) : !v ? null : !v.version ? (
+          <Consent
+            view={v}
+            agents={agentsList}
+            busy={busy}
+            leave={() => navigate("/workbench")}
+            confirm={() =>
+              submit(() =>
+                api<Permit>("tasks/" + id + "/confirm", {
+                  version: d?.declaration.version,
+                  declarationDigest: d?.digest,
+                  fixture: location.state?.fixture ?? "STANDARD",
+                }),
+              )
+            }
+          />
+        ) : (
+          <Report
+            v={v}
+            agents={agentsList}
+            busy={busy}
+            refresh={() => void view.refetch()}
+            revoke={() =>
+              submit(() =>
+                api<void>("tasks/" + id + "/revoke", { version: v.version }),
+              )
+            }
+            again={(p) =>
+              submit(() =>
+                api<Permit>("events/" + p.id + "/confirm", {
+                  requestHash: p.requestHash,
+                }),
+              )
+            }
+          />
+        )}
+        {busy && <p role="status">正在提交…</p>}
+      </div>
+    </div>
   );
 }

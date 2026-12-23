@@ -47,6 +47,11 @@ export function runProxy(port) {
         redirect: "error",
         signal: AbortSignal.timeout(5000),
       });
+      if (response.status === 200) {
+        if ((await response.json()).declared !== true) return finish(502);
+        res.setHeader("Content-Type", "application/json");
+        return finish(200, '{"declared":true}');
+      }
       if (response.status !== 202)
         return finish(response.ok ? 502 : response.status);
       if ((await response.json()).accepted !== true) return finish(502);
