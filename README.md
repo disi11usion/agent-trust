@@ -100,17 +100,15 @@ python3 -B scripts/local-stack.py stop
 
 ## 测试
 
-先启动本地数据库。测试只使用独立的 `agent_trust_test` 库。
+日常检查和 PR 使用同一套命令。首次使用先按[本机运行](#本机运行)初始化项目数据库。日常入口会启动已有实例，测试只连接 `agent_trust_test`。
 
 ```sh
-(cd backend && ./mvnw verify)
-(cd mock-agents && cargo build --release --locked)
-python3 -B scripts/scheduling-test.py
-python3 -B scripts/settlement-scenarios.py cases
-python3 -B scripts/history-test.py
+./scripts/check.sh
 ```
 
-`restart-test.py` 会先后启动四个 JVM，最后一个只持有公钥，用来验证历史能否脱离原进程独立重建。浏览器测试需要本机安装 Chrome。换钥、锚点回退等专项测试及实测数据见[测试记录](docs/testing/TEST_STRATEGY.md)。
+单独验证可加 `backend`、`frontend`、`rust` 或 `deploy`。例如 `./scripts/check.sh backend` 运行 Maven、模拟商户和日历的真实进程测试。只改 Java 时可以在数据库就绪后运行 `(cd backend && ./mvnw verify)`，加 `-Pfull` 可包含压力和容量边界测试。
+
+手动运行 AgentTrust CI 或推送到 deployment 会执行完整回归，包含历史升级、浏览器、故障及容器演练。只有 deployment 推送可以上传发布包。详见[分组与复现命令](docs/testing/TEST_STRATEGY.md#ci-61)。
 
 ## 保证范围
 

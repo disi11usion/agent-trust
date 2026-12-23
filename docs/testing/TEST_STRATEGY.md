@@ -1,5 +1,33 @@
 # 可信采集与重建验收记录
 
+## CI-61
+
+2026-12-23，基线 871cc66。日常检查见 [check.sh](../../scripts/check.sh) 和 [ADR 0044](../adr/0044-core-checks.md)。下文各阶段的验收次数和命令保留当时口径。
+
+|入口|日常验证|完整 CI 增加的项目|
+|---|---|---|
+|`./scripts/check.sh backend`|PostgreSQL 19、迁移和约束、Spotless、签名与篡改、冻结样本、启动隔离、采购与排期、付款并发、撤销和重启补报|历史生产端 43 个类、同库升级、仅公钥重建、角色故障、换钥、锚点、负载、过期、强退与容量边界|
+|`./scripts/check.sh frontend`|冻结依赖、格式、类型、构建和 Vitest|历史 internal 和版本 57 浏览器流程、演示站点检查|
+|`./scripts/check.sh rust`|格式、Clippy 和单测|Linux amd64、arm64 交叉编译和故障注入构建|
+|`./scripts/check.sh deploy`|部署选择、隔离、恢复和切换的 Python 单测|Podman HTTPS、停机、回退和备份还原|
+
+在仓库根运行 `./scripts/check.sh` 执行全部日常检查。先按 README 初始化项目数据库。只有后端组使用 agent_trust_test，Maven 结束后才启动业务子进程。CI 的 PR 用一个隔离数据库，三个前置任务成功后由原必需检查汇总并运行部署单测。手动运行 CI 和 deployment 推送都要求九个前置任务成功，再通过汇总和容器演练。上传仍限 deployment 推送。升级测试要求固定提交可达。
+
+### 按需复验
+
+- 数据库就绪后在 backend 下运行 `./mvnw verify`。仅 `IntakeBurstTest` 两项、`ExternalLimitsTest` 两项及 `IntakeTest.parallelChains` 移至 `stress` 组。用 `./mvnw -Pfull verify` 运行全部，或用 `./mvnw -Dtest=ExternalLimitsTest test` 点选。
+- 当前 Java 和 Rust 程序构建完成后，在根目录运行 `python3 -B scripts/settlement-scenarios.py core`。直接断言四组订单和付款的决定、原因、金额及执行状态，复验相同与不同票据、撤销、结论和回执响应丢失。三次 JVM 启动包含两次真实强退，恢复时核对原文、报告、平台记录与商户台账。
+- 完整采购用 `python3 -B scripts/settlement-scenarios.py`，在同一套当前进程上先跑历史对照，再跑三轮并发。也可分别指定 `cases` 或 `burst`。完整故障、历史及容器入口见下方对应阶段和[工作流](../../.github/workflows/ci.yml)。
+
+### 本机验证
+
+macOS arm64、Java 25、PostgreSQL 19.0，已有依赖与历史构建缓存。原 README 的 Maven、Rust 构建、排期、采购对照和历史升级合计约 54 秒。新日常入口两次约 43 秒和 39 秒，增加前端、Rust 与部署单测，移出历史升级和压力，耗时只代表本机这几次运行。旧版 [JVM 与升级任务](https://github.com/disi11usion/agent-trust/actions/runs/51285345363/job/158430828038)日志跨度约 12 分 19 秒，[历史浏览器任务](https://github.com/disi11usion/agent-trust/actions/runs/51289430503/job/158436582733)约 4 分 44 秒。两者来自不同运行，不能相加估计节省时间。
+
+- 原 Maven 116 项 27.025 秒，日常 111 项 19.070 秒，完整 116 项 28.388 秒，指定容量测试 2 项通过，均无失败、错误和跳过。首次分组时旧测试字节码报 IntakeSupport 无法解析，Maven 当时未重新编译。移开旧 test-classes 后重编并复验通过，Spotless 未改动文件。
+- Rust 53 项、Vitest 32 项、部署 50 项、启动隔离 8 项通过。六组排期、四组采购、两组各 32 条独立连接的唯一付款、撤销拒付、两处响应丢失及平台强退专项通过。Flyway 仍提示验证至 PostgreSQL 18，Vite 提示主包超过 500 kB。
+- 完整采购的 18 组对照通过。三轮 32 人压测存在间歇失败。当前版本曾记录某个搜索先返回 RESULT_UNKNOWN，重试成功后共出现四次查价 ACK。独立运行 burst 三轮通过，拆分临时环境后仍可复现，故保留原来的共享进程。用 871cc66 原脚本和新脚本先后运行，原脚本第三轮也触发恰好三次 ACK 的断言，新脚本该次三轮均 32/32。保留严格断言并增加失败时的轮次、事件类型和错误码，未确认底层失败原因。
+- actionlint 1.7.12、展开步骤的 Bash 语法和本地脚本语法通过。按工作流条件模拟 PR、手动、发布推送，分别验证 9、27、27 种前置任务失败、取消或意外跳过的拦截结果。未运行修改后的远端 CI、完整历史浏览器和容器演练，未发布。
+
 ## EVID-60
 
 ### PR 21 并发与补报

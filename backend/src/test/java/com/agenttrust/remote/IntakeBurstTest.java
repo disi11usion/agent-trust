@@ -10,6 +10,7 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 
+@Tag("stress")
 class IntakeBurstTest extends IntakeSupport {
     @Autowired
     HikariDataSource pool;
