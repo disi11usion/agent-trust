@@ -108,7 +108,7 @@ python3 -B scripts/local-stack.py stop
 
 单独验证可加 `backend`、`frontend`、`rust` 或 `deploy`。例如 `./scripts/check.sh backend` 运行 Maven、模拟商户和日历的真实进程测试。只改 Java 时可以在数据库就绪后运行 `(cd backend && ./mvnw verify)`，加 `-Pfull` 可包含压力和容量边界测试。
 
-手动运行 AgentTrust CI 或推送到 deployment 会执行完整回归，包含历史升级、浏览器、故障及容器演练。只有 deployment 推送可以上传发布包。详见[分组与复现命令](docs/testing/TEST_STRATEGY.md#ci-61)。
+手动运行 AgentTrust CI 或推送到 deploy 会执行完整回归，包含历史升级、浏览器、故障及容器演练。只有 deploy 推送可以上传发布包。详见[分组与复现命令](docs/testing/TEST_STRATEGY.md#ci-61)。
 
 ## 保证范围
 
@@ -133,7 +133,7 @@ python3 -B scripts/local-stack.py stop
 
 - **理解设计**：[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [报告字段](docs/architecture/TRACE_REPORT.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [架构决策](docs/adr/)
 - **学习源码**：[学习路线](docs/learning/README.md) · [一次调用的完整案例](docs/learning/TRUSTED_TRACE_END_TO_END.md)
-- **部署维护**：[部署与回滚](docs/deployment/DEMO.md) · [自动发布](docs/deployment/PULL.md)。更新 `deployment` 分支可能触发线上发布。
+- **部署维护**：[部署与回滚](docs/deployment/DEMO.md) · [自动发布](docs/deployment/PULL.md)。更新 `deploy` 分支可能触发线上发布。
 - **参与开发**：[开发约定](AGENTS.md) · [任务记录](TASKS.md) · [需求](docs/requirements/REQUIREMENTS.md)
 
 ## 相关研究
