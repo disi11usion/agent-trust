@@ -1,4 +1,7 @@
 """Exercise the remote catalog and merchant through the complete signed workflow."""
+from legacy_runtime import use_dispatch_fixture
+use_dispatch_fixture()
+
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -11,7 +14,7 @@ import time
 import urllib.error
 
 from restart_fixture import migration_schema, public_keys
-from restart_server import request, service, backend
+from legacy_runtime import request, service, backend
 from search_fixture import agents, ports, protocol_checks, stop
 from merchant_fixture import Merchant, reconcile, merchant_checks
 

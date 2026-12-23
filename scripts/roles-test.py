@@ -1,11 +1,14 @@
 """Compare the actual HTTP workflows against local mode and stop each signed role."""
+from legacy_runtime import use_dispatch_fixture
+use_dispatch_fixture()
+
 from pathlib import Path
 import os
 import subprocess
 import tempfile
 
 from restart_fixture import migration_schema, public_keys
-from restart_server import service, request, backend
+from legacy_runtime import service, request, backend
 from search_fixture import agents, ports, stop
 from merchant_fixture import Merchant
 from role_fixture import ROLES, comparison_faults, launch

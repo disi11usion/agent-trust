@@ -7,6 +7,7 @@ import time
 from external_fixture import fixture, User, PURCHASE, QUERY, OPEN
 from restart_fixture import migration_schema
 import restart_server
+from legacy57 import internal as legacy_issuer
 
 SCENARIOS = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -24,7 +25,7 @@ def order(graph, version, assessment):
 
 def checks(s):
     differences = []
-    with migration_schema(True) as baseline, restart_server.service(str(s.root), schema_query=baseline):
+    with migration_schema(True) as baseline, restart_server.service(str(s.root), artifact=legacy_issuer(), schema_query=baseline):
         internal = int(restart_server.base.split(":")[-1])
         for scenario in SCENARIOS:
             text = QUERY if scenario.startswith("ATTEMPT") else OPEN if scenario.startswith("REPRICE") else PURCHASE

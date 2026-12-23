@@ -11,7 +11,7 @@ import urllib.error
 import time
 
 from restart_fixture import generate_keys, migration_schema, public_keys
-from restart_server import backend, jar, request, service
+from legacy_runtime import backend, jar, request, service
 
 os.chdir(backend)
 

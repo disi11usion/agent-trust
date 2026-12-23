@@ -132,6 +132,11 @@ jobs:
         run: cargo build --release --locked
       - *podman
       - *postgres
+      - name: Run archived workflow assertions against the last internal producer
+        env:
+          SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
+          SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '15000'
+        run: python3 -B scripts/legacy_runtime.py
       - name: Verify signed history and public-key-only reconstruction across four JVMs
         run: python3 scripts/restart-test.py
       - name: Exercise upgrades, trust, signed roles and the merchant with PostgreSQL 19 clients
@@ -173,6 +178,8 @@ jobs:
           clients=$(mktemp -d)
           install -m 755 deploy/tests/ci_pg.py "$clients/psql"
           echo "$clients" >> "$GITHUB_PATH"
+      - name: Verify historical graphs and reject internal writes after upgrade
+        run: python3 -B scripts/history-test.py
       - name: Compare all external scenarios and concurrent searches
         run: python3 -B scripts/external-test.py
       - name: Check dishonest declarations and merchant admission
@@ -207,13 +214,17 @@ jobs:
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - *checkout
+      - *history
       - *java
       - *package
       - *native
       - *podman
       - *postgres
       - *test-psql
+      - name: Verify scheduling, calendar settlement and local process isolation
+        run: |
+          python3 -B scripts/local_stack_test.py
+          python3 -B scripts/scheduling-test.py
       - name: Compare all proposals and complete three rounds of 32 purchases
         run: python3 -B scripts/settlement-scenarios.py
       - name: Check concurrent execution, invalid replies and capacity reservations
@@ -242,24 +253,30 @@ jobs:
       - *cleanup
 
   e2e:
-    name: Workbench browser journeys
+    name: Legacy workbench journeys and external browser coverage
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - *checkout
+      - *history
       - *java
       - *node
       - *bun
       - *install
       - *package
+      - *native
       - *podman
       - *postgres
-      - name: Run desktop, touch and keyboard journeys
+      - *test-psql
+      - name: Exercise external browser journeys
+        run: python3 -B scripts/e57-browser.py
+      - name: Run legacy desktop, touch and keyboard journeys with the pinned producer
         working-directory: frontend
         run: |
           google-chrome --version
+          legacy=$(cd .. && python3 -B -c 'import sys; sys.path.insert(0, "scripts"); from legacy57 import internal; print(internal())' | tail -1)
+          cp "$legacy" ../backend/target/agent-trust-0.1.0-SNAPSHOT.jar
           bun run test:e2e
       - *cleanup
 

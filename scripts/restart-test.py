@@ -8,7 +8,7 @@ import urllib.request
 from functools import partial
 
 from restart_fixture import generate_keys, migration_schema, public_keys
-from restart_server import backend, request, service as start_server
+from legacy_runtime import backend, request, service as start_server
 
 os.chdir(backend)
 legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")

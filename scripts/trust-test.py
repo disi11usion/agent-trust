@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from restart_fixture import generate_keys, migration_schema, public_keys
-from restart_server import backend, request, service
+from legacy_runtime import backend, request, service
 
 os.chdir(backend)
 

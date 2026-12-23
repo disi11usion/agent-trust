@@ -1,4 +1,7 @@
 """Exercise simultaneous remote confirmations against real loopback services and PostgreSQL."""
+from legacy_runtime import use_dispatch_fixture
+use_dispatch_fixture()
+
 from concurrent.futures import ThreadPoolExecutor
 from http.cookiejar import CookieJar
 import os
@@ -11,7 +14,7 @@ from uuid import UUID
 
 from merchant_fixture import Merchant, write_failure
 from restart_fixture import migration_schema
-from restart_server import backend, request, service
+from legacy_runtime import backend, request, service
 from search_fixture import agents, ports
 
 

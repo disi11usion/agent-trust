@@ -173,18 +173,14 @@ class Stack:
         exchange(self.runner, "/v1/runs", b64decode(permit["mandate"]), expected=202)
 
     def sql(self, statement):
-        schema = self.query.removeprefix("?currentSchema=")
-        assert schema.startswith("legacy_") and schema[7:].isalnum()
-        return subprocess.check_output(["psql","-XAtq","-v","ON_ERROR_STOP=1","-h",str(backend.parent/".local"),
-            "-p",os.getenv("AGENT_TRUST_DB_PORT","55432"),"-U","agent_trust","-d","agent_trust_test",
-            "-v","schema="+schema], input='BEGIN READ ONLY; SET search_path TO :"schema";\n'+statement+';ROLLBACK;',text=True).strip()
+        return read_sql(self.query, statement)
 
     def no_effects(self):
         assert self.sql("SELECT (SELECT count(*) FROM orders),(SELECT count(*) FROM mock_payments)")=="0|0"
 
 
 @contextmanager
-def fixture(start_platform=True, *, settlement=False, faults=False):
+def fixture(start_platform=True, *, settlement=False, faults=False, historical=False):
     old = Path.cwd()
     os.chdir(backend)
     try:
@@ -194,6 +190,15 @@ def fixture(start_platform=True, *, settlement=False, faults=False):
             if start_platform:
                 stack.enter_context(s.platform())
             yield s
-            s.no_effects()
+            if not historical:
+                s.no_effects()
     finally:
         os.chdir(old)
+
+
+def read_sql(query, statement):
+    schema = query.removeprefix("?currentSchema=")
+    assert schema.startswith("legacy_") and schema[7:].isalnum()
+    return subprocess.check_output(["psql","-XAtq","-v","ON_ERROR_STOP=1","-h",str(backend.parent/".local"),
+        "-p",os.getenv("AGENT_TRUST_DB_PORT","55432"),"-U","agent_trust","-d","agent_trust_test",
+        "-v","schema="+schema], input='BEGIN READ ONLY; SET search_path TO :"schema";\n'+statement+';ROLLBACK;',text=True).strip()
