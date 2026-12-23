@@ -41,10 +41,10 @@ fn random_id() -> Result<Uuid, StatusCode> {
 
 #[cfg(feature = "fault-injection")]
 fn pause(point: &str) {
-    if env::var("E58_FAULT").as_deref() != Ok(point) {
+    if env::var("EXECUTOR_FAULT").as_deref() != Ok(point) {
         return;
     }
-    let path = env::var("E58_MARKER").expect("marker");
+    let path = env::var("EXECUTOR_MARKER").expect("marker");
     assert!(Path::new(&path).is_absolute());
     let mut file = File::create_new(path).expect("new marker");
     io::Write::write_all(&mut file, point.as_bytes()).expect("write marker");

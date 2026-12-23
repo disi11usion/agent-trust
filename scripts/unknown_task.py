@@ -7,11 +7,11 @@ import subprocess
 import time
 from uuid import uuid4
 
-from external_fixture import exchange, client
+from wire60 import exchange, client
 from manifest_test import running
 from local_stack import generate
-from search_fixture import sign
-from settlement_support import verified
+from wire60 import sign
+from wire60 import verified
 
 
 def uid():
@@ -85,14 +85,21 @@ def test(s):
     post("Designer", "agent-result", "results", result | dict(content={"copies": "02"}), 400)
     receipt, raw = post("Designer", "agent-result", "results", result)
     request = verified(s.platform, "result-receipt", receipt)["eventId"]
-    post("Orchestrator", "call-ack", "acks", dict(taskId=task, attemptId=intent["attemptId"],
-                                                 ticketDigest=digest(ticket), resultDigest=digest(raw)))
+    def assessment():
+        return json.loads(exchange(s.api, path + "/intent-view", browser=browser))["proposals"][0]["assessment"]
+
+    assert assessment()["value"] == "INCOMPLETE"
+    post("Orchestrator", "call-intent", "calls", intent | dict(attemptId=uid(), inputs=[dict(event=uid(), fields={})]), 400)
     attempt = uid()
     ticket, _ = post("Orchestrator", "call-intent", "calls", intent | dict(attemptId=attempt, callee="Press",
                      action="STAMP", inputs=[dict(event=request, fields=content)]))
     binding = verified(s.platform, "call-ticket", ticket)
     query = dict(taskId=task, attemptId=attempt, requestId=request, ticketDigest=digest(ticket),
                  requestDigest=binding["requestDigest"])
+    pending, _ = post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()))
+    assert verified(s.platform, "conclusion", pending)["reasonCode"] == "INCOMPLETE"
+    post("Orchestrator", "call-ack", "acks", dict(taskId=task, attemptId=intent["attemptId"],
+                                                 ticketDigest=result["ticketDigest"], resultDigest=digest(raw)))
     answer, _ = post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()))
     conclusion = verified(s.platform, "conclusion", answer)
     assert conclusion["value"] == "TRUSTED"
@@ -101,6 +108,11 @@ def test(s):
                          conclusionDigest=digest(answer))
     ack, _ = post("Press", "execution-receipt", "executions", proof)
     assert verified(s.platform, "execution-ack", ack)["executionId"] == proof["executionId"]
+    post("Press", "execution-receipt", "executions", proof | dict(executionId=uid()), 409)
+    rejected, _ = post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()))
+    assert verified(s.platform, "conclusion", rejected)["reasonCode"] == "EXECUTION_CONFLICT"
+    post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()), 409)
+    assert assessment()["reasonCode"] == "EXECUTION_CONFLICT"
     s.restart("Platform")
     view = exchange(s.api, path + "/intent-view", browser=browser)
     assert b"withheld-material" not in view
@@ -112,7 +124,7 @@ def test(s):
 
 
 def tamper(s, task, browser):
-    assert s.schema.startswith("legacy_") and s.schema[7:].isalnum()
+    assert s.schema.startswith("isolated_") and s.schema[9:].isalnum()
     for table, field, bad, key in [
         ("tasks", "original_request", "'modified'", "id"),
         ("task_declarations", "raw_body", "decode('abcd','hex')", "task_id"),
@@ -125,7 +137,7 @@ def tamper(s, task, browser):
         if table == "execution_events":
             where += " AND event_type='EXEC_REQ'"
         cmd = ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-h", str(s.root / ".local"), "-p",
-               os.environ["AGENT_TRUST_DB_PORT"], "-U", "agent_trust", "-d", "agent_trust_test"]
+               os.getenv("AGENT_TRUST_DB_PORT", "55432"), "-U", "agent_trust", "-d", "agent_trust_test"]
         backup = "backup_" + uuid4().hex
         switch = f"set search_path to {s.schema};"
         save = f"create table {backup} as select * from {table} where {where};"

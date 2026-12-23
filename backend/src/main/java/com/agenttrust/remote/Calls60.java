@@ -6,10 +6,7 @@ import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -51,6 +48,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
         active(signed.actor());
         var a = h.contract(h.version, callee).actions().get(action);
         guard(a != null && !a.kind().equals("declare"), 403, "UNKNOWN_ACTION");
+        if (a.witness() != null) active(a.witness());
         fields(n.path("parameters"));
         var inputs = n.path("inputs");
         require(inputs.isArray() && inputs.size() <= 16);
@@ -89,6 +87,11 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
         boolean inScope =
                 !a.kind().equals("propose") && !execute || h.scope.actions().contains(execute ? a.executes() : action);
         var retry = maybe(n, "retryOf");
+        guard(
+                h.all.stream()
+                        .noneMatch(s -> s.type().equals("ACCEPT") && s.attempt().equals(attempt)),
+                409,
+                "CONFLICT");
         var digest = requestDigest(n);
         if (retry != null) {
             var prior = h.byId.get(id(n, "retryOf"));
@@ -101,11 +104,18 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                             && maybe(first.body(), "retryOf") == null
                             && digest.equals(requestDigest(first.body()))
                             && h.current().stream()
-                                    .noneMatch(
-                                            s -> s.type().equals("ACCEPT") && retry.equals(maybe(s.body(), "retryOf")))
+                                    .noneMatch(s -> s.type().equals("ACCEPT")
+                                            && s.body().hasNonNull("retryOf")
+                                            && h.byId.get(id(s.body(), "retryOf"))
+                                                    .attempt()
+                                                    .equals(first.attempt()))
                             && (prior.type().equals("FAILURE")
                                             && prior.content().get("error").matches("TIMEOUT|RESULT_UNKNOWN")
-                                    || prior == first
+                                    || (prior == first
+                                                    || prior.type().equals("DELEGATE")
+                                                            && first.event()
+                                                                    .parentEventId()
+                                                                    .equals(prior.id()))
                                             && num(first.reply(), "expiresAt") <= System.currentTimeMillis()
                                             && h.result(prior.attempt()) == null
                                             && h.find("ACK", prior.attempt()) == null),

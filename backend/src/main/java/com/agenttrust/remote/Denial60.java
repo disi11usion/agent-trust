@@ -6,10 +6,7 @@ import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 
 /** A damaged history may yield a signed negative answer only for a recoverable ticket. */
 record Denial60(Journal60 journal) {

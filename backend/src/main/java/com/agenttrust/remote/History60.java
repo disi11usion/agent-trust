@@ -8,8 +8,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
 import java.util.function.*;
 import tools.jackson.databind.JsonNode;
@@ -104,15 +102,31 @@ final class History60 {
             JsonNode out,
             Signed signed,
             Function<Event60, byte[]> answer) {
-        guard(all.size() < 256, 409, "CAPACITY");
+        // Keep a position for each late receipt and for revocation, even across a change of grant.
+        long pending = all.stream()
+                .filter(s ->
+                        s.type().equals("VERDICT") && str(s.reply(), "value").equals("TRUSTED"))
+                .map(s -> id(s.body(), "requestId"))
+                .distinct()
+                .filter(r -> all.stream()
+                        .noneMatch(x -> x.type().equals("EXEC_RESULT") && r.equals(id(x.body(), "requestId"))))
+                .count();
+        int reserve = type.equals("REVOKE") ? 0 : 1;
+        if (type.equals("EXEC_RESULT")) pending--;
+        if (type.equals("VERDICT") && str(out, "value").equals("TRUSTED")) pending++;
+        guard(all.size() + pending + reserve < 256, 409, "CAPACITY");
         if (signed != null) meta.put("messageDigest", sha256(signed.raw()));
+        // Late receipts and decisions still belong to the grant on their ticket.
+        int bound = type.matches("EXEC_RESULT|VERDICT")
+                ? find("ACCEPT", attempt).event().authorizationVersion()
+                : version;
         var event = new Event60(
                 UUID.randomUUID(),
                 task,
                 all.size() + 1,
                 parent,
                 attempt,
-                version == 0 ? null : version,
+                bound == 0 ? null : bound,
                 actor,
                 type,
                 action,
@@ -175,6 +189,12 @@ final class History60 {
                             && rs.getObject("id", UUID.class).equals(id(meta, "authorizationId"))
                             && rs.getLong("expiry") == num(meta, "expiresAt")
                             && owner.equals(rs.getString("user_id")));
+                    var declaration = byId.get(grant.event().parentEventId());
+                    require(declaration.type().equals("DECLARE")
+                            && sha256(declaration.raw()).equals(rs.getString("declaration"))
+                            && num(declaration.body(), "version") == rs.getInt("intent_version")
+                            && canonical(declaration.body().get("requestedGrant"))
+                                    .equals(canonical(g)));
                     require(str(meta, "declarationDigest").equals(rs.getString("declaration"))
                             && digest(JSON.valueToTree(catalog)).equals(str(meta, "catalogDigest")));
                     require(canonical(g).equals(str(JSON.readTree(rs.getString("limits")), "grant")));

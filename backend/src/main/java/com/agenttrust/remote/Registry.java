@@ -45,6 +45,13 @@ final class Registry {
             }
         }
         compatible(approved.values());
+        for (var contract : approved.values())
+            for (var action : contract.actions().values()) {
+                if (action.executes() != null)
+                    require(approved.values().stream()
+                            .anyMatch(c -> c.actions().containsKey(action.executes())
+                                    && c.actions().get(action.executes()).kind().equals("propose")));
+            }
     }
 
     private List<Path> list(Path dir) throws Exception {

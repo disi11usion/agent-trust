@@ -6,9 +6,9 @@ import { resolve } from "node:path";
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   for (const [width, scenario, decision] of [
-    [1440, "正常比价", "ALLOW"],
-    [390, "错选较贵报价", "DENY"],
-    [320, "遗漏 B 低价旁支", "DENY"],
+    [1440, "最低报价", "VERIFIED"],
+    [390, "没有选最低价", "VERIFIED"],
+    [320, "漏用更低报价", "VERIFIED"],
   ]) {
     const page = await browser.newPage({
       ignoreHTTPSErrors: true,
@@ -41,50 +41,16 @@ try {
       fullPage: true,
     });
     await link.press("Enter");
-    await expect(page.locator(".privacy")).toContainText("24 小时");
-    if (width === 390)
-      await page.getByRole("button", { name: "切换至石墨主题" }).click();
-    expect(sent).toHaveLength(0);
-    await page.getByText("生成授权摘要").click();
-    await expect(
-      page.locator(".scenario-picker .select__trigger"),
-    ).toContainText(scenario);
-    const accepted = page.waitForResponse((r) =>
-      r.url().endsWith("/run/v1/runs"),
-    );
-    await page.getByText("确认授权并运行").click();
-    expect((await accepted).status()).toBe(202);
-    const status = page.getByRole("status", { name: "编排进度" });
-    await expect(status).toContainText("已结束", { timeout: 15000 });
-    await expect(status).toContainText(decision);
-    if (decision === "ALLOW") {
-      await page.getByRole("button", { name: "重建调用链" }).click();
-      await expect(page.locator(".decision strong")).toHaveText("尚未执行");
-      await page.locator(".event-picker .select__trigger").click();
-      await page.getByRole("option", { name: /下单申请/ }).click();
-    }
-    // External tasks have a historical assessment and an independent execution observation.
-    const report = page.waitForResponse((r) =>
-      r.url().endsWith("/trace-report"),
-    );
-    await page.getByRole("button", { name: "重建调用链" }).click();
-    const review = await (await report).json();
-    expect(review.report.integrity.signatureValid).toBe(true);
-    expect(review.report.current.action).toBe("CREATE_ORDER");
-    expect(review.historicalAssessment.decision).toBe(decision);
-    expect(review.execution.status).toBe(
-      decision === "ALLOW" ? "COMMITTED" : "BLOCKED",
-    );
-    await expect(page.locator(".decision")).toContainText(
-      "当前规则重算　" + decision,
-    );
+    await page.getByRole("button", { name: "查看入口声明" }).click();
+    await page.getByRole("button", { name: "确认授权并运行" }).click();
+    const row = page.locator(".proposal60").first();
+    await expect(row).toContainText("已执行", { timeout: 15000 });
+    await expect(row).toContainText(decision);
+    await expect(page.locator(".demo-note")).toContainText(scenario);
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "重建调用链" }),
-    ).toBeVisible();
+    await expect(row).toContainText("VERIFIED");
     expect(sent.filter((s) => s.endsWith("/execute"))).toHaveLength(0);
     expect(errors).toEqual([]);
-    console.log("PASS", width, scenario, decision);
     await page.close();
   }
 } finally {

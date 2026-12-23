@@ -60,14 +60,22 @@ fn check_route(route: &str, enabled: bool, expected: u16, role: &str) {
         .local_addr()
         .unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_merchant"));
-    command.env_clear();
+    let evidence = TcpListener::bind("127.0.0.1:0").unwrap();
+    command
+        .env_clear()
+        .env(
+            "AGENT_CONTRACT",
+            format!("{}/../contracts/{role}.json", env!("CARGO_MANIFEST_DIR")),
+        )
+        .env(
+            "EVIDENCE_PORT",
+            evidence.local_addr().unwrap().port().to_string(),
+        );
     if role == "Calendar" {
         command.env("EXECUTOR_ROLE", role);
     }
     if enabled {
-        command
-            .env("EVIDENCE_PORT", "12345")
-            .env("MERCHANT_LEDGER", dir.join("ledger"));
+        command.env("MERCHANT_LEDGER", dir.join("ledger"));
     }
     let server = Server(
         command

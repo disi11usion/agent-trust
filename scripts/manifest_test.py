@@ -8,17 +8,17 @@ import subprocess
 import tempfile
 import time
 
-from external_fixture import exchange, ports, ready, stop, read_sql
+from wire60 import exchange, ports, ready, stop, read_sql
 from local_stack import Stack, prepare_keys, processes
 from restart_fixture import migration_schema
-from restart_server import backend
-from search_fixture import sign
+from wire60 import backend
+from wire60 import sign
 
 
 @contextmanager
 def running(before=False, setup=None):
     os.chdir(backend)
-    with tempfile.TemporaryDirectory() as folder, migration_schema(True) as schema, ExitStack() as resources:
+    with tempfile.TemporaryDirectory() as folder, migration_schema() as schema, ExitStack() as resources:
         s = Stack(backend.parent, True)
         s.state = Path(folder)
         s.identities = s.state / "identities"

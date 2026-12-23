@@ -1,5 +1,7 @@
 # 参数血缘
 
+> 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](../SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
+
 位置为 EvidenceRecorder → 有类型的 DATA 边 → ParameterLineage.recover → Assessment。由平台适配代码记录实际被选中的返回值，比较输入全集另用 DECISION 边记录。引用和字段映射共同确定来源，不能靠扫描数值相等推断。
 
 ```mermaid

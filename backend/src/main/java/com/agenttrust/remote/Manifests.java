@@ -5,8 +5,6 @@ import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 
 import com.agenttrust.contract.*;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -62,20 +60,20 @@ record Manifests(Registry registry, JdbcClient db, TransactionTemplate tx) {
                 c.actions());
     }
 
-    IntakeService.Response reject(String kind, byte[] raw, int status, String reason) {
+    Protocol60.Response reject(String kind, byte[] raw, int status, String reason) {
         db.sql("insert into evidence_rejections(kind,raw_body,reason) values (:k,:raw,:r)")
                 .param("k", kind)
                 .param("raw", Arrays.copyOf(raw, Math.min(32768, raw.length)))
                 .param("r", reason)
                 .update();
-        return new IntakeService.Response(status, JSON.writeValueAsBytes(Map.of("reason", reason)));
+        return new Protocol60.Response(status, JSON.writeValueAsBytes(Map.of("reason", reason)));
     }
 
-    IntakeService.Response receive(byte[] raw) {
+    Protocol60.Response receive(byte[] raw) {
         try {
             var agent = decode(raw);
             tx.executeWithoutResult(_ -> save(agent, raw));
-            return new IntakeService.Response(200, JSON.writeValueAsBytes(Map.of("digest", agent.digest)));
+            return new Protocol60.Response(200, JSON.writeValueAsBytes(Map.of("digest", agent.digest)));
         } catch (Denied d) {
             return reject("agent-manifest", raw, d.status, d.getMessage());
         } catch (IllegalArgumentException | NullPointerException | tools.jackson.core.JacksonException bad) {

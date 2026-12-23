@@ -10,19 +10,14 @@ class EvidenceListenerTest {
     void containerClientDestinationsAreFixedAndLocalByDefault() {
         assertThat(EvidenceListener.address(false)).isEqualTo("127.0.0.1");
         assertThat(EvidenceListener.address(true)).isEqualTo("0.0.0.0");
-        assertThat(MerchantClient.host(false, "Calendar")).isEqualTo("127.0.0.1");
-        assertThat(MerchantClient.host(true, "Merchant")).isEqualTo("merchant");
-        assertThat(MerchantClient.host(true, "Calendar")).isEqualTo("calendar");
-        assertThatThrownBy(() -> MerchantClient.host(true, "other")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void listenerDefaultsToExternalExceptDuringOfflineVerification() {
         var contexts = new ApplicationContextRunner()
                 .withUserConfiguration(EvidenceListener.class)
-                .withBean(
-                        IntakeService.class,
-                        () -> new IntakeService(null, null, null, null, null, null, null, null, null))
+                .withBean(Protocol60.class, () -> org.mockito.Mockito.mock(Protocol60.class))
+                .withBean(Manifests.class, () -> org.mockito.Mockito.mock(Manifests.class))
                 .withPropertyValues("agenttrust.evidence.port=0");
         contexts.run(c -> assertThat(c).hasSingleBean(EvidenceListener.class));
         contexts.withPropertyValues("agenttrust.verify-only=true")

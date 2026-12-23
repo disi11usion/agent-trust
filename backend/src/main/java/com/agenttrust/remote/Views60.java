@@ -6,10 +6,7 @@ import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 import tools.jackson.databind.JsonNode;
 
 record Views60(History60 h) {
@@ -61,6 +58,16 @@ record Views60(History60 h) {
             if (s.type().equals("DECLARE"))
                 declarations.add(
                         obj("digest", sha256(s.raw()), "declaration", s.body(), "expands", meta.get("expands")));
+            if (s.type().equals("AUTHORIZE")) row.set("authorization", meta);
+            if (s.type().equals("EXEC_RESULT")) {
+                row.put("executedAt", num(s.body(), "executedAt"));
+                row.put(
+                        "afterRevocation",
+                        h.all.stream()
+                                .anyMatch(x -> x.type().equals("REVOKE")
+                                        && x.version(e.authorizationVersion())
+                                        && x.event().eventNo() < e.eventNo()));
+            }
             if (s.type().equals("REQUEST") || s.type().equals("ROOT"))
                 row.put("originalRequest", str(meta, "originalRequest"));
             if (s.type().equals("ACCEPT")) {
@@ -116,7 +123,7 @@ record Views60(History60 h) {
                         String k = ref.getKey();
                         String prefix = k.substring(0, k.indexOf('.'));
                         String attr = k.substring(k.indexOf('.') + 1);
-                        boolean redact = hidden || prefix.equals("input");
+                        boolean redact = hidden;
                         if (valid("uuid", prefix)) {
                             var src = h.byId.get(UUID.fromString(prefix));
                             var field = h.action(h.find("ACCEPT", src.attempt()))
@@ -170,7 +177,9 @@ record Views60(History60 h) {
                             "executed",
                             executed,
                             "assessment",
-                            verdict.isPresent() ? verdict.get().event().output() : assessment,
+                            verdict.isPresent() && h.find("CONFLICT", s.id()) == null
+                                    ? verdict.get().event().output()
+                                    : assessment,
                             "canConfirm",
                             !executed && assessment.value().equals("NEEDS_APPROVAL")));
                 }

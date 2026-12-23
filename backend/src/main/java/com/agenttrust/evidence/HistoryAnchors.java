@@ -73,11 +73,11 @@ public final class HistoryAnchors {
         return current().keySet();
     }
 
-    String issue(EvidenceGraph graph) {
-        var pin = current().get(graph.taskId);
-        if (pin == null) return null;
-        if (graph.timeline.size() < pin.eventNo()) return "ANCHOR_TRUNCATED";
-        var at = graph.timeline.get(Math.toIntExact(pin.eventNo() - 1));
-        return at.eventNo() == pin.eventNo() && pin.historyHash().equals(at.historyHash()) ? null : "ANCHOR_MISMATCH";
+    public void check(UUID task, List<String> history) {
+        var pin = current().get(task);
+        if (pin != null
+                && (history.size() < pin.eventNo()
+                        || !history.get(Math.toIntExact(pin.eventNo() - 1)).equals(pin.historyHash())))
+            throw new IllegalArgumentException("Invalid history anchor");
     }
 }

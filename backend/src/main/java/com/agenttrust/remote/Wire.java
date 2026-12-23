@@ -8,10 +8,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.agenttrust.contract.*;
 import com.agenttrust.evidence.PlatformKeys;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -25,7 +22,7 @@ final class Wire {
     }
 
     static String maybe(JsonNode n, String key) {
-        return n.path(key).asString(null);
+        return n.hasNonNull(key) ? str(n, key) : null;
     }
 
     static UUID id(JsonNode n, String key) {

@@ -6,22 +6,20 @@ import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 import org.springframework.stereotype.Component;
 
 @Component
-@org.springframework.context.annotation.Profile("!legacy-test")
-record Protocol60(Mandates60 service) {
-    IntakeService.Response receive(String kind, byte[] raw) {
+record Protocol60(Mandates60 service, Declarations60 declarations) {
+    record Response(int status, byte[] body) {}
+
+    Protocol60.Response receive(String kind, byte[] raw) {
         var manifests = service.manifests();
         try {
             var signed = service.journal().registry().open(kind, raw);
             var response = service.tx().execute(_ -> process(kind, signed));
             if (response == null) return manifests.reject(kind, raw, 409, "EXECUTION_CONFLICT");
-            return new IntakeService.Response(200, response);
+            return new Protocol60.Response(200, response);
         } catch (Denied d) {
             return manifests.reject(kind, raw, d.status, d.getMessage());
         } catch (IllegalArgumentException
@@ -56,17 +54,7 @@ record Protocol60(Mandates60 service) {
                         && key.equals(s.type().equals("DECLARE") ? s.attempt() : id(s.meta(), "messageKey")))
                     throw new Denied(409, "CONFLICT");
             }
-        long reserved = h.all.stream()
-                .filter(e ->
-                        e.type().equals("VERDICT") && str(e.reply(), "value").equals("TRUSTED"))
-                .map(e -> id(e.body(), "requestId"))
-                .distinct()
-                .filter(r -> h.all.stream()
-                        .noneMatch(e -> e.type().equals("EXEC_RESULT")
-                                && id(e.body(), "requestId").equals(r)))
-                .count();
-        if (!kind.equals("execution-receipt")) guard(h.all.size() + reserved + 2 < 256, 409, "CAPACITY");
-        if (kind.equals("task-declaration")) return service.declare(h, signed);
+        if (kind.equals("task-declaration")) return declarations.declare(h, signed);
         guard(h.authorization != null, 403, "MANDATE");
         var calls = new Calls60(service, h, signed);
         boolean settlement = kind.equals("conclusion-request") || kind.equals("execution-receipt");

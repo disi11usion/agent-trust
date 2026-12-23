@@ -8,7 +8,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
-import java.nio.file.*;
 import java.security.*;
 import java.util.*;
 import java.util.function.*;
@@ -24,6 +23,7 @@ record Results60(History60 h, Stored call, Signed signed) {
                         .map(UUID::fromString)
                         .toList();
         require(used.size() == new HashSet<>(used).size());
+        if (content.containsKey("error")) require(!body.hasNonNull("selected"));
         var sources = used.stream()
                 .map(k -> {
                     guard(
@@ -104,7 +104,14 @@ record Results60(History60 h, Stored call, Signed signed) {
         var out = obj();
         var salts = new TreeMap<String, byte[]>();
         if (content.containsKey("error")) out.put("error", content.get("error"));
-        var refs = strings(h.declaration.body().get("keyFields"), ".+");
+        var declaration = h.byId.get(h.all.stream()
+                .filter(s ->
+                        s.type().equals("AUTHORIZE") && s.version(call.event().authorizationVersion()))
+                .findFirst()
+                .orElseThrow()
+                .event()
+                .parentEventId());
+        var refs = strings(declaration.body().get("keyFields"), ".+");
         for (var f : findings) {
             String k = f.field(), v = f.actual();
             String ref = a.name() + "." + k;
@@ -116,7 +123,8 @@ record Results60(History60 h, Stored call, Signed signed) {
             } else if (execution
                     || type.equals("EXEC_REQ")
                     || refs.contains(ref)
-                    || h.scope.limits().has(ref)) out.put(k, v.length() > 256 ? hash(v) : v);
+                    || declaration.body().get("requestedGrant").get("limits").has(ref))
+                out.put(k, v.length() > 256 ? hash(v) : v);
         }
         var parent = call.id();
         if (type.equals("RETURN"))

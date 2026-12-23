@@ -31,12 +31,18 @@ if [ "$1" = rehearsal ]; then
   printf 'DEMO_BIND=127.0.0.1\nDEMO_HTTP=8088\nDEMO_HTTPS=8443\n' >> "$dir/runtime.env"
   mkdir "$dir/edge"
 fi
+mkdir "$dir/agents" "$dir/contracts"
+cat > "$dir/executors.json" <<'EXECUTORS'
+[{"agentId":"Merchant","host":"merchant","port":19084,"tokenFile":"/secrets/reader"},
+ {"agentId":"Calendar","host":"calendar","port":19097,"tokenFile":"/secrets/calendar-reader"}]
+EXECUTORS
 mkdir "$dir/roles" "$dir/pins" "$dir/journal" "$dir/calendar" "$dir/spent"
 for name in SearchAgent-A SearchAgent-B SearchAgent-C ComparisonAgent PlannerAgent OrderAgent PaymentAgent SchedulerAgent BookingAgent CalendarAgent Merchant Calendar Orchestrator; do
-  mkdir "$dir/pins/$name"
+  mkdir "$dir/pins/$name" "$dir/agents/$name" "$dir/agents/$name/keys" "$dir/agents/$name/contracts"
   openssl genpkey -algorithm ED25519 -outform DER -out "$dir/roles/$name.pk8"
   openssl pkey -inform DER -in "$dir/roles/$name.pk8" -pubout -outform DER -out "$dir/$name.der"
   digest=$(openssl dgst -sha256 -r "$dir/$name.der" | cut -d ' ' -f 1)
+  cp "$dir/$name.der" "$dir/agents/$name/keys/$digest.pub"
   mv "$dir/$name.der" "$dir/pins/$name/$digest.pub"
 done
 openssl rand -hex 32 > "$dir/reader"

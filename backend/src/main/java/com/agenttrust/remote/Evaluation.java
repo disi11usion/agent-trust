@@ -7,10 +7,7 @@ import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
-import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 
 record Evaluation(String value, String reasonCode) {
     static String reason(
@@ -44,8 +41,17 @@ record Evaluation(String value, String reasonCode) {
     static String status(History60 h, Stored call) {
         var r = h.result(call.attempt());
         var ack = h.find("ACK", call.attempt());
-        if (h.action(call).kind().equals("execute"))
-            return r != null ? "EXECUTED" : h.find("VERDICT", call.attempt()) == null ? "PENDING" : "REVIEWED";
+        if (h.action(call).kind().equals("execute")) {
+            var request = id(call.body().get("inputs").get(0), "event");
+            if (h.all.stream()
+                    .anyMatch(x -> x.type().equals("EXEC_RESULT")
+                            && id(x.body(), "requestId").equals(request))) return "EXECUTED";
+            var verdict = h.all.reversed().stream()
+                    .filter(x -> x.type().equals("VERDICT") && x.attempt().equals(call.attempt()))
+                    .findFirst();
+            if (verdict.isEmpty()) return "PENDING";
+            return str(verdict.get().reply(), "value").equals("TRUSTED") ? "AWAITING_RECEIPT" : "REVIEWED";
+        }
         if (r == null)
             return ack != null
                     ? "UNREPORTED"
@@ -68,7 +74,10 @@ record Evaluation(String value, String reasonCode) {
 
     static Evaluation assess(History60 h, Stored request, Stored executor, boolean conflict) {
         var path = path(h, request);
-        boolean drift = false, missing = false, unknown = false, gap = false;
+        boolean drift = false,
+                missing = false,
+                unknown = executor != null && executor.meta().get("undeclared").asBoolean(),
+                gap = false;
         for (var r : path) {
             var c = h.find("ACCEPT", r.attempt());
             drift |= !c.meta().get("drift").isEmpty();
@@ -94,11 +103,13 @@ record Evaluation(String value, String reasonCode) {
             if (status.equals("MATCHED")) continue;
             if (status.equals("UNKNOWN")
                     && path.stream()
-                            .anyMatch(r -> c.id().toString()
-                                            .equals(maybe(
-                                                    h.find("ACCEPT", r.attempt())
-                                                            .body(),
-                                                    "retryOf"))
+                            .anyMatch(r -> Set.of(
+                                                    c.id().toString(),
+                                                    c.event().parentEventId().toString())
+                                            .contains(h.find("ACCEPT", r.attempt())
+                                                    .body()
+                                                    .path("retryOf")
+                                                    .asString(""))
                                     && r.type().equals("RETURN"))) continue;
             gap = true;
         }
@@ -109,8 +120,13 @@ record Evaluation(String value, String reasonCode) {
                         || !fields(executor.body().get("inputs").get(0).get("fields"))
                                 .equals(request.content())
                         || !executor.body().get("parameters").isEmpty());
+        if (executor != null
+                && h.run.type().equals("RECONFIRM")
+                && !request.id().equals(h.run.event().parentEventId())
+                && request.event().eventNo() <= h.run.event().eventNo()) mismatch = true;
         boolean again = grant.reconfirm().contains(request.action())
                 && !(h.run.type().equals("RECONFIRM")
+                        && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()
                         && request.id().equals(h.run.event().parentEventId())
                         && request.eventHash().equals(str(h.run.meta(), "requestHash")));
         String code = reason(

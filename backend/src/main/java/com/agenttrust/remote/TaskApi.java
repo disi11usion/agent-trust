@@ -8,9 +8,7 @@ import static com.agenttrust.web.OwnerCookie.*;
 import com.agenttrust.contract.*;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.*;
-import java.security.*;
 import java.util.*;
-import java.util.function.*;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -18,9 +16,11 @@ import tools.jackson.databind.JsonNode;
 
 @RestController
 @RequestMapping("/api")
-@org.springframework.context.annotation.Profile("!legacy-test")
 record TaskApi(
-        Mandates60 commands, org.springframework.core.env.Environment environment, ExecutorReconciliation audit) {
+        Mandates60 commands,
+        Declarations60 declarations,
+        org.springframework.core.env.Environment environment,
+        ExecutorReconciliation audit) {
     @ExceptionHandler(Denied.class)
     org.springframework.http.ResponseEntity<?> error(Denied denied) {
         return org.springframework.http.ResponseEntity.status(denied.status)
@@ -37,7 +37,7 @@ record TaskApi(
             @RequestBody JsonNode input,
             HttpServletResponse response) {
         require(!input.has("domain"));
-        return commands.request(
+        return declarations.request(
                 null, owner(ensure(token, response, environment.matchesProfiles("demo"))), input, false);
     }
 
@@ -56,12 +56,12 @@ record TaskApi(
 
     @PostMapping("/tasks/{id}/requests")
     JsonNode request(@CookieValue(NAME) String token, @PathVariable UUID id, @RequestBody JsonNode input) {
-        return commands.request(id, owner(token), input, false);
+        return declarations.request(id, owner(token), input, false);
     }
 
     @PostMapping("/tasks/{id}/declaration-mandate")
     JsonNode renew(@CookieValue(NAME) String token, @PathVariable UUID id) {
-        return commands.request(id, owner(token), obj(), true);
+        return declarations.request(id, owner(token), obj(), true);
     }
 
     @PostMapping("/tasks/{id}/confirm")
@@ -95,6 +95,12 @@ record TaskApi(
     JsonNode trace(@CookieValue(NAME) String token, @PathVariable UUID id) {
         var task = new Grants60(commands.journal().db()).task(id);
         return new Views60(read(task, token)).report(id);
+    }
+
+    @GetMapping("/tasks/{id}/checkpoint")
+    JsonNode checkpoint(@CookieValue(NAME) String token, @PathVariable UUID id) {
+        var h = read(id, token);
+        return obj("line", new com.agenttrust.evidence.HistoryAnchors.Pin(id, h.all.size(), h.head()).line());
     }
 
     @GetMapping("/tasks/{id}/reconciliation")

@@ -18,9 +18,9 @@ def verify_blocked(name, expected):
     before = ledgers()
     dispatch(confirm(task, owner))
     graph = wait_run(task, owner)
-    run = graph["run"]
-    assert run["outcome"] == "FAILED" and run["gaps"] and not run["requestId"], name
-    retries = [e["agentId"] for e in graph["events"] if e["eventType"] == "RETRY"]
+    assert graph["events"][-1]["output"]["status"] == "FAILED" and not graph["proposals"], name
+    retries = [c["callee"] for e in graph["events"] if e["eventType"] == "RETRY"
+               for c in graph["events"] if c["eventType"] == "ACCEPT" and c["attemptId"] == e["attemptId"]]
     assert sorted(retries) == expected, retries
     assert not any(e["eventType"] == "EXEC_RESULT" for e in graph["events"])
     verify_rows(task, 0)
@@ -50,9 +50,9 @@ def unavailable(service):
     assert ledgers() == before
     if service == "orchestrator":
         dispatch(permit)
-        result = wait_run(task, token)["run"]
-        assert result["outcome"] == "COMPLETED"
-        review(result["requestId"], token)
+        result = wait_run(task, token)
+        assert result["events"][-1]["output"]["status"] == "COMPLETED"
+        review(result["proposals"][0]["id"], token)
         verify_rows(task, 1)
     print("PASS", service, "unavailable, no execution during outage, service restored")
 

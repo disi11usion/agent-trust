@@ -4,9 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // Retry independently of request admission and executor recovery.
 pub fn announce(agent: &str, signer: &SigningKey) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(path) = std::env::var_os("AGENT_CONTRACT") else {
-        return Ok(());
-    };
+    let path = std::env::var("AGENT_CONTRACT")?;
     let contract = std::fs::read(path)?;
     let value: serde_json::Value = serde_json::from_slice(&contract)?;
     if value["agentId"] != agent || contract.len() > 16384 {

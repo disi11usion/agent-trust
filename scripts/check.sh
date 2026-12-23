@@ -37,7 +37,7 @@ case "${1:-all}" in
   frontend)
     cd frontend
     bun install --frozen-lockfile
-    bun run prettier --check src e2e
+    bun run prettier --check src e2e external
     bun run build
     bun run test
     ;;

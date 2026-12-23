@@ -1,4 +1,43 @@
-# 可信采集与重建验收记录
+# 版本 60 验收
+
+在全新的 worktree 独立初始化 PostgreSQL，遵循 [README](../../README.md)。仅测试库可运行专项脚本。Maven 写同一 target，串行运行。
+
+```sh
+export AGENT_TRUST_DB_PORT=55433
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply)
+./scripts/check.sh
+(cd backend && ./mvnw -Pfull verify)
+python3 -B scripts/settlement-scenarios.py all
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/local-stack.py start --no-build
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
+python3 -B scripts/local-stack.py stop
+./scripts/local-db.sh stop
+```
+
+## 本机独立验证
+
+- 基线 18a4929 日常检查通过。过渡版本旧前端 60 项单测通过，不能代表接口兼容。删除旧场景模块后按新协议和真实浏览器回归。
+- Schema 和严格解析见 ContractTest，15 份共享签名样例见 ProtocolTest 和 Rust v60。前后启动、重放、冒用、超限、未批准和重启复查见 manifest_test.py。
+- scenarios60.py 实跑 14 组采购与 5 组排期。逐项断言以[预期表](../SELF_DESCRIPTION.md#93-场景的预期结果)和 ADR 0045 为准。补充原文、授权收紧、扩大、旧摘要冲突与撤销另测。
+- unknown_task.py 在测试目录临时批准打印契约，验证独立入口、敏感值、跨进程复验与五类篡改。全程使用临时 schema 和临时密钥。
+- V22 空库、V18 造数升级见 MigrationTest。另对已有 V21 本地测试 schema 的任务编号与链头、契约摘要、事件摘要排序聚合，升级前后分别为 14、13、535 条，数量和聚合值相同。
+- 真实 Chrome 检查浅色、石墨、键盘、320/375/390 像素、案例、教学页、会话和失败状态。临时移除 demo.ts 后构建与纯原文查询、重载通过。
+- 首次后端测试遇到监听端口冲突、旧凭证超期及历史架构名单不符。改动态端口并更新唯一 GET 客户端名单后复验。备份测试补齐新目录，Rust 独立进程测试显式传入契约和临时端口。没有运行远端 CI、容器部署、正式备份还原或真实模型。
+
+## 清理后的实测
+
+核心 Java 39 项，full 40 项，Rust 54 项，前端单元 9 项，Chrome 22 项，启动器 8 项，部署静态测试 51 项。旧测试中与删除的实现绑定的夹具、界面与历史协议用例不再计数。最终覆盖范围以现有断言为准。
+
+8 个独立 PostgreSQL 会话在栅栏后同时写同一键，最初使用仅针对主键的冲突处理，在组合唯一索引处失败。测试夹具改为处理该表全部唯一约束，仍要求 8 个不同后端进程号及恰好 1 条写入。真实消息通过 8 路独立连接重复登记，均取得同一答复和一组事件。32 路订单、同票和异票各 32 路付款通过。另运行三轮各 32 用户，核对各自 3 次询价确认和 2 份独立执行回执。
+
+平台在结论及执行回执落库后强退，重启返回相同字节。商户写入前、同步后、上报前、收到确认前强退，按是否已持久化检查重试或补报。未模拟整机掉电。
+
+## 旧测试档案
+
+以下为历史实测，不是当前的检查清单，不要求构建或复验旧任务。
+
 
 ## UI-62
 
@@ -1286,3 +1325,11 @@ python3 scripts/policy-test.py backend/target/pre-policy.jar
 
 - schema 1 的 31 条旧事件未改变，旧申请 409 RULES_CHANGED。规则版本上线前的 schema 2 任务可重放原回执、首次确认和拒绝原因。三处继续执行被阻止，五份图未变，两次撤销成功。最初试跑误把撤销的空响应当 JSON，改为核对 HTTP 状态、空体及 REVOKE 事件后通过。合成任务的 ROOT 被修改后，新的公钥进程报告 UNVERIFIED、INVALID、UNKNOWN。
 - 前端冻结安装、Prettier、标准与 demo 构建通过。Vitest 8 项、Chrome 29 项通过，手机使用浏览器视口模拟。Flyway 提示最高验证至 PostgreSQL 18，Vite 主包约 600 kB，超过 500 kB 提示线。本轮未测多任务慢查询耗尽连接池、外部商户、模型、远端 CI 或部署。
+
+## V23 复查
+
+在原有隔离测试 schema 上先保存任务与签名链头、契约摘要、事件摘要的有序聚合结果，再从 V22 升到 V23。50 个任务、13 份契约、2,005 个事件数量与各组摘要一致。MigrationTest 还覆盖从空 schema 完整应用 23 个迁移以及在 V18 插入两条旧任务和事件后依次应用五个迁移。数据库均为本 worktree 的 PostgreSQL 19.0、端口 55433、agent_trust_test。Flyway 提示已验证到 PostgreSQL 18，实际迁移与 validate 均通过。
+
+代码行数按 Git 跟踪的 java、rs、ts、tsx、css、js、mjs、py、sh、sql 文件统计，包含测试、注释、空行和已归档迁移，排除依赖与生成物。main 38,749 行，清理前 183a1aa 为 43,964 行，清理后 19,343 行。
+
+版本 60 自描述样例与上报字节均来自独立临时进程。测试向量只包含公开验签材料与模拟消息。最后一次从 V22 升至 V23 后复跑日常检查、full、settlement-scenarios.py all 及实际工作台 22 项浏览器验收均通过。未做真实部署和线上验证。

@@ -11,11 +11,11 @@ from threading import Barrier
 import time
 from uuid import uuid4
 
-from external_fixture import exchange
+from wire60 import exchange, OPEN
 from manifest_test import running
 from scenarios60 import User, scenario, PURCHASES, MEETINGS
-from search_fixture import sign
-from settlement_support import verified
+from wire60 import sign
+from wire60 import verified
 
 
 def concurrent(port, path, bodies):
@@ -95,6 +95,55 @@ def duplicates(s, different):
     print("8 identical registrations, 32 payments, distinct tickets", different, "one order and payment", flush=True)
 
 
+def order_race(s):
+    user = User(s, OPEN)
+    user.launch(user.confirm())
+    proposal, = user.wait()["proposals"]
+    assert proposal["assessment"]["value"] == "NEEDS_APPROVAL"
+    permit = user.again(proposal)
+    intent = dict(taskId=user.id, attemptId=str(uuid4()), mandate=permit["mandate"], callee="Merchant",
+                  action="EXEC_ORDER", parameters={}, retryOf=None,
+                  inputs=[dict(event=proposal["id"], fields=proposal["content"])])
+    raw = sign(s.identities / "Orchestrator", intent, "call-intent")
+    ticket = concurrent(s.evidence, "/v1/evidence/calls", [raw] * 8)
+    body = json.dumps(dict(ticket=b64encode(ticket).decode(), parameters=[proposal["content"]])).encode()
+    result = json.loads(concurrent(s.apps["Merchant"].port, "/v1/execute", [body] * 32))
+    assert result["status"] == "EXECUTED"
+    user.launch(permit)
+    order, payment = user.wait()["proposals"]
+    assert order["executed"] and payment["canConfirm"]
+    user.launch(user.again(payment))
+    assert all(p["executed"] for p in user.wait()["proposals"])
+    rows = [verified(s.identities / "Merchant", "execution-receipt", b64decode(json.loads(row)["execution"]))
+            for row in (s.state / "Merchant-executions.jsonl").read_bytes().splitlines()]
+    assert [x["action"] for x in rows if x["taskId"] == user.id] == ["EXEC_ORDER", "EXEC_PAY"]
+    print("32 concurrent order deliveries, one order and one payment", flush=True)
+
+
+def platform_crash(s):
+    p = Payment(s)
+    call = p.register()
+    body = json.loads(call)
+    ticket = b64decode(body["ticket"])
+    t = verified(s.platform, "call-ticket", ticket)
+    query = dict(taskId=p.user.id, attemptId=t["attemptId"], requestId=p.target["id"],
+                 ticketDigest=sha256(ticket).hexdigest(), requestDigest=t["requestDigest"], nonce=str(uuid4()))
+    raw = sign(s.identities / "Merchant", query, "conclusion-request")
+    def replay(path, message):
+        original = exchange(s.evidence, "/v1/evidence/" + path, message)
+        proc = s.peers["Platform"]
+        proc.kill()
+        assert proc.wait(5) == -signal.SIGKILL
+        s.restart("Platform")
+        assert original == exchange(s.evidence, "/v1/evidence/" + path, message)
+    replay("conclusions", raw)
+    answer = json.loads(exchange(p.port, "/v1/execute", call))
+    assert answer["status"] == "EXECUTED"
+    replay("executions", b64decode(answer["execution"]))
+    assert p.committed() == b64decode(answer["execution"])
+    print("Platform SIGKILL after conclusion and receipt, exact replay", flush=True)
+
+
 def crashes(s):
     subprocess.run(["cargo", "build", "--locked", "--release", "-p", "merchant", "--features",
                     "fault-injection", "--target-dir", "target/faults"], cwd=s.root / "mock-agents", check=True)
@@ -103,7 +152,7 @@ def crashes(s):
     for stage in ("before-write", "after-sync", "before-report", "before-ack"):
         p = Payment(s)
         marker = s.state / stage
-        app.env.update(E58_MARKER=str(marker), E58_FAULT=stage)
+        app.env.update(EXECUTOR_MARKER=str(marker), EXECUTOR_FAULT=stage)
         app.command[0] = normal.parents[1] / "faults/release/merchant"
         s.restart("Merchant")
         body = p.register()
@@ -119,7 +168,7 @@ def crashes(s):
             assert proc.wait(timeout=5) == -signal.SIGKILL
             assert isinstance(job.exception(timeout=5), (RemoteDisconnected, ConnectionError))
         app.command[0] = normal
-        del app.env["E58_MARKER"], app.env["E58_FAULT"]
+        del app.env["EXECUTOR_MARKER"], app.env["EXECUTOR_FAULT"]
         s.restart("Merchant")
         if stage == "before-write":
             assert not p.user.api()["proposals"][1]["executed"]
@@ -127,6 +176,34 @@ def crashes(s):
         proof = p.committed()
         assert proof == b64decode(json.loads(exchange(p.port, "/v1/execute", body))["execution"])
         print("SIGKILL", stage, "recovered original receipt", flush=True)
+
+
+def burst(s):
+    for number in range(3):
+        users = [User(s) for _ in range(32)]
+        gate = Barrier(32)
+
+        def run(u):
+            gate.wait(timeout=15)
+            u.launch(u.confirm())
+            view = u.wait()
+            assert not view["gaps"] and len(view["proposals"]) == 2, (view["gaps"], view["events"][-1])
+            assert sum(e["action"] == "SEARCH" and e["eventType"] == "ACK" for e in view["events"]) == 3
+            u.launch(u.again(view["proposals"][1]))
+            result = u.wait()
+            assert not result["gaps"] and all(p["executed"] for p in result["proposals"])
+            return u.id
+
+        with ThreadPoolExecutor(32) as pool:
+            completed = set(pool.map(run, users))
+        assert len(completed) == 32
+        observed = {task: [] for task in completed}
+        for row in (s.state / "Merchant-executions.jsonl").read_bytes().splitlines():
+            proof = verified(s.identities / "Merchant", "execution-receipt", b64decode(json.loads(row)["execution"]))
+            if proof["taskId"] in observed:
+                observed[proof["taskId"]].append(proof["action"])
+        assert all(actions == ["EXEC_ORDER", "EXEC_PAY"] for actions in observed.values())
+        print("round", number + 1, "32 users, three queries and two signed executions each", flush=True)
 
 
 if __name__ == "__main__":
@@ -139,7 +216,11 @@ if __name__ == "__main__":
             for case in MEETINGS:
                 scenario(stack, case, True)
         if mode in ("core", "all", "burst"):
+            order_race(stack)
             for distinct in [False, True]:
                 duplicates(stack, distinct)
+        if mode in ("burst", "all"):
+            burst(stack)
         if mode in ("crashes", "all"):
+            platform_crash(stack)
             crashes(stack)

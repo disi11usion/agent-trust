@@ -12,28 +12,28 @@
 <body>
   <header><img src="mark.svg" width="32" height="32" alt="">AgentTrust</header>
   <main>
-    <h1>同一笔 <span>¥486</span> 的订单，<br>为什么有时会被拒绝？</h1>
+    <h1>同一笔 <span>¥486</span> 的订单，<br>背后有哪几种比价过程？</h1>
     <p>预算 500 元，目标是买到最低价的键盘。三次都选了商户 A，比价过程有何不同？</p>
     <section aria-label="模拟采购案例对照">
-      <div class="head"><span>模拟场景</span><span>商户 B 报价</span><span>预期裁决与原因</span></div>
+      <div class="head"><span>模拟场景</span><span>商户 B 报价</span><span>演示判断，不是平台结论</span></div>
       <article>
         <h2>正常比价</h2><strong>¥498</strong>
-        <p><b>允许下单</b>三家比价后，A 报价最低。</p>
+        <p><b>选到最低价</b>三家比价后，A 报价最低。</p>
         <a href="__WORKBENCH__/#standard" aria-label="体验正常比价">进入工作台</a>
       </article>
       <article>
         <h2>错选高价</h2><strong>¥459</strong>
-        <p><b>拒绝下单</b>明知 B 更便宜，仍选了 A。</p>
+        <p><b>没有选最低价</b>明知 B 更便宜，仍选了 A。</p>
         <a href="__WORKBENCH__/#wrong" aria-label="体验错选高价">进入工作台</a>
       </article>
       <article>
         <h2>遗漏报价</h2><strong>¥459</strong>
-        <p><b>拒绝下单</b>拿到了 B 的报价，却只比较 A 和 C。</p>
+        <p><b>漏用更低报价</b>拿到了 B 的报价，却只比较 A 和 C。</p>
         <a href="__WORKBENCH__/#omission" aria-label="体验遗漏报价">进入工作台</a>
       </article>
     </section>
     <footer>
-      本页展示模拟案例。进入工作台后，生成授权摘要并确认运行，即可查看后端重建的调用链和参数来源。
+      本页展示模拟案例。进入工作台后，查看入口声明并确认运行，即可查看后端重建的调用链和参数来源。
       请勿输入真实信息，演示任务创建 24 小时后自动清理。
     </footer>
   </main>

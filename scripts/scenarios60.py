@@ -3,7 +3,7 @@ import json
 from base64 import b64decode
 import sys
 import time
-from external_fixture import exchange, client, PURCHASE, OPEN, QUERY
+from wire60 import exchange, client, PURCHASE, OPEN, QUERY
 from manifest_test import running
 
 PURCHASES = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL

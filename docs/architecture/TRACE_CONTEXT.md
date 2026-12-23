@@ -1,5 +1,7 @@
 # 业务上下文
 
+> 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](../SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
+
 可信入口把匿名演示主体、任务、原始请求和已签 ROOT 关联。授权前没有委托。之后由领域编排调用 EvidenceRecorder 写 DELEGATE、ACCEPT，AgentTraceContext.from 从已记录事件生成不可变 Record，包含 taskId、rootEventId、currentEventId、attemptId、delegationId、authorizationId、authorizationVersion、agentId、chainHeadHash。链头指当前分支事件摘要。父引用与额外依赖在持久化边中，不要求把整张图传给 Agent。
 
 ```mermaid

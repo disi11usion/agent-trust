@@ -8,7 +8,7 @@ from .probes import connect, sql
 from .runtime import HOST, SERVICES, container, output, wait
 
 DATA = HOST / "private/rehearsal"
-QUERY = "SELECT count(*), count(signature), (SELECT count(*) FROM settlement_executions) FROM execution_events"
+QUERY = "SELECT count(*), count(signature), (SELECT count(*) FROM execution_events WHERE event_type='EXEC_RESULT') FROM execution_events"
 RESTORE = """
 initdb -A trust -D /tmp/check-db >/dev/null
 pg_ctl -D /tmp/check-db -o "-k /tmp -c listen_addresses=" -l /tmp/pg.log -w start >/dev/null
@@ -44,6 +44,12 @@ def verify(tmp):
         for directory in ("journal", "calendar"):
             assert (tmp / directory / "executions.jsonl").stat().st_size > 0
         assert any((tmp / "spent").iterdir())
+        assert (tmp / "executors.json").is_file()
+        assert len(list((tmp / "contracts").glob("*.json"))) == 13
+        for contract in (tmp / "contracts").glob("*.json"):
+            import hashlib
+            name = hashlib.sha256(contract.read_bytes()).hexdigest() + ".json"
+            assert (tmp / "agents" / contract.stem / "contracts" / name).read_bytes() == contract.read_bytes()
     finally:
         resume()
         wait(*SERVICES)

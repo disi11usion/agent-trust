@@ -132,14 +132,10 @@ def processes(stack, ui):
         f"--agenttrust.evidence.port={evidence}", f"--agenttrust.keys={stack.platform}",
         f"--agenttrust.executors.file={keys / 'executors.json'}",
         f"--agenttrust.agents.dir={keys / 'agents'}",
-        f"--agenttrust.search.keys={keys / 'pins'}", f"--agenttrust.search.base-port={base}",
         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/" + db,
     ]
     if stack.test:
         java.append("--spring.flyway.schemas=local_stack")
-    for name in EXECUTORS:
-        prefix = "--agenttrust." + name.lower()
-        java.extend([f"{prefix}.port={base + OFFSETS[name]}", f"{prefix}.reader={keys / name / 'reader'}"])
     yield Process("Platform", stack.api, java, root / "backend", runtime, "/actuator/health")
 
     for name, offset in OFFSETS.items():
@@ -163,6 +159,6 @@ def processes(stack, ui):
         yield Process(name, port, [root / "mock-agents/target/release" / binary], stack.state, env)
 
     if ui:
-        env = dict(runtime, E57_API_PORT=str(stack.api), E57_RUN_PORT=str(base + OFFSETS["Orchestrator"]))
+        env = dict(runtime, STACK_API_PORT=str(stack.api), STACK_RUN_PORT=str(base + OFFSETS["Orchestrator"]))
         yield Process("Vite", stack.ui, ["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
                       "--port", str(stack.ui), "--strictPort"], root / "frontend", env, "/")

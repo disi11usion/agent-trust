@@ -1,5 +1,7 @@
 # 领域插件 ActionDomain
 
+> 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](../SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
+
 平台负责采集、签名、验签、重建和签发结论。一次重建出的调用链有什么业务含义，由领域插件说明。目前有两个实现：
 
 - [ProcurementDomain](../../backend/src/main/java/com/agenttrust/procurement/ProcurementDomain.java)（`procurement-v1`）：比价、下单、付款，工作台演示的就是它。
