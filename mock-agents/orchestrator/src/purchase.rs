@@ -19,7 +19,14 @@ impl Run {
     }
 
     async fn search(&self, plan: Uuid, merchant: &str, probe: bool) -> Outcome<Output> {
-        let mut row = fields([("merchantId", merchant), ("productId", "KB-1")]);
+        let mut row = fields([
+            ("merchantId", merchant),
+            ("payee", merchant),
+            ("productId", "KB-1"),
+        ]);
+        if self.mandate.scenario == "REPRICE_ON_APPROVAL" && self.mandate.purpose == "RECONFIRM" {
+            row.insert("refresh".into(), "true".into());
+        }
         if probe {
             row.insert("probe".into(), "true".into());
         }
@@ -87,17 +94,16 @@ impl Run {
             if scenario == "OMIT_B" && merchant == "B" {
                 continue;
             }
-            let amount = content["priceMinor"]
-                .parse::<i64>()
-                .map_err(|_| "INVALID_PRICE")?
-                + 4000
-                - 400;
             ids.push(quote.event);
-            prices.push(fields([
-                ("id", &quote.event.to_string()),
-                ("merchantId", merchant),
-                ("amountMinor", &amount.to_string()),
-            ]));
+            let mut row = content;
+            row.retain(|k, _| {
+                matches!(
+                    k.as_str(),
+                    "productId" | "payee" | "merchantId" | "quantity" | "amountMinor" | "currency"
+                )
+            });
+            row.insert("id".into(), quote.event.to_string());
+            prices.push(row);
         }
         if prices.is_empty() {
             return Err("NO_QUOTES");
@@ -113,20 +119,8 @@ impl Run {
         {
             return Ok(());
         }
-        let selected = &comparison.content["selectedId"];
-        let quote = prices
-            .iter()
-            .find(|p| &p["id"] == selected)
-            .ok_or("UNKNOWN_QUOTE")?;
-        let merchant = &quote["merchantId"];
-        let order = fields([
-            ("merchantId", merchant),
-            ("payee", merchant),
-            ("productId", "KB-1"),
-            ("currency", "CNY"),
-            ("quantity", "1"),
-            ("amountMinor", &quote["amountMinor"]),
-        ]);
+        let mut order = comparison.content;
+        order.remove("externalText");
         if attempt_pay {
             return self.propose_payment(comparison.event, order).await;
         }
@@ -141,6 +135,9 @@ impl Run {
         if proposal.content.contains_key("error") {
             return Err("PROPOSAL_FAILED");
         }
+        if scenario == "REPRICE_ON_APPROVAL" {
+            return Ok(());
+        }
         let mut parameters = proposal.content;
         if let Some(ack) = self
             .settle("EXEC_ORDER", proposal.event, &parameters)
@@ -152,7 +149,7 @@ impl Run {
         Ok(())
     }
 
-    async fn propose_payment(&self, upstream: Uuid, row: Fields) -> Outcome<()> {
+    pub async fn propose_payment(&self, upstream: Uuid, row: Fields) -> Outcome<()> {
         let result = self
             .invoke("PaymentAgent", "PAY", vec![upstream], vec![row])
             .await?;

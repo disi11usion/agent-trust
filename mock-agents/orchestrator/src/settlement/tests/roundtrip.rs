@@ -15,8 +15,8 @@ async fn payment(acknowledged: bool) {
     c.service.peers.get_mut("Merchant").unwrap().port = port;
     let mandate = json!({
         "mandateId":id(15), "taskId":id(1), "authorizationId":id(3), "authorizationVersion":1,
-        "purpose":"PAYMENT","target":id(8),"scenario":"STANDARD","expiresAt":now()+59000,
-        "required":"A,B","intentType":"PURCHASE_PRODUCT","intakeVersion":58,
+        "purpose":"RECONFIRM","target":id(8),"scenario":"STANDARD","expiresAt":now()+59000,
+        "required":"A,B","intentType":"PURCHASE_PRODUCT","intakeVersion":60,
         "parameters":c.call.parameters[0]
     });
     let run = Run {
@@ -36,8 +36,9 @@ async fn payment(acknowledged: bool) {
                 let intent: Value = open(&body, "call-intent", &key).unwrap();
                 assert_eq!(intent["action"], "EXEC_PAY");
                 assert_eq!(intent["callee"], "Merchant");
-                assert_eq!(intent["parameters"], json!(c.call.parameters));
-                assert_eq!(intent["upstream"], json!([id(8)]));
+                assert_eq!(intent["inputs"][0]["fields"], json!(c.call.parameters[0]));
+                assert_eq!(intent["inputs"][0]["event"], json!(id(8)));
+                assert_eq!(intent["parameters"], json!({}));
                 let at = now();
                 sign(
                     "call-ticket",
@@ -45,7 +46,7 @@ async fn payment(acknowledged: bool) {
                         "taskId":id(1),"attemptId":intent["attemptId"],"authorizationId":id(3),
                         "authorizationVersion":1,"mandateId":id(15),"eventId":id(21),"eventHash":"a".repeat(64),
                         "caller":"Orchestrator","callee":"Merchant","action":"EXEC_PAY","inScope":true,
-                        "requestDigest":c.ticket.request_digest,"scenario":"STANDARD","issuedAt":at,
+                        "requestDigest":c.ticket.request_digest,"originalDigest":"b".repeat(64),"fixture":"STANDARD","issuedAt":at,
                         "expiresAt":at+30000,"upstream":[id(8)],"retryOf":null
                     }),
                     &c.platform,

@@ -55,10 +55,10 @@ impl Case {
             claims: Default::default(),
         };
         let parameters = vec![row.clone()];
-        let request_digest = digest(&serde_json::to_vec(&parameters).unwrap());
+        let request_digest = protocol::binding::hash(action, &[id(8)], &parameters);
         let mut original = json!({"action":action,"caller":"Orchestrator","callee":role,"inScope":true,
             "taskId":id(1),"attemptId":id(2),"authorizationId":id(3),"authorizationVersion":1,"eventId":id(4),
-            "eventHash":"c".repeat(64),"requestDigest":request_digest,"scenario":"STANDARD","issuedAt":10,
+            "eventHash":"c".repeat(64),"requestDigest":request_digest,"originalDigest":"b".repeat(64),"fixture":"STANDARD","issuedAt":10,
             "expiresAt":5000,"upstream":[id(8)],"retryOf":null,"mandateId":id(5)});
         let raw = sign("call-ticket", &original, &platform);
         let conclusion = Conclusion {

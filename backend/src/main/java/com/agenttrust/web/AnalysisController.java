@@ -4,6 +4,7 @@ import com.agenttrust.analysis.AnalysisService;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
+@org.springframework.context.annotation.Profile("legacy-test")
 @RestController
 class AnalysisController {
     private final AnalysisService analysis;

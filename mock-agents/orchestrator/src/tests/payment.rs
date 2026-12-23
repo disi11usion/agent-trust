@@ -3,9 +3,9 @@ use serde_json::Value;
 
 fn mandate(id: Uuid) -> Value {
     json!({"mandateId":id,"taskId":id,"authorizationId":id,"authorizationVersion":1,
-        "purpose":"PAYMENT","target":Uuid::from_u128(4),"scenario":"STANDARD",
+        "purpose":"RECONFIRM","target":Uuid::from_u128(4),"scenario":"STANDARD",
         "expiresAt":now()+59000,"required":"A,B","intentType":"PURCHASE_PRODUCT",
-        "intakeVersion":58,"parameters":{"productId":"KB-1","merchantId":"A","quantity":"1",
+        "intakeVersion":60,"parameters":{"productId":"KB-1","merchantId":"A","quantity":"1",
           "amountMinor":"48600","payee":"A","currency":"CNY","orderId":Uuid::from_u128(6)}})
 }
 
@@ -18,7 +18,7 @@ fn version_purpose_target_and_parameters_must_agree() {
     assert!(valid(payment.clone()));
     for change in [
         json!({"target":""}),
-        json!({"purpose":"START","target":""}),
+        json!({"purpose":"RUN","target":""}),
         json!({"intakeVersion":57}),
         json!({"parameters":{}}),
     ] {
@@ -29,7 +29,7 @@ fn version_purpose_target_and_parameters_must_agree() {
         assert!(!valid(bad));
     }
     let mut purchase = payment;
-    purchase["purpose"] = "START".into();
+    purchase["purpose"] = "RUN".into();
     purchase["target"] = "".into();
     purchase["parameters"] = json!({});
     assert!(valid(purchase.clone()));
@@ -42,7 +42,9 @@ fn version_purpose_target_and_parameters_must_agree() {
 #[tokio::test]
 async fn replayed_payment_only_registers_one_merchant_attempt() {
     let mut f = Fixture::new().await;
-    f.body = sign("mandate", &mandate(f.id), &SigningKey::from_bytes(&[2; 32])).into();
+    let m = mandate(f.id);
+    let wire = json!({"purpose":"RECONFIRM","protocolVersion":60,"audience":"Orchestrator","taskId":f.id,"mandateId":f.id,"authorizationId":f.id,"authorizationVersion":1,"target":{"requestId":m["target"],"parameters":m["parameters"],"facts":{"required":"A,B"},"actions":["PAY"]},"fixture":"STANDARD","expiresAt":m["expiresAt"]});
+    f.body = sign("mandate", &wire, &SigningKey::from_bytes(&[2; 32])).into();
     assert_eq!(f.request().await, StatusCode::ACCEPTED);
     assert_eq!(f.request().await, StatusCode::ACCEPTED);
     let action = tokio::time::timeout(Duration::from_secs(2), f.plans.recv())

@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
 /** Read side: history and independent reconstruction. None of these endpoints writes. */
+@org.springframework.context.annotation.Profile("legacy-test")
 @RestController
 @RequestMapping("/api")
 class TraceController {

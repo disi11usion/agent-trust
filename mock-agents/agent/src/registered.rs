@@ -45,7 +45,7 @@ impl Endpoint {
             return Ok(result);
         }
         let mut merchant_receipt = None;
-        let content = if t.action == "SEARCH" {
+        let mut content = if t.action == "SEARCH" {
             let response = transport::post(
                 self.service.merchant_port,
                 "/v1/catalog",
@@ -63,11 +63,16 @@ impl Endpoint {
                 // The platform validates the merchant signature and bindings before signing a receipt.
                 merchant_receipt = Some(quote.merchant_receipt);
                 if quote.status == "OK" {
-                    Fields::from([
-                        ("productId".into(), value.product_id),
-                        ("merchantId".into(), value.merchant_id),
-                        ("priceMinor".into(), value.price_minor.to_string()),
-                    ])
+                    let mut data = value.fields();
+                    data.insert(
+                        "amountMinor".into(),
+                        (value.price_minor + value.shipping_minor - value.discount_minor)
+                            .to_string(),
+                    );
+                    data.insert("payee".into(), rows[0]["payee"].clone());
+                    data.insert("productId".into(), value.product_id);
+                    data.insert("merchantId".into(), value.merchant_id);
+                    data
                 } else {
                     Fields::from([("error".into(), quote.status)])
                 }
@@ -88,13 +93,15 @@ impl Endpoint {
         if completed_at >= t.expires_at {
             return Err(StatusCode::FORBIDDEN);
         }
+        let selected = content.remove("selectedId").and_then(|v| v.parse().ok());
         let message = ResultMessage {
             task_id: t.task_id,
             attempt_id: t.attempt_id,
             ticket_digest: hash.into(),
             used: t.upstream.clone(),
             content,
-            merchant_receipt,
+            selected,
+            witness: merchant_receipt.map(|w| encode(&serde_json::to_vec(&w).expect("receipt"))),
             completed_at,
         };
         let bytes = Bytes::from(sign(RESULT, &message, &self.service.signer));

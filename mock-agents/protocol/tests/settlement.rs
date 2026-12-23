@@ -32,10 +32,7 @@ fn shared_signed_bytes_and_distinct_domains() {
 }
 #[test]
 fn ticket_roles() {
-    use protocol::{
-        digest,
-        external::{Fields, Ticket},
-    };
+    use protocol::external::{Fields, Ticket};
     let id = uuid::Uuid::from_u128(42);
     let params = vec![Fields::from([
         ("productId".into(), "KB-1".into()),
@@ -45,7 +42,7 @@ fn ticket_roles() {
         ("currency".into(), "CNY".into()),
         ("payee".into(), "A".into()),
     ])];
-    let ticket = serde_json::json!({"taskId":id,"attemptId":id,"authorizationId":id,"authorizationVersion":1,"eventId":id,"eventHash":"a".repeat(64),"caller":"Orchestrator","callee":"Merchant","action":"EXEC_ORDER","requestDigest":digest(&serde_json::to_vec(&params).unwrap()),"inScope":false,"scenario":"STANDARD","issuedAt":1,"expiresAt":2001,"upstream":[id],"retryOf":null,"mandateId":id});
+    let ticket = serde_json::json!({"taskId":id,"attemptId":id,"authorizationId":id,"authorizationVersion":1,"eventId":id,"eventHash":"a".repeat(64),"caller":"Orchestrator","callee":"Merchant","action":"EXEC_ORDER","requestDigest":protocol::binding::hash("EXEC_ORDER",&[id],&params),"inScope":false,"originalDigest":"b".repeat(64),"fixture":"STANDARD","issuedAt":1,"expiresAt":2001,"upstream":[id],"retryOf":null,"mandateId":id});
     let t: Ticket = serde_json::from_value(ticket).unwrap();
     assert!(t.valid("Merchant", &params, 2));
     assert!(!t.valid("OrderAgent", &params, 2));

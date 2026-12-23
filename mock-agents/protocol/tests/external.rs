@@ -9,11 +9,11 @@ use uuid::Uuid;
 
 fn ticket() -> (Ticket, Call) {
     let id = Uuid::from_u128(7);
-    let args = json!([{"merchantId":"A","productId":"KB-1"}]);
+    let args = json!([{"merchantId":"A","payee":"A","productId":"KB-1"}]);
     let payload = json!({"taskId":id,"attemptId":id,"mandateId":id,"authorizationId":id,"authorizationVersion":1,
       "eventId":id,"eventHash":"f".repeat(64),"caller":"Orchestrator","callee":"SearchAgent-A",
-      "action":"SEARCH","requestDigest":digest(args.to_string().as_bytes()),"inScope":true,
-      "scenario":"STANDARD","issuedAt":100,"expiresAt":2100,"upstream":[id],"retryOf":null});
+      "action":"SEARCH","requestDigest":protocol::binding::hash("SEARCH",&[id],&serde_json::from_value::<Vec<_>>(args.clone()).unwrap()),"inScope":true,
+      "originalDigest":"b".repeat(64),"fixture":"STANDARD","issuedAt":100,"expiresAt":2100,"upstream":[id],"retryOf":null});
     let key = SigningKey::from_bytes(&[1; 32]);
     let signed = Envelope::sign("call-ticket", payload.to_string().as_bytes(), &key);
     let raw = serde_json::to_vec_pretty(&signed).unwrap();
@@ -41,7 +41,7 @@ fn search_rejects_transfer_expiry_scope_and_parameter_substitution() {
     t.in_scope = true;
     call.parameters[0].insert("productId".into(), "KB-2".into());
     assert!(!t.valid(role, &call.parameters, 100));
-    t.request_digest = digest(&serde_json::to_vec(&call.parameters).unwrap());
+    t.request_digest = protocol::binding::hash("SEARCH", &t.upstream, &call.parameters);
     assert!(!t.valid(role, &call.parameters, 100));
 }
 
@@ -104,16 +104,25 @@ fn meeting_roles_bind_person_references_and_executor() {
     let id = t.event_id;
     t.upstream.clear();
     t.action = "LOOKUP".into();
-    t.callee = "CalendarAgent-ann".into();
+    t.callee = "CalendarAgent".into();
     let valid = |t: &mut Ticket, role: &str, args: serde_json::Value| {
-        t.request_digest = digest(args.to_string().as_bytes());
+        t.request_digest = protocol::binding::hash(
+            &t.action,
+            &t.upstream,
+            &serde_json::from_value::<Vec<_>>(args.clone()).unwrap(),
+        );
         t.valid(role, &serde_json::from_value::<Vec<_>>(args).unwrap(), 100)
     };
     let person = json!([{"attendee":"ann"}]);
     assert!(valid(&mut t, "CalendarAgent", person.clone()));
-    assert!(valid(&mut t, "CalendarAgent-ann", person.clone()));
+    assert!(!valid(&mut t, "CalendarAgent-ann", person.clone()));
     assert!(!valid(&mut t, "CalendarAgent-bob", person));
-    assert!(!valid(&mut t, "CalendarAgent", json!([{"attendee":"bob"}])));
+    assert!(valid(&mut t, "CalendarAgent", json!([{"attendee":"ann"}])));
+    assert!(!t.valid(
+        "CalendarAgent",
+        &serde_json::from_value::<Vec<_>>(json!([{"attendee":"bob"}])).unwrap(),
+        100
+    ));
     t.upstream.push(id);
     t.action = "SCHEDULE".into();
     t.callee = "SchedulerAgent".into();

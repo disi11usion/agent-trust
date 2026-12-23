@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from hashlib import sha256
 import os
+import json
 from pathlib import Path
 import secrets
 import subprocess
@@ -93,6 +94,9 @@ def prepare_keys(stack):
             raise RuntimeError(f"{name} 对账凭证缺失，请恢复原文件")
 
 
+    (keys / "executors.json").write_text(json.dumps([
+        dict(agentId=name, host="127.0.0.1", port=stack.base + OFFSETS[name],
+             tokenFile=str(keys / name / "reader")) for name in EXECUTORS]))
     contracts = Path(__file__).resolve().parents[1] / "mock-agents/contracts"
     for name in OFFSETS:
         dest = keys / "agents" / name
@@ -126,6 +130,7 @@ def processes(stack, ui):
         "--server.address=127.0.0.1", f"--server.port={stack.api}",
         "--agenttrust.evidence.enabled=true",
         f"--agenttrust.evidence.port={evidence}", f"--agenttrust.keys={stack.platform}",
+        f"--agenttrust.executors.file={keys / 'executors.json'}",
         f"--agenttrust.agents.dir={keys / 'agents'}",
         f"--agenttrust.search.keys={keys / 'pins'}", f"--agenttrust.search.base-port={base}",
         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/" + db,

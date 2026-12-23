@@ -11,8 +11,8 @@ fn booking(request: u128, scope: bool) -> Call {
     let ticket = json!({"taskId":id(1),"attemptId":random_id().unwrap(),"authorizationId":id(3),
         "authorizationVersion":1,"eventId":id(4),"eventHash":"a".repeat(64),"caller":"Orchestrator",
         "callee":"Calendar","action":"EXEC_BOOK",
-        "requestDigest":digest(&serde_json::to_vec(&parameters).unwrap()),"inScope":scope,
-        "scenario":"STANDARD","issuedAt":issued,"expiresAt":issued+30000,
+        "requestDigest":protocol::binding::hash("EXEC_ORDER",&[id(request)],&parameters),"inScope":scope,
+        "originalDigest":"b".repeat(64),"fixture":"STANDARD","issuedAt":issued,"expiresAt":issued+30000,
         "upstream":[id(request)],"retryOf":null,"mandateId":random_id().unwrap()});
     Call {
         ticket: encode(&sign("call-ticket", &ticket, &platform())),

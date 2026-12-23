@@ -16,7 +16,7 @@ from search_fixture import sign
 
 
 @contextmanager
-def running(before=False):
+def running(before=False, setup=None):
     os.chdir(backend)
     with tempfile.TemporaryDirectory() as folder, migration_schema(True) as schema, ExitStack() as resources:
         s = Stack(backend.parent, True)
@@ -29,9 +29,13 @@ def running(before=False):
         s.runner = s.base + 8
         s.sql = lambda query: read_sql(schema, query)
         prepare_keys(s)
+        s.schema = schema.split("=")[1]
+        if setup:
+            setup(s)
         log = resources.enter_context(open("target/manifest.log", "w"))
         apps = list(processes(s, False))
         s.peers = {}
+        s.apps = {app.name: app for app in apps}
 
         def start(app):
             if app.name == "Platform":

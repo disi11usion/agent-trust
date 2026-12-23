@@ -28,7 +28,11 @@ impl<'a> Query<'a> {
             merchant: &row["merchantId"],
             product: &row["productId"],
             scenario: &t.scenario,
-            version: t.authorization_version,
+            version: if row.contains_key("refresh") {
+                2
+            } else {
+                t.authorization_version
+            },
             probe: row.contains_key("probe"),
             retry: t.retry_of.is_some(),
         }
@@ -43,7 +47,7 @@ pub fn issue(t: Query<'_>, hash: &str, now: u64, key: &SigningKey) -> Quote {
         ("A", "RETRY_A") if !t.retry => ("TIMEOUT", 0),
         ("B", "MISSING_B") => ("NO_QUOTE", 0),
         ("B", "WRONG_CHOICE" | "OMIT_B") => ("OK", 42300),
-        ("B", "REPRICE_ON_APPROVAL") if t.version == 2 => ("OK", 42300),
+        ("B", "REPRICE_ON_APPROVAL") if t.probe || t.version == 2 => ("OK", 42300),
         ("A", _) | (_, "TIED_EXPOSURE") => ("OK", 45000),
         _ => ("OK", 46200),
     };
@@ -51,6 +55,10 @@ pub fn issue(t: Query<'_>, hash: &str, now: u64, key: &SigningKey) -> Quote {
         product_id: t.product.into(),
         merchant_id: merchant.into(),
         price_minor: price,
+        shipping_minor: 4000,
+        discount_minor: 400,
+        quantity: 1,
+        currency: "CNY".into(),
     };
     let receipt = Receipt {
         version: 1,
@@ -59,6 +67,8 @@ pub fn issue(t: Query<'_>, hash: &str, now: u64, key: &SigningKey) -> Quote {
         agent_id: t.agent_id.into(),
         ticket_digest: hash.into(),
         request_digest: t.request_digest.into(),
+        status: status.into(),
+        content: content.fields(),
         response_digest: content.response_digest(status),
         issued_at: now,
     };

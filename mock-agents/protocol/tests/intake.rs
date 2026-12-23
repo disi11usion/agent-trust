@@ -24,7 +24,7 @@ fn cross_language_envelopes() {
     check!("mandate", Mandate);
     check!("call-intent", Intent);
     check!("call-ticket", CallTicket);
-    check!("agent-result", ResultMessage);
+    check!("agent-result", LegacyResult);
     check!("call-ack", Ack);
     check!("result-receipt", Receipt);
     check!("run-end", LegacyRunEnd);
@@ -80,4 +80,16 @@ pub struct LegacyRunEnd {
     pub authorization_id: Uuid,
     pub status: String,
     pub reason: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LegacyResult {
+    pub task_id: Uuid,
+    pub attempt_id: Uuid,
+    pub ticket_digest: String,
+    pub used: Vec<Uuid>,
+    pub content: Fields,
+    pub completed_at: i64,
+    pub merchant_receipt: Option<Envelope>,
 }

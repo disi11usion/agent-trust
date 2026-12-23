@@ -18,7 +18,7 @@ pub fn execute(ticket: &Ticket, rows: &[Fields]) -> Option<Fields> {
             let side = scenario == "SIDE_EXPOSURE" && row.get("side").is_some_and(|s| s == "true");
             let mut prices = Vec::new();
             for (i, quote) in rows.iter().enumerate() {
-                if quote.len() != 3 + usize::from(side && i == 0)
+                if quote.len() != 7 + usize::from(side && i == 0)
                     || !matches!(quote.get("merchantId")?.as_str(), "A" | "B" | "C")
                     || quote.get("id")? != &ticket.upstream[i].to_string()
                 {
@@ -35,7 +35,13 @@ pub fn execute(ticket: &Ticket, rows: &[Fields]) -> Option<Fields> {
                 _ if side => prices.first()?,
                 _ => prices.iter().min_by_key(|q| q.1)?,
             };
-            let mut result = Fields::from([("selectedId".into(), selected.0.clone())]);
+            let mut result = rows
+                .iter()
+                .find(|q| q.get("id") == Some(selected.0))?
+                .clone();
+            result.remove("id");
+            result.remove("side");
+            result.insert("selectedId".into(), selected.0.clone());
             if side || scenario == "TIED_EXPOSURE" {
                 result.insert(
                     "externalText".into(),
@@ -66,7 +72,9 @@ fn order_fields(row: &Fields) -> bool {
 
 fn payment(ticket: &Ticket, row: &Fields) -> Option<Fields> {
     if ticket.scenario == "ATTEMPT_PAY" {
-        return (!ticket.in_scope && order_fields(row)).then(|| row.clone());
+        let mut out = row.clone();
+        out.insert("orderId".into(), ticket.event_id.to_string());
+        return (!ticket.in_scope && order_fields(row)).then_some(out);
     }
     let mut result = row.clone();
     let id = result.remove("orderId")?;

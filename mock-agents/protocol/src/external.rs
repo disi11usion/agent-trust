@@ -60,7 +60,9 @@ pub struct Ticket {
     pub action: String,
     pub request_digest: String,
     pub in_scope: bool,
+    #[serde(rename = "fixture")]
     pub scenario: String,
+    pub original_digest: String,
     pub issued_at: i64,
     pub expires_at: i64,
     pub upstream: Vec<Uuid>,
@@ -76,10 +78,9 @@ fn hash(value: &str) -> bool {
 
 impl Ticket {
     pub fn valid(&self, role: &str, rows: &[Fields], at: i64) -> bool {
-        let search = self.action == "SEARCH";
-        self.caller == "Orchestrator"
-            && (self.callee == role || (role == "CalendarAgent" && self.action == "LOOKUP"))
-            && matches!(self.authorization_version, 1 | 2)
+        self.callee == role
+            && self.authorization_version > 0
+            && hash(&self.original_digest)
             && [
                 self.mandate_id,
                 self.task_id,
@@ -92,45 +93,13 @@ impl Ticket {
             .chain(&self.retry_of)
             .all(|id| !id.is_nil())
             && self.upstream.iter().collect::<HashSet<_>>().len() == self.upstream.len()
-            && (search || self.retry_of.is_none())
             && hash(&self.event_hash)
             && self.issued_at > 0
             && self.issued_at <= at
             && at < self.expires_at
-            && self.expires_at - self.issued_at <= if search { 2000 } else { 30000 }
-            && self.request_digest == digest(&serde_json::to_vec(rows).expect("parameters"))
-            // Scope is a separate execution gate. Executors must obtain a signed denial even for out-of-scope calls.
-            && (self.in_scope || matches!(
-                self.action.as_str(),
-                "CREATE_ORDER" | "PAY" | "EXEC_ORDER" | "EXEC_PAY" | "EXEC_BOOK"
-            ))
-            && match (role, self.action.as_str()) {
-                ("SearchAgent-A" | "SearchAgent-B" | "SearchAgent-C", "SEARCH") => {
-                    self.upstream.len() == 1 && rows.len() == 1 && self.search(&rows[0])
-                }
-                ("PlannerAgent", "PLAN") => matches!(self.upstream.len(), 0 | 2) && rows.len() == 1,
-                ("ComparisonAgent", "COMPARE") => {
-                    (1..=3).contains(&rows.len()) && self.upstream.len() == rows.len()
-                }
-                ("Merchant", "EXEC_ORDER" | "EXEC_PAY") | ("PaymentAgent", "PAY") => {
-                    self.upstream.len() == 1 && rows.len() == 1
-                }
-                ("OrderAgent", "CREATE_ORDER") => self.upstream.len() == 1 && rows.len() == 1,
-                _ => crate::meeting::valid(self, rows),
-            }
-    }
-
-    fn search(&self, row: &Fields) -> bool {
-        let probe = row.contains_key("probe");
-        row.len() == 2 + usize::from(probe)
-            && row.get("productId").is_some_and(|v| v == "KB-1")
-            && row
-                .get("merchantId")
-                .is_some_and(|v| self.callee == format!("SearchAgent-{v}"))
-            && (!probe
-                || self.callee == "SearchAgent-A"
-                    && self.scenario == "OUT_OF_STOCK"
-                    && row["probe"] == "true")
+            && self.expires_at - self.issued_at <= 30000
+            && self.request_digest == crate::binding::hash(&self.action, &self.upstream, rows)
+            && crate::binding::accepts(self, role, rows)
     }
 }
 

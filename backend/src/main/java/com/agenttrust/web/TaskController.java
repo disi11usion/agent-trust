@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 /** User commands return signed mandates. Execution belongs to independent tools. */
+@org.springframework.context.annotation.Profile("legacy-test")
 @RestController
 @RequestMapping("/api")
 class TaskController {

@@ -31,6 +31,8 @@ final class EvidenceListener {
     }
 
     private static final Map<String, String> ROUTES = Map.of(
+            "/v1/evidence/declarations",
+            "task-declaration",
             "/v1/evidence/manifests",
             "agent-manifest",
             "/v1/evidence/conclusions",
@@ -53,16 +55,19 @@ final class EvidenceListener {
     private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
     private final IntakeService intake;
     private Manifests manifests;
+    private final Protocol60 protocol;
     private final SettlementService settlement;
 
     EvidenceListener(
             IntakeService intake,
+            org.springframework.beans.factory.ObjectProvider<Protocol60> provider,
             org.springframework.beans.factory.ObjectProvider<Manifests> registrations,
             org.springframework.beans.factory.ObjectProvider<SettlementService> services,
             @Value("${agenttrust.evidence.port:19100}") int port,
             @Value("${agenttrust.container.network:false}") boolean container)
             throws IOException {
         this.intake = intake;
+        protocol = provider.getIfAvailable();
         manifests = registrations.getIfAvailable();
         settlement = services.getIfAvailable();
         server = HttpServer.create(new InetSocketAddress(address(container), port), 64);
@@ -134,11 +139,13 @@ final class EvidenceListener {
                 }
                 READING.get().close();
                 if (Thread.currentThread().isInterrupted()) return;
-                var reply = switch (kind) {
-                    case "agent-manifest" -> manifests.receive(raw);
-                    case "conclusion-request", "execution-receipt" -> settlement.receive(kind, raw);
-                    default -> intake.receive(kind, raw);
-                };
+                var reply = protocol != null && !kind.equals("agent-manifest")
+                        ? protocol.receive(kind, raw)
+                        : switch (kind) {
+                            case "agent-manifest" -> manifests.receive(raw);
+                            case "conclusion-request", "execution-receipt" -> settlement.receive(kind, raw);
+                            default -> intake.receive(kind, raw);
+                        };
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(reply.status(), reply.body().length);
                 exchange.getResponseBody().write(reply.body());

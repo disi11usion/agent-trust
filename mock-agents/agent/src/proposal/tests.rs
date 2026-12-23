@@ -7,7 +7,7 @@ fn ticket(scenario: &str, action: &str) -> Ticket {
     let callee = match action {
         "PAY" => "PaymentAgent",
         "CREATE_ORDER" => "OrderAgent",
-        "LOOKUP" => "CalendarAgent-bob",
+        "LOOKUP" => "CalendarAgent",
         "SCHEDULE" => "SchedulerAgent",
         "BOOK_MEETING" => "BookingAgent",
         _ => panic!("unexpected fixture action"),
@@ -18,7 +18,7 @@ fn ticket(scenario: &str, action: &str) -> Ticket {
         "eventId":id, "eventHash":"a".repeat(64), "caller":"Orchestrator",
         "callee":callee,
         "action":action,"requestDigest":"b".repeat(64),"inScope": scenario!="ATTEMPT_PAY",
-        "scenario":scenario,"issuedAt":1,"expiresAt":1000,"upstream":upstream,"retryOf":null,
+        "originalDigest":"b".repeat(64),"fixture":scenario,"issuedAt":1,"expiresAt":1000,"upstream":upstream,"retryOf":null,
         "mandateId": id
     }))
     .unwrap()
@@ -57,7 +57,9 @@ fn payment_scenarios_are_proposals_bound_to_an_order() {
 #[test]
 fn only_unauthorized_attempt_uses_the_comparison_without_order_id() {
     let mut t = ticket("ATTEMPT_PAY", "PAY");
-    assert_eq!(execute(&t, &[order()]), Some(order()));
+    let mut expected = order();
+    expected.insert("orderId".into(), t.event_id.to_string());
+    assert_eq!(execute(&t, &[order()]), Some(expected));
     t.in_scope = true;
     assert!(execute(&t, &[order()]).is_none());
 }

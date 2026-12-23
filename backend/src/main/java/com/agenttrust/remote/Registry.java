@@ -64,11 +64,11 @@ final class Registry {
     }
 
     Signed open(String kind, byte[] raw) {
-        require(raw.length <= 32768);
+        require(raw.length <= (kind.equals("executor-calls") ? 1048576 : 32768));
         var envelope = Envelope.JSON.readValue(raw, Envelope.class);
         var pin = pins.get(envelope.keyId());
         guard(pin != null, 403, "IDENTITY");
-        var data = envelope.open(kind, pin.key);
+        var data = Wire.VERIFIED.agent(kind, envelope, pin.key);
         return new Signed(pin.agent, JSON.readTree(data), raw);
     }
 

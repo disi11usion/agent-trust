@@ -49,10 +49,10 @@ async fn no_delivery_or_internal_lookup_when_reporting_fails() {
         ("required".to_string(), "A,B".to_string()),
         ("productId".to_string(), "KB-1".to_string()),
     ])];
-    let hash = protocol::digest(&serde_json::to_vec(&parameters).unwrap());
+    let hash = protocol::binding::hash("PLAN", &[], &parameters);
     let ticket = serde_json::json!({"taskId":id,"attemptId":id,"authorizationId":id,"authorizationVersion":1,
        "eventId":id,"eventHash":"a".repeat(64),"caller":"Orchestrator","callee":"PlannerAgent","action":"PLAN",
-       "requestDigest":hash,"inScope":true,"scenario":"STANDARD","issuedAt":now(),"expiresAt":now()+5000,
+       "requestDigest":hash,"inScope":true,"originalDigest":"b".repeat(64),"fixture":"STANDARD","issuedAt":now(),"expiresAt":now()+5000,
        "upstream":[],"retryOf":null,"mandateId":id});
     let call = Call {
         ticket: encode(&sign("call-ticket", &ticket, &platform)),

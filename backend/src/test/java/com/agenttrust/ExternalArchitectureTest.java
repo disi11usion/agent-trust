@@ -44,7 +44,7 @@ class ExternalArchitectureTest {
                 assertThat(source.toLowerCase(Locale.ROOT))
                         .doesNotContainPattern(
                                 "insert\\s+into\\s+(orders|mock_payments|meeting_bookings|tool_dispatches|confirmation_runs)\\b");
-                if (path.endsWith("MerchantClient.java")) {
+                if (path.endsWith("MerchantClient.java") || path.endsWith("ExecutorClient.java")) {
                     assertThat(source).contains(".GET()").doesNotContain(".POST(", ".PUT(", ".DELETE(");
                 } else
                     assertThat(source)

@@ -1,0 +1,148 @@
+"""An independent entry, proposer and executor unknown to platform code."""
+from base64 import b64decode, b64encode
+from hashlib import sha256
+import json
+import os
+import subprocess
+import time
+from uuid import uuid4
+
+from external_fixture import exchange, client
+from manifest_test import running
+from local_stack import generate
+from search_fixture import sign
+from settlement_support import verified
+
+
+def uid():
+    return str(uuid4())
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def setup(stack):
+    actions = {
+        "Intake": dict(name="DESCRIBE", kind="declare"),
+        "Designer": dict(name="PRINT", kind="propose", output={
+            "copies": dict(type="integer", origin="generated"), "note": dict(type="text", sensitive=True,
+                                                                              origin="generated")}),
+        "Press": dict(name="STAMP", kind="execute", executes="PRINT",
+                      accepts=[dict(action="PRINT")], output={
+                          "copies": dict(type="integer", origin="copied", **{"from": ["PRINT.copies"]}),
+                          "note": dict(type="text", origin="copied", sensitive=True, **{"from": ["PRINT.note"]}),
+                          "executionId": dict(type="uuid", origin="generated")})}
+    stack.contracts = {}
+    for name, action in actions.items():
+        generate(stack.identities / name)
+        public = (stack.identities / name / "platform.pub").read_bytes()
+        contract = json.dumps(dict(contractVersion=1, agentId=name, reporter="adapter", actions=[action])).encode()
+        stack.contracts[name] = b64encode(contract).decode()
+        for directory, raw, ext in [("keys", public, ".pub"), ("contracts", contract, ".json")]:
+            target = stack.identities / "agents" / name / directory
+            target.mkdir(parents=True)
+            (target / (digest(raw) + ext)).write_bytes(raw)
+
+
+def test(s):
+    def post(actor, kind, path, data, status=200):
+        raw = sign(s.identities / actor, data, kind)
+        return exchange(s.evidence, "/v1/evidence/" + path, raw, expected=status), raw
+
+    now = int(time.time() * 1000)
+    for name, contract in s.contracts.items():
+        post(name, "agent-manifest", "manifests", dict(agentId=name, contract=contract, manifestVersion=1,
+             protocolVersions=[60], issuedAt=now, expiresAt=now + 600000))
+    browser = client()
+    text = "  请印两张\n"
+    submit = json.loads(exchange(s.api, "/api/tasks", dict(originalRequest=text, entryAgent="Intake"), browser))
+    first = verified(s.platform, "mandate", b64decode(submit["mandate"]))
+    task = submit["taskId"]
+    path = "/api/tasks/" + task
+    assert first["requestText"] == text and first["audience"] == "Intake"
+    g = dict(actions=["PRINT"], limits={"PRINT.copies": {"max": 2}}, reconfirm=[], maxExecutions={"PRINT": 1})
+    data = dict(taskId=task, mandateId=first["mandateId"], version=1, reason=None, supersedes=None,
+                requestDigest=digest(text.encode()), goal="打印", plan=["Extra"], facts={}, keyFields=["PRINT.copies"],
+                requestedGrant=g)
+    post("Orchestrator", "task-declaration", "declarations", data, 403)
+    _, declaration = post("Intake", "task-declaration", "declarations", data)
+    intent = dict(taskId=task, attemptId=uid(), action="PRINT", callee="Designer", parameters={}, inputs=[],
+                  retryOf=None, mandate=submit["mandate"])
+    post("Orchestrator", "call-intent", "calls", intent, 403)
+    exchange(s.api, path + "/confirm", dict(version=1, declarationDigest="0"*64), browser, 409)
+    run = json.loads(exchange(s.api, path + "/confirm", dict(version=1, declarationDigest=digest(declaration)), browser))
+    p = verified(s.platform, "mandate", b64decode(run["mandate"]))
+    assert p["audience"] == "Orchestrator" and p["requestText"] is None
+    post("Intake", "task-declaration", "declarations", data | dict(mandateId=p["mandateId"]), 403)
+    post("Orchestrator", "call-intent", "calls", intent, 403)
+    intent["mandate"] = run["mandate"]
+    post("Intake", "call-intent", "calls", intent, 403)
+    ticket, _ = post("Orchestrator", "call-intent", "calls", intent)
+    content = dict(copies="2", note="withheld-material")
+    result = dict(taskId=task, attemptId=intent["attemptId"], ticketDigest=digest(ticket), used=[], selected=None,
+                  content=content, completedAt=int(time.time()*1000), witness=None)
+    post("Designer", "agent-result", "results", result | dict(content={"copies": "02"}), 400)
+    receipt, raw = post("Designer", "agent-result", "results", result)
+    request = verified(s.platform, "result-receipt", receipt)["eventId"]
+    post("Orchestrator", "call-ack", "acks", dict(taskId=task, attemptId=intent["attemptId"],
+                                                 ticketDigest=digest(ticket), resultDigest=digest(raw)))
+    attempt = uid()
+    ticket, _ = post("Orchestrator", "call-intent", "calls", intent | dict(attemptId=attempt, callee="Press",
+                     action="STAMP", inputs=[dict(event=request, fields=content)]))
+    binding = verified(s.platform, "call-ticket", ticket)
+    query = dict(taskId=task, attemptId=attempt, requestId=request, ticketDigest=digest(ticket),
+                 requestDigest=binding["requestDigest"])
+    answer, _ = post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()))
+    conclusion = verified(s.platform, "conclusion", answer)
+    assert conclusion["value"] == "TRUSTED"
+    proof = query | dict(action="STAMP", authorizationId=p["authorizationId"], authorizationVersion=1,
+                         parameters=content, executionId=uid(), executedAt=int(time.time()*1000),
+                         conclusionDigest=digest(answer))
+    ack, _ = post("Press", "execution-receipt", "executions", proof)
+    assert verified(s.platform, "execution-ack", ack)["executionId"] == proof["executionId"]
+    s.restart("Platform")
+    view = exchange(s.api, path + "/intent-view", browser=browser)
+    assert b"withheld-material" not in view
+    assert json.loads(view)["missingAgents"] == ["Extra"] and json.loads(view)["proposals"][0]["executed"]
+    exchange(s.api, path + "/intent-view", browser=client(), expected=400)
+    assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "2"
+    print("Independent entry, unknown task, sensitive data and cross-process verification passed", flush=True)
+    tamper(s, task, browser)
+
+
+def tamper(s, task, browser):
+    assert s.schema.startswith("legacy_") and s.schema[7:].isalnum()
+    for table, field, bad, key in [
+        ("tasks", "original_request", "'modified'", "id"),
+        ("task_declarations", "raw_body", "decode('abcd','hex')", "task_id"),
+        ("authorizations", "allowed_actions", "ARRAY[]::text[]", "task_id"),
+        ("execution_events", "output_summary", """'{"copies":"5"}'::jsonb""", "id"),
+        ("task_contracts", "digest", "NULL", "agent_id")]:
+        where = f"task_id='{task}'"
+        if table == "tasks":
+            where = f"id='{task}'"
+        if table == "execution_events":
+            where += " AND event_type='EXEC_REQ'"
+        cmd = ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-h", str(s.root / ".local"), "-p",
+               os.environ["AGENT_TRUST_DB_PORT"], "-U", "agent_trust", "-d", "agent_trust_test"]
+        backup = "backup_" + uuid4().hex
+        switch = f"set search_path to {s.schema};"
+        save = f"create table {backup} as select * from {table} where {where};"
+        update = f"update {table} set {field}={bad} where {where};"
+        restore = f"update {table} a set {field}=b.{field} from {backup} b where a.{key}=b.{key};"
+        if table == "task_contracts":
+            update, restore = f"delete from {table} where {where};", f"insert into {table} select * from {backup};"
+        subprocess.run(cmd + ["-c", switch + save + update], check=True)
+        path = f"/api/tasks/{task}/graph"
+        try:
+            exchange(s.api, path, browser=browser, expected=422)
+        finally:
+            subprocess.run(cmd + ["-c", switch + restore + f"drop table {backup}"], check=True)
+        assert json.loads(exchange(s.api, path, browser=browser))["integrity"]["trusted"]
+        print("tampering rejected", table, flush=True)
+
+
+if __name__ == "__main__":
+    with running(setup=setup) as stack:
+        test(stack)

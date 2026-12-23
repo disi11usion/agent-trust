@@ -90,6 +90,7 @@ mod tests {
         assert!(env.open(TICKET, &public).is_none());
     }
 }
+pub mod binding;
 pub mod external;
 pub mod intake;
 pub mod manifest;

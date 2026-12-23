@@ -57,7 +57,7 @@ async fn calls(
         .ok_or(StatusCode::BAD_REQUEST)?;
     let (permit, log) = service.admission.worker(&service.journal, u64::MAX).await?;
     let rows = log
-        .calls(task)
+        .receipts(task)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     drop(log);
     let executions = match &service.engine {
@@ -66,7 +66,8 @@ async fn calls(
     };
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let mut payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
+        let mut payload =
+            serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"receipts":rows});
         if let Some(executions) = executions {
             payload["executions"] = executions.into();
         }

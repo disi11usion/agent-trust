@@ -84,8 +84,7 @@ impl Fixture {
                 })
                 .collect(),
         });
-        let mandate = json!({"mandateId":id,"taskId":id,"authorizationId":id,"authorizationVersion":1,"purpose":"START",
-          "intakeVersion":58,"parameters":{},"target":"","scenario":"STANDARD","expiresAt":now()+60000,"required":"A,B","intentType":"PURCHASE_PRODUCT"});
+        let mandate = json!({"mandateId":id,"taskId":id,"authorizationId":id,"authorizationVersion":1,"purpose":"RUN","protocolVersion":60,"audience":"Orchestrator","target":{"actions":["CREATE_ORDER"],"facts":{"required":"A,B"}},"fixture":"STANDARD","expiresAt":now()+60000});
         let body = sign("mandate", &mandate, &platform).into();
         Self {
             service,
