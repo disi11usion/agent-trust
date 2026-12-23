@@ -2,6 +2,7 @@ mod admission;
 mod catalog;
 mod journal;
 mod registered;
+mod settlement;
 use admission::Admission;
 use axum::{
     Json, Router,
@@ -31,6 +32,7 @@ struct Merchant {
     journal: Arc<Mutex<Journal>>,
     reader: String,
     admission: Admission,
+    engine: Option<Arc<settlement::Engine>>,
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -91,9 +93,16 @@ async fn calls(
         .calls(task)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     drop(log);
+    let executions = match &service.engine {
+        Some(engine) => Some(engine.manifest(task).await?),
+        None => None,
+    };
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
+        let mut payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
+        if let Some(executions) = executions {
+            payload["executions"] = executions.into();
+        }
         Ok(Json(Envelope::sign(
             CALLS,
             &serde_json::to_vec(&payload).expect("manifest"),
@@ -105,6 +114,11 @@ async fn calls(
 }
 
 async fn health(State(service): State<Arc<Merchant>>) -> Result<&'static str, StatusCode> {
+    if let Some(engine) = &service.engine
+        && !engine.healthy().await
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
     service
         .journal
         .lock()
@@ -135,11 +149,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("Invalid merchant credentials".into());
     }
-    let journal = Journal::open(
-        std::path::Path::new(&env::var("MERCHANT_JOURNAL")?),
-        &signer,
-    )?;
+    let journal_path = env::var("MERCHANT_JOURNAL")?;
+    let engine = settlement::Engine::configured(&signer, platform, &journal_path)?;
+    let journal = Journal::open(std::path::Path::new(&journal_path), &signer)?;
     let state = Arc::new(Merchant {
+        engine: engine.clone(),
         signer,
         platform,
         admission: Admission::new(),
@@ -162,6 +176,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }))
         .route("/healthz", get(health))
         .with_state(state.clone());
+    let app = if let Some(engine) = engine {
+        let admission = protocol::transport::Admission::new(32);
+        app.merge(
+            Router::new()
+                .route("/v1/execute", post(settlement::execute))
+                .layer(DefaultBodyLimit::max(16384))
+                .layer(middleware::from_fn(move |req, next| {
+                    admission.clone().serve(req, next)
+                }))
+                .with_state(engine),
+        )
+    } else {
+        app
+    };
     let port: u16 = env::var("MERCHANT_PORT")?.parse()?;
     let listener = tokio::net::TcpListener::bind((protocol::network().0, port)).await?;
     tokio::select! {

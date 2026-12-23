@@ -19,7 +19,17 @@ impl Drop for Server {
 
 #[test]
 fn missing_external_catalog_ticket_is_rejected() {
-    let dir = std::env::temp_dir().join(format!("catalog-{}", std::process::id()));
+    assert_missing_ticket("catalog", false, 400);
+}
+
+#[test]
+fn execution_requires_both_config_and_registered_ticket() {
+    assert_missing_ticket("execute", false, 404);
+    assert_missing_ticket("execute", true, 400);
+}
+
+fn assert_missing_ticket(route: &str, enabled: bool, expected: u16) {
+    let dir = std::env::temp_dir().join(format!("{route}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let signer = SigningKey::from_bytes(&[1; 32]);
     let platform = SigningKey::from_bytes(&[2; 32]).verifying_key();
@@ -38,9 +48,15 @@ fn missing_external_catalog_ticket_is_rejected() {
         .unwrap()
         .local_addr()
         .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_merchant"));
+    command.env_clear();
+    if enabled {
+        command
+            .env("EVIDENCE_PORT", "12345")
+            .env("MERCHANT_LEDGER", dir.join("ledger"));
+    }
     let server = Server(
-        Command::new(env!("CARGO_BIN_EXE_merchant"))
-            .env_clear()
+        command
             .env("MERCHANT_PRIVATE", dir.join("private"))
             .env("PLATFORM_PUBLIC", dir.join("public"))
             .env("MERCHANT_PORT", addr.port().to_string())
@@ -58,13 +74,13 @@ fn missing_external_catalog_ticket_is_rejected() {
     socket
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
-    socket.write_all(b"POST /v1/catalog HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").unwrap();
+    write!(socket, "POST /v1/{route} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").unwrap();
     let mut response = String::new();
     socket.read_to_string(&mut response).unwrap();
     drop(server);
     fs::remove_dir_all(&dir).unwrap();
     assert!(
-        response.starts_with("HTTP/1.1 400"),
+        response.starts_with(&format!("HTTP/1.1 {expected}")),
         "{:?}",
         response.lines().next()
     );
