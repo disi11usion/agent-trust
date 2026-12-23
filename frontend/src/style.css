@@ -12,6 +12,7 @@
 @import "./features/setup/fields.css";
 @import "./features/setup/preview.css";
 @import "./features/trace/workspace.css";
+@import "./features/trace/conclusion.css";
 @import "./features/trace/canvas.css";
 @import "./features/trace/inspector.css";
 @import "./features/trace/evidence.css";

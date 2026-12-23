@@ -8,7 +8,8 @@
     "build:demo": "tsc --noEmit && vite build --mode demo --outDir dist-demo",
     "test": "vitest run src",
     "test:e2e": "playwright test",
-    "test:external": "playwright test --config external/playwright.config.ts"
+    "test:external": "playwright test --config external/playwright.config.ts runs",
+    "test:stack": "playwright test --config external/playwright.config.ts journeys"
   },
   "dependencies": {
     "@heroui/react": "^3.0.0",
@@ -17,7 +18,8 @@
     "@xyflow/react": "^12",
     "lucide-react": "^1.93.0",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "react-router": "^8.5.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

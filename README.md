@@ -1,6 +1,6 @@
 # AgentTrust
 
-> 两个领域都使用 [external 流程](docs/adr/0042-external-scheduling.md)。模拟商户和模拟日历在核对平台结论后独立执行，旧 internal 任务只读。工作台尚未适配新付款和排期结果，请以[真实进程验证](docs/testing/TEST_STRATEGY.md#evid-59)为准。
+> 两个领域都使用 [external 流程](docs/adr/0042-external-scheduling.md)。模拟商户和模拟日历在核对平台结论后独立执行，旧 internal 任务只读。工作台已支持新流程的付款确认和预订结果，见[实测](docs/testing/TEST_STRATEGY.md#ui-61)。
 
 **多智能体可信调用链的采集与重建。**
 

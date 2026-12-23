@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Workbench } from "./app/Workbench";
+import { BrowserRouter } from "react-router";
+import { Pages } from "./app/Pages";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
 
@@ -10,6 +11,8 @@ const query = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={query}>
-    <Workbench />
+    <BrowserRouter>
+      <Pages />
+    </BrowserRouter>
   </QueryClientProvider>,
 );

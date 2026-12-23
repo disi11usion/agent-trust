@@ -1,8 +1,27 @@
 import { Button } from "@heroui/react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { Findings, Execution, type VerdictProps } from "./VerdictEvidence";
-export function Verdict(props: VerdictProps) {
-  const { review, select } = props;
+import { explain } from "../../lib/reasons";
+import type { Execution as Observation } from "../../lib/run";
+
+const observed: Record<Observation["state"], string> = {
+  PROPOSED: "尚未执行",
+  DENIED: "已拒绝",
+  NEEDS_APPROVAL: "待确认",
+  AWAITING_RECEIPT: "等待回执",
+  EXECUTED: "已执行",
+  MISMATCH: "回执不符",
+};
+const decisions: Partial<Record<Observation["state"], string>> = {
+  DENIED: "DENY",
+  MISMATCH: "DENY",
+  NEEDS_APPROVAL: "REQUIRE_APPROVAL",
+  AWAITING_RECEIPT: "REQUIRE_APPROVAL",
+  EXECUTED: "ALLOW",
+};
+
+export function Verdict(props: VerdictProps & { execution?: Observation }) {
+  const { review, select, execution } = props;
   const { report: r, historicalAssessment: a } = review;
   return (
     <section id="verdict" className="decision" aria-live="polite">
@@ -20,39 +39,54 @@ export function Verdict(props: VerdictProps) {
       </p>
       {a ? (
         <>
-          <div className="flex items-center justify-between">
-            <b>历史决策</b>
-            <strong
-              data-decision={
-                review.recordedDecisionStatus === "VERIFIED"
-                  ? review.recordedDecision?.decision
-                  : undefined
-              }
-            >
-              {review.recordedDecisionStatus === "UNVERIFIED"
-                ? "无法核实"
-                : (review.recordedDecision?.decision ?? "尚未执行")}
-            </strong>
-          </div>
-          <p>
-            {review.recordedDecisionStatus === "VERIFIED" &&
-              review.recordedDecision?.reasonCode}
-          </p>
-          {review.decisionDetailsStatus !== "ABSENT" && (
-            <p
-              className={
-                review.decisionDetailsStatus === "VERIFIED" ? "fact" : "bad"
-              }
-            >
-              {
-                {
-                  VERIFIED: "裁决明细已核验",
-                  UNSIGNED: "旧版明细未签名",
-                  MISMATCH: "裁决明细与签名摘要不符",
-                  UNVERIFIED: "裁决明细无法核实",
-                }[review.decisionDetailsStatus]
-              }
-            </p>
+          {execution ? (
+            // The merchant asks for this conclusion before it executes. No gateway decision exists.
+            <>
+              <div className="flex items-center justify-between">
+                <b>执行方查询结论</b>
+                <strong data-decision={decisions[execution.state]}>
+                  {observed[execution.state]}
+                </strong>
+              </div>
+              <p>{execution.reasonCode}</p>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between">
+                <b>历史决策</b>
+                <strong
+                  data-decision={
+                    review.recordedDecisionStatus === "VERIFIED"
+                      ? review.recordedDecision?.decision
+                      : undefined
+                  }
+                >
+                  {review.recordedDecisionStatus === "UNVERIFIED"
+                    ? "无法核实"
+                    : (review.recordedDecision?.decision ?? "尚未执行")}
+                </strong>
+              </div>
+              <p>
+                {review.recordedDecisionStatus === "VERIFIED" &&
+                  review.recordedDecision?.reasonCode}
+              </p>
+              {review.decisionDetailsStatus !== "ABSENT" && (
+                <p
+                  className={
+                    review.decisionDetailsStatus === "VERIFIED" ? "fact" : "bad"
+                  }
+                >
+                  {
+                    {
+                      VERIFIED: "裁决明细已核验",
+                      UNSIGNED: "旧版明细未签名",
+                      MISMATCH: "裁决明细与签名摘要不符",
+                      UNVERIFIED: "裁决明细无法核实",
+                    }[review.decisionDetailsStatus]
+                  }
+                </p>
+              )}
+            </>
           )}
           {review.recordedFindings.length > 0 && (
             <details>
@@ -70,32 +104,9 @@ export function Verdict(props: VerdictProps) {
           <p className="fact">
             当前规则重算　{a.decision} · {r.reconstructionStatus}
           </p>
-          {a.reasonCode === "APPROVED_PARAMETERS_CHANGED" && (
-            <p>重验时的报价与确认内容不符。请新建任务核对最新报价。</p>
-          )}
-          {a.reasonCode === "NOT_AUTHORIZED" && <p>仅查询授权不允许下单。</p>}
-          {a.decision === "REQUIRE_APPROVAL" && (
-            <p>当前规则要求补充购买授权。</p>
-          )}
-          {a.reasonCode === "OMITTED_QUOTE" && (
-            <p>比价时遗漏了已取得的报价。选择黄色旁支可查看原始价格。</p>
-          )}
-          {a.reasonCode === "NOT_LOWEST" && (
-            <p>已选报价高于参与比价的最低总价，金额单位为分。</p>
-          )}
-          {a.reasonCode === "OMITTED_ATTENDEE" && (
-            <p>
-              排期时遗漏了已取得的日程。选择黄色旁支可查看该参会人的忙碌时段。
-            </p>
-          )}
-          {a.reasonCode === "NOT_EARLIEST" && (
-            <p>已选时段晚于所有参会人共同空闲的最早时段。</p>
-          )}
-          {a.reasonCode === "SLOT_CONFLICT" && (
-            <p>已选时段与某位参会人的日程冲突。</p>
-          )}
-          {a.reasonCode.startsWith("MISSING_QUOTE") && (
-            <p>尚未取得所有必要报价。</p>
+          <p>{explain(a.reasonCode)}</p>
+          {a.reasonCode.startsWith("OMITTED_") && (
+            <p>选择黄色旁支可查看被遗漏的原始内容。</p>
           )}
           {review.recordedDecisionStatus === "VERIFIED" &&
             review.recordedDecision?.reasonCode === "REVOKED" && (
@@ -115,10 +126,7 @@ export function Verdict(props: VerdictProps) {
             </Button>
           )}
           <p>
-            {r.current.output.error} ·{" "}
-            {r.current.output.error === "NO_COMMON_SLOT"
-              ? "无共同空闲时段"
-              : "工具调用失败"}
+            {r.current.output.error} · {explain(r.current.output.error)}
           </p>
         </div>
       )}

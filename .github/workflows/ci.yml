@@ -271,6 +271,17 @@ jobs:
       - *test-psql
       - name: Exercise external browser journeys
         run: python3 -B scripts/e57-browser.py
+      - name: Order, pay and book from the workbench against every independent service
+        env:
+          AGENT_TRUST_TEST_ONLY: '1'
+          AGENT_TRUST_HTTP_PORT: '20680'
+          AGENT_TRUST_BASE_PORT: '20700'
+          AGENT_TRUST_UI_PORT: '20720'
+          E57_UI_PORT: '20720'
+        run: |
+          python3 -B scripts/local-stack.py start --no-build
+          (cd frontend && bun run test:stack)
+          python3 -B scripts/local-stack.py stop
       - name: Run legacy desktop, touch and keyboard journeys with the pinned producer
         working-directory: frontend
         run: |

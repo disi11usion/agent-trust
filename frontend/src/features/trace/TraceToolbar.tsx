@@ -9,7 +9,9 @@ import type {
   approvalCandidate,
 } from "../../lib/model";
 import { SCHEDULING } from "../setup/draft";
-import { awaitingApproval } from "../../lib/run";
+import { awaitingApproval, payable } from "../../lib/run";
+import type { Outcome } from "../../lib/outcome";
+import { Conclusion } from "./Conclusion";
 import { RunStatus } from "./RunStatus";
 
 const requestNames: Record<string, string> = {
@@ -18,7 +20,7 @@ const requestNames: Record<string, string> = {
   BOOK_MEETING: "预订申请",
 };
 
-export type TraceAction = "approve" | "rebuild" | "execute" | "revoke";
+export type TraceAction = "approve" | "rebuild" | "execute" | "pay" | "revoke";
 
 export function TraceToolbar({
   task,
@@ -28,6 +30,8 @@ export function TraceToolbar({
   review,
   committed,
   approval,
+  outcome,
+  inspect,
   busy,
   rebuilding,
   send,
@@ -40,6 +44,8 @@ export function TraceToolbar({
   review?: Review;
   committed?: Event;
   approval: ReturnType<typeof approvalCandidate>;
+  outcome?: Outcome;
+  inspect: (id: string) => void;
   busy: boolean;
   rebuilding: boolean;
   send: (action: TraceAction) => void;
@@ -76,6 +82,13 @@ export function TraceToolbar({
         )}
       </div>
       <h2>{review?.report.root?.output.request ?? task.originalRequest}</h2>
+      {outcome && (
+        <Conclusion
+          outcome={outcome}
+          deviation={graph?.events.find((e) => e.id === outcome.deviation)}
+          select={inspect}
+        />
+      )}
       {run && <RunStatus run={run} />}
       {booked && (
         <p className="confirmation">
@@ -163,6 +176,12 @@ export function TraceToolbar({
             {approval && (
               <Button isDisabled={busy} onPress={() => send("approve")}>
                 {run ? "补充确认并重验" : "确认购买并重验"}
+              </Button>
+            )}
+            {run && payable(run) && (
+              <Button isDisabled={busy} onPress={() => send("pay")}>
+                <CreditCard size={16} />
+                确认模拟付款
               </Button>
             )}
             {(run

@@ -1,5 +1,11 @@
 # 可信采集与重建任务
 
+## UI-61 · 工作台适配独立执行，已实现待验收
+
+基线 25600d0。工作台改用 /workbench 地址，每个任务有独立网址。顶部先给出中文结论，再列原始代码和首次偏移。补齐采购付款确认、会议预订、等待回执、回执不符、撤销和中断的展示。证据不可信时即使没有 run 也会警示。编排回执在概览中并入所属调用，展开后仍可逐条查看。没有修改后端接口。
+
+[实测](docs/testing/TEST_STRATEGY.md#ui-61) · [结论从哪里来](docs/learning/05-workbench.md#ui-61--结论从哪里来)。后续依次为案例页、首页与对照页、防篡改页。
+
 ## EVID-60 · 容器与恢复，已实现待验收
 
 基线 ccee3fc。商户、日历、十个角色和独立编排接入内部证据端口。演练只公开 Caddy，运行凭证通过 /run/v1/runs 转交。新增执行方台账和运行标记归档，演练覆盖分服务停机、报价断线、同迁移集回退和隔离恢复。未发布上线。
@@ -22,13 +28,13 @@
 
 [第 8 节实测和差异](docs/testing/TEST_STRATEGY.md#evid-58) · [学习实验](docs/learning/35-merchant-execution.md)。付款偏移发生在合法下单之后，原订单仍在，拒付没有付款记录。未开始 EVID-59。
 
-- [ ] 工作台单独调整时依据 intakeVersion 区分旧流程，纠正版本 58 的不执行提示，补齐付款确认、已执行和可能已执行的展示。
+- [x] 工作台区分没有执行方的旧任务，纠正版本 58 的不执行提示，补齐付款确认、已执行和可能已执行的展示。旧任务以接口未返回 executions 判断。见 UI-61。
 
 ## EVID-57 · 独立采购编排，已验收
 
 审查后修复了不可信图的只读展示、重规划登记和响应丢失重取。四个 external 脚本已加入 CI 的两个并行任务。见 [ADR 0040](docs/adr/0040-external-procurement.md) 和[定向测试记录](docs/testing/TEST_STRATEGY.md#审查后定向修复)。
 
-- [ ] 工作台单独调整时醒目显示证据不可信，展示 integrity.unverifiedSegments。即使无法推导 run，也要显示警示，不把历史状态当作可信结论。
+- [x] UI-61 已完成。醒目显示证据不可信，展示 integrity.unverifiedSegments。即使无法推导 run，也要显示警示，不把历史状态当作可信结论。
 
 基线 4f43203。[修订方案](docs/EVIDENCE_PLATFORM.md) 和 [ADR 0040](docs/adr/0040-external-procurement.md) 界定第二步。默认 internal，设置 agenttrust.flow=external 后，新建采购只在平台确认授权与核验事实，编排、并行查价、有限重试和缺货重规划由独立 Rust 进程完成。工作台把 60 秒签名凭证经开发代理交给编排方，轮询证据图。批准替换授权后独立查价，撤销后不再接收该版消息。
 

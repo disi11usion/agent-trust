@@ -47,7 +47,7 @@ export function Workbench() {
       ) : (
         <>
           <article className="workspace">
-            <TraceToolbar {...toolbar} />
+            <TraceToolbar {...toolbar} inspect={inspect} />
             <nav className="views" aria-label="图形视图">
               {views.map((v) => (
                 <button
@@ -102,6 +102,7 @@ export function Workbench() {
             <Inspector
               key={review?.report.currentEventId ?? toolbar.task.id}
               taskId={toolbar.task.id}
+              run={toolbar.graph?.run}
               allEvents={toolbar.graph?.events ?? []}
               busy={toolbar.busy}
               jump={toolbar.send}

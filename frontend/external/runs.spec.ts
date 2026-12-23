@@ -64,13 +64,16 @@ async function paused(page: Page, act: () => Promise<void>) {
   }
 }
 
-test("normal run ends with a read-only assessment", async ({ page }) => {
+test("a run recorded before executors existed is not shown as executed", async ({
+  page,
+}) => {
   await proposal(page);
   await dispatch(page);
   await expect(status(page)).toContainText("已结束");
   await expect(status(page)).toContainText("ALLOW");
-  await expect(status(page)).toContainText("下一步迁移");
-  await expect(page.getByRole("button", { name: /付款/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "任务结论" })).toContainText(
+    "没有执行",
+  );
   await page.getByRole("button", { name: "重建调用链" }).click();
   await expect(page.locator(".decision")).toContainText("ALLOW");
 });
@@ -123,9 +126,7 @@ test("approval after reload binds v1 and starts v2 on a narrow graphite screen",
   await expect(status(page)).toContainText("UNCONFIRMED:");
   await expect(status(page)).not.toContainText("UNCONFIRMED:");
   await expect(status(page)).toContainText("ALLOW");
-  await expect(page.getByRole("button", { name: /付款|补充确认/ })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("button", { name: /补充确认/ })).toHaveCount(0);
   expect(writes).toEqual([expect.stringMatching(/\/approve$/), "/run/v1/runs"]);
   await expect(audit.locator("div")).toHaveCount(6);
   await page.locator(".event-picker .select__trigger").click();
@@ -159,9 +160,9 @@ test("revocation while waiting for the planner survives reload", async ({
   });
   await page.reload();
   await expect(status(page)).toContainText("已撤销");
-  await expect(page.getByRole("button", { name: /撤销授权|付款/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: /撤销授权|模拟付款/ }),
+  ).toHaveCount(0);
 });
 
 // This terminates the disposable orchestrator and must run last.
@@ -176,5 +177,5 @@ test("a killed orchestrator leaves verifiable gaps after credential expiry", asy
   await expect(status(page)).toContainText("已中断", { timeout: 75000 });
   await expect(status(page)).toContainText("证据缺口");
   await expect(status(page)).toContainText("RUN_END");
-  await expect(page.getByRole("button", { name: /付款/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /模拟付款/ })).toHaveCount(0);
 });

@@ -94,7 +94,7 @@ test("the workflow preview follows draft inputs without running agents", async (
   await expect(preview.locator(".preview-note")).toContainText("运费");
   await page.locator(".scenario-picker .select__trigger").click();
   await page.getByRole("option", { name: "仅查询和比价" }).click();
-  await expect(preview.getByRole("button", { name: "执行网关" })).toHaveCount(
+  await expect(preview.getByRole("button", { name: "平台核验" })).toHaveCount(
     0,
   );
   await page.getByText("会议排期").click();
@@ -102,7 +102,7 @@ test("the workflow preview follows draft inputs without running agents", async (
   await expect(preview.getByRole("button", { name: "任务规划" })).toHaveCount(
     0,
   );
-  await expect(preview.getByRole("button", { name: "执行网关" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "平台核验" })).toBeVisible();
   await expect(page.getByRole("radio", { name: /会议排期/ })).toBeChecked();
   await page.screenshot({
     path: "test-results/meeting.png",
