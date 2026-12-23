@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { light } from "./colors";
 
 test("review a historical omitted quote and switch views", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await expect(page.getByText("生成授权摘要")).toBeVisible();
   await expect(page.locator(".sidebar")).toHaveCSS(
     "background-color",
@@ -67,7 +67,7 @@ test("review a historical omitted quote and switch views", async ({ page }) => {
 test("execute a simulated payment and inspect order separately", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("生成授权摘要").click();
   await page.getByText("确认授权并运行").click();
   await expect(page.locator(".task .chip")).toHaveText("待执行");
@@ -89,7 +89,7 @@ test("execute a simulated payment and inspect order separately", async ({
 test("query can stop at comparison or demonstrate an unauthorized order", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.locator(".scenario-picker .select__trigger").click();
   await page.getByRole("option", { name: "仅查询和比价" }).click();
   await expect(page.getByRole("textbox", { name: /最高预算/ })).toHaveCount(0);
@@ -119,7 +119,7 @@ test("amount path uses the seven witnessed nodes and no diagnostics", async ({
 }) => {
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("生成授权摘要").click();
   await page.getByText("确认授权并运行").click();
   await page.getByRole("button", { name: "金额 ¥486" }).click();
@@ -137,7 +137,7 @@ test("amount path uses the seven witnessed nodes and no diagnostics", async ({
   expect(requests.filter((x) => x.includes("/diagnostics"))).toEqual([]);
 });
 test("external origin and changed request are separate", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("生成授权摘要").click();
   await expect(page.getByText("确认授权并运行")).toBeEnabled();
   await page.locator(".scenario-picker .select__trigger").click();

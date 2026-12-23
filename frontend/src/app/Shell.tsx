@@ -7,6 +7,7 @@ import {
   PanelLeftOpen,
   X,
 } from "lucide-react";
+import { SiteNav } from "./SiteNav";
 import { TaskHistory } from "./TaskHistory";
 import { ThemeSwitch, Guide } from "./HeaderActions";
 import { useState, type ReactNode } from "react";
@@ -75,7 +76,10 @@ export function Shell({
                     <X size={18} />
                   </Button>
                 </Drawer.Header>
-                <Drawer.Body className="history">{history}</Drawer.Body>
+                <Drawer.Body className="history">
+                  <SiteNav />
+                  {history}
+                </Drawer.Body>
               </Drawer.Dialog>
             </Drawer.Content>
           </Drawer.Backdrop>
@@ -121,6 +125,7 @@ export function Shell({
           <PanelsTopLeft size={18} />
           调用链追溯工作台
         </h1>
+        <SiteNav />
         <span className="environment">
           <Monitor size={16} />
           本地模拟环境

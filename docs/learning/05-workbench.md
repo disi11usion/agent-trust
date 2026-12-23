@@ -51,3 +51,23 @@
 从 [错配测试](../../frontend/e2e/workbench.spec.ts) 的最后一个用例入手。两次预订可以有相同的参会人和时间。把第一次的报告放进第二次响应，观察当前任务仍显示“预订待核验”。刷新后重新重建，才会展示对应预订。对照 [matchesReview](../../frontend/src/lib/model.ts) 的三个比较项，想一想为什么仅比较请求文字不足以确定事件。
 
 [Verdict](../../frontend/src/features/trace/Verdict.tsx) 负责核验结论，[ParameterPaths](../../frontend/src/features/trace/ParameterPaths.tsx) 按事件与字段追溯来源，[EventDetail](../../frontend/src/features/trace/EventDetail.tsx) 展示单次输入输出和直接依赖。三者通过同一份事件索引跳转。后端排期可对照 [SchedulingEvidence](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingEvidence.java) 核对所有应到日程，再读 [SchedulingLineage](../../backend/src/main/java/com/agenttrust/scheduling/SchedulingLineage.java) 追溯实际用了哪些日程。两者的差集可以解释遗漏。
+
+## UI-61 · 结论从哪里来
+
+[outcome](../../frontend/src/lib/outcome.ts) 按固定顺序判断。证据不可信最先，回执不符其次，然后才是已执行、等待回执、运行状态和评估结果。顺序反过来，就可能在损坏的证据上显示“已付款”。[reasons](../../frontend/src/lib/reasons.ts) 只负责翻译，原始代码始终保留在旁边。
+
+**编排方报告完成，为什么不显示成功？** RUN_END 是编排方自己的说法。只有平台核验过执行方签名回执，状态才是 EXECUTED。没有回执也不能写成“没有执行”，商户可能已经执行，只是回执还没送到。
+
+**付款按钮何时出现？** 付款申请评估为 ALLOW、授权未撤销、尚无付款回执，并且没有不符的回执。点击后平台重新核验并签发 60 秒凭证，浏览器把原始字节交给编排方，最后由商户执行。
+
+练习时选“外部收款方”。先读顶部结论，再点“首次偏移”，然后点检查器里的收款方，追到不可信的外部输入。订单仍然存在，因为偏移发生在下单之后。
+
+## UI-62 · 案例页怎样读证据
+
+[story](../../frontend/src/features/cases/story.ts) 把事件翻译成句子。没有对应句子的事件直接跳过，不补写推测。比价“用了哪几家的报价”取自比价决策的 DECISION 上游边，不取智能体自己的说法，所以漏用的 B 家会露出来。
+
+**三方都一致，为什么仍可能不可信？** [calls](../../frontend/src/features/cases/calls.ts) 核对登记、结果和确认，只能说明每次调用都对得上。该用的报价有没有用上，要看平台返回的 gaps。“漏用一份报价”里六次智能体调用全部一致，缺口仍有两项。
+
+**案例的结论文字会不会写死？** [verdict](../../frontend/src/features/cases/verdict.ts) 只在证据可信、运行正常结束、原因码与案例一致时使用案例文字。撤销、等待回执或证据损坏时一律改用通用结论。
+
+练习时运行“有一家没报价”和“漏用一份报价”，对比第二步的缺口：前者是 QUOTE:B，后者是 DECISION_INPUT:B 和 OMITTED_QUOTE。再运行“收款方被调包”，在第三步点收款方，看它从哪条证据进来。

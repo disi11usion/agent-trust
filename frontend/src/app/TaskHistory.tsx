@@ -73,6 +73,7 @@ export function TaskHistory({
             disabled={busy}
             className="task"
             data-state={t.status}
+            data-tone={t.tone}
             data-pending-check={
               (t.status === "COMPLETED" &&
                 (t.paid || t.domainId === "scheduling-v1") &&

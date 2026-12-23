@@ -60,8 +60,9 @@ export function Findings({ review, byId, select }: VerdictProps) {
               ) : (
                 finding.expected && (
                   <div>
-                    预期 {finding.expected}
-                    {" → 实际 " + (finding.actual ?? "缺失")}
+                    {finding.expected === finding.actual
+                      ? `取值 ${finding.actual}，来源无法核实`
+                      : `预期 ${finding.expected} → 实际 ${finding.actual ?? "缺失"}`}
                   </div>
                 )
               )}
@@ -94,6 +95,7 @@ export function Findings({ review, byId, select }: VerdictProps) {
 
 // Keep ledger reconciliation separate from the historical decision.
 export function Execution({ review, byId, select }: VerdictProps) {
+  const external = review.report.root?.schemaVersion === 3;
   return (
     <>
       <p className="outcome" data-phase={review.execution.status}>
@@ -128,9 +130,13 @@ export function Execution({ review, byId, select }: VerdictProps) {
         </p>
       ))}
       <details>
-        <summary>网关记录</summary>
-        <p>裁决事件 {review.execution.verdictId ?? "—"}</p>
-        <p>结果事件 {review.execution.resultId ?? "—"}</p>
+        <summary>{external ? "结论与回执" : "网关记录"}</summary>
+        <p>
+          {external ? "结论" : "裁决"}事件 {review.execution.verdictId ?? "—"}
+        </p>
+        <p>
+          {external ? "回执" : "结果"}事件 {review.execution.resultId ?? "—"}
+        </p>
       </details>
     </>
   );

@@ -1,4 +1,26 @@
-import type { Review } from "./model";
+import type { Finding, Review } from "./model";
+
+export type Assessment = {
+  decision: string;
+  reasonCode: string;
+  firstDeviation: string | null;
+  findings: Finding[];
+};
+// What the platform can state about the merchant or calendar. Only EXECUTED has a receipt.
+export type Execution = {
+  requestId: string;
+  action: string;
+  state:
+    | "PROPOSED"
+    | "DENIED"
+    | "NEEDS_APPROVAL"
+    | "AWAITING_RECEIPT"
+    | "EXECUTED"
+    | "MISMATCH";
+  reasonCode: string | null;
+  executionId: string | null;
+  afterRevocation: boolean;
+};
 
 export type Run = {
   state: "RUNNING" | "ENDED" | "REVOKED" | "INTERRUPTED";
@@ -9,8 +31,14 @@ export type Run = {
   gaps: string[];
   requestId: string | null;
   requestHash: string | null;
-  assessment: { decision: string; reasonCode: string } | null;
+  assessment: Assessment | null;
   callStates: Record<string, string>;
+  // Absent on tasks recorded before merchants executed requests themselves.
+  purpose?: "START" | "APPROVE" | "PAYMENT";
+  paymentRequestId?: string;
+  paymentAssessment?: Assessment;
+  executions?: Execution[];
+  possiblyExecuted?: boolean;
 };
 
 export const runLabels = {
@@ -65,6 +93,22 @@ export function awaitingApproval(run: Run) {
     !!run.requestId &&
     !!run.requestHash
   );
+}
+
+/** The one payment request a user may confirm now. The platform checks it again. */
+export function payable(run: Run) {
+  if (
+    run.state === "REVOKED" ||
+    run.state === "RUNNING" ||
+    run.paymentAssessment?.decision !== "ALLOW" ||
+    run.executions?.some(
+      (e) =>
+        e.state === "MISMATCH" ||
+        (e.requestId === run.paymentRequestId && e.state === "EXECUTED"),
+    )
+  )
+    return;
+  return run.paymentRequestId;
 }
 
 export function externalApproval(run: Run, review?: Review) {

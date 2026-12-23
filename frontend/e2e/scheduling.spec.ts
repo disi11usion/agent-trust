@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { light } from "./colors";
 
 test("meeting scheduling uses the same trace and gateway", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("会议排期").click();
   await page.locator(".scenario-picker .select__trigger").first().click();
   await page.getByRole("option", { name: "ann、bob、cai" }).click();
@@ -47,7 +47,7 @@ test("meeting scheduling uses the same trace and gateway", async ({ page }) => {
 test("failure trace has signed calendar inputs and no booking", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("会议排期").click();
   await page.getByText("生成授权摘要").click();
   await expect(page.getByText("确认授权并运行")).toBeEnabled();
@@ -69,7 +69,7 @@ test("failure trace has signed calendar inputs and no booking", async ({
 });
 
 test("a raw booking result is never a verified booking", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("会议排期").click();
   await page.getByText("生成授权摘要").click();
   await page.route("**/reconstruct", async (route) => {
@@ -95,7 +95,7 @@ test("a raw booking result is never a verified booking", async ({ page }) => {
 test("a late slot explains the simulation and reports the actual denial", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("会议排期").click();
   await page.getByText("生成授权摘要").click();
   await page.getByRole("button", { name: /模拟输入/ }).click();

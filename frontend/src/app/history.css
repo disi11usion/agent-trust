@@ -74,15 +74,18 @@
   background: var(--status-neutral-fill);
   font-weight: 600;
 }
+.task[data-tone="good"] .chip,
 .task[data-state="COMPLETED"]:not([data-pending-check]) .chip {
   color: var(--status-good);
   background: var(--status-good-fill);
 }
+.task[data-tone="bad"] .chip,
 .task[data-state="DENIED"] .chip,
 .task[data-state="FAILED"] .chip {
   color: var(--status-bad);
   background: var(--status-bad-fill);
 }
+.task[data-tone="wait"] .chip,
 .task[data-state="WAITING_APPROVAL"] .chip,
 .task[data-state="PENDING_CONFIRMATION"] .chip {
   color: var(--status-wait);

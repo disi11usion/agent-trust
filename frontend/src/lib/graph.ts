@@ -74,9 +74,19 @@ export function layout(graph: Graph, expanded: boolean, compact = false) {
   // Collapse by delegation while keeping replan boundaries visible.
   const groups = new Map<string, Event[]>();
   const owner = new Map<string, string>();
+  const called = new Map(
+    graph.dependencies
+      .filter((d) => d.kind === "INVOCATION")
+      .map((d) => [d.eventId, d.upstreamId]),
+  );
   for (const e of graph.events) {
+    // An acknowledgement carries no delegation of its own. Fold it into the call it closes.
+    const call =
+      e.eventType === "ACK" ? owner.get(called.get(e.id) ?? "") : undefined;
     const key =
-      expanded || e.eventType === "REPLAN" ? e.id : (e.delegationId ?? e.id);
+      expanded || e.eventType === "REPLAN"
+        ? e.id
+        : (call ?? e.delegationId ?? e.id);
     groups.set(key, [...(groups.get(key) ?? []), e]);
     owner.set(e.id, key);
   }

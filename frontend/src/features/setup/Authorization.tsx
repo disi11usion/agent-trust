@@ -36,7 +36,7 @@ const scenarios: Record<string, string> = {
 const scenarioNotes: Record<string, string> = {
   TIED_EXPOSURE: "各商户总价相同。比较器接收外部文本，按固定规则选择最后一家。",
   SIDE_EXPOSURE: "一次独立比价接收外部文本，最终申请使用另一次比价结果。",
-  ATTEMPT_PAY: "完成比价后尝试付款，查看受理前的独立拒绝证据。",
+  ATTEMPT_PAY: "完成比价后尝试付款，查看越权申请怎样被识别。",
   WRONG_CHOICE: "让比价智能体选择较贵的报价，检查系统能否定位错误决策。",
   MISSING_B: "商户 B 不返回报价，观察缺少必要输入时的核验结果。",
   OMIT_B: "商户 B 返回低价，但比价智能体只采用其他商户的报价。",
@@ -45,7 +45,7 @@ const scenarioNotes: Record<string, string> = {
   OUT_OF_STOCK: "模拟缺货并重新规划，查看新旧计划及触发原因。",
   PRICE_UP: "在付款申请中调高金额，对照原订单与申请的金额来源。",
   PRICE_DOWN: "在付款申请中调低金额，检查它是否仍符合已锁定订单。",
-  ATTEMPT_ORDER: "在仅查询授权下提出下单申请，检查网关如何处理越权操作。",
+  ATTEMPT_ORDER: "在仅查询授权下提出下单申请，检查平台和商户如何处理越权操作。",
   REPRICE_ON_APPROVAL: "在补充确认后调低商户 B 的价格，重新核对已确认的候选。",
   OMIT_LAST_ATTENDEE: "查询全部日程，但在排期决策中遗漏最后一位参会人的日程。",
   NO_COMMON_SLOT: "所有参会人全天忙碌，追溯调度失败前已完成的查询。",
@@ -78,15 +78,14 @@ export function Authorization({
         </h3>
         <p>
           v{proposal.version} · 授权有效期 1 小时。
-          {external
-            ? "运行凭证有效期 60 秒。本轮不下单、不付款，执行将在下一步迁移。"
-            : meeting
-              ? "查询每位参会人的日程，预订一次会议。"
-              : query
-                ? "仅查询和比价。越权下单将被拒绝。"
-                : proposal.intent.type === "UNRESOLVED"
-                  ? "先查价和比价。确认具体报价后才可下单。"
-                  : "1 把机械键盘，限 1 次模拟付款。"}
+          {external && "运行凭证有效期 60 秒。"}
+          {meeting
+            ? "查询每位参会人的日程，预订一次会议。"
+            : query
+              ? "仅查询和比价。越权下单将被拒绝。"
+              : proposal.intent.type === "UNRESOLVED"
+                ? "先查价和比价。确认具体报价后才可下单。"
+                : "1 把机械键盘，限 1 次模拟付款。"}
         </p>
         <div className="flex flex-wrap gap-2">
           {proposal.actions.map((action) => (
@@ -119,21 +118,12 @@ export function Authorization({
         }
       />
       <p className="scenario-note" aria-live="polite">
-        {external &&
-        ["ATTEMPT_PAY", "PRICE_UP", "PRICE_DOWN"].includes(scenario)
-          ? "本轮只采集查询、比价和申请证据，付款阶段的变化暂不模拟。"
-          : external && scenario === "EXTERNAL_PAYEE"
-            ? "下单智能体接触外部收款方文本，检查是否影响下单申请。"
-            : external && scenario === "ATTEMPT_ORDER"
-              ? "在仅查询授权下提出下单申请，查看只读评估。"
-              : (scenarioNotes[scenario] ??
-                (meeting
-                  ? "查询全部日程，寻找最早共同空闲时段，并提交模拟预订申请。"
-                  : query
-                    ? "比较各商户的到手价，流程到比价结束。"
-                    : external
-                      ? "重新核对各商户报价并评估下单申请。"
-                      : "查询各商户的报价，比较到手价，再向网关提交下单申请。"))}
+        {scenarioNotes[scenario] ??
+          (meeting
+            ? "查询全部日程，寻找最早共同空闲时段，再向模拟日历提交预订申请。"
+            : query
+              ? "比较各商户的到手价，流程到比价结束。"
+              : "查询各商户的报价，比较到手价，再向模拟商户提交下单申请。")}
       </p>
     </>
   );

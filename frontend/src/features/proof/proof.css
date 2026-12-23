@@ -1,0 +1,50 @@
+.records {
+  display: grid;
+  gap: 10px;
+}
+.records li {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) auto;
+  gap: 6px 14px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+}
+.records li.broken {
+  border-color: var(--danger);
+  background: var(--trace-bad);
+}
+.records input {
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--field-radius);
+  background: var(--field-background);
+  color: var(--field-foreground);
+}
+.records input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+.records .tags {
+  display: flex;
+  gap: 6px;
+}
+.records code {
+  grid-column: 2/-1;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .records li {
+    grid-template-columns: 1fr auto;
+  }
+  .records input {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .records code {
+    grid-column: 1/-1;
+  }
+}

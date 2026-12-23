@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   ClipboardList,
@@ -16,12 +17,10 @@ type Stage = { label: string; icon: LucideIcon; detail: string; role: string };
 
 // A template illustration, deliberately separate from the persisted evidence graph.
 export function FlowPreview({
-  external,
   meeting,
   sources,
   intent,
 }: {
-  external: boolean;
   meeting: boolean;
   sources: string[];
   intent: string;
@@ -59,24 +58,30 @@ export function FlowPreview({
         sources.length +
         " 份报价，按原价加运费减优惠，选出最低到手价。",
   };
-  const gateway: Stage = {
-    label: external ? "申请评估" : "执行网关",
+  const conclusion: Stage = {
+    label: "平台核验",
     icon: ShieldCheck,
     role: "gateway",
-    detail: external
-      ? "平台从证据图重建下单申请并核对授权和报价。本轮不执行下单或付款。"
-      : meeting
-        ? "网关核验日程来源、参会人和时长，通过后才能模拟预订。"
-        : pending
-          ? "下单前需要确认具体报价，补充授权后重新询价和核验。"
-          : "下单与付款各自经过网关核验。下单通过后，仍需手动触发模拟付款。",
+    detail: meeting
+      ? "执行方查询时，平台从证据重建调用链，核对日程来源、参会人和时段，再签发结论。平台不执行预订。"
+      : pending
+        ? "平台核对证据后要求确认具体报价。补充授权后，智能体会重新询价。"
+        : "执行方查询时，平台从证据重建调用链，核对授权、报价和字段来源，再签发结论。平台不执行下单或付款。",
+  };
+  const executor: Stage = {
+    label: meeting ? "模拟日历" : "模拟商户",
+    icon: meeting ? CalendarCheck : Store,
+    role: "executor",
+    detail: meeting
+      ? "日历只在结论可信时预订一次，并把签名回执交给平台。"
+      : "商户只在结论可信时执行，并把签名回执交给平台。下单后仍需你确认模拟付款。",
   };
   const rows = [
     [start],
     ...(meeting ? [] : [[plan]]),
     branches,
     [decision],
-    ...(query ? [] : [[gateway]]),
+    ...(query ? [] : [[conclusion], [executor]]),
   ];
   const selected = rows.flat().find((node) => node.role === active) ?? decision;
   return (
