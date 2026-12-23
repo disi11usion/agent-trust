@@ -6,6 +6,7 @@ export type Task = {
   status: string;
   domainId?: string;
   paid?: boolean;
+  external?: boolean;
 };
 export type Proposal = {
   version: number;
