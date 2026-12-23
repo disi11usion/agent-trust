@@ -31,14 +31,18 @@ class Peer:
         self.stack=s
         self.user=User(s.api,text) if text else User(s.api)
         self.permit=self.user.confirm(scenario)
-        self.grant=verified(s.root,"mandate",b64decode(self.permit["mandate"]))["authorizationId"]
+        mandate = verified(s.root, "mandate", b64decode(self.permit["mandate"]))
+        assert mandate["intakeVersion"] == 58
+        self.grant = mandate["authorizationId"]
+        self.mandate_id = mandate["mandateId"]
 
     def post(self,path,kind,body,expected=200):
         raw=sign(self.stack.root/"Orchestrator",dict(taskId=self.user.id,**body),kind)
         return exchange(self.stack.evidence,"/v1/evidence/"+path,raw,expected=expected)
 
     def end(self,expected=200):
-        self.post("runs/end","run-end",dict(authorizationId=self.grant,status="COMPLETED",reason=""),expected)
+        self.post("runs/end","run-end",dict(authorizationId=self.grant, mandateId=self.mandate_id,
+                                           status="COMPLETED", reason=""),expected)
 
     def register(self,role,action,params,refs,expected=200,retry=None):
         raw=self.post("calls","call-intent",dict(attemptId=str(uuid4()),callee=role,action=action,parameters=params,
@@ -147,8 +151,10 @@ def replacement(s):
     s.start(second)
     g=p.user.wait()
     assert g["run"]["version"]==2 and g["run"]["assessment"]["decision"]=="ALLOW"
-    assert len(p.user.api("/reconciliation")["entries"])==6
-    print("Old round rejected; approved grant completed with six reconciled searches",flush=True)
+    entries = p.user.api("/reconciliation")["entries"]
+    assert len(entries) == 7 and all(e["status"] == "MATCH" for e in entries)
+    assert sum(e["agentId"] == "Merchant" for e in entries) == 1
+    print("Old round rejected; six searches and one order reconciled", flush=True)
 
 
 def query_only(s):

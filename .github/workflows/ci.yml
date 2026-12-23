@@ -160,7 +160,7 @@ jobs:
       - *cleanup
 
   external-contracts:
-    name: External scenarios, evidence and flow switching
+    name: Current evidence and historical EVID-57 upgrade
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -180,11 +180,9 @@ jobs:
           echo "$clients" >> "$GITHUB_PATH"
       - name: Verify historical graphs and reject internal writes after upgrade
         run: python3 -B scripts/history-test.py
-      - name: Compare all external scenarios and concurrent searches
-        run: python3 -B scripts/external-test.py
-      - name: Check dishonest declarations and merchant admission
+      - name: Check dishonest declarations and merchant admission on the current platform
         run: python3 -B scripts/external-evidence-test.py
-      - name: Restart the platform with different flow defaults
+      - name: Upgrade historical EVID-57 from e59ae39 and verify read-only history
         run: python3 -B scripts/external-switch-test.py
       - *cleanup
 
@@ -203,7 +201,7 @@ jobs:
       - *podman
       - *postgres
       - *test-psql
-      - name: Exercise external fault recovery
+      - name: Exercise current external fault recovery including PaymentAgent
         run: python3 -B scripts/external-faults.py
       - *cleanup
 
@@ -253,7 +251,7 @@ jobs:
       - *cleanup
 
   e2e:
-    name: Legacy workbench journeys and external browser coverage
+    name: Historical internal and EVID-57 workbench journeys
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -269,7 +267,7 @@ jobs:
       - *podman
       - *postgres
       - *test-psql
-      - name: Exercise external browser journeys
+      - name: Run historical EVID-57 browser journeys with e59ae39
         run: python3 -B scripts/e57-browser.py
       - name: Run legacy desktop, touch and keyboard journeys with the pinned producer
         working-directory: frontend
@@ -310,6 +308,7 @@ jobs:
           podman exec agent-trust-evid60-edge-app caddy version
           python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
           (cd deploy/bundles && sha256sum -c SHA256SUMS)
+          python3 -B scripts/evidence-edge-test.py
           python3 -B deploy/rehearse.py all
           (cd frontend && node check-demo.mjs)
       - name: Remove the isolated rehearsal stack

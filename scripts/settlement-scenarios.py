@@ -10,7 +10,7 @@ from external_fixture import fixture, exchange, User, PURCHASE, QUERY, OPEN
 from restart_fixture import migration_schema
 import restart_server
 from legacy_runtime import internal as legacy_issuer
-from settlement_support import digest, verified
+from settlement_support import digest, proposal_evidence, verified
 
 SCENARIOS = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -154,6 +154,7 @@ def cases(s):
             for purpose in (["START", "APPROVE"] if text == OPEN else ["START"]):
                 before = reference(old, result)
                 graph = start(s, new, permit, purpose, True)
+                proposal_evidence(new, graph, scenario)
                 after, expected = checkout(s, new, graph, True)
                 offset = ledger(s, offset, {new.id: expected})
                 print(scenario, purpose, "internal", before if any(before) else "QUERY",
@@ -183,6 +184,7 @@ def burst(s):
             gate.wait(timeout=15)
             begin = time.monotonic()
             graph = start(s, user, user.confirm(), "START")
+            assert sum(e["action"] == "SEARCH" and e["eventType"] == "ACK" for e in graph["events"]) == 3
             phases, rows = checkout(s, user, graph)
             assert phases == (NORMAL, NORMAL) and len(rows) == 2 and not graph["run"]["gaps"]
             return user.id, rows, time.monotonic() - begin
@@ -202,7 +204,7 @@ def burst(s):
 if __name__ == "__main__":
     if not __debug__ or sys.argv[1:] not in ([], ["cases"], ["burst"]):
         raise SystemExit("Usage: python3 scripts/settlement-scenarios.py [cases|burst]")
-    with fixture(settlement=True) as stack:
+    with fixture() as stack:
         if len(sys.argv) == 1 or "cases" in sys.argv:
             cases(stack)
         if len(sys.argv) == 1 or "burst" in sys.argv:

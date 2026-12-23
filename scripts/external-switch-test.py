@@ -1,7 +1,7 @@
-"""Restart the only JVM between defaults. Retain the recorded flow and read-only evidence."""
+"""Upgrade historical EVID-57 (e59ae39) to the current verifier. Retain the recorded flow and read-only evidence."""
 from external_fixture import fixture, User, QUERY, jar
 
-with fixture(start_platform=False) as s:
+with fixture(start_platform=False, legacy57=True) as s:
     with s.platform(False) as port:
         old_task=User(port,QUERY)
     with s.platform(True) as port:
@@ -27,4 +27,4 @@ with fixture(start_platform=False) as s:
         external.api("/confirm",dict(version=1,inputs="STANDARD"),409)
         assert external.api("/graph")==graph
         assert external.report(graph["run"]["requestId"])["report"]["integrity"]["signatureValid"]
-    print("One JVM at a time: existing tasks retain both flows; fresh JVM verifies complete graph")
+    print("Historical EVID-57 upgrade: existing tasks retain both flows; fresh JVM verifies complete graph")

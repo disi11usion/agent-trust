@@ -20,13 +20,13 @@ def main():
     if not set(selected) <= set(groups):
         parser.error("Expected groups from " + ", ".join(groups))
     if "platform" in selected:
-        with fixture(start_platform=False, settlement=True) as s:
+        with fixture(start_platform=False) as s:
             platform_crashes(s)
     if "merchant" in selected:
-        with fixture(settlement=True, faults=True) as s:
+        with fixture(faults=True) as s:
             merchant_crashes(s)
     if set(selected).difference(("merchant", "platform")):
-        with fixture(settlement=True) as s:
+        with fixture() as s:
             merchant_api(s.merchant.port)
             if "concurrency" in selected:
                 duplicates(s, False)

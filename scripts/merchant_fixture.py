@@ -12,11 +12,11 @@ import http.cookiejar
 
 from restart_fixture import generate_keys
 from restart_server import request
-from search_fixture import binary, sample_ticket, sign, stop, wire
+from search_fixture import sample_ticket, sign, stop, wire
 
 
 class Merchant:
-    def __init__(self, root, port, *, evidence=None, ledger=None, executable=None):
+    def __init__(self, root, port, *, executable, evidence=None, ledger=None):
         self.evidence, self.ledger, self.executable = evidence, ledger, executable
         self.root, self.port, self.process = root, port, None
         folder = root / "merchant"
@@ -36,7 +36,7 @@ class Merchant:
         if self.process:
             stop(self.process)
         root = self.root
-        command = [self.executable or binary.with_name("merchant")]
+        command = [self.executable]
         if fail_write:
             # Limit just this process. Ignore SIGXFSZ so the merchant observes a short write and EFBIG.
             command = [sys.executable, "-c", """

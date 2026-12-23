@@ -3,7 +3,7 @@ from external_fixture import User, fixture, jar, exchange
 from legacy_runtime import internal
 import json
 
-with fixture(start_platform=False, settlement=True, historical=True) as s:
+with fixture(start_platform=False, historical=True) as s:
     with s.platform(False, artifact=internal()) as port:
         pending = User(port)
         paid = User(port)

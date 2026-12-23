@@ -1,4 +1,4 @@
-"""Run the external UI suite with real local services, a disposable schema and isolated child PIDs."""
+"""Run the historical EVID-57 UI suite (e59ae39) with real local services, a disposable schema and isolated child PIDs."""
 import os
 import signal
 from pathlib import Path
@@ -8,7 +8,7 @@ from urllib.error import URLError
 
 from external_fixture import backend, exchange, fixture, stop
 
-with fixture() as stack:
+with fixture(legacy57=True) as stack:
     ui = stack.base+12
     env = dict(os.environ, E57_API_PORT=str(stack.api), E57_RUN_PORT=str(stack.runner), E57_UI_PORT=str(ui),
                E57_ORCHESTRATOR_PID=str(stack.peers["Orchestrator"].pid),

@@ -2,6 +2,20 @@
 
 ## EVID-60
 
+### 当前程序与历史基线
+
+默认 `fixture()` 启动工作区的 Java、编排进程、角色和商户。历史进程只在显式选择时启动。以下脚本均在仓库根用 `python3 -B scripts/<文件名>` 运行。下文各历史阶段的数字与命令保留当时口径。
+
+|范围|入口与断言|
+|---|---|
+|当前证据与故障|`external-evidence-test.py` 校验签名凭证版本、按 mandateId 结束、替换授权后六次查价和一笔订单。`external-faults.py` 逐个停角色，PaymentAgent 停机时订单已执行，付款申请未生成|
+|原 external-test.py 的 cases 和 burst|`settlement-scenarios.py` 统一对照 14 个命名场景、补充确认、缺货重规划的两条 DATA 边、风险信号及三轮 32 人各三次查价的 ACK。另核对订单、付款与商户文件|
+|唯一的版本 57 升级测试|`external-switch-test.py` 用 e59ae39 的 Java 与 Rust 产生历史，再换当前 Java 验图、报告与拒写|
+|历史浏览器|`e57-browser.py` 固定 e59ae39。原 internal 的 `bun run test:e2e` 使用 dc7bff0 的 JAR。两组均不代表新付款和排期界面已验收|
+|旧派工和报价|`legacy_runtime.py` 从 dc7bff0 提取历史测试。roles、search、remote-load、payment-recovery 均使用该版角色和商户|
+
+**合并本分支请使用 merge commit，不能 squash 或 rebase。** CI 依赖完整 Git 历史里的 dc7bff0 和 e59ae39。改写历史再删除分支后，固定提交可能不可达，完整检出也无法保证取到。policy-test.py 另需 4157083 的旧 JAR。
+
 2026-12-23，本机 macOS arm64，Rootless Podman 6.2.1。仅在 agent_trust_test 和演练生成的密钥、模拟数据上执行。控制面、Java 与 Rust 先各自增加失败用例。旧配置只有 14 个演练服务、17 张网络，缺少编排和日历，端口适配测试初次编译缺少目标接口。修改后执行以下检查。
 
 |本地命令|结果|

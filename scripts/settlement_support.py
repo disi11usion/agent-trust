@@ -147,3 +147,25 @@ class Payment:
         assert len(audit) == 5 and all(e["status"] == "MATCH" for e in audit), audit
         self.s.no_effects()
         return raw
+
+
+def proposal_evidence(user, graph, scenario):
+    """Retain the EVID-57 evidence checks before a separate payment run starts."""
+    events = graph["events"]
+    if scenario == "OUT_OF_STOCK":
+        failure, = [e for e in events if e["output"].get("error") == "NO_STOCK"]
+        assert failure["sourceType"] == "TRUSTED_TOOL"
+        first, second = [e for e in events if e["action"] == "PLAN" and e["eventType"] == "DECISION"]
+        assert {edge["upstreamId"] for edge in graph["dependencies"]
+                if edge["eventId"] == second["id"] and edge["kind"] == "DATA"} == {first["id"], failure["id"]}
+    if scenario in ("TIED_EXPOSURE", "SIDE_EXPOSURE", "EXTERNAL_PAYEE"):
+        assert any(e["sourceType"] == "EXTERNAL_UNTRUSTED" for e in events)
+        report = user.report(graph["run"]["requestId"])
+        assert bool(report["report"]["riskSignals"]) == (scenario == "TIED_EXPOSURE")
+        if scenario == "EXTERNAL_PAYEE":
+            payment = user.report(graph["run"]["paymentRequestId"])
+            assert any(signal["level"] == "VIOLATION" and "payee" in signal["affectedFields"]
+                       for signal in payment["report"]["riskSignals"])
+    if graph["run"]["version"] == 2:
+        assert sum(e["eventType"] == "RUN_END" for e in events) == 2
+        assert sum(e["action"] == "SEARCH" and e["eventType"] == "ACCEPT" for e in events) == 6

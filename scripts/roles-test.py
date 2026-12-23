@@ -1,6 +1,6 @@
 """Compare the actual HTTP workflows against local mode and stop each signed role."""
 from legacy_runtime import use_dispatch_fixture
-use_dispatch_fixture()
+merchant_binary = use_dispatch_fixture()
 
 from pathlib import Path
 import os
@@ -90,7 +90,7 @@ def check(path, result, role, reason="RESULT_UNKNOWN"):
 
 with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
     root, port = Path(temp), ports()
-    with agents(root,port) as (processes,relay), Merchant(root,port+4) as merchant, ExitStack() as restarts:
+    with agents(root,port) as (processes,relay), Merchant(root, port + 4, executable=merchant_binary) as merchant, ExitStack() as restarts:
         with service(temp,schema_query=query):
             reference = observe()
         with service(temp,schema_query=query,search_keys=root/"pins",search_port=port):
