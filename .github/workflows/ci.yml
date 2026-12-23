@@ -125,7 +125,8 @@ jobs:
         name: Package the backend for integration
         working-directory: backend
         run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
-      - name: Build native agent and merchant fixtures
+      - &native
+        name: Build native agent, orchestrator and merchant fixtures
         working-directory: mock-agents
         run: cargo build --release --locked
       - *podman
@@ -150,6 +151,52 @@ jobs:
           python3 -B scripts/roles-test.py
           python3 -B scripts/search-test.py
           python3 -B scripts/payment-recovery-test.py
+      - *cleanup
+
+  external-contracts:
+    name: External scenarios, evidence and flow switching
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      AGENT_TRUST_DB_PORT: '55432'
+    steps:
+      - *checkout
+      - *java
+      - *package
+      - *native
+      - *podman
+      - *postgres
+      - &test-psql
+        name: Use the isolated PostgreSQL 19 client
+        run: |
+          clients=$(mktemp -d)
+          install -m 755 deploy/tests/ci_pg.py "$clients/psql"
+          echo "$clients" >> "$GITHUB_PATH"
+      - name: Compare all external scenarios and concurrent searches
+        run: python3 -B scripts/external-test.py
+      - name: Check dishonest declarations and merchant admission
+        run: python3 -B scripts/external-evidence-test.py
+      - name: Restart the platform with different flow defaults
+        run: python3 -B scripts/external-switch-test.py
+      - *cleanup
+
+  # This suite waits for a real 60-second mandate expiry. Run it beside the shorter suites.
+  external-faults:
+    name: External delivery loss, revocation and process failure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      AGENT_TRUST_DB_PORT: '55432'
+    steps:
+      - *checkout
+      - *java
+      - *package
+      - *native
+      - *podman
+      - *postgres
+      - *test-psql
+      - name: Exercise external fault recovery
+        run: python3 -B scripts/external-faults.py
       - *cleanup
 
   e2e:
@@ -178,7 +225,7 @@ jobs:
     name: PostgreSQL, JVM restart and workbench
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    needs: [frontend, rust, backend, integration, e2e]
+    needs: [frontend, rust, backend, integration, external-contracts, external-faults, e2e]
     if: ${{ !cancelled() }}
     steps:
       # Keep the existing required check red when a prerequisite fails or is skipped.
