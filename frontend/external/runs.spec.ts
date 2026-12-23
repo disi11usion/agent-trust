@@ -100,10 +100,28 @@ test("approval after reload binds v1 and starts v2 on a narrow graphite screen",
     if (request.method() === "POST")
       writes.push(new URL(request.url()).pathname);
   });
+  // Simulate one stale projection after v2 ends, then read the real ACK.
+  let delayed = false;
+  await page.route("**/graph", async (route) => {
+    if (delayed) return route.continue();
+    const response = await route.fetch();
+    const graph = await response.json();
+    const run = graph.run;
+    if (run?.state !== "ENDED" || run.version !== 2)
+      return route.fulfill({ response });
+    const id = Object.keys(run.callStates)[0];
+    expect(run.callStates[id]).toBe("MATCHED");
+    run.callStates[id] = "UNCONFIRMED";
+    run.gaps.push("UNCONFIRMED:" + id);
+    delayed = true;
+    return route.fulfill({ response, json: graph });
+  });
   await page.route("**/graph", (route) => route.abort("failed"), { times: 1 });
   await dispatch(page, true);
   await expect(status(page)).toContainText("v2");
   await expect(status(page)).toContainText("已结束");
+  await expect(status(page)).toContainText("UNCONFIRMED:");
+  await expect(status(page)).not.toContainText("UNCONFIRMED:");
   await expect(status(page)).toContainText("ALLOW");
   await expect(page.getByRole("button", { name: /付款|补充确认/ })).toHaveCount(
     0,

@@ -12,9 +12,17 @@ export function graphQuery(taskId?: string) {
       failures < 2 &&
       (error instanceof ServerError || error instanceof TypeError),
     retryDelay: (failures) => 300 * (failures + 1),
-    refetchInterval: ({ state }) =>
-      state.status === "success" && state.data?.run?.state === "RUNNING"
-        ? 1200
-        : false,
+    refetchInterval: ({ state }) => {
+      const run = state.data?.run;
+      if (state.status !== "success" || !run) return false;
+      if (run.state === "RUNNING") return 1200;
+      // Results and matching ACKs can arrive after the signed end statement.
+      const remaining = run.expiresAt - Date.now();
+      if (run.state !== "ENDED" || !(remaining > 0)) return false;
+      const waiting = Object.values(run.callStates).some((call) =>
+        ["PENDING", "UNREPORTED", "UNCONFIRMED"].includes(call),
+      );
+      return waiting ? Math.min(1200, remaining) : false;
+    },
   });
 }

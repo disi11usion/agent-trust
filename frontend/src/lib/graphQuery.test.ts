@@ -1,3 +1,5 @@
+import type { Run } from "./run";
+import type { Graph } from "./model";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { graphQuery } from "./graphQuery";
@@ -31,4 +33,49 @@ test.each([
   vi.stubGlobal("fetch", fetch);
   await expect(load()).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(count);
+});
+
+function interval(
+  state: Run["state"],
+  call: string,
+  expiresAt = Date.now() + 60000,
+) {
+  const client = new QueryClient();
+  const options = graphQuery("task");
+  const query = client
+    .getQueryCache()
+    .build<Graph, Error, Graph, (string | undefined)[]>(client, options);
+  const run: Run = {
+    state,
+    expiresAt,
+    callStates: { first: "MATCHED", last: call },
+    version: 1,
+    outcome: null,
+    reason: null,
+    gaps: [],
+    requestId: null,
+    requestHash: null,
+    assessment: null,
+  };
+  query.setData({ run, events: [], dependencies: [], decisions: [] });
+  if (typeof options.refetchInterval !== "function")
+    throw Error("Expected graph polling");
+  return options.refetchInterval(query);
+}
+
+test.each(["PENDING", "UNCONFIRMED", "UNREPORTED"])(
+  "an ended run polls for %s only within the original mandate window",
+  (call) => {
+    expect(interval("ENDED", call)).toBe(1200);
+    expect(interval("ENDED", call, Date.now())).toBe(false);
+    expect(interval("ENDED", call, Date.now() - 1)).toBe(false);
+  },
+);
+
+test("only recoverable gaps keep an ended run polling", () => {
+  for (const call of ["MATCHED", "UNKNOWN", "MISMATCH"])
+    expect(interval("ENDED", call)).toBe(false);
+  expect(interval("REVOKED", "PENDING")).toBe(false);
+  expect(interval("INTERRUPTED", "UNCONFIRMED")).toBe(false);
+  expect(interval("RUNNING", "MATCHED")).toBe(1200);
 });
