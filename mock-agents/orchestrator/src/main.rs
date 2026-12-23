@@ -1,3 +1,4 @@
+mod admission;
 mod config;
 mod exchange;
 mod purchase;
@@ -22,7 +23,6 @@ use serde_json::json;
 use std::{
     fs,
     io::{self, Read},
-    path::Path,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -101,19 +101,6 @@ fn fresh_id() -> io::Result<Uuid> {
     Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
 }
 
-// The atomic marker is the only persistent state. A crash never triggers a second run.
-fn claim(dir: &Path, id: Uuid) -> io::Result<bool> {
-    match fs::File::create_new(dir.join(id.to_string())) {
-        Ok(file) => {
-            file.sync_all()?;
-            fs::File::open(dir)?.sync_all()?;
-            Ok(true)
-        }
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
-        Err(e) => Err(e),
-    }
-}
-
 fn retryable(reason: &str, retried: bool) -> bool {
     !retried && matches!(reason, "TIMEOUT" | "RESULT_UNKNOWN")
 }
@@ -127,38 +114,14 @@ async fn start(
     if !mandate.valid(now()) {
         return Err(StatusCode::FORBIDDEN);
     }
-    let accepted = (StatusCode::ACCEPTED, Json(json!({"accepted":true})));
-    let id = mandate.mandate_id;
-    let dir = service.dir.clone();
-    if dir.join(id.to_string()).exists() {
-        return Ok(accepted);
+    Run {
+        service,
+        mandate,
+        original: encode(&body),
     }
-    let permit = tokio::time::timeout(
-        Duration::from_millis(1500),
-        service.slots.clone().acquire_owned(),
-    )
-    .await
-    .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
-    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if !mandate.valid(now()) {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let first = tokio::task::spawn_blocking(move || claim(&dir, id))
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if first {
-        let run = Run {
-            service,
-            mandate,
-            original: encode(&body),
-        };
-        tokio::spawn(async move {
-            let _permit = permit;
-            run.run().await;
-        });
-    }
-    Ok(accepted)
+    .accept()
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(json!({"accepted":true}))))
 }
 
 #[tokio::main(flavor = "current_thread")]

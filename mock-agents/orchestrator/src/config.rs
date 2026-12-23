@@ -22,6 +22,7 @@ pub struct Service {
     pub dir: PathBuf,
     pub evidence: u16,
     pub slots: Arc<Semaphore>,
+    pub claims: crate::admission::Claims,
 }
 
 impl Service {
@@ -82,6 +83,7 @@ impl Service {
             dir,
             evidence: env::var("EVIDENCE_PORT")?.parse()?,
             slots: Arc::new(Semaphore::new(32)),
+            claims: Default::default(),
         })
     }
 }
