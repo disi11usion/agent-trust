@@ -85,7 +85,7 @@ python3 -B scripts/local-stack.py status
 python3 -B scripts/local-stack.py stop
 ```
 
-默认工作台 <http://127.0.0.1:5173>。仅后端可加 `--no-ui`。保留 .local/stack、.local/evidence-keys 和数据库，旧的远程角色公钥也应单独保留。stop 只管理本次记录的进程，已在运行的 PostgreSQL 保持原状。
+默认首页 <http://127.0.0.1:5173>，工作台在 /workbench。仅后端可加 `--no-ui`。保留 .local/stack、.local/evidence-keys 和数据库，旧的远程角色公钥也应单独保留。stop 只管理本次记录的进程，已在运行的 PostgreSQL 保持原状。
 
 <details>
 <summary>本机端口、密钥与数据库</summary>

@@ -9,7 +9,7 @@ test.describe("touch interface", () => {
   test("mobile budget, source selection, drawer and payment revocation", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/workbench");
     await expect(page.getByText("生成授权摘要")).toBeVisible();
     await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
     const budget = page.getByRole("textbox", { name: /最高预算/ });
@@ -49,7 +49,7 @@ test("keyboard confirmation, guide and history controls", async ({ page }) => {
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByRole("button", { name: "演示指南" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -85,7 +85,7 @@ test("the workflow preview follows draft inputs without running agents", async (
     if (r.method() === "POST" && r.url().includes("/api/"))
       writes.push(r.url());
   });
-  await page.goto("/");
+  await page.goto("/workbench");
   const preview = page.getByRole("region", { name: "调用链预览" });
   await expect(preview.locator(".parallel button")).toHaveCount(3);
   await page.getByText("两家商户").click();
@@ -114,7 +114,7 @@ test("the workflow preview follows draft inputs without running agents", async (
 test("narrow screens keep the full draft and preview accessible", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   for (const width of [1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(page.locator(".setup-form")).toBeVisible();
@@ -132,7 +132,7 @@ test("narrow screens keep the full draft and preview accessible", async ({
 test("task history can be searched and a pending scope reopened", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   for (const amount of ["411", "422", "433", "444"]) {
     await page.getByRole("textbox", { name: /最高预算/ }).fill(amount);
     await page.getByText("生成授权摘要").click();
@@ -149,7 +149,7 @@ test("task history can be searched and a pending scope reopened", async ({
 test("a different task's report cannot replace the selected evidence", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByText("会议排期").click();
   await page.getByText("生成授权摘要").click();
   const first = page.waitForResponse("**/reconstruct");

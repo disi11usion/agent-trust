@@ -1,17 +1,34 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Cases } from "../features/cases/CaseList";
+import { CasePage } from "../features/cases/CasePage";
+import { Home } from "../features/home/Home";
+import { Proof } from "../features/proof/Proof";
+import { Site } from "./Site";
 import { Workbench } from "./Workbench";
+
+const examples = ["#standard", "#wrong", "#omission"];
 
 // Published example links use the root address with a hash. Keep them working.
 function Entry() {
   const { hash } = useLocation();
-  return <Navigate to={{ pathname: "/workbench", hash }} replace />;
+  return examples.includes(hash) ? (
+    <Navigate to={{ pathname: "/workbench", hash }} replace />
+  ) : (
+    <Home />
+  );
 }
 
 export function Pages() {
   return (
     <Routes>
       <Route path="/workbench/:id?" element={<Workbench />} />
-      <Route path="*" element={<Entry />} />
+      <Route element={<Site />}>
+        <Route path="/" element={<Entry />} />
+        <Route path="/cases" element={<Cases />} />
+        <Route path="/cases/:key/:id?" element={<CasePage />} />
+        <Route path="/proof" element={<Proof />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
     </Routes>
   );
 }

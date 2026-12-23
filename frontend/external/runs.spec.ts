@@ -13,7 +13,7 @@ const orchestrator = child("E57_ORCHESTRATOR_PID");
 const status = (page: Page) => page.getByRole("status", { name: "编排进度" });
 
 async function proposal(page: Page, approval = false) {
-  await page.goto("/");
+  await page.goto("/workbench");
   if (approval) {
     await page.locator(".scenario-picker .select__trigger").click();
     await page.getByRole("option", { name: /合理就行/ }).click();

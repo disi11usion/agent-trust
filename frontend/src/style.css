@@ -8,6 +8,10 @@
 @import "./styles/base.css";
 @import "./app/shell.css";
 @import "./app/history.css";
+@import "./app/site.css";
+@import "./features/home/home.css";
+@import "./features/cases/cases.css";
+@import "./features/proof/proof.css";
 @import "./features/setup/setup.css";
 @import "./features/setup/fields.css";
 @import "./features/setup/preview.css";

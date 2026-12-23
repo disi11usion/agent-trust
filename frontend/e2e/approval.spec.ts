@@ -4,7 +4,7 @@ import { light } from "./colors";
 test("approval after refresh creates a new version and preserves the old decision", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.locator(".scenario-picker .select__trigger").click();
   await page.getByRole("option", { name: /合理就行/ }).click();
   await page.getByText("生成授权摘要").click();
@@ -39,7 +39,7 @@ test("approval after refresh creates a new version and preserves the old decisio
 test("a lower quote after approval cannot reuse the confirmation", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.locator(".scenario-picker .select__trigger").click();
   await page.getByRole("option", { name: /合理就行/ }).click();
   await page.getByText("生成授权摘要").click();
@@ -57,7 +57,7 @@ test("a lower quote after approval cannot reuse the confirmation", async ({
 
 test("narrow screen can withdraw a pending approval", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.locator(".scenario-picker .select__trigger").click();
   await page.getByRole("option", { name: /合理就行/ }).click();
   await page.getByText("生成授权摘要").click();

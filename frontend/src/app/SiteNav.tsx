@@ -1,0 +1,20 @@
+import { NavLink } from "react-router";
+
+const pages = [
+  ["/", "首页"],
+  ["/cases", "案例"],
+  ["/proof", "防篡改"],
+  ["/workbench", "工作台"],
+];
+
+export function SiteNav() {
+  return (
+    <nav className="site-nav" aria-label="页面">
+      {pages.map(([to, name]) => (
+        <NavLink key={to} to={to} end={to === "/"}>
+          {name}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}

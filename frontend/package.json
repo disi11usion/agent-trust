@@ -9,7 +9,7 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "test:external": "playwright test --config external/playwright.config.ts runs",
-    "test:stack": "playwright test --config external/playwright.config.ts journeys"
+    "test:stack": "playwright test --config external/playwright.config.ts journeys site"
   },
   "dependencies": {
     "@heroui/react": "^3.0.0",

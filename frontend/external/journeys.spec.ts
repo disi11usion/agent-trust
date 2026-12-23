@@ -36,6 +36,7 @@ for (const [width, dark] of [
     page.on("pageerror", (e) => errors.push(e.message));
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
+    await page.getByRole("link", { name: "工作台" }).click();
     await expect(page).toHaveURL(/\/workbench$/);
     if (dark)
       await page.getByRole("button", { name: "切换至石墨主题" }).click();

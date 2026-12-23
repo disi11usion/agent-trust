@@ -9,7 +9,7 @@ async function run(page: Page, scenario: string) {
 }
 
 test("rejection is independent and persists on reload", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.locator(".scenario-picker .select__trigger").click();
   await page.getByRole("option", { name: "仅查询和比价" }).click();
   await run(page, "尝试越权付款");
@@ -30,7 +30,7 @@ for (const compact of [false, true]) {
       (compact ? "mobile graphite" : "desktop light"),
     async ({ page }) => {
       if (compact) await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/");
+      await page.goto("/workbench");
       if (compact)
         await page.getByRole("button", { name: "切换至石墨主题" }).click();
       await run(page, "同价比价与外部文本");
@@ -72,7 +72,7 @@ for (const compact of [false, true]) {
   );
 }
 test("payee source blocks execution", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await run(page, "外部收款方");
   await expect(page.locator(".risk-signal")).toContainText("已确认违规");
   await page.getByRole("button", { name: /查询输入/ }).click();
@@ -84,7 +84,7 @@ test("payee source blocks execution", async ({ page }) => {
   );
 });
 test("unrelated text does not reach effective decision", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await run(page, "无关旁支接触外部文本");
   await expect(page.locator(".decision")).toContainText("ALLOW");
   await expect(page.locator(".risk-signal")).toHaveCount(0);
@@ -92,7 +92,7 @@ test("unrelated text does not reach effective decision", async ({ page }) => {
   await expect(page.locator("#forward")).toContainText("未到达关键申请");
 });
 test("tool statuses distinguish timeout and retry", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await run(page, "搜索失败后重试");
   await page.locator(".inspector .tool-audit summary").click();
   await expect(page.locator(".tool-audit div")).toHaveCount(4);
@@ -105,7 +105,7 @@ for (const compact of [false, true]) {
     "forward lookup jumps to a verified request " + compact,
     async ({ page }) => {
       if (compact) await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/");
+      await page.goto("/workbench");
       if (compact)
         await page.getByRole("button", { name: "切换至石墨主题" }).click();
       await run(page, "同价比价与外部文本");
@@ -144,7 +144,7 @@ for (const compact of [false, true]) {
   );
 }
 test("forward query hides stale responses", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   await run(page, "外部收款方");
   await page.route("**/sources/*/requests", async (route) => {
     const response = await route.fetch();
