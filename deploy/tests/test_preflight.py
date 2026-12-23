@@ -14,6 +14,7 @@ from pull.payload import CONTROL, REQUIRED, manifest
 
 class PackagingTest(unittest.TestCase):
     def test_host_files_stay_flat_and_private_data_stays_out(self):
+        self.assertIn("release/bin/orchestrator", REQUIRED)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             for name in REQUIRED | {"release/workbench/assets/app.js", "private/reader", "release/private.key"}:
@@ -55,7 +56,7 @@ class PreflightTest(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
 
-    def probe(self, count=13, healthy=True, mib=32, names=None):
+    def probe(self, count=15, healthy=True, mib=32, names=None):
         import json
         from unittest.mock import Mock
         engine = update.engine
@@ -72,7 +73,10 @@ class PreflightTest(unittest.TestCase):
             engine.wait.assert_called_once_with(*services)
 
     def test_preflight_reads_every_service(self):
+        self.assertEqual(set(update.WORKERS), {"merchant", "calendar", "orchestrator", *update.engine.WORKERS})
         self.probe()
+        self.assertCountEqual([call.args[0].name for call in update.verify_elf.call_args_list],
+                              ["agent", "merchant", "orchestrator"])
 
     def test_duplicate_or_unknown_service_cannot_replace_a_required_role(self):
         for replacement in ("merchant", "unrelated"):
@@ -81,6 +85,6 @@ class PreflightTest(unittest.TestCase):
                 self.probe(names=services)
 
     def test_incomplete_unhealthy_or_over_budget_stack(self):
-        for args in (dict(count=12), dict(healthy=False), dict(mib=237)):
+        for args in (dict(count=14), dict(healthy=False), dict(mib=205)):
             with self.subTest(**args), self.assertRaises(RuntimeError):
                 self.probe(**args)

@@ -12,11 +12,12 @@ import http.cookiejar
 
 from restart_fixture import generate_keys
 from restart_server import request
-from search_fixture import binary, sample_ticket, sign, stop, wire
+from search_fixture import sample_ticket, sign, stop, wire
 
 
 class Merchant:
-    def __init__(self, root, port):
+    def __init__(self, root, port, *, executable, evidence=None, ledger=None):
+        self.evidence, self.ledger, self.executable = evidence, ledger, executable
         self.root, self.port, self.process = root, port, None
         folder = root / "merchant"
         folder.mkdir()
@@ -31,11 +32,11 @@ class Merchant:
         self.restart()
         return self
 
-    def restart(self, name="merchant.jsonl", *, fail_write=False):
+    def restart(self, name="merchant.jsonl", *, fail_write=False, evidence=None, override=None):
         if self.process:
             stop(self.process)
         root = self.root
-        command = [binary.with_name("merchant")]
+        command = [self.executable]
         if fail_write:
             # Limit just this process. Ignore SIGXFSZ so the merchant observes a short write and EFBIG.
             command = [sys.executable, "-c", """
@@ -44,10 +45,14 @@ signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 resource.setrlimit(resource.RLIMIT_FSIZE, (256, 256))
 os.execv(sys.argv[1], sys.argv[1:])
 """, *command]
-        self.process = subprocess.Popen(command, env=dict(
+        env = dict(
             MERCHANT_PORT=str(self.port), MERCHANT_READER_FILE=str(root / "reader"),
             MERCHANT_PRIVATE=str(root / "merchant/platform.pk8"),
-            MERCHANT_JOURNAL=str(root / name), PLATFORM_PUBLIC=str(root / "platform.pub")))
+            MERCHANT_JOURNAL=str(root / name), PLATFORM_PUBLIC=str(root / "platform.pub"))
+        if self.ledger:
+            env.update(MERCHANT_LEDGER=str(self.ledger), EVIDENCE_PORT=str(evidence or self.evidence))
+        env.update(override or {})
+        self.process = subprocess.Popen(command, env=env)
         try:
             for _ in range(100):
                 assert self.process.poll() is None

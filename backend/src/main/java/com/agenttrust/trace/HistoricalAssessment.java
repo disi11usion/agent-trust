@@ -26,17 +26,33 @@ record HistoricalAssessment(DomainRegistry domains, AuthorizationRepository auth
             var timeline = report.executionTimeline();
             int index = timeline.indexOf(auth);
             if (auth.authorizationVersion() != 2 || index < 3) return Assessment.deny("INVALID_REPLACEMENT");
-            candidate = timeline.get(index - 3);
-            var verdict = timeline.get(index - 2);
-            var revoked = timeline.get(index - 1);
-            if (candidate.eventType() != Evidence.Kind.EXEC_REQ
-                    || verdict.eventType() != Evidence.Kind.VERDICT
-                    || !candidate.id().equals(verdict.parentEventId())
-                    || !Verdict.REQUIRE_APPROVAL.name().equals(verdict.output().get("decision"))
-                    || !candidate.requestHash().equals(verdict.output().get("requestHash"))
-                    || revoked.eventType() != Evidence.Kind.REVOKE
-                    || !verdict.id().equals(revoked.parentEventId())) {
-                return Assessment.deny("INVALID_REPLACEMENT");
+            if (auth.schemaVersion() == Evidence.EXTERNAL) {
+                var revoked = timeline.get(index - 1);
+                if (revoked.eventType() != Evidence.Kind.REVOKE
+                        || !"REPLACED".equals(revoked.output().get("reason")))
+                    return Assessment.deny("INVALID_REPLACEMENT");
+                candidate = timeline.stream()
+                        .filter(e -> e.eventType() == Evidence.Kind.EXEC_REQ
+                                && e.authorizationVersion() == 1
+                                && e.id().toString().equals(auth.input().get("target")))
+                        .findFirst()
+                        .orElse(null);
+                if (candidate == null) return Assessment.deny("INVALID_REPLACEMENT");
+            } else {
+                candidate = timeline.get(index - 3);
+                var verdict = timeline.get(index - 2);
+                var revoked = timeline.get(index - 1);
+                if (candidate.eventType() != Evidence.Kind.EXEC_REQ
+                        || verdict.eventType() != Evidence.Kind.VERDICT
+                        || !candidate.id().equals(verdict.parentEventId())
+                        || !Verdict.REQUIRE_APPROVAL
+                                .name()
+                                .equals(verdict.output().get("decision"))
+                        || !candidate.requestHash().equals(verdict.output().get("requestHash"))
+                        || revoked.eventType() != Evidence.Kind.REVOKE
+                        || !verdict.id().equals(revoked.parentEventId())) {
+                    return Assessment.deny("INVALID_REPLACEMENT");
+                }
             }
             var approved = domain.approvedIntent(request, candidate);
             if (approved.isEmpty()) return Assessment.deny("INVALID_REPLACEMENT");

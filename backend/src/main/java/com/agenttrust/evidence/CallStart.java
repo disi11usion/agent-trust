@@ -1,7 +1,6 @@
 package com.agenttrust.evidence;
 
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.UUID;
 
 /** A separately signed observation. The main event and its grant may never commit. */
@@ -20,43 +19,6 @@ public record CallStart(
         int schemaVersion,
         String keyId,
         String signature) {
-
-    static CallStart sign(Evidence start, Evidence root, String domain, String callKey, PlatformKeys keys) {
-        var unsigned = new CallStart(
-                start.taskId(),
-                start.rootEventId(),
-                callKey,
-                start.attemptId(),
-                start.id(),
-                start.eventType().name(),
-                start.authorizationVersion(),
-                start.agentId(),
-                start.action(),
-                start.occurredAt().atOffset(ZoneOffset.UTC),
-                start.eventHash(),
-                1,
-                keys.keyId,
-                null);
-        return unsigned.seal(keys.sign(unsigned.checkpoint(root, domain)));
-    }
-
-    private CallStart seal(String proof) {
-        return new CallStart(
-                taskId,
-                rootEventId,
-                callKey,
-                attemptId,
-                startEventId,
-                startKind,
-                authorizationVersion,
-                agentId,
-                action,
-                startedAt,
-                eventHash,
-                schemaVersion,
-                keyId,
-                proof);
-    }
 
     private String checkpoint(Evidence root, String domain) {
         return Canonical.hash(

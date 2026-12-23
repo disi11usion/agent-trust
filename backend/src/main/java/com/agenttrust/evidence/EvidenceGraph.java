@@ -11,6 +11,7 @@ public final class EvidenceGraph {
     public final Map<UUID, Evidence> nodes = new LinkedHashMap<>();
     public final Map<UUID, List<Edge>> incoming = new HashMap<>();
     public final Set<UUID> ancestors = new LinkedHashSet<>();
+    public final Set<UUID> executionConflicts = new HashSet<>();
     public final Set<String> errors = new LinkedHashSet<>();
 
     public EvidenceGraph(UUID task, UUID current, List<Evidence> events, List<Edge> links) {

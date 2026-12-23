@@ -17,6 +17,7 @@ import { SCHEDULING, requestText, type Draft } from "./draft";
 export function Setup({
   task,
   proposal,
+  external,
   draft,
   setDraft,
   busy,
@@ -28,6 +29,7 @@ export function Setup({
   setDraft: (draft: Draft) => void;
   task?: Task;
   proposal?: Proposal | null;
+  external: boolean;
   busy: boolean;
   send: (action: "confirm" | "new") => void;
   scenario: string;
@@ -104,6 +106,7 @@ export function Setup({
               </div>
               {task && proposal && (
                 <Authorization
+                  external={external}
                   proposal={proposal}
                   meeting={meeting}
                   scenario={scenario}
@@ -122,7 +125,7 @@ export function Setup({
                 <ArrowRight size={18} />
               </Button>
             </form>
-            {task && <TaskAudit taskId={task.id} pending />}
+            {task && <TaskAudit taskId={task.id} pending external={external} />}
             <p className="privacy">
               <LockKeyhole size={14} />
               {import.meta.env.MODE === "demo"
@@ -135,6 +138,7 @@ export function Setup({
             </p>
           </section>
           <FlowPreview
+            external={external}
             key={kind + intent + sources.join(",")}
             meeting={meeting}
             sources={sources}

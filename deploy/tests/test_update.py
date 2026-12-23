@@ -6,11 +6,12 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from zipfile import ZipFile
 
+import manage
 import update
-from update import health, restart
+from update import backup, health, restart, resume
 from payload import BINARIES, REQUIRED, unpack, manifest
 
 SHA = "a" * 40
@@ -155,9 +156,19 @@ class UpdateTest(unittest.TestCase):
         update.restart.assert_not_called()
 
     def test_backup_failure_blocks_activation(self):
-        update.backup.side_effect = RuntimeError("backup failed")
-        with self.assertRaisesRegex(RuntimeError, "backup failed"):
-            update.poll(self.api)
+        trace = Mock()
+        trace.output.return_value = "false"
+        trace.publish.side_effect = RuntimeError("backup failed")
+        update.backup.side_effect = backup
+        update.resume.side_effect = resume
+        with patch.multiple(update.engine, DEMO=True, stop=trace.stop, start=trace.start, output=trace.output,
+                            container=str), patch.object(update, "publish", trace.publish):
+            with self.assertRaisesRegex(RuntimeError, "backup failed"):
+                update.poll(self.api)
+        self.assertEqual([c for c in trace.mock_calls if c[0] != "output"], [
+            call.stop("orchestrator"), call.stop("merchant", "calendar"), call.stop("api"),
+            call.publish(update.engine.ENV.parent, "postgres", update.CERT),
+            call.start("api"), call.start("merchant", "calendar"), call.start("orchestrator")])
         update.restart.assert_not_called()
         self.assertFalse(update.PENDING.exists())
 
@@ -184,6 +195,16 @@ class UpdateTest(unittest.TestCase):
             update.poll(self.api)
         update.restart.assert_called_once()
 
+    def test_rollback_rechecks_active_migrations(self):
+        candidate = Path("candidate")
+        candidate.mkdir()
+        (candidate / "app.jar").write_bytes(jar("new", append=True))
+        update.restart.side_effect = RuntimeError("unhealthy")
+        with self.assertRaisesRegex(RuntimeError, "Migration"):
+            update.activate(candidate, SHA, True)
+        self.assertTrue(update.PENDING.exists())
+        update.restart.assert_called_once()
+
     def test_refuse_rewritten_history_and_infrastructure(self):
         bundle(changed=True)
         with self.assertRaisesRegex(ValueError, "Flyway"):
@@ -203,7 +224,6 @@ class UpdateTest(unittest.TestCase):
         self.assertFalse(Path("outside").exists())
 
     def test_bootstrap_rechecks_head_and_refuses_overwrite(self):
-        import manage
         import shutil
         shutil.rmtree(update.ACTIVE)
         self.api.head.side_effect = [SHA, "c" * 40]
@@ -222,3 +242,25 @@ class UpdateTest(unittest.TestCase):
         with patch("snapshot.snapshot", side_effect=RuntimeError("dump failed")), self.assertRaises(RuntimeError):
             publish(update.STATE, "test", update.CERT)
         self.assertEqual(list((update.STATE / "backups").iterdir()), [])
+
+    def test_snapshot_includes_execution_and_replay_state(self):
+        import snapshot
+        sources = {}
+        def encrypt(source, command):
+            target = command[-2]
+            sources[target.stem] = source
+            target.write_bytes(b"encrypted")
+        with patch("snapshot.pipe", encrypt), patch("snapshot.subprocess.run"):
+            for d in ["journal", "calendar", "spent"]:
+                (update.STATE / d).mkdir()
+            for d in ["journal", "calendar"]:
+                with self.assertRaisesRegex(RuntimeError, "ledger"):
+                    snapshot.snapshot(update.STATE, "agent_trust_test", "db", update.CERT, update.STATE)
+                (update.STATE / d / "executions.jsonl").touch()
+            snapshot.snapshot(update.STATE, "agent_trust_test", "db", update.CERT, update.STATE)
+        self.assertIn("agent_trust_test", sources.pop("database"))
+        self.assertEqual({k: v[5:] for k, v in sources.items()}, {
+            "signing": ["keys", "roles", "pins", "reader", "calendar-reader", "runtime.env"],
+            "merchant": ["journal"], "calendar": ["calendar"], "spent": ["spent"]})
+        sums = (update.STATE / "SHA256SUMS").read_text().splitlines()
+        self.assertCountEqual([row.split()[1] for row in sums], [p.name for p in update.STATE.glob("*.cms")])

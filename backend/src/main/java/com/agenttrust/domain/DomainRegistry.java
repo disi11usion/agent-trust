@@ -25,6 +25,10 @@ public class DomainRegistry {
         }
     }
 
+    public boolean contains(String id) {
+        return domains.containsKey(id);
+    }
+
     public ActionDomain of(String id) {
         var domain = domains.get(id);
         if (domain == null) throw new IllegalStateException("Unknown domain " + id);

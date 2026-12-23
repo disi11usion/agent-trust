@@ -4,7 +4,6 @@ import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.shared.Preconditions.require;
 
 import com.agenttrust.evidence.*;
-import com.agenttrust.remote.RoleCalls.Result;
 import java.util.*;
 
 /** Shared signed wire format for roles other than merchant-backed catalog search. */
@@ -26,6 +25,8 @@ record RoleWire(
         long issuedAt,
         long expiresAt,
         String fixture) {
+
+    record Result(String error, Map<String, String> content, Map<String, String> proof) {}
 
     static String digest(List<Map<String, String>> values) {
         return Canonical.sha256(Envelope.JSON.writeValueAsBytes(

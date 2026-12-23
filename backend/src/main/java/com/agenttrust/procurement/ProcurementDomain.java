@@ -7,7 +7,6 @@ import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceProfile;
 import com.agenttrust.gateway.ExecutionCheck;
-import com.agenttrust.gateway.Executor;
 import com.agenttrust.trace.TraceReport.Finding;
 import com.agenttrust.trace.TraceReport.Lineage;
 import java.util.*;
@@ -18,6 +17,13 @@ import org.springframework.stereotype.Component;
 public class ProcurementDomain implements ActionDomain {
     /** Signed into every procurement checkpoint. Changing it would invalidate all existing signatures. */
     public static final String ID = "procurement-v1";
+
+    public static final String EXTERNAL_RULES = "procurement-rules-6";
+
+    @Override
+    public String reviewRules(Evidence root) {
+        return root != null && root.schemaVersion() == Evidence.EXTERNAL ? EXTERNAL_RULES : rulesVersion();
+    }
 
     static final List<String> REQUEST_FIELDS =
             List.of("productId", "merchantId", "amountMinor", "currency", "quantity", "payee");
@@ -31,11 +37,9 @@ public class ProcurementDomain implements ActionDomain {
                     "SEARCH", "catalog_search", "SearchAgent-", "merchantId", "required", Set.of("productId")));
 
     private final LedgerRepository ledger;
-    private final ProcurementExecutor executor;
 
     public ProcurementDomain(LedgerRepository ledger) {
         this.ledger = ledger;
-        this.executor = new ProcurementExecutor(ledger);
     }
 
     @Override
@@ -167,11 +171,6 @@ public class ProcurementDomain implements ActionDomain {
     public Optional<String> approvalReason(Map<String, String> scope, Evidence request) {
         boolean unresolved = "UNRESOLVED".equals(scope.get("intentType")) && "CREATE_ORDER".equals(request.action());
         return unresolved ? Optional.of("PURCHASE_CONFIRMATION_REQUIRED") : Optional.empty();
-    }
-
-    @Override
-    public Executor executor() {
-        return executor;
     }
 
     @Override

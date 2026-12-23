@@ -1,10 +1,12 @@
 mod admission;
 mod catalog;
+mod executor;
 mod journal;
+mod registered;
+mod settlement;
 use admission::Admission;
 use axum::{
     Json, Router,
-    body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, StatusCode},
     middleware,
@@ -14,8 +16,9 @@ use ed25519_dalek::{
     SigningKey, VerifyingKey,
     pkcs8::{DecodePrivateKey, DecodePublicKey},
 };
+use executor::Executor;
 use journal::Journal;
-use protocol::{CALLS, Envelope, Quote, TICKET, Ticket, digest};
+use protocol::{CALLS, Envelope};
 use std::{
     env, fs,
     sync::Arc,
@@ -30,46 +33,13 @@ struct Merchant {
     journal: Arc<Mutex<Journal>>,
     reader: String,
     admission: Admission,
+    engine: Option<Arc<settlement::Engine>>,
 }
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system time")
         .as_millis() as u64
-}
-
-async fn quotes(
-    State(service): State<Arc<Merchant>>,
-    body: Bytes,
-) -> Result<Json<Quote>, StatusCode> {
-    let envelope: Envelope = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let raw = envelope
-        .open(TICKET, &service.platform)
-        .ok_or(StatusCode::UNAUTHORIZED)?;
-    let t: Ticket = serde_json::from_slice(&raw).map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !t.valid(&t.agent_id, now()) {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let (permit, mut log) = service
-        .admission
-        .worker(&service.journal, t.expires_at)
-        .await?;
-    tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        let at = now();
-        if !t.valid(&t.agent_id, at) {
-            return Err(StatusCode::FORBIDDEN);
-        }
-        log.quote(&t, &digest(&raw), at, &service.signer)
-            .map(Json)
-            .map_err(|e| match e {
-                journal::Error::Conflict => StatusCode::CONFLICT,
-                journal::Error::Full => StatusCode::TOO_MANY_REQUESTS,
-                journal::Error::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            })
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
 }
 
 async fn calls(
@@ -90,9 +60,16 @@ async fn calls(
         .calls(task)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     drop(log);
+    let executions = match &service.engine {
+        Some(engine) => Some(engine.manifest(task).await?),
+        None => None,
+    };
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
+        let mut payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
+        if let Some(executions) = executions {
+            payload["executions"] = executions.into();
+        }
         Ok(Json(Envelope::sign(
             CALLS,
             &serde_json::to_vec(&payload).expect("manifest"),
@@ -104,6 +81,11 @@ async fn calls(
 }
 
 async fn health(State(service): State<Arc<Merchant>>) -> Result<&'static str, StatusCode> {
+    if let Some(engine) = &service.engine
+        && !engine.healthy().await
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
     service
         .journal
         .lock()
@@ -134,11 +116,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("Invalid merchant credentials".into());
     }
-    let journal = Journal::open(
-        std::path::Path::new(&env::var("MERCHANT_JOURNAL")?),
-        &signer,
-    )?;
+    let journal_path = env::var("MERCHANT_JOURNAL")?;
+    let (role, port) = Executor::configured()?;
+    let engine = settlement::Engine::configured(&signer, platform, &journal_path, role)?;
+    let journal = Journal::open(std::path::Path::new(&journal_path), &signer)?;
     let state = Arc::new(Merchant {
+        engine: engine.clone(),
         signer,
         platform,
         admission: Admission::new(),
@@ -146,17 +129,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         reader: format!("Bearer {token}"),
     });
     let admission = state.admission.clone();
-    let app = Router::new()
-        .route("/v1/quotes", post(quotes))
-        .route("/v1/calls/{task}", get(calls))
+    let mut app = Router::new().route("/v1/calls/{task}", get(calls));
+    if role == Executor::Merchant {
+        app = app.route("/v1/catalog", post(registered::catalog));
+    }
+    let app = app
         .layer(DefaultBodyLimit::max(16384))
         .layer(middleware::from_fn(move |req, next| {
             admission.clone().serve(req, next)
         }))
         .route("/healthz", get(health))
         .with_state(state.clone());
-    let port: u16 = env::var("MERCHANT_PORT")?.parse()?;
-    let listener = tokio::net::TcpListener::bind((protocol::network().0, port)).await?;
+    let app = if let Some(engine) = engine {
+        let admission = protocol::transport::Admission::new(32);
+        app.merge(
+            Router::new()
+                .route("/v1/execute", post(settlement::execute))
+                .layer(DefaultBodyLimit::max(16384))
+                .layer(middleware::from_fn(move |req, next| {
+                    admission.clone().serve(req, next)
+                }))
+                .with_state(engine),
+        )
+    } else {
+        app
+    };
+    let listener = tokio::net::TcpListener::bind((protocol::bind_host(), port)).await?;
     tokio::select! {
         result = axum::serve(listener, app) => result?,
         result = maintain(state) => result?,

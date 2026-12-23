@@ -7,7 +7,6 @@ import com.agenttrust.evidence.Evidence;
 import com.agenttrust.evidence.EvidenceGraph;
 import com.agenttrust.evidence.EvidenceProfile;
 import com.agenttrust.gateway.ExecutionCheck;
-import com.agenttrust.gateway.Executor;
 import com.agenttrust.trace.TraceReport.Finding;
 import com.agenttrust.trace.TraceReport.Lineage;
 import java.time.Duration;
@@ -25,7 +24,23 @@ public class SchedulingDomain implements ActionDomain {
     /** Signed into every scheduling checkpoint. Never change it once tasks exist. */
     public static final String ID = "scheduling-v1";
 
-    static final List<String> REQUEST_FIELDS = List.of("attendees", "durationMinutes", "start", "end");
+    public static final String EXTERNAL_RULES = "scheduling-rules-3";
+
+    @Override
+    public String reviewRules(Evidence root) {
+        return root != null && root.schemaVersion() == Evidence.EXTERNAL ? EXTERNAL_RULES : rulesVersion();
+    }
+
+    public static boolean validBusy(String value) {
+        try {
+            Slots.parse(value);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    public static final List<String> REQUEST_FIELDS = List.of("attendees", "durationMinutes", "start", "end");
 
     private final EvidenceProfile profile = new EvidenceProfile(
             ID,
@@ -36,11 +51,9 @@ public class SchedulingDomain implements ActionDomain {
                     "LOOKUP", "calendar_freebusy", "CalendarAgent-", "attendee", "attendees", Set.of()));
 
     private final BookingRepository bookings;
-    private final SchedulingExecutor executor;
 
     public SchedulingDomain(BookingRepository bookings) {
         this.bookings = bookings;
-        this.executor = new SchedulingExecutor(bookings);
     }
 
     @Override
@@ -145,11 +158,6 @@ public class SchedulingDomain implements ActionDomain {
     @Override
     public Optional<String> approvalReason(Map<String, String> scope, Evidence request) {
         return Optional.empty();
-    }
-
-    @Override
-    public Executor executor() {
-        return executor;
     }
 
     @Override

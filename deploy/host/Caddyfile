@@ -40,7 +40,24 @@ https://{$DEMO_HOST} {
 			header_down Cache-Control "private, no-store"
 		}
 	}
-	@internal path /actuator /actuator/* /error
+	handle /run/v1/runs {
+		request_body {
+			max_size 16384
+		}
+		rewrite * /v1/runs
+		reverse_proxy orchestrator:19101 {
+			header_up X-Demo-Client {remote_host}
+			header_up -CF-Connecting-IP
+			header_up -Cookie
+			header_up -Authorization
+			header_down -Set-Cookie
+			header_down Cache-Control "private, no-store"
+		}
+	}
+	handle /run/* {
+		respond 404
+	}
+	@internal path /run /v1 /v1/* /actuator /actuator/* /error /v1/evidence /v1/evidence/*
 	handle @internal {
 		respond 404
 	}

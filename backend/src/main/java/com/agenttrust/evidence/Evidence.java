@@ -32,10 +32,31 @@ public record Evidence(
     }
 
     public static final int SCHEMA = 2;
+    public static final int EXTERNAL = 3;
+
+    public record Ref(Relation kind, Evidence from) {}
+
+    /** Older roots have no version. Never infer execution support from the current configuration. */
+    public boolean supportsSettlement() {
+        return procurementRun() || calendarRun();
+    }
+
+    public boolean procurementRun() {
+        return schemaVersion == EXTERNAL && "58".equals(output.get("intakeVersion"));
+    }
+
+    public boolean calendarRun() {
+        return schemaVersion == EXTERNAL && "59".equals(output.get("intakeVersion"));
+    }
+
+    public boolean hasMandates() {
+        return supportsSettlement() || schemaVersion == EXTERNAL && "57".equals(output.get("intakeVersion"));
+    }
 
     public enum Kind {
         ROOT,
         AUTHORIZE,
+        PAYMENT_CONFIRM,
         DELEGATE,
         ACCEPT,
         INGEST,
@@ -48,6 +69,8 @@ public record Evidence(
         RETRY,
         REPLAN,
         REVOKE,
+        ACK,
+        RUN_END,
         CANCEL
     }
 

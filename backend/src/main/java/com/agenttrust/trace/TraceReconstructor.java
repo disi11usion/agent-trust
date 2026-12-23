@@ -61,11 +61,13 @@ public final class TraceReconstructor {
                 .filter(e -> e.eventType() == AUTHORIZE)
                 .findFirst()
                 .orElse(null);
+        boolean external = root != null && root.schemaVersion() == Evidence.EXTERNAL;
         if (request == null
                 || !Set.of(EXEC_REQ, FAILURE).contains(request.eventType())
-                || request != timeline.getLast()) required.add("EXEC_REQ");
+                || !external && request != timeline.getLast()) required.add("EXEC_REQ");
         if (auth == null) required.add("AUTHORIZE");
         Map<String, List<UUID>> paths = Map.of();
+        Map<UUID, CallState> states = Map.of();
         if (integrity.trusted() && required.isEmpty()) {
             var expires = java.time.Instant.parse(auth.output().get("expires"));
             boolean revoked = false;
@@ -90,7 +92,22 @@ public final class TraceReconstructor {
                             request.output().get("actual")));
                 if (!domain.roleAction(request.agentId()).equals(request.action())) required.add("FAILURE_ROLE");
             }
-            domain.checkEvidence(graph, auth, required, findings);
+            boolean settlement = external && root.supportsSettlement();
+            if (external) {
+                boolean proposal = request.eventType() == EXEC_REQ
+                        && domain.evidenceProfile().proposalOnlyActions().contains(request.action())
+                        && domain.approvalReason(auth.output(), request).isPresent();
+                states = CallEvidence.check(
+                        graph,
+                        required,
+                        findings,
+                        proposal ? request.parentEventId() : null,
+                        auth,
+                        settlement ? request.eventNo() : Long.MAX_VALUE);
+            }
+            var business = settlement ? graph.prefix(request) : graph;
+            if (business != graph) business.trace(current);
+            domain.checkEvidence(business, auth, required, findings);
             milestone.accept("branches");
             lineage = domain.lineage(graph, auth, request);
             for (var item : lineage) {
@@ -146,12 +163,13 @@ public final class TraceReconstructor {
                 integrity.trusted()
                                 && auth != null
                                 && request != null
-                                && request == timeline.getLast()
+                                && (external || request == timeline.getLast())
                                 && request.eventType() == EXEC_REQ
                         ? UntrustedInputAnalysis.resolve(graph, request, lineage)
                         : List.of(),
                 request == null || request.eventType() == FAILURE ? null : request.requestHash(),
-                request == null ? null : request.historyHash(),
-                paths);
+                request == null ? null : external ? timeline.getLast().historyHash() : request.historyHash(),
+                paths,
+                states);
     }
 }

@@ -14,6 +14,11 @@ record MerchantReceipt(
         String requestDigest,
         String responseDigest,
         long issuedAt) {
+    static String quoteDigest(String status, String merchant, String product, String price) {
+        String text = String.join("\n", "AgentTrust/quote/v1", status, merchant, product, price);
+        return Canonical.sha256(text.getBytes(StandardCharsets.UTF_8));
+    }
+
     static String check(
             Envelope envelope, Ticket ticket, AgentResult result, AgentKeys keys, Map<String, String> proof) {
         try {
@@ -35,14 +40,8 @@ record MerchantReceipt(
                 case "NO_STOCK", "NO_QUOTE", "TIMEOUT" -> price == 0;
                 default -> false;
             };
-            String text = String.join(
-                    "\n",
-                    "AgentTrust/quote/v1",
-                    result.status(),
-                    content.merchantId(),
-                    content.productId(),
-                    Integer.toString(price));
-            String digest = Canonical.sha256(text.getBytes(StandardCharsets.UTF_8));
+            String digest =
+                    quoteDigest(result.status(), content.merchantId(), content.productId(), Integer.toString(price));
             if (!valid || !digest.equals(receipt.responseDigest)) return "MERCHANT_CONTENT";
             proof.put("merchantKeyId", envelope.keyId());
             proof.put("merchantIssuedAt", Long.toString(receipt.issuedAt));

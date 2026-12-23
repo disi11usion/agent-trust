@@ -1,3 +1,5 @@
+export class ServerError extends Error {}
+
 export async function api<T>(path: string, body?: object): Promise<T> {
   const response = await fetch(
     "/api" + path,
@@ -25,8 +27,11 @@ export async function api<T>(path: string, body?: object): Promise<T> {
     if (problem?.code === "AUDIT_WRITE_FAILED")
       throw Error("拒绝证据写入失败，调用已阻止。");
   }
-  if (!response.ok)
-    throw Error("请求失败（" + response.status + "），请检查服务和任务状态。");
+  if (!response.ok) {
+    const message =
+      "请求失败（" + response.status + "），请检查服务和任务状态。";
+    throw response.status >= 500 ? new ServerError(message) : Error(message);
+  }
   const text = await response.text();
   return JSON.parse(text || "null");
 }

@@ -16,13 +16,16 @@ public final class ProcurementEvidenceChecks {
         var paid = new HashSet<String>();
         UUID active = null;
         var scope = auth.output();
+        var target = graph.timeline.getLast();
         for (var e : graph.timeline) {
             if (!auth.authorizationId().equals(e.authorizationId())) continue;
             var parent = graph.nodes.get(e.parentEventId());
             var plan = plans.get(e.parentEventId());
             var data = graph.sources(e, Relation.DATA);
             boolean causal = graph.ancestors.contains(e.id());
-            boolean structured = e.schemaVersion() == SCHEMA;
+            // An external ACK or RUN_END may follow the actual request or failure.
+            if (causal && e.schemaVersion() == EXTERNAL) target = e;
+            boolean structured = e.schemaVersion() >= SCHEMA;
             if (e.eventType() == REPLAN || e.eventType() == DECISION && "PLAN".equals(e.action())) {
                 if (e.eventType() == REPLAN) {
                     if (data.size() != 1
@@ -40,11 +43,12 @@ public final class ProcurementEvidenceChecks {
             if (e.eventType() == RETRY
                     && (!validRetry(graph, e, parent)
                             || !consumed.add(parent.id())
-                            || structured
+                            || e.schemaVersion() == SCHEMA
                                     && !parent.parentEventId()
                                             .toString()
                                             .equals(e.input().get("call")))) missing.add("RETRY_OF");
-            if (e.eventType() == ACCEPT && Set.of("SEARCH", "COMPARE").contains(e.action())) {
+            if ((e.eventType() == ACCEPT || e.schemaVersion() == EXTERNAL && e.eventType() == RETRY)
+                    && Set.of("SEARCH", "COMPARE").contains(e.action())) {
                 if (plan == null
                         || !plan.equals(active)
                         || structured && !plan.toString().equals(e.input().get("planId"))) missing.add("ACTIVE_PLAN");
@@ -56,7 +60,7 @@ public final class ProcurementEvidenceChecks {
             }
             if (e.eventType() == INGEST && "SEARCH".equals(e.action())) {
                 var call = parent;
-                if (parent.eventType() == RETRY) {
+                if (parent.eventType() == RETRY && e.schemaVersion() != EXTERNAL) {
                     var failure = graph.nodes.get(parent.parentEventId());
                     call = graph.nodes.get(failure.parentEventId());
                 }
@@ -89,13 +93,18 @@ public final class ProcurementEvidenceChecks {
                         .sorted(Comparator.comparingLong(Evidence::eventNo))
                         .map(q -> q.id().toString())
                         .collect(Collectors.joining(","));
-                if (structured && !ids.equals(parent.input().get("quoteIds"))) {
+                // External calls carry signed sets. Parallel arrival does not impose a quote order.
+                String offered = parent.input().get("quoteIds");
+                if (e.schemaVersion() == EXTERNAL) {
+                    var registration = graph.nodes.get(parent.parentEventId());
+                    offered = graph.sources(registration, Relation.DATA).stream()
+                            .sorted(Comparator.comparingLong(Evidence::eventNo))
+                            .map(q -> q.id().toString())
+                            .collect(Collectors.joining(","));
+                }
+                if (structured && !ids.equals(offered)) {
                     missing.add("COMPARISON_INPUTS");
-                    findings.add(new Finding(
-                            "COMPARISON_INPUTS",
-                            parent.id(),
-                            ids,
-                            parent.input().get("quoteIds")));
+                    findings.add(new Finding("COMPARISON_INPUTS", parent.id(), ids, offered));
                 }
             }
             if (e.eventType() == EXEC_RESULT && "PAY".equals(e.action()) && !data.isEmpty())
@@ -103,12 +112,14 @@ public final class ProcurementEvidenceChecks {
             if (!causal || e.eventType() != EXEC_REQ) continue;
             checkRequest(graph, e, parent, data, structured, paid, missing);
         }
-        if (graph.timeline.getLast().eventType() != FAILURE) QuoteComparison.check(graph, auth, missing, findings);
+        if (target.eventType() != FAILURE) QuoteComparison.check(graph, auth, missing, findings);
     }
 
     private static boolean validRetry(EvidenceGraph graph, Evidence retry, Evidence failure) {
         var error = failure.output().get("error");
         var rules = graph.timeline.getFirst().output().get("rulesVersion");
+        if (retry.schemaVersion() == EXTERNAL)
+            return ProcurementDomain.EXTERNAL_RULES.equals(rules) && SearchRetry.valid(graph, retry, failure);
         if (!"procurement-rules-2".equals(rules)
                 && !"procurement-rules-3".equals(rules)
                 && !"procurement-rules-4".equals(rules)

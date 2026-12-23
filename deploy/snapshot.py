@@ -1,9 +1,40 @@
-"""Publish an encrypted snapshot only after all three streams are complete."""
+"""Capture a consistent database, identities, executor ledgers and replay markers."""
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
+
+from rehearsal import runtime as engine
+
+ARCHIVES = {
+    "signing": ("keys", "roles", "pins", "reader", "calendar-reader", "runtime.env"),
+    "merchant": ("journal",),
+    "calendar": ("calendar",),
+    "spent": ("spent",),
+}
+
+
+def writer_groups():
+    # Stop admission first. Bring the evidence endpoint back before executors retry receipts.
+    groups = [("orchestrator",), ("merchant", "calendar"), ("api",)]
+    if not engine.DEMO:
+        groups.insert(0, ("edge",))
+    return groups
+
+
+def quiesce():
+    for group in writer_groups():
+        engine.stop(*group)
+
+
+def resume():
+    # A failed stop can leave some members of a group running.
+    for group in reversed(writer_groups()):
+        stopped = [s for s in group if engine.output("inspect", "-f", "{{.State.Running}}",
+                                                     engine.container(s)) != "true"]
+        if stopped:
+            engine.start(*stopped)
 
 
 def pipe(source, destination):
@@ -20,11 +51,16 @@ def pipe(source, destination):
 def snapshot(data, database, container, cert, destination):
     if database not in {"agent_trust_demo", "agent_trust_test"}:
         raise ValueError("Unexpected database")
+    for directory in ("journal", "calendar"):
+        ledger = data / directory / "executions.jsonl"
+        if ledger.parent.is_symlink() or ledger.is_symlink() or not ledger.is_file():
+            raise RuntimeError(f"Missing or invalid {directory} execution ledger")
+    if (data / "spent").is_symlink() or not (data / "spent").is_dir():
+        raise RuntimeError("Missing or invalid spent directory")
     commands = {
         "database": ["podman", "exec", container, "pg_dump", "-U", "demo_app", "-d", database,
                      "-Fc", "--no-owner", "--no-acl"],
-        "signing": ["tar", "-C", data, "-cf", "-", "keys", "roles", "pins", "reader", "runtime.env"],
-        "merchant": ["tar", "-C", data, "-cf", "-", "journal"],
+        **{part: ["tar", "-C", data, "-cf", "-", *paths] for part, paths in ARCHIVES.items()},
     }
     sums = []
     for part, command in commands.items():

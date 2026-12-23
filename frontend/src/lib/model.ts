@@ -1,9 +1,12 @@
+import type { Run } from "./run";
+
 export type Task = {
   id: string;
   originalRequest: string;
   status: string;
   domainId?: string;
   paid?: boolean;
+  external?: boolean;
 };
 export type Proposal = {
   version: number;
@@ -34,6 +37,7 @@ export type Event = {
 };
 export type Edge = { eventId: string; upstreamId: string; kind: string };
 export type Graph = {
+  run?: Run;
   proposal?: Proposal | null;
   events: Event[];
   dependencies: Edge[];

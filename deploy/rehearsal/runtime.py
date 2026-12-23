@@ -12,9 +12,9 @@ BASE = Path(__file__).resolve().parents[1]
 VERSION = "6.2.1"
 DEMO = False
 DOMAIN = "agenttrust.qifanwu.me"
-HOST = BASE / "private/dist46-podman"
+HOST = BASE / "private/evid60"
 ENV = HOST / "private/rehearsal/runtime.env"
-PROJECT = "agent-trust-dist46"
+PROJECT = "agent-trust-evid60"
 VOLUME = PROJECT + "_pgdata"
 LABEL = "io.agenttrust.rehearsal"
 CHECKOUT = hashlib.sha256(str(HOST).encode()).hexdigest()[:32]
@@ -25,7 +25,7 @@ AGENTS = {
     "SchedulerAgent": 19090, "BookingAgent": 19091, "CalendarAgent": 19092,
 }
 WORKERS = tuple(role.lower() for role in AGENTS)
-BUSINESS = ("postgres", "merchant", *WORKERS, "api")
+BUSINESS = ("postgres", "merchant", "calendar", *WORKERS, "api", "orchestrator")
 SERVICES = (*BUSINESS, "edge")
 
 

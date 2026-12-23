@@ -1,4 +1,7 @@
 """Halt the test JVM after an order commits, while the signed payment proposal is in flight."""
+from legacy_runtime import use_dispatch_fixture
+merchant_binary = use_dispatch_fixture()
+
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from http.server import ThreadingHTTPServer
@@ -12,7 +15,7 @@ import time
 
 from merchant_fixture import Merchant
 from restart_fixture import migration_schema
-from restart_server import backend, request, service
+from legacy_runtime import backend, request, service
 from role_fixture import launch, ROLES
 from search_fixture import Relay, agents, ports, stop
 
@@ -39,7 +42,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as temp:
     root, port = Path(temp), ports()
     settings = dict(schema_query=query, search_keys=root / "pins", search_port=port)
     body = dict(version=1, inputs="STANDARD")
-    with agents(root, port) as (processes, _), Merchant(root, port+4), ExitStack() as stack:
+    with agents(root, port) as (processes, _), Merchant(root, port + 4, executable=merchant_binary), ExitStack() as stack:
         # Relay only the payment proposal. The original process identity and key stay unchanged.
         stop(processes["PaymentAgent"])
         launch(stack, root, port+6, processes, "PaymentAgent")

@@ -117,6 +117,26 @@ public class EvidenceRepository {
                 .list();
     }
 
+    /** Diagnostic projection only. Never turn malformed summaries into valid signed string fields. */
+    public List<tools.jackson.databind.JsonNode> storedGraphRows(UUID task) {
+        return jdbc.sql("""
+                SELECT jsonb_build_object(
+                    'id',e.id,'taskId',e.task_id,'rootEventId',e.root_event_id,'eventNo',e.event_no,
+                    'eventType',e.event_type,'agentId',e.agent_id,'parentEventId',e.parent_event_id,
+                    'attemptId',e.attempt_id,'delegationId',e.delegation_id,'authorizationId',a.id,
+                    'authorizationVersion',e.authorization_version,'action',e.action,
+                    'input',e.input_summary,'output',e.output_summary,'sourceType',e.source_type,
+                    'status',e.status,'occurredAt',e.occurred_at,'schemaVersion',e.schema_version,
+                    'eventHash',e.event_hash,'historyHash',e.history_hash,'keyId',e.key_id,'signature',e.signature
+                )::text FROM execution_events e LEFT JOIN authorizations a
+                    ON a.task_id=e.task_id AND a.version=e.authorization_version
+                WHERE e.task_id=:task ORDER BY e.event_no LIMIT 1025
+                """)
+                .param("task", task)
+                .query((row, _) -> json.readTree(row.getString(1)))
+                .list();
+    }
+
     private Evidence event(ResultSet rs, int row) throws SQLException {
         try {
             return decode(rs);

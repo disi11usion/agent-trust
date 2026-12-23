@@ -1,7 +1,7 @@
 mod storage;
 use crate::catalog;
 use ed25519_dalek::SigningKey;
-use protocol::{Quote, RECEIPT, Receipt, Ticket, digest};
+use protocol::{Quote, RECEIPT, Receipt, digest};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -116,7 +116,7 @@ impl Journal {
 
     pub fn quote(
         &mut self,
-        t: &Ticket,
+        t: catalog::Query<'_>,
         hash: &str,
         now: u64,
         key: &SigningKey,

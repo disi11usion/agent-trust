@@ -4,44 +4,46 @@ from concurrent.futures import ThreadPoolExecutor
 import time
 
 from rehearsal import backup, faults
-from rehearsal.probes import connect, confirm, memory, request, restart, sql, submit, topology, verify_quotes
+from rehearsal.probes import (complete, confirm, connect, dispatch, history, ledgers, memory, request, restart,
+                              review, sql, submit, topology, verify_rows, wait_run)
 
 
 def https():
     connect()
     restart()
     assert b"AgentTrust" in request("/")
-    request("/actuator/health", status=404)
-    request("/api/tasks", {}, origin="https://wrong.invalid", status=403)
-    request("/api/tasks", {"originalRequest": "a" * 40000}, status=413)
+    for path in ("/actuator/health", "/v1/evidence/calls", "/run/v1/evidence/calls"):
+        request(path, status=404)
+    for path, limit in (("/api/tasks", 32768), ("/run/v1/runs", 16384)):
+        request(path, {}, origin="https://wrong.invalid", status=403)
+        request(path, {"originalRequest": "a" * limit}, status=413)
+    request("/run/v1/runs", {}, status=415, extra={"Content-Type": "text/plain"})
+    request("/run/v1/runs", {}, status=401)
     task, owner = submit()
     other, visitor = submit()
     assert [v["id"] for v in request("/api/tasks", cookie=visitor)] == [other]
     request(f"/api/tasks/{task}/graph", cookie=visitor, status=404)
-    payment = confirm(task, owner)["paymentRequestId"]
-    verify_quotes(task, owner)
-    action = f"/api/events/{payment}/execute"
-    report = f"/api/events/{payment}/trace-report"
-    request(action, {}, visitor, status=404)
-    receipt = request(action, {}, owner)["receipt"]
-    assert request(action, {}, owner)["replay"]
+    purchase = complete(task, owner, visitor=visitor)
+    payment = purchase[2][1]
     request(f"/api/events/{payment}/analysis", {}, owner)
-    assert request(report, cookie=owner)["execution"]["resource"] == receipt
-    denied = confirm(other, visitor, "WRONG_CHOICE")
-    keep = f"/api/events/{denied['eventId']}/trace-report"
-    assert request(keep, cookie=visitor)["historicalAssessment"]["decision"] == "DENY"
-    meeting, attendee = submit(True)
-    assert confirm(meeting, attendee)["receipt"]
-    assert sql("SELECT count(*) FROM agent_exchanges WHERE response IS NOT NULL") != "0"
-    assert sql(f"SELECT count(*) FROM meeting_bookings WHERE task_id='{meeting}'") == "1"
-    print("PASS HTTPS, origin, size, secure sessions, isolation, payment replay, denial and booking")
+    booking = complete(*submit(True), meeting=True)
+    meeting, attendee, (book,) = booking
+    before = history(*purchase), history(*booking)
+    journal = ledgers()
+    dispatch(confirm(other, visitor, "WRONG_CHOICE"))
+    denied = wait_run(other, visitor)["run"]
+    assert denied["outcome"] == "COMPLETED" and not denied.get("paymentRequestId")
+    keep = denied["requestId"]
+    refusal = review(keep, visitor, denied=True)
+    verify_rows(other, 0)
+    assert ledgers() == journal
+    print("PASS HTTPS origin, size, private routes, secure sessions, isolation, payment replay, denial and booking")
     restart()
-    assert request(report, cookie=owner)["execution"]["resource"] == receipt
+    assert (history(*purchase), history(*booking)) == before
 
     def read(_):
         start = time.perf_counter()
-        review = request(report, cookie=owner)
-        assert review["recordedDecisionStatus"] == "VERIFIED"
+        assert review(payment, owner) == before[0][1]
         return (time.perf_counter() - start) * 1000
 
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -64,8 +66,10 @@ def https():
         time.sleep(1)
     else:
         raise RuntimeError("Expiry failed")
-    request(report, cookie=owner, status=404)
-    assert request(keep, cookie=visitor)["recordedDecisionStatus"] == "VERIFIED"
+    request(f"/api/events/{payment}/trace-report", cookie=owner, status=404)
+    request(f"/api/events/{book}/trace-report", cookie=attendee, status=404)
+    assert review(keep, visitor, denied=True) == refusal
+    assert ledgers() == journal
     print("PASS spoof-resistant quota, full expiry of two domains, retained signed task")
 
 

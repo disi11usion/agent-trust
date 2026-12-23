@@ -10,7 +10,7 @@ import urllib.request
 
 from restart_fixture import generate_keys, migration_schema, public_keys
 import restart_server as server
-from restart_server import request, service
+from legacy_runtime import request, service
 
 
 def conflict(path, body):
@@ -76,6 +76,15 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as keys:
         event = request(task + "/confirm", confirm)["eventId"]
         report = "/api/events/" + event + "/trace-report"
         assert request(report)["rules"]["status"] == "MATCH"
+
+    with server.service(keys, schema_query=query) as current:
+        conflict(initial + "/confirm", confirm)
+        conflict(denied + "/recover", bad)
+        conflict("/api/events/" + next_id + "/execute", {})
+        for path in (paid, initial, denied):
+            assert request(path + "/graph") == before[path]
+        assert request(pay + "/trace-report") == review
+        print("Current platform: old evidence unchanged, no internal writes")
 
     # Only change the isolated test ROOT after shutting down its signer.
     schema = query.removeprefix("?currentSchema=")

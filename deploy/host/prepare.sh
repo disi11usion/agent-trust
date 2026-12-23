@@ -31,8 +31,8 @@ if [ "$1" = rehearsal ]; then
   printf 'DEMO_BIND=127.0.0.1\nDEMO_HTTP=8088\nDEMO_HTTPS=8443\n' >> "$dir/runtime.env"
   mkdir "$dir/edge"
 fi
-mkdir "$dir/roles" "$dir/pins" "$dir/journal"
-for name in SearchAgent-A SearchAgent-B SearchAgent-C ComparisonAgent PlannerAgent OrderAgent PaymentAgent SchedulerAgent BookingAgent CalendarAgent Merchant; do
+mkdir "$dir/roles" "$dir/pins" "$dir/journal" "$dir/calendar" "$dir/spent"
+for name in SearchAgent-A SearchAgent-B SearchAgent-C ComparisonAgent PlannerAgent OrderAgent PaymentAgent SchedulerAgent BookingAgent CalendarAgent Merchant Calendar Orchestrator; do
   mkdir "$dir/pins/$name"
   openssl genpkey -algorithm ED25519 -outform DER -out "$dir/roles/$name.pk8"
   openssl pkey -inform DER -in "$dir/roles/$name.pk8" -pubout -outform DER -out "$dir/$name.der"
@@ -40,5 +40,6 @@ for name in SearchAgent-A SearchAgent-B SearchAgent-C ComparisonAgent PlannerAge
   mv "$dir/$name.der" "$dir/pins/$name/$digest.pub"
 done
 openssl rand -hex 32 > "$dir/reader"
+openssl rand -hex 32 > "$dir/calendar-reader"
 printf 'DEMO_PRIVATE=./%s\n' "$dir" >> "$dir/runtime.env"
 echo "Prepared $dir"

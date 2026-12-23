@@ -1,5 +1,69 @@
 # 可信采集与重建任务
 
+## CI-62 · 发布分支改名
+
+PR、推送、发布包上传和主机候选筛选统一使用 `deploy`。旧主机更新器需要[人工同步](docs/deployment/PULL.md)。
+
+## CI-61 · 日常回归精简
+
+PR 与本地 [check.sh](scripts/check.sh) 共用四组检查。PR 从 10 个任务减到 4 个，只构建一次当前后端、启动一个 PostgreSQL 测试实例。保留两领域的真实进程、两组 32 路付款和两次强退后的跨进程核对。历史、负载、过期和容器演练保留在手动与发布验收。
+
+本机日常入口通过，远端新流程未运行。[分组和实测](docs/testing/TEST_STRATEGY.md#ci-61) · [ADR 0044](docs/adr/0044-core-checks.md) · [重启实验](docs/learning/06-ci.md)。
+
+## EVID-60 · 容器与恢复，已实现待验收
+
+基线 ccee3fc。商户、日历、十个角色和独立编排接入内部证据端口。演练只公开 Caddy，运行凭证通过 /run/v1/runs 转交。新增执行方台账和运行标记归档，演练覆盖分服务停机、报价断线、同迁移集回退和隔离恢复。未发布上线。
+
+[ADR 0043](docs/adr/0043-container-evidence.md) · [实测与未覆盖项](docs/testing/TEST_STRATEGY.md#evid-60) · [学习实验](docs/learning/37-container-recovery.md)。
+
+### PR 21 并发与故障回归
+
+在增量重建中复用完全相同的已验签信封，保留独立全量复验。平台停机时核对商户按原字节补报，超时结束的付款以签名回执和台账复核。保留查价 2 秒期限、96 路并发、三轮 32 个用户及唯一付款检查。[CI 诊断与本地复验](docs/testing/TEST_STRATEGY.md#pr-21-并发与补报) · [学习实验](docs/learning/37-container-recovery.md#为什么平台看到付款时编排仍可能显示失败)。
+
+### EVID-58 至 60 审查修复
+
+基线 25600d0。确认、批准、撤销和付款确认在访问数据库前检查签名身份。当前证据和故障测试改用版本 58，归档测试显式选择版本。合并采购测试，保留风险信号、重规划和并发断言。清理旧凭证分支、旧商户报价入口和内部执行快照，保留历史台账、公钥与冻结样本。详见[测试范围与实测](docs/testing/TEST_STRATEGY.md#当前程序与历史基线)和[验签实验](docs/learning/37-container-recovery.md#区分当前程序与历史回放)。
+
+### 交付后精简
+
+以 dfbfd71 为基准，代码与 CI 净减 6,387 行、59 个文件，其中 55 个是和固定提交 dc7bff0 完全相同的历史测试副本。保留冻结样本与历史测试入口。统一版本判断、执行前缺口检查和对账路由，减少一次重复归属查询。历史回归需包含基线提交的 Git 历史。
+
+## EVID-59 · 外部排期与旧流程退役，已实现待验收
+
+新任务统一 external，采购沿用 58，会议使用 59。Rust 编排进程并行采集日程，独立的模拟日历验结论、预订和补报。平台保留两领域历史读取，移除内部派工、租约、恢复和业务台账写入。Java 主源码从 14,220 行降到 10,803 行。运行 `python3 -B scripts/local-stack.py start`，用同一命令的 status 和 stop 检查、停止。未进入 EVID-60。
+
+[ADR 0042](docs/adr/0042-external-scheduling.md) · [实测与范围](docs/testing/TEST_STRATEGY.md#evid-59) · [从预订回溯日程](docs/learning/36-calendar.md)。以下章节记录各步交付时的行为。
+
+## EVID-58 · 模拟商户执行，待验收
+
+从 e59ae39 开始，按[第三步设计](docs/EVIDENCE_STEP3.md)和 [ADR 0041](docs/adr/0041-merchant-execution.md)实施。新 external 采购把下单、付款交给模拟商户。平台按凭证区分运行，在任务锁内独立重建、签发短期结论，接收并复验执行回执。V17、V18 仅追加。版本 57 保持只读，默认 internal，会议不变。
+
+[第 8 节实测和差异](docs/testing/TEST_STRATEGY.md#evid-58) · [学习实验](docs/learning/35-merchant-execution.md)。付款偏移发生在合法下单之后，原订单仍在，拒付没有付款记录。未开始 EVID-59。
+
+- [ ] 工作台单独调整时依据 intakeVersion 区分旧流程，纠正版本 58 的不执行提示，补齐付款确认、已执行和可能已执行的展示。
+
+## EVID-57 · 独立采购编排，已验收
+
+审查后修复了不可信图的只读展示、重规划登记和响应丢失重取。四个 external 脚本已加入 CI 的两个并行任务。见 [ADR 0040](docs/adr/0040-external-procurement.md) 和[定向测试记录](docs/testing/TEST_STRATEGY.md#审查后定向修复)。
+
+- [ ] 工作台单独调整时醒目显示证据不可信，展示 integrity.unverifiedSegments。即使无法推导 run，也要显示警示，不把历史状态当作可信结论。
+
+基线 4f43203。[修订方案](docs/EVIDENCE_PLATFORM.md) 和 [ADR 0040](docs/adr/0040-external-procurement.md) 界定第二步。默认 internal，设置 agenttrust.flow=external 后，新建采购只在平台确认授权与核验事实，编排、并行查价、有限重试和缺货重规划由独立 Rust 进程完成。工作台把 60 秒签名凭证经开发代理交给编排方，轮询证据图。批准替换授权后独立查价，撤销后不再接收该版消息。
+
+实测 14 个采购场景及第二版共 15 组下单对照无差异。三轮各 32 个会话并发确认均全部通过，每轮 96 次询价。外部组订单和付款都为 0。
+
+新增 V16 保留已有原文，按授权版本约束结束声明。外部流程止于下单申请和独立只读评估。没有写入订单或付款，没有结论接口，未迁移会议或容器。旧流程和冻结样本保留。[场景对照、故障和回归](docs/testing/TEST_STRATEGY.md#evid-57) · [源码实验](docs/learning/34-external-procurement.md)。本次未开始 EVID-58。
+
+## EVID-56 · 独立证据接收，已验收
+
+2026-12-23，从 main 43b74bd 新建 dev/redesign-plantform。论文基线的本地标签 paper-baseline 固定在 e5eba78。按[方案第一步](docs/EVIDENCE_PLATFORM.md)与 [ADR 0039](docs/adr/0039-evidence-intake.md) 实现回环端口、四个签名消息入口、V15 原文与拒收记录、Java 与 Rust 固定向量、schema 3 复验和仅供测试的采购驱动。既有 internal 仍为默认，工作台、旧迁移与冻结样本未改。
+
+本机 [EVID-56 验收表和复现](docs/testing/TEST_STRATEGY.md#evid-56) 覆盖 8 个场景。外部模拟链截至下单申请和运行结束，19 份消息、31 个事件。并发 32/32，金额可追溯到三项操作数。[学习实验](docs/learning/33-evidence-intake.md) 说明如何区分漏用报价、编排改价和收到确认缺失。
+
+本轮复审从 9ad6df8 开始。修复 96 路并行询价和半截请求占位，区分待补充确认与真正越权。查询凭证最多 2 秒，支持一次明确关联的重试。商户失败须验回执，重建重新核对 schema 3 的结构化字段和两方声明。逐项差异见 [ADR 0039](docs/adr/0039-evidence-intake.md#schema-3-结构化检查逐项核对)，复现见[测试记录](docs/testing/TEST_STRATEGY.md#evid-56)。测试库已应用 V15，本轮没有改动或新增迁移。
+
+本步没有新增独立编排进程、用户操作入口、结论接口、商户台账或部署。第一步已由用户验收。以下为旧流程阶段记录。
+
 ## DIST-55 · 远程并发、商户日志与角色缓存
 
 2026-12-23，从 main 的 e5eba78 新建 fix/remote-dispatch-retention。本机真实进程首轮复现 22/32 成功。商户在 32 个处理名额前增加有界等待，平台区分 429、408 和无效结果。最终连续三轮 32/32 成功，PostgreSQL 逐任务核实 96 笔独立订单。新增脚本已加入 CI 配置。
