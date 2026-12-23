@@ -29,6 +29,7 @@ case "${1:-all}" in
     (cd backend && ./mvnw --batch-mode --no-transfer-progress verify)
     (cd mock-agents && cargo build --release --locked)
     python3 -B scripts/local_stack_test.py
+    python3 -B scripts/manifest-test.py
     python3 -B scripts/scheduling-test.py
     python3 -B scripts/settlement-scenarios.py core
     ;;

@@ -69,6 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if service.platform == service.signer.verifying_key() {
         return Err("shared key".into());
     }
+    protocol::manifest::announce(&service.role, &service.signer)?;
     let evidence = env::var("EVIDENCE_PORT")?.parse()?;
     if protocol::compose()
         && (evidence != 19100

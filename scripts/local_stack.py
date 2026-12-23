@@ -93,6 +93,19 @@ def prepare_keys(stack):
             raise RuntimeError(f"{name} 对账凭证缺失，请恢复原文件")
 
 
+    contracts = Path(__file__).resolve().parents[1] / "mock-agents/contracts"
+    for name in OFFSETS:
+        dest = keys / "agents" / name
+        for kind, raw, suffix in [
+            ("keys", (keys / name / "platform.pub").read_bytes(), ".pub"),
+            ("contracts", (contracts / f"{name}.json").read_bytes(), ".json"),
+        ]:
+            target = dest / kind / (sha256(raw).hexdigest() + suffix)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                target.write_bytes(raw)
+
+
 @dataclass
 class Process:
     name: str
@@ -106,13 +119,14 @@ class Process:
 def processes(stack, ui):
     root, keys, base = stack.root, stack.identities, stack.base
     evidence = base + 9
-    runtime = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "JAVA_HOME") if k in os.environ}
+    runtime = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "JAVA_HOME", "AGENT_TRUST_DB_PORT") if k in os.environ}
     db = "agent_trust_test?currentSchema=local_stack" if stack.test else "agent_trust"
     java = [
         "java", "-jar", "target/agent-trust-0.1.0-SNAPSHOT.jar",
         "--server.address=127.0.0.1", f"--server.port={stack.api}",
         "--agenttrust.evidence.enabled=true",
         f"--agenttrust.evidence.port={evidence}", f"--agenttrust.keys={stack.platform}",
+        f"--agenttrust.agents.dir={keys / 'agents'}",
         f"--agenttrust.search.keys={keys / 'pins'}", f"--agenttrust.search.base-port={base}",
         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/" + db,
     ]
@@ -126,7 +140,8 @@ def processes(stack, ui):
     for name, offset in OFFSETS.items():
         port = base + offset
         folder = keys / name
-        env = dict(PLATFORM_PUBLIC=str(stack.platform / "platform.pub"), EVIDENCE_PORT=str(evidence),
+        env = dict(AGENT_CONTRACT=str(root / "mock-agents/contracts" / f"{name}.json"),
+                   PLATFORM_PUBLIC=str(stack.platform / "platform.pub"), EVIDENCE_PORT=str(evidence),
                    MERCHANT_PORT=str(base + OFFSETS["Merchant"]), CALENDAR_PORT=str(base + OFFSETS["Calendar"]))
         if name in EXECUTORS:
             binary = "merchant"

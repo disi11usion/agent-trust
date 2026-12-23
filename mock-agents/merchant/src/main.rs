@@ -118,6 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let journal_path = env::var("MERCHANT_JOURNAL")?;
     let (role, port) = Executor::configured()?;
+    protocol::manifest::announce(role.name(), &signer)?;
     let engine = settlement::Engine::configured(&signer, platform, &journal_path, role)?;
     let journal = Journal::open(std::path::Path::new(&journal_path), &signer)?;
     let state = Arc::new(Merchant {

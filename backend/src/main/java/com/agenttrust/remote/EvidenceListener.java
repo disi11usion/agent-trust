@@ -31,6 +31,8 @@ final class EvidenceListener {
     }
 
     private static final Map<String, String> ROUTES = Map.of(
+            "/v1/evidence/manifests",
+            "agent-manifest",
             "/v1/evidence/conclusions",
             "conclusion-request",
             "/v1/evidence/executions",
@@ -50,15 +52,18 @@ final class EvidenceListener {
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
     private final IntakeService intake;
+    private Manifests manifests;
     private final SettlementService settlement;
 
     EvidenceListener(
             IntakeService intake,
+            org.springframework.beans.factory.ObjectProvider<Manifests> registrations,
             org.springframework.beans.factory.ObjectProvider<SettlementService> services,
             @Value("${agenttrust.evidence.port:19100}") int port,
             @Value("${agenttrust.container.network:false}") boolean container)
             throws IOException {
         this.intake = intake;
+        manifests = registrations.getIfAvailable();
         settlement = services.getIfAvailable();
         server = HttpServer.create(new InetSocketAddress(address(container), port), 64);
         server.createContext("/", this::handle);
@@ -123,12 +128,14 @@ final class EvidenceListener {
             try {
                 byte[] raw = exchange.getRequestBody().readNBytes(32769);
                 if (raw.length > 32768) {
+                    if (manifests != null) manifests.reject(kind, raw, 413, "TOO_LARGE");
                     exchange.sendResponseHeaders(413, -1);
                     return;
                 }
                 READING.get().close();
                 if (Thread.currentThread().isInterrupted()) return;
                 var reply = switch (kind) {
+                    case "agent-manifest" -> manifests.receive(raw);
                     case "conclusion-request", "execution-receipt" -> settlement.receive(kind, raw);
                     default -> intake.receive(kind, raw);
                 };

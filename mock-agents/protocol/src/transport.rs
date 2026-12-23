@@ -30,7 +30,8 @@ fn compose_host(port: u16, path: &str) -> Option<&'static str> {
     match (port, path) {
         (
             19100,
-            "/v1/evidence/calls"
+            "/v1/evidence/manifests"
+            | "/v1/evidence/calls"
             | "/v1/evidence/results"
             | "/v1/evidence/acks"
             | "/v1/evidence/runs/end"

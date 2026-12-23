@@ -92,6 +92,7 @@ mod tests {
 }
 pub mod external;
 pub mod intake;
+pub mod manifest;
 pub mod meeting;
 pub mod settlement;
 pub mod transport;

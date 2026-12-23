@@ -155,6 +155,7 @@ async fn start(
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let service = Service::load()?;
+    protocol::manifest::announce("Orchestrator", &service.signer)?;
     let port: u16 = std::env::var("ORCHESTRATOR_PORT")?.parse()?;
     let queue = Admission::new(64);
     let app = Router::new()
