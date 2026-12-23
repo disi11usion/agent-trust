@@ -19,3 +19,7 @@
 运行 podman version，分别观察客户端和虚拟机内的服务端。再核对 podman info 的 OCI runtime、网络、cgroup 与存储。相同 Podman 版本也可能因 crun 编译选项而无法限内存。用一次性容器读取 memory.max 后检查命令退出码。只有输出却未退出仍属失败。
 
 对照 [控制清单](../../deploy/pull/payload.py) 与[更新流程](../../deploy/pull/update.py)。修改临时样本中的控制文件会在停写前拒绝升级。再在隔离测试中改变迁移文件，比较 failed 和 pending 的区别。前者拒绝特定版本，后者阻止所有后续切换。发布路径见 [ADR 0036](../adr/0036-podman-release.md)。
+
+## DIST-54 · 静态发布为何要单独验收
+
+生产入口见 [ADR 0037](../adr/0037-host-caddy.md)。依次检查 Pod 内回环健康、宿主机套接字、直连源站的 HTTPS 和公网代理。上一层通过不代表下一层已就绪。删除旧容器不会更新宿主机静态文件，所以发布和回退都要比较实际首页与当前包。对照 test_gateway.py，观察失败候选为什么不能覆盖正在使用的站点。

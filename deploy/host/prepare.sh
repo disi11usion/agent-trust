@@ -26,11 +26,12 @@ DEMO_UID=$(id -u)
 DEMO_GID=$(id -g)
 DEMO_HOST=$host
 DEMO_ORIGIN=$origin
-DEMO_BIND=127.0.0.1
-DEMO_HTTP=8088
 EOF
-if [ "$1" = rehearsal ]; then echo DEMO_HTTPS=8443 >> "$dir/runtime.env"; fi
-mkdir "$dir/roles" "$dir/pins" "$dir/journal" "$dir/edge"
+if [ "$1" = rehearsal ]; then
+  printf 'DEMO_BIND=127.0.0.1\nDEMO_HTTP=8088\nDEMO_HTTPS=8443\n' >> "$dir/runtime.env"
+  mkdir "$dir/edge"
+fi
+mkdir "$dir/roles" "$dir/pins" "$dir/journal"
 for name in SearchAgent-A SearchAgent-B SearchAgent-C ComparisonAgent PlannerAgent OrderAgent PaymentAgent SchedulerAgent BookingAgent CalendarAgent Merchant; do
   mkdir "$dir/pins/$name"
   openssl genpkey -algorithm ED25519 -outform DER -out "$dir/roles/$name.pk8"

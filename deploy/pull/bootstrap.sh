@@ -14,7 +14,7 @@ access=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
         -o UserKnownHostsFile=private/access/known_hosts -i private/access/lightsail)
 remote="ubuntu@$ip"
 COPYFILE_DISABLE=1 tar -cf "$stage/control.tar" manage.py stack.py snapshot.py rehearsal/runtime.py \
-  podman/*.yaml host/Caddyfile* host/*.sh host/agent-trust.conf pull/*.py pull/install.sh pull/agent-trust*.service pull/agent-trust*.timer
+  podman/*.yaml host/Caddyfile* host/*.sh pull/*.py pull/install.sh pull/agent-trust*.service pull/agent-trust*.timer
 ssh "${access[@]}" "$remote" 'set -eu; cd ~/agent-trust; test -s private/pull/token; test ! -e control; test ! -e release; test ! -e private/demo; mkdir -m 700 control'
 scp "${access[@]}" "$stage/control.tar" "$remote:agent-trust/control/"
 scp "${access[@]}" "$stage/recipient.crt" "$remote:agent-trust/private/pull/"

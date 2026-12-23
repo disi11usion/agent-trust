@@ -35,6 +35,7 @@ def main():
         raise RuntimeError("Unexpected installation path")
     sys.path.insert(0, str(engine.BASE / "pull"))
     import update
+    from gateway import check_layout
     import stack
 
     os.umask(0o077)
@@ -45,6 +46,7 @@ def main():
             stack.down()
             return
         engine.settings()
+        check_layout()
         if update.PENDING.exists():
             raise RuntimeError("Interrupted switch. Inspect release and database before recovery.")
         if action == "bootstrap":
@@ -54,6 +56,7 @@ def main():
                 raise RuntimeError("Provision release first")
             stack.down()
             stack.up()
+            update.publish_site(update.ACTIVE)
             update.health()
             initial = update.STATE / "initial"
             if initial.exists():

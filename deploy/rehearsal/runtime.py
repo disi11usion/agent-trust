@@ -25,15 +25,17 @@ AGENTS = {
     "SchedulerAgent": 19090, "BookingAgent": 19091, "CalendarAgent": 19092,
 }
 WORKERS = tuple(role.lower() for role in AGENTS)
-SERVICES = ("postgres", "merchant", *WORKERS, "api", "edge")
+BUSINESS = ("postgres", "merchant", *WORKERS, "api")
+SERVICES = (*BUSINESS, "edge")
 
 
 def select_demo():
     # Select once before importing orchestration.
-    global DEMO, HOST, ENV, PROJECT, VOLUME, LABEL, CHECKOUT, OWNER
+    global SERVICES, DEMO, HOST, ENV, PROJECT, VOLUME, LABEL, CHECKOUT, OWNER
     if "stack" in sys.modules or BASE != Path.home() / "agent-trust/control" or sys.platform != "linux":
         raise RuntimeError("Expected installed Linux service")
     DEMO = True
+    SERVICES = BUSINESS
     HOST = BASE.parent
     ENV = HOST / "private/demo/runtime.env"
     PROJECT = "agent-trust-demo"
@@ -95,7 +97,7 @@ def settings():
     if DEMO:
         required.update(DEMO_DATABASE="agent_trust_demo", DEMO_HOST=DOMAIN, DEMO_ORIGIN="https://" + DOMAIN,
                         DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys")
-        del required["DEMO_HTTPS"]
+        del required["DEMO_HTTPS"], required["DEMO_HTTP"], required["DEMO_BIND"]
     passwords = {"DEMO_ADMIN_PASSWORD", "DEMO_PASSWORD"}
     if not required.items() <= values.items() or values.keys() != required.keys() | passwords:
         raise RuntimeError("Unexpected rehearsal configuration")

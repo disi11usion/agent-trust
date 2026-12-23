@@ -24,22 +24,28 @@ python3 -B deploy/local.py stop
 
 访问 https://localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/dist46-podman，停止保留卷。5 份模板生成 14 个单进程业务 Pod、17 个网络。只有本地允许经历史项目名和卷名双重核对的演练卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色与商户分别挂载各自身份。
 
-## DIST-49 · Cloudflare 代理与源站 TLS
+## DIST-54 · Cloudflare 代理与宿主机 Caddy
 
-保留 agenttrust.qifanwu.me 已代理的 A 记录。浏览器到 Cloudflare 用边缘证书，Cloudflare 到主机 Nginx 用 Let’s Encrypt 公共证书。当前区域为 Full。仅该子域的 Full (strict) 配置需要 Cloudflare 配置规则写权限，首次上线连接器无此权限，未改变全域模式。Full 不验证源站证书，生产建议单独启用严格验证。
+保留 agenttrust.qifanwu.me 的代理 A 记录。Cloudflare 在边缘提供 HTTPS，回源使用 Caddy 自动申请和续期的 Let’s Encrypt 证书。当前区域为 Full，未更改其他站点。Full 不验证源站证书，建议具备单域配置权限后为该域名启用 Full (strict)。不用 Tunnel。80 需要保留 HTTP-01 验证路径，其他 HTTP 请求由 Caddy 重定向到 HTTPS。仅信任 Cloudflare IPv4 网段和本机健康检查，启用 IPv6 源站前先更新匹配规则。
 
-仅在专用空主机安装 Ubuntu nginx 和 certbot。禁用默认站点，首次签发时仅让 80 的 /.well-known/acme-challenge/ 映射到 /var/www/agenttrust-acme，其他请求返回 404。先放置临时标记从域名检查回源，移除标记后执行：
+在 Ubuntu 24.04 专用主机上按 [Caddy 官方说明](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)安装稳定软件包。版本 2.11.9 已验证。首次安装先准备目录，核对 [Cloudflare IP 列表](https://www.cloudflare.com/ips/)与 [Caddyfile](../../deploy/host/Caddyfile.origin)，由管理员执行：
 
 ~~~sh
-sudo certbot certonly --webroot -w /var/www/agenttrust-acme -d agenttrust.qifanwu.me --cert-name agenttrust.qifanwu.me
-sudo install -d -m 700 /etc/agent-trust
-sudo ln -s /etc/letsencrypt/live/agenttrust.qifanwu.me/fullchain.pem /etc/agent-trust/origin.crt
-sudo ln -s /etc/letsencrypt/live/agenttrust.qifanwu.me/privkey.pem /etc/agent-trust/origin.key
+sudo install -d -o ubuntu -g caddy -m 0710 /srv/agent-trust
+sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/sites
+sudo install -m 0644 deploy/host/Caddyfile.origin /etc/caddy/Caddyfile
+sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl enable caddy
+sudo systemctl restart caddy
 ~~~
 
-部署[源站配置](../../deploy/host/agent-trust.conf)到 sites-available/agent-trust 并链接至 sites-enabled。核对 Cloudflare 官方 /ips 的 IPv4 列表，执行 sudo nginx -t 再重载。仅配置 A 记录。80 保留验证路径，其余请求转到 HTTPS。443 仅接受 Cloudflare 网段。Certbot 的 renewal-hooks/deploy/agent-trust 仅在 RENEWED_LINEAGE 对应该站点时执行 nginx -t 和 systemctl reload nginx。用 sudo certbot renew --cert-name agenttrust.qifanwu.me --dry-run --run-deploy-hooks 验证。检查 certbot.timer 与到期日，签发时可登记通知邮箱。
+确认签发成功再按[发布手册](PULL.md)安装应用。Caddy 独立管理证书，持久化目录在 /var/lib/caddy。禁用管理 API，配置更改需校验后重启。常规应用更新无需重启 Caddy。不要把证书或私钥放进工作台目录。Caddy 用户无需读取 ubuntu 家目录。
 
-Nginx 覆盖代理头并转到 127.0.0.1:8088，Caddy 再写入 X-Demo-Client。主机上的本地用户属于信任边界。API 禁止缓存，保留 Origin、Secure Cookie、限流和访客隔离。数据库、API、控制端口不发布。仅使用合成数据和模拟执行。
+生产只创建 13 个 Pod 和 15 个内部网络。平台的 TCP 监听限于容器自己的 127.0.0.1，独立 Unix 套接字 /gateway/api.sock 对应主机 /srv/agent-trust/run/api.sock。父目录 0710 限制访问，禁止改成全员可遍历或加入无关用户。静态站点只复制已验证的 release/workbench，current 链接原子替换。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
+
+### 从双代理配置切换
+
+先停止两个定时器并等服务结束，校验新产物、原数据库卷和身份，执行加密备份。利用旧入口把 HTTP-01 请求临时转发给仅在回环高端口运行的新 Caddy，核验证书和站点。保留原控制目录、发布包、运行配置和版本号，停旧栈时不得删除卷。换入与目标提交匹配的 control 和 release，从原 runtime.env 只去掉 DEMO_BIND、DEMO_HTTP，保留数据库和密钥。切换 80、443 后启动新栈并复验。若失败且迁移资源相同，用旧控制文件、应用、运行配置和入口恢复。确认新栈、备份和公网均正常后再移除 Nginx 与 Certbot，启用定时器。整个过程不得重跑 prepare.sh。
 
 ## DIST-50 · 备份恢复
 

@@ -55,31 +55,32 @@ class PreflightTest(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
 
-    def probe(self, count=14, healthy=True, mib=32, names=None):
+    def probe(self, count=13, healthy=True, mib=32, names=None):
         import json
         from unittest.mock import Mock
         engine = update.engine
-        pods = [engine.pod(s) if s in engine.SERVICES else s for s in (names or engine.SERVICES)][:count]
+        services = engine.BUSINESS
+        pods = [engine.pod(s) if s in services else s for s in (names or services)][:count]
         def output(*args):
             if args[0] == "stats":
-                return "\n".join(json.dumps(dict(ContainerID=s, MemUsage=1024)) for s in engine.SERVICES)
+                return "\n".join(json.dumps(dict(ContainerID=s, MemUsage=1024)) for s in services)
             return str(mib * 1024**2)
-        with patch.multiple(engine, DEMO=True, settings=Mock(), owned=lambda kind: pods if kind == "pod" else [engine.PROJECT + "_" + n for n in update.stack.LINKS],
+        with patch.multiple(engine, DEMO=True, SERVICES=services, settings=Mock(), owned=lambda kind: pods if kind == "pod" else [engine.PROJECT + "_" + n for n in update.stack.LINKS],
                             output=output, container=str, infra=str,
                             wait=Mock(side_effect=None if healthy else RuntimeError("unhealthy"))):
             update.preflight()
-            engine.wait.assert_called_once_with(*engine.SERVICES)
+            engine.wait.assert_called_once_with(*services)
 
     def test_preflight_reads_every_service(self):
         self.probe()
 
     def test_duplicate_or_unknown_service_cannot_replace_a_required_role(self):
         for replacement in ("merchant", "unrelated"):
-            services = [*update.WORKERS, "postgres", "api", replacement]
+            services = [*update.WORKERS, "postgres", replacement]
             with self.subTest(replacement=replacement), self.assertRaisesRegex(RuntimeError, "Unexpected service"):
                 self.probe(names=services)
 
     def test_incomplete_unhealthy_or_over_budget_stack(self):
-        for args in (dict(count=13), dict(healthy=False), dict(mib=220)):
+        for args in (dict(count=12), dict(healthy=False), dict(mib=237)):
             with self.subTest(**args), self.assertRaises(RuntimeError):
                 self.probe(**args)

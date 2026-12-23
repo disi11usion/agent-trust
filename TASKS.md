@@ -1,5 +1,9 @@
 # 可信采集与重建任务
 
+## DIST-54 · 宿主机 Caddy
+
+[ADR 0037](docs/adr/0037-host-caddy.md) 统一生产入口与签发续期。13 个业务 Pod、15 个内部网络，移除线上 edge Pod。自动更新改为重建 12 个应用 Pod，工作台原子切换并用本机 HTTPS 验证。macOS 本地演练保留隔离入口。上线路径见[手册](docs/deployment/DEMO.md)。
+
 ## DIST-47 至 DIST-52 · Podman 6.2.1
 
 |任务|本地实现与验证|
