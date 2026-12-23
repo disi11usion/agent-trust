@@ -17,14 +17,14 @@ import org.springframework.test.context.*;
 
 class IntakeTest extends IntakeSupport {
     @Test
-    void reviewUsesExternalRulesWithoutEnablingLegacyExecution() throws Exception {
+    void reviewUsesExternalRulesWithoutEnablingLegacyExecution(
+            @org.springframework.beans.factory.annotation.Autowired ExternalMandates mandates) throws Exception {
         var d = driver();
         d.purchase(false, false, false);
         var review = traces.review(d.request, USER);
         assertThat(review.rules().current()).isEqualTo("procurement-rules-6");
         assertThat(review.rules().status().name()).isEqualTo("MATCH");
-        assertThatThrownBy(() -> com.agenttrust.domain.RulesVersion.requireCurrent(
-                        domain, review.report().root()))
+        assertThatThrownBy(() -> mandates.confirm(d.task, USER, 1, "STANDARD"))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                 .hasMessageContaining("RULES_CHANGED");
         assertThatThrownBy(() -> tasks.target(d.request, USER))
@@ -136,6 +136,7 @@ class IntakeTest extends IntakeSupport {
     }
 
     @Test
+    @Tag("stress")
     void parallelChains() throws Exception {
         var barrier = new CyclicBarrier(32);
         var drivers = new ArrayList<PurchaseDriver>();

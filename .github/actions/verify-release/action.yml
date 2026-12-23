@@ -1,0 +1,48 @@
+name: Verify release bundle
+description: Build the runtime bundle and check it against the isolated HTTPS stack
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      with:
+        distribution: temurin
+        java-version: '25'
+        cache: maven
+        cache-dependency-path: backend/pom.xml
+    - name: Install verified Podman 6.2.1
+      shell: bash
+      run: bash deploy/tests/install-ci.sh
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version: '1.4.5'
+    - name: Install workbench dependencies
+      working-directory: frontend
+      shell: bash
+      run: bun install --frozen-lockfile
+    - name: Package the backend for integration
+      working-directory: backend
+      shell: bash
+      run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+    - name: Rehearse the local HTTPS stack without publishing
+      id: rehearsal
+      shell: bash
+      run: |
+        (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
+        python3 -B deploy/local.py start --built
+        curl -fsS --max-time 10 --unix-socket deploy/private/evid60/private/rehearsal/run/api.sock \
+          -H 'X-Demo-Client: 192.0.2.1' http://localhost/api/tasks | grep -qx '\[\]'
+        podman exec agent-trust-evid60-edge-app caddy version
+        python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
+        (cd deploy/bundles && sha256sum -c SHA256SUMS)
+        python3 -B scripts/evidence-edge-test.py
+        python3 -B deploy/rehearse.py https
+        (cd frontend && node check-demo.mjs)
+    - name: Remove the isolated rehearsal stack
+      if: always() && steps.rehearsal.outcome != 'skipped' && steps.rehearsal.outcome != ''
+      shell: bash
+      run: |
+        if command -v podman >/dev/null; then python3 -B deploy/local.py stop; fi

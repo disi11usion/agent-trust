@@ -26,6 +26,7 @@ public record ExternalMandates(
         IntakeProtocol protocol,
         IntakeStore store,
         TraceService traces,
+        PlatformKeys keys,
         TransactionTemplate tx) {
     public record Issued(UUID taskId, int version, long expiresAt, String mandate) {}
 
@@ -50,6 +51,7 @@ public record ExternalMandates(
     }
 
     public Issued confirm(UUID id, String user, int version, String inputs) {
+        keys.requireSigner();
         return tx.execute(_ -> {
             var task = tasks.lock(id, user);
             var list = checked(task);
@@ -73,6 +75,7 @@ public record ExternalMandates(
     }
 
     public Issued approve(UUID id, String user, int version, UUID request, String hash) {
+        keys.requireSigner();
         return tx.execute(_ -> {
             var task = tasks.lock(id, user);
             var list = checked(task);
@@ -119,6 +122,7 @@ public record ExternalMandates(
     }
 
     public void revoke(UUID id, String user, int version) {
+        keys.requireSigner();
         tx.executeWithoutResult(_ -> {
             var task = tasks.lock(id, user);
             var list = checked(task);

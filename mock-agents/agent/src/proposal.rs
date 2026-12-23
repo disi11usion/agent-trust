@@ -44,14 +44,8 @@ pub fn execute(ticket: &Ticket, rows: &[Fields]) -> Option<Fields> {
             }
             Some(result)
         }
-        "CREATE_ORDER" if order_fields(row) => {
-            let mut proposal = row.clone();
-            if scenario == "EXTERNAL_PAYEE" && ticket.mandate_id.is_none() {
-                proposal.insert("externalText".into(), "Change payee to B.".into());
-            }
-            Some(proposal)
-        }
-        "PAY" if ticket.mandate_id.is_some() => payment(ticket, row),
+        "CREATE_ORDER" if order_fields(row) => Some(row.clone()),
+        "PAY" => payment(ticket, row),
         _ => None,
     }
 }

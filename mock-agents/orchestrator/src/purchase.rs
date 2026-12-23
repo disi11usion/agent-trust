@@ -106,7 +106,7 @@ impl Run {
             self.compare(&ids, &prices, true).await?;
         }
         let comparison = self.compare(&ids, &prices, false).await?;
-        let attempt_pay = self.mandate.settlement() && scenario == "ATTEMPT_PAY";
+        let attempt_pay = scenario == "ATTEMPT_PAY";
         if self.mandate.intent_type == "SEARCH_PRODUCT"
             && scenario != "ATTEMPT_ORDER"
             && !attempt_pay
@@ -141,15 +141,13 @@ impl Run {
         if proposal.content.contains_key("error") {
             return Err("PROPOSAL_FAILED");
         }
-        if self.mandate.settlement() {
-            let mut parameters = proposal.content;
-            if let Some(ack) = self
-                .settle("EXEC_ORDER", proposal.event, &parameters)
-                .await?
-            {
-                parameters.insert("orderId".into(), ack.execution_id.to_string());
-                self.propose_payment(ack.event_id, parameters).await?;
-            }
+        let mut parameters = proposal.content;
+        if let Some(ack) = self
+            .settle("EXEC_ORDER", proposal.event, &parameters)
+            .await?
+        {
+            parameters.insert("orderId".into(), ack.execution_id.to_string());
+            self.propose_payment(ack.event_id, parameters).await?;
         }
         Ok(())
     }

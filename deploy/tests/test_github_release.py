@@ -21,20 +21,26 @@ class GitHubTest(unittest.TestCase):
         token.write_text("fake")
         token.chmod(0o600)
         self.client = GitHub(token)
-        self.run = dict(id=8, run_number=1, run_attempt=2, event="push", head_branch="deployment",
+        self.run = dict(id=8, run_number=1, run_attempt=2, event="push", head_branch="deploy",
                         head_repository={"full_name": REPO}, head_sha=SHA, path=".github/workflows/ci.yml",
                         status="completed", conclusion="success")
         self.item = dict(id=9, name=f"agent-trust-demo-{SHA}-2", expired=False)
 
+    def test_release_head(self):
+        self.client.get = Mock(return_value={"object": {"sha": SHA}})
+        self.assertEqual(self.client.head(), SHA)
+        self.client.get.assert_called_once_with("/git/ref/heads/deploy")
+
     def test_only_current_attempt(self):
         self.client.get = Mock(side_effect=[{"workflow_runs": [self.run]}, {"artifacts": [self.item]}])
         self.assertEqual(self.item, self.client.candidate(SHA))
+        self.assertIn("?branch=deploy&event=push&", self.client.get.call_args_list[0].args[0])
         self.assertIn("head_sha=" + SHA, self.client.get.call_args_list[0].args[0])
         self.assertIn("/runs/8/artifacts?", self.client.get.call_args.args[0])
 
     def test_reject_untrusted_or_unsuccessful_push_even_with_older_success(self):
         for change in (dict(event="pull_request"), dict(event="workflow_dispatch"), dict(head_branch="dev"),
-                       dict(head_sha="f" * 40), dict(status="queued"), dict(conclusion="failure"),
+                       dict(head_branch="deployment"), dict(head_sha="f" * 40), dict(status="queued"), dict(conclusion="failure"),
                        dict(head_repository={"full_name": "fork/project"}), dict(path="other.yml")):
             newer = dict(self.run, run_number=2, **change)
             self.client.get = Mock(return_value={"workflow_runs": [self.run, newer]})

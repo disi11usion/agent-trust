@@ -67,7 +67,7 @@ pub struct Ticket {
     // Missing is not equivalent to an explicit first attempt.
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub retry_of: Option<Uuid>,
-    pub mandate_id: Option<Uuid>,
+    pub mandate_id: Uuid,
 }
 
 fn hash(value: &str) -> bool {
@@ -81,6 +81,7 @@ impl Ticket {
             && (self.callee == role || (role == "CalendarAgent" && self.action == "LOOKUP"))
             && matches!(self.authorization_version, 1 | 2)
             && [
+                self.mandate_id,
                 self.task_id,
                 self.attempt_id,
                 self.event_id,
@@ -112,8 +113,7 @@ impl Ticket {
                     (1..=3).contains(&rows.len()) && self.upstream.len() == rows.len()
                 }
                 ("Merchant", "EXEC_ORDER" | "EXEC_PAY") | ("PaymentAgent", "PAY") => {
-                    self.mandate_id.is_some_and(|id| !id.is_nil())
-                        && self.upstream.len() == 1 && rows.len() == 1
+                    self.upstream.len() == 1 && rows.len() == 1
                 }
                 ("OrderAgent", "CREATE_ORDER") => self.upstream.len() == 1 && rows.len() == 1,
                 _ => crate::meeting::valid(self, rows),

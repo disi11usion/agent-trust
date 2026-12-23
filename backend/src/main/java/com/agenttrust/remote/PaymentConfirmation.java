@@ -24,8 +24,10 @@ public record PaymentConfirmation(
         TraceService traces,
         IntakeProtocol protocol,
         UserEvidence users,
+        PlatformKeys keys,
         TransactionTemplate tx) {
     public Object issue(UUID requestId, String user) {
+        keys.requireSigner();
         var target = tasks.target(requestId, user, true);
 
         return tx.execute(_ -> {

@@ -45,7 +45,7 @@ pub fn valid(ticket: &Ticket, rows: &[Fields]) -> bool {
     let Some((row, rest)) = rows.split_first() else {
         return false;
     };
-    if ticket.authorization_version != 1 || !ticket.mandate_id.is_some_and(|id| !id.is_nil()) {
+    if ticket.authorization_version != 1 {
         return false;
     }
     match (ticket.callee.as_str(), ticket.action.as_str()) {

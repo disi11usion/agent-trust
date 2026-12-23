@@ -1,9 +1,11 @@
 """Control delivery between a real merchant and the loopback intake. Never expose a server off host."""
+from base64 import b64decode
 from contextlib import contextmanager
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Condition, Thread
 
-from settlement_support import CONCLUSIONS, EXECUTIONS, post
+from settlement_support import CONCLUSIONS, EXECUTIONS, digest, post, verified
 
 
 @contextmanager
@@ -46,3 +48,30 @@ def relay(s, handler):
             if errors:
                 raise errors[0]
             s.merchant.restart()
+
+
+@contextmanager
+def after_replay(s, handler):
+    """Arm a platform crash only after the restarted merchant's existing receipts are acknowledged."""
+    prior = {b64decode(json.loads(line)["execution"], validate=True) for line in s.ledger.read_bytes().splitlines()}
+    pending = set(prior)
+    ready = Condition()
+
+    def forward(path, raw):
+        if path != EXECUTIONS or raw not in prior:
+            return handler(path, raw)
+        receipt = verified(s.root / "merchant", "execution-receipt", raw)
+        status, answer = post(s.evidence, path, raw)
+        assert status == 200, status
+        ack = verified(s.root, "execution-ack", answer)
+        assert ack["receiptDigest"] == digest(raw)
+        assert all(ack[key] == receipt[key] for key in ("taskId", "requestId", "executionId"))
+        with ready:
+            pending.discard(raw)
+            ready.notify_all()
+        return status, answer
+
+    with relay(s, forward):
+        with ready:
+            assert ready.wait_for(lambda: not pending, timeout=15), f"Missing {len(pending)} startup acknowledgements"
+        yield

@@ -27,7 +27,7 @@ record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
             var env = Envelope.JSON.readValue(raw, Envelope.class);
             var role = protocol.keys().signer(env.keyId());
             check(Set.of("Merchant", "Calendar").contains(role), 401, "SIGNATURE");
-            bytes = env.open(kind, protocol.keys().get(role, env.keyId()));
+            bytes = protocol.signatures().agent(kind, env, protocol.keys().get(role, env.keyId()));
         } catch (RuntimeException invalid) {
             throw new Reject(401, "SIGNATURE");
         }

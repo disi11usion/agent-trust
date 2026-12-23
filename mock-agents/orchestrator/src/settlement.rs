@@ -47,8 +47,8 @@ pub fn valid_payment(row: &Fields) -> bool {
 impl Run {
     pub async fn pay(&self) -> Outcome<()> {
         let target = Uuid::parse_str(&self.mandate.target).map_err(|_| "INVALID_PAYMENT")?;
-        let row = self.mandate.parameters.as_ref().ok_or("INVALID_PAYMENT")?;
-        self.settle("EXEC_PAY", target, row).await?;
+        self.settle("EXEC_PAY", target, &self.mandate.parameters)
+            .await?;
         Ok(())
     }
 

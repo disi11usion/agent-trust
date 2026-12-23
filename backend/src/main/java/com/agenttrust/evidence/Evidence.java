@@ -38,7 +38,11 @@ public record Evidence(
 
     /** Older roots have no version. Never infer execution support from the current configuration. */
     public boolean supportsSettlement() {
-        return schemaVersion == EXTERNAL && ("58".equals(output.get("intakeVersion")) || calendarRun());
+        return procurementRun() || calendarRun();
+    }
+
+    public boolean procurementRun() {
+        return schemaVersion == EXTERNAL && "58".equals(output.get("intakeVersion"));
     }
 
     public boolean calendarRun() {

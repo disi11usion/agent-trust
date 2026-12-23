@@ -100,17 +100,15 @@ python3 -B scripts/local-stack.py stop
 
 ## 测试
 
-先启动本地数据库。测试只使用独立的 `agent_trust_test` 库。
+日常检查和 PR 使用同一套命令。首次使用先按[本机运行](#本机运行)初始化项目数据库。日常入口会启动已有实例，测试只连接 `agent_trust_test`。
 
 ```sh
-(cd backend && ./mvnw verify)
-(cd mock-agents && cargo build --release --locked)
-python3 -B scripts/scheduling-test.py
-python3 -B scripts/settlement-scenarios.py cases
-python3 -B scripts/history-test.py
+./scripts/check.sh
 ```
 
-`restart-test.py` 会先后启动四个 JVM，最后一个只持有公钥，用来验证历史能否脱离原进程独立重建。浏览器测试需要本机安装 Chrome。换钥、锚点回退等专项测试及实测数据见[测试记录](docs/testing/TEST_STRATEGY.md)。
+单独验证可加 `backend`、`frontend`、`rust` 或 `deploy`。例如 `./scripts/check.sh backend` 运行 Maven、模拟商户和日历的真实进程测试。只改 Java 时可以在数据库就绪后运行 `(cd backend && ./mvnw verify)`，加 `-Pfull` 可包含压力和容量边界测试。
+
+PR、手动运行和 deploy 推送共用四项检查。手动运行和 deploy 推送还会构建运行包并验证隔离 HTTPS 环境。只有 deploy 推送可以上传发布包。历史升级、压测及故障演练改为[本地专项验证](docs/testing/TEST_STRATEGY.md#ci-63)。
 
 ## 保证范围
 
@@ -135,7 +133,7 @@ python3 -B scripts/history-test.py
 
 - **理解设计**：[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [报告字段](docs/architecture/TRACE_REPORT.md) · [数据库](docs/database/DATABASE_DESIGN.md) · [架构决策](docs/adr/)
 - **学习源码**：[学习路线](docs/learning/README.md) · [一次调用的完整案例](docs/learning/TRUSTED_TRACE_END_TO_END.md)
-- **部署维护**：[部署与回滚](docs/deployment/DEMO.md) · [自动发布](docs/deployment/PULL.md)。更新 `deployment` 分支可能触发线上发布。
+- **部署维护**：[部署与回滚](docs/deployment/DEMO.md) · [自动发布](docs/deployment/PULL.md)。更新 `deploy` 分支可能触发线上发布。
 - **参与开发**：[开发约定](AGENTS.md) · [任务记录](TASKS.md) · [需求](docs/requirements/REQUIREMENTS.md)
 
 ## 相关研究

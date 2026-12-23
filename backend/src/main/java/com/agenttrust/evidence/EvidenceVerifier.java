@@ -19,6 +19,7 @@ public final class EvidenceVerifier {
     private final PlatformKeys keys;
     private final com.agenttrust.remote.AgentProofs agents;
     private final com.agenttrust.remote.IntakeProofs intake;
+    private final com.agenttrust.remote.IntakeProofs incrementalIntake;
     private final HistoryAnchors anchors;
     private final Mode mode;
     private final VerifiedPrefixes prefixes = new VerifiedPrefixes();
@@ -39,6 +40,7 @@ public final class EvidenceVerifier {
             com.agenttrust.remote.AgentProofs agents,
             com.agenttrust.remote.IntakeProofs intake) {
         this.intake = intake;
+        this.incrementalIntake = intake == null ? null : intake.incrementalReader();
         this.agents = agents;
         this.anchors = anchors;
         this.keys = keys;
@@ -132,7 +134,8 @@ public final class EvidenceVerifier {
             issues.add("AGENT_PROOF");
         }
         if (!graph.timeline.isEmpty() && graph.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL) {
-            String error = intake == null ? "NO_INTAKE_VERIFIER" : intake.issue(graph);
+            var reader = incremental ? incrementalIntake : intake;
+            String error = reader == null ? "NO_INTAKE_VERIFIER" : reader.issue(graph);
             if (error != null) {
                 signatures = false;
                 issues.add("INTAKE_PROOF");

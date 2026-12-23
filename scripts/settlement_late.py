@@ -8,7 +8,7 @@ import time
 
 from external_fixture import exchange
 from settlement_relay import relay
-from settlement_support import CONCLUSIONS, EXECUTIONS, MERCHANT, Payment, post, verified
+from settlement_support import CONCLUSIONS, EXECUTIONS, MERCHANT, Payment, await_payment_receipt, post, verified
 
 
 def idle(s):
@@ -141,3 +141,27 @@ def expiry(s):
         assert p.count("settlement_conclusions") == 1
         assert p.issue()["completed"]
     print("Expired ended and silent runs reconfirmed, one payment each, late original receipt preserved", flush=True)
+
+
+def pending_run(s):
+    """Make the orchestrator finish before the merchant can deliver its payment receipt."""
+    p = Payment(s)
+    sent, released = [], Event()
+
+    def delay(path, raw):
+        if path == EXECUTIONS and verified(s.root / "merchant", "execution-receipt", raw)["requestId"] == p.target:
+            sent.append(raw)
+            if not released.is_set():
+                return 503, b""
+
+    with relay(s, delay):
+        s.start(p.permit)
+        graph = p.user.wait()
+        assert p.status()["state"] == "AWAITING_RECEIPT"
+        assert p.check_ledger(1) == sent[0] and p.count("settlement_executions") == 0
+        released.set()
+        settled = await_payment_receipt(p.user, graph, p.target)
+        assert settled["run"]["outcome"] == "FAILED"
+        assert p.committed() == sent[0] and len(sent) > 1 and len(set(sent)) == 1
+        assert p.count("settlement_conclusions") == 1 and p.issue()["completed"]
+    print("Pending declaration preserved, one signed payment reconciled after run end", flush=True)

@@ -10,7 +10,7 @@ use uuid::Uuid;
 fn ticket() -> (Ticket, Call) {
     let id = Uuid::from_u128(7);
     let args = json!([{"merchantId":"A","productId":"KB-1"}]);
-    let payload = json!({"taskId":id,"attemptId":id,"authorizationId":id,"authorizationVersion":1,
+    let payload = json!({"taskId":id,"attemptId":id,"mandateId":id,"authorizationId":id,"authorizationVersion":1,
       "eventId":id,"eventHash":"f".repeat(64),"caller":"Orchestrator","callee":"SearchAgent-A",
       "action":"SEARCH","requestDigest":digest(args.to_string().as_bytes()),"inScope":true,
       "scenario":"STANDARD","issuedAt":100,"expiresAt":2100,"upstream":[id],"retryOf":null});
@@ -78,24 +78,30 @@ fn receipt_binds_both_envelopes_and_the_attempt() {
 }
 
 #[test]
-fn ticket_requires_an_explicit_retry_reference_or_null() {
+fn ticket_requires_mandate_id_and_explicit_retry_field() {
     let (_, mut call) = ticket();
-    let mut payload: serde_json::Value = {
+    let payload: serde_json::Value = {
         let envelope: Envelope =
             serde_json::from_slice(&STANDARD.decode(&call.ticket).unwrap()).unwrap();
         serde_json::from_slice(&STANDARD.decode(envelope.payload).unwrap()).unwrap()
     };
-    payload.as_object_mut().unwrap().remove("retryOf");
     let platform = SigningKey::from_bytes(&[1; 32]);
-    call.ticket = STANDARD.encode(protocol::external::sign("call-ticket", &payload, &platform));
-    assert!(call.open(&platform.verifying_key()).is_none());
+    for field in ["retryOf", "mandateId"] {
+        let mut incomplete = payload.clone();
+        incomplete.as_object_mut().unwrap().remove(field).unwrap();
+        call.ticket = STANDARD.encode(protocol::external::sign(
+            "call-ticket",
+            &incomplete,
+            &platform,
+        ));
+        assert!(call.open(&platform.verifying_key()).is_none());
+    }
 }
 
 #[test]
 fn meeting_roles_bind_person_references_and_executor() {
     let (mut t, _) = ticket();
     let id = t.event_id;
-    t.mandate_id = Some(id);
     t.upstream.clear();
     t.action = "LOOKUP".into();
     t.callee = "CalendarAgent-ann".into();
@@ -123,6 +129,6 @@ fn meeting_roles_bind_person_references_and_executor() {
         json!([{"attendees":"ann,bob","durationMinutes":"60","start":"11:00","end":"12:00"}]);
     assert!(valid(&mut t, "Calendar", slot.clone()));
     assert!(!valid(&mut t, "Merchant", slot.clone()));
-    t.mandate_id = None;
+    t.mandate_id = Uuid::nil();
     assert!(!valid(&mut t, "Calendar", slot));
 }

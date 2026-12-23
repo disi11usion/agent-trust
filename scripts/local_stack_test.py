@@ -22,7 +22,6 @@ class LocalStackTest(unittest.TestCase):
         self.assertEqual(len(apps), 14)
         self.assertEqual(len({app.port for app in apps.values()}), 14)
         platform = apps.pop("Platform")
-        self.assertIn("--agenttrust.flow=external", platform.command)
         self.assertIn("--agenttrust.evidence.enabled=true", platform.command)
         self.assertTrue(any("/agent_trust_test?currentSchema=local_stack" in a for a in platform.command))
         for app in apps.values():

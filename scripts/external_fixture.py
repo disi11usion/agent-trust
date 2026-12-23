@@ -1,4 +1,4 @@
-"""Loopback-only EVID-57/58 harness. Ephemeral identities and a private schema on agent_trust_test."""
+"""Loopback-only current platform harness with explicit EVID-57 compatibility. Ephemeral identities and a private schema on agent_trust_test."""
 from base64 import b64decode
 from contextlib import ExitStack, contextmanager
 from hashlib import sha256
@@ -14,6 +14,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPCookieProcessor, Request, ProxyHandler
 
+from legacy_runtime import EXTERNAL_57, archived_binaries, baseline
 from merchant_fixture import Merchant
 from restart_fixture import generate_keys, migration_schema
 from restart_server import backend, jar
@@ -103,8 +104,9 @@ class User:
 
 
 class Stack:
-    def __init__(self, stack, root, query, settlement, faults):
-        self.settlement = settlement
+    def __init__(self, stack, root, query, legacy57, faults):
+        self.artifact = baseline(EXTERNAL_57) if legacy57 else jar
+        self.release = archived_binaries(EXTERNAL_57) if legacy57 else binary.parent
         self.ledger = root/"executions.jsonl"
         self.stack, self.root, self.query, self.base = stack, root, query, ports()
         self.api, self.evidence, self.runner = self.base+10, self.base+9, self.base+8
@@ -112,7 +114,7 @@ class Stack:
         self.log = stack.enter_context(open("target/external.log", "a"))
         generate_keys(str(root))
         self.roles = dict(ROLES)
-        if settlement:
+        if not legacy57:
             self.roles["PaymentAgent"] = 12
         for name in self.roles:
             folder = root/name
@@ -122,9 +124,9 @@ class Stack:
             dest = root/"pins"/name
             dest.mkdir(parents=True)
             (dest/(sha256(key).hexdigest()+".pub")).write_bytes(key)
-        executable = binary.parents[1]/"faults/release/merchant" if faults else None
+        executable = binary.parents[1]/"faults/release/merchant" if faults else self.release / "merchant"
         self.merchant = stack.enter_context(Merchant(root, self.base+4, evidence=self.evidence,
-            ledger=self.ledger if settlement else None, executable=executable))
+            ledger=None if legacy57 else self.ledger, executable=executable))
         for name in self.roles:
             self.launch(name)
 
@@ -137,7 +139,7 @@ class Stack:
             env.update(PAYMENT_AGENT_PORT=str(self.base+12),ORCHESTRATOR_PORT=str(port), AGENT_BASE_PORT=str(self.base),
                        AGENT_PINS=str(self.root/"pins"), RUN_DIR=str(self.root/"spent"))
         env.update(override or {})
-        executable = binary.with_name("orchestrator") if name == "Orchestrator" else binary
+        executable = self.release / ("orchestrator" if name == "Orchestrator" else "agent")
         proc = subprocess.Popen([executable], env=env, stdout=self.log, stderr=self.log)
         self.peers[name] = proc
         self.stack.callback(stop, proc)
@@ -147,14 +149,10 @@ class Stack:
     @contextmanager
     def platform(self, external=True, listen=False, artifact=None):
         port = self.api if external else self.base+11
-        if artifact is None:
-            if self.settlement:
-                artifact = jar
-            else:
-                from legacy_runtime import baseline
-                artifact = baseline()
+        artifact = artifact or self.artifact
+        flow = [] if artifact == jar else [f"--agenttrust.flow={'external' if external else 'internal'}"]
         proc = subprocess.Popen(["java","-jar",str(artifact),f"--server.port={port}", "--management.endpoints.web.exposure.include=health,metrics",
-            f"--agenttrust.flow={'external' if external else 'internal'}",f"--agenttrust.evidence.port={self.evidence}",
+            *flow, f"--agenttrust.evidence.port={self.evidence}",
             *(["--agenttrust.evidence.enabled=true"] if listen else []),
             f"--agenttrust.keys={self.root}",f"--agenttrust.search.keys={self.root/'pins'}",
             f"--agenttrust.search.base-port={self.base}",f"--agenttrust.merchant.port={self.base+4}",
@@ -180,13 +178,13 @@ class Stack:
 
 
 @contextmanager
-def fixture(start_platform=True, *, settlement=False, faults=False, historical=False):
+def fixture(start_platform=True, *, legacy57=False, faults=False, historical=False):
     old = Path.cwd()
     os.chdir(backend)
     try:
         with migration_schema(True) as query, ExitStack() as stack:
             root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-            s = Stack(stack, root, query, settlement, faults)
+            s = Stack(stack, root, query, legacy57, faults)
             if start_platform:
                 stack.enter_context(s.platform())
             yield s

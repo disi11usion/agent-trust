@@ -80,8 +80,7 @@ if __name__ == "__main__":
         log = resources.enter_context(open("target/scheduling.log", "w"))
         for app in processes(stack, False):
             if app.name == "Platform":
-                app.command = [arg.replace("local_stack", schema.split("=")[1]) for arg in app.command
-                               if arg != "--agenttrust.flow=external"]
+                app.command = [arg.replace("local_stack", schema.split("=")[1]) for arg in app.command]
                 if "AGENT_TRUST_DB_PASSWORD" in os.environ:
                     app.env["AGENT_TRUST_DB_PASSWORD"] = os.environ["AGENT_TRUST_DB_PASSWORD"]
             proc = subprocess.Popen(app.command, env=app.env, cwd=app.cwd, stdout=log, stderr=log)

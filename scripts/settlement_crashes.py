@@ -3,13 +3,14 @@ from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import RemoteDisconnected
+from threading import Event
 import os
 import signal
 import subprocess
 
 from external_fixture import exchange
 from restart_server import backend
-from settlement_relay import relay
+from settlement_relay import after_replay, relay
 from settlement_support import CONCLUSIONS, EXECUTIONS, MERCHANT, Payment, eventually, post, verified
 
 
@@ -126,9 +127,15 @@ def uncommitted(s):
 
 
 def lost_reply(s, path):
-    dropped = []
+    dropped, retried = [], Event()
 
     def drop(endpoint, raw):
+        # A durable receipt is retried while the deliberately killed JVM is still offline.
+        if dropped and endpoint == path == EXECUTIONS:
+            assert s.platform_proc.poll() == -signal.SIGKILL
+            assert raw == dropped[0][0]
+            retried.set()
+            return 503, b""
         if endpoint != path or dropped:
             return
         envelope = exchange(s.evidence, endpoint, raw)
@@ -142,20 +149,21 @@ def lost_reply(s, path):
         halt(s.platform_proc)
         return 503, b""
 
-    with s.platform():
-        p = Payment(s)
-        call = p.register()
-        with relay(s, drop):
-            status, body = post(s.merchant.port, MERCHANT, call)
-            assert len(dropped) == 1 and s.platform_proc.returncode == -signal.SIGKILL
-            assert p.count("settlement_conclusions") == 1
-            if path == CONCLUSIONS:
-                assert status >= 400 and p.count("settlement_executions") == 0
-                p.check_ledger(0)
-            else:
-                assert status == 200 and b"PENDING" in body and p.count("settlement_executions") == 1
-                assert p.check_ledger(1) == dropped[0][0]
-    with s.platform():
+    p = Payment(s)
+    call = p.register()
+    with after_replay(s, drop):
+        status, body = post(s.merchant.port, MERCHANT, call)
+        assert len(dropped) == 1 and s.platform_proc.returncode == -signal.SIGKILL
+        assert p.count("settlement_conclusions") == 1
+        if path == CONCLUSIONS:
+            assert status >= 400 and p.count("settlement_executions") == 0
+            p.check_ledger(0)
+        else:
+            assert status == 200 and b"PENDING" in body and p.count("settlement_executions") == 1
+            assert retried.wait(5), "Missing background delivery during the outage"
+            assert p.check_ledger(1) == dropped[0][0]
+
+    def verify_after_restart():
         raw, original = dropped[0]
         assert exchange(s.evidence, path, raw) == original
         if path == CONCLUSIONS:
@@ -163,7 +171,22 @@ def lost_reply(s, path):
         eventually(lambda: p.execute(call)["status"] == "EXECUTED", "receipt not recovered")
         p.committed()
         assert p.count("settlement_conclusions") == 1 + int(path == CONCLUSIONS)
-    print("Platform SIGKILL after", path, "byte-identical replay, one payment", flush=True)
+        print("Platform SIGKILL after", path, "byte-identical replay, one payment", flush=True)
+
+    return verify_after_restart
+
+
+def lost_replies(s, prepare=None):
+    # Reuse live JVMs between crashes. Each lost response still requires a fresh JVM.
+    with s.platform():
+        if prepare:
+            prepare(s)
+        check_conclusion = lost_reply(s, CONCLUSIONS)
+    with s.platform():
+        check_conclusion()
+        check_receipt = lost_reply(s, EXECUTIONS)
+    with s.platform():
+        check_receipt()
 
 
 def platform_crashes(s):
@@ -175,6 +198,5 @@ def platform_crashes(s):
     assert status >= 400 and p.count("settlement_conclusions") == 0
     p.check_ledger(0)
     print("Platform offline, merchant did not execute", flush=True)
-    for endpoint in (CONCLUSIONS, EXECUTIONS):
-        lost_reply(s, endpoint)
+    lost_replies(s)
     uncommitted(s)

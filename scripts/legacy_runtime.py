@@ -36,12 +36,19 @@ def service(*args, **kwargs):
     return restart_server.service(*args, **kwargs)
 
 
+def archived_binaries(revision):
+    release = backend / "target" / revision / "mock-agents/target/release"
+    if not all((release / name).is_file() for name in ("agent", "orchestrator", "merchant")):
+        subprocess.run(["cargo", "build", "--release", "--locked"],
+                       cwd=archived("mock-agents", revision), check=True)
+    return release
+
+
 def use_dispatch_fixture():
     import search_fixture
-    binary = backend / "target" / INTERNAL / "mock-agents/target/release/agent"
-    if not binary.is_file():
-        subprocess.run(["cargo", "build", "--release", "--locked"], cwd=archived("mock-agents"), check=True)
-    search_fixture.binary = binary
+    release = archived_binaries(INTERNAL)
+    search_fixture.binary = release / "agent"
+    return release / "merchant"
 
 
 def historical_tests(old):

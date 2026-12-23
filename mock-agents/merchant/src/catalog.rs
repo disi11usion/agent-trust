@@ -1,9 +1,10 @@
 use ed25519_dalek::SigningKey;
-use protocol::{Content, Envelope, Quote, RECEIPT, Receipt, Ticket};
+use protocol::{Content, Envelope, Quote, RECEIPT, Receipt};
 
 use protocol::external;
 use uuid::Uuid;
 
+#[derive(Clone, Copy)]
 pub struct Query<'a> {
     pub task_id: Uuid,
     pub attempt_id: Uuid,
@@ -15,23 +16,6 @@ pub struct Query<'a> {
     version: i32,
     probe: bool,
     retry: bool,
-}
-
-impl<'a> From<&'a Ticket> for Query<'a> {
-    fn from(t: &'a Ticket) -> Self {
-        Self {
-            task_id: t.task_id,
-            attempt_id: t.attempt_id,
-            agent_id: &t.agent_id,
-            request_digest: &t.request_digest,
-            merchant: &t.parameters.merchant_id,
-            product: &t.parameters.product_id,
-            scenario: &t.fixture.scenario,
-            version: t.authorization_version.into(),
-            probe: t.fixture.probe,
-            retry: t.fixture.retry,
-        }
-    }
 }
 
 impl<'a> Query<'a> {
@@ -52,8 +36,7 @@ impl<'a> Query<'a> {
 }
 
 // Only verified tickets reach the simulated merchant catalog.
-pub fn issue<'a>(t: impl Into<Query<'a>>, hash: &str, now: u64, key: &SigningKey) -> Quote {
-    let t = t.into();
+pub fn issue(t: Query<'_>, hash: &str, now: u64, key: &SigningKey) -> Quote {
     let merchant = t.merchant;
     let (status, price) = match (merchant, t.scenario) {
         _ if t.probe => ("NO_STOCK", 0),
@@ -87,5 +70,21 @@ pub fn issue<'a>(t: impl Into<Query<'a>>, hash: &str, now: u64, key: &SigningKey
             &serde_json::to_vec(&receipt).expect("receipt"),
             key,
         ),
+    }
+}
+
+#[cfg(test)]
+pub fn sample() -> Query<'static> {
+    Query {
+        task_id: Uuid::from_u128(42),
+        attempt_id: Uuid::from_u128(42),
+        agent_id: "SearchAgent-A",
+        request_digest: "legacy-request",
+        merchant: "A",
+        product: "KB-1",
+        scenario: "STANDARD",
+        version: 1,
+        probe: false,
+        retry: false,
     }
 }

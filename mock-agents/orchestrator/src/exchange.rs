@@ -7,15 +7,6 @@ use protocol::{
 };
 use serde_json::json;
 
-// Flattening preserves the original four-field declaration for legacy mandates.
-#[derive(serde::Serialize)]
-struct Ending {
-    #[serde(flatten)]
-    end: RunEnd,
-    #[serde(rename = "mandateId", skip_serializing_if = "Option::is_none")]
-    mandate_id: Option<Uuid>,
-}
-
 pub struct Output {
     pub event: Uuid,
     pub content: Fields,
@@ -82,19 +73,17 @@ impl Run {
         if result == Err("REVOKED") {
             return;
         }
-        let message = Ending {
-            end: RunEnd {
-                task_id: self.mandate.task_id,
-                authorization_id: self.mandate.authorization_id,
-                status: if result.is_ok() {
-                    "COMPLETED"
-                } else {
-                    "FAILED"
-                }
-                .into(),
-                reason: result.err().unwrap_or("").into(),
-            },
-            mandate_id: self.mandate.settlement().then_some(self.mandate.mandate_id),
+        let message = RunEnd {
+            mandate_id: self.mandate.mandate_id,
+            task_id: self.mandate.task_id,
+            authorization_id: self.mandate.authorization_id,
+            status: if result.is_ok() {
+                "COMPLETED"
+            } else {
+                "FAILED"
+            }
+            .into(),
+            reason: result.err().unwrap_or("").into(),
         };
         if let Err(reason) = self
             .submit("/v1/evidence/runs/end", "run-end", &message)
@@ -126,7 +115,7 @@ impl Run {
         let ticket: Ticket =
             open(&raw, "call-ticket", &service.platform).ok_or("INVALID_TICKET")?;
         if !ticket.valid(role, parameters, now())
-            || ticket.mandate_id != mandate.settlement().then_some(mandate.mandate_id)
+            || ticket.mandate_id != mandate.mandate_id
             || ticket.action != action
             || ticket.task_id != mandate.task_id
             || ticket.attempt_id != attempt

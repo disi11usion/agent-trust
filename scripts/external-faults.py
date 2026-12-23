@@ -7,7 +7,7 @@ import signal
 import argparse
 import time
 
-from external_fixture import fixture, User, exchange, stop, ROLES
+from external_fixture import fixture, User, exchange, stop
 
 
 def idle(s):
@@ -25,7 +25,7 @@ def wait_start(u):
 
 
 def stopped(s):
-    for name in ROLES:
+    for name in s.roles:
         if name == "Orchestrator":
             continue
         stop(s.peers[name])
@@ -33,7 +33,15 @@ def stopped(s):
         s.start(user.confirm())
         graph = user.wait()
         run = graph["run"]
-        assert run["outcome"]=="FAILED" and run["gaps"] and not run["requestId"], run
+        assert graph["events"][0]["output"]["intakeVersion"] == "58"
+        assert run["outcome"] == "FAILED" and run["gaps"] and not run.get("paymentRequestId"), run
+        if name == "PaymentAgent":
+            # The merchant committed the order before payment was proposed.
+            order, = run["executions"]
+            assert run["requestId"] and order["requestId"] == run["requestId"] and order["state"] == "EXECUTED"
+            assert user.report(run["requestId"])["execution"]["status"] == "COMMITTED"
+        else:
+            assert not run["requestId"] and not run["executions"], run
         calls = [e for e in graph["events"] if e["agentId"]==name and e["eventType"] in ("ACCEPT","RETRY")]
         assert len(calls)==(2 if name.startswith("Search") else 1), calls
         assert all(run["callStates"][e["attemptId"]] in ("UNKNOWN","PENDING") for e in calls)

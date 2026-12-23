@@ -9,10 +9,8 @@ import com.agenttrust.evidence.*;
 import com.agenttrust.task.Task;
 import com.agenttrust.task.TaskStatus;
 import java.util.*;
-import org.springframework.stereotype.Component;
 
 /** Replay verifies recorded facts without running today's intent parser, lineage or policy. */
-@Component
 public record RecordedOutcome(
         EvidenceRepository evidence,
         EvidenceVerifier verifier,

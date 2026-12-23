@@ -79,7 +79,6 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
     let text = fields.remove("externalText");
     let exposed = match t.action.as_str() {
         "COMPARE" => t.scenario == "TIED_EXPOSURE" || row.contains_key("side"),
-        "CREATE_ORDER" => t.mandate_id.is_none() && t.scenario == "EXTERNAL_PAYEE",
         "PAY" => t.scenario == "EXTERNAL_PAYEE",
         _ => false,
     };

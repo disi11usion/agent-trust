@@ -246,18 +246,22 @@ flowchart LR
 
 [ADR 0043](adr/0043-container-evidence.md) 记录独立容器、端口、备份和恢复边界。[演练记录](testing/TEST_STRATEGY.md#evid-60) 区分本地演练和宿主模板。线上发布需要用户另行授权。
 
+### EVID-58 至 60 审查修订
+
+当前编排只接收带版本和参数的凭证，旧流程仅在归档测试中产生。商户移除旧报价写入口，继续核验原日志。只读平台在数据库访问前拒绝确认、批准、撤销和付款确认。历史测试版本分工与复现见[测试记录](testing/TEST_STRATEGY.md#当前程序与历史基线)。
+
 ## 6. 每一步的要求
 
 1. 只做当前一步，先写 ADR 和失败测试，再实现。
 2. 不修改已应用的 Flyway 脚本和冻结样本，不为通过测试而放宽断言。必须改变的旧断言在 ADR 中逐条说明。
 3. 等待网络时不持有数据库事务、行锁或连接。
 4. 测试只连接 `agent_trust_test`，只使用模拟数据。
-5. 运行完整回归并如实记录：
+5. 以下是分阶段验收的完整回归要求。日常开发和 PR 按 [CI-61](testing/TEST_STRATEGY.md#ci-61) 验证。复现历史浏览器场景时按[工作流](../.github/workflows/ci.yml)使用固定提交的程序。
 
 ```sh
 AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
 (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
-(cd backend && ./mvnw spotless:apply verify)
+(cd backend && ./mvnw -Pfull spotless:apply verify)
 (cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
 for name in restart search roles payment-recovery trust anchor remote-load; do python3 -B "scripts/$name-test.py" || exit 1; done
 ```

@@ -111,7 +111,7 @@ def processes(stack, ui):
     java = [
         "java", "-jar", "target/agent-trust-0.1.0-SNAPSHOT.jar",
         "--server.address=127.0.0.1", f"--server.port={stack.api}",
-        "--agenttrust.flow=external", "--agenttrust.evidence.enabled=true",
+        "--agenttrust.evidence.enabled=true",
         f"--agenttrust.evidence.port={evidence}", f"--agenttrust.keys={stack.platform}",
         f"--agenttrust.search.keys={keys / 'pins'}", f"--agenttrust.search.base-port={base}",
         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/" + db,

@@ -6,11 +6,33 @@
 
 [实测](docs/testing/TEST_STRATEGY.md#ui-61) · [结论从哪里来](docs/learning/05-workbench.md#ui-61--结论从哪里来)。后续依次为案例页、首页与对照页、防篡改页。
 
+## CI-63 · 删除冗余 CI 任务
+
+工作流只定义四项核心检查，发布包构建、HTTPS 验证和上传由汇总任务按事件执行。服务器更新器已切换到 deploy，原生产架构的迁移另行安排。[验证范围](docs/testing/TEST_STRATEGY.md#ci-63)。
+
+## CI-62 · 发布分支改名
+
+PR、推送、发布包上传和主机候选筛选统一使用 `deploy`。旧主机更新器需要[人工同步](docs/deployment/PULL.md)。
+
+## CI-61 · 日常回归精简
+
+PR 与本地 [check.sh](scripts/check.sh) 共用四组检查。PR 从 10 个任务减到 4 个，只构建一次当前后端、启动一个 PostgreSQL 测试实例。保留两领域的真实进程、两组 32 路付款和两次强退后的跨进程核对。历史、负载、过期和容器演练保留在手动与发布验收。
+
+本机日常入口通过，远端新流程未运行。[分组和实测](docs/testing/TEST_STRATEGY.md#ci-61) · [ADR 0044](docs/adr/0044-core-checks.md) · [重启实验](docs/learning/06-ci.md)。
+
 ## EVID-60 · 容器与恢复，已实现待验收
 
 基线 ccee3fc。商户、日历、十个角色和独立编排接入内部证据端口。演练只公开 Caddy，运行凭证通过 /run/v1/runs 转交。新增执行方台账和运行标记归档，演练覆盖分服务停机、报价断线、同迁移集回退和隔离恢复。未发布上线。
 
 [ADR 0043](docs/adr/0043-container-evidence.md) · [实测与未覆盖项](docs/testing/TEST_STRATEGY.md#evid-60) · [学习实验](docs/learning/37-container-recovery.md)。
+
+### PR 21 并发与故障回归
+
+在增量重建中复用完全相同的已验签信封，保留独立全量复验。平台停机时核对商户按原字节补报，超时结束的付款以签名回执和台账复核。保留查价 2 秒期限、96 路并发、三轮 32 个用户及唯一付款检查。[CI 诊断与本地复验](docs/testing/TEST_STRATEGY.md#pr-21-并发与补报) · [学习实验](docs/learning/37-container-recovery.md#为什么平台看到付款时编排仍可能显示失败)。
+
+### EVID-58 至 60 审查修复
+
+基线 25600d0。确认、批准、撤销和付款确认在访问数据库前检查签名身份。当前证据和故障测试改用版本 58，归档测试显式选择版本。合并采购测试，保留风险信号、重规划和并发断言。清理旧凭证分支、旧商户报价入口和内部执行快照，保留历史台账、公钥与冻结样本。详见[测试范围与实测](docs/testing/TEST_STRATEGY.md#当前程序与历史基线)和[验签实验](docs/learning/37-container-recovery.md#区分当前程序与历史回放)。
 
 ### 交付后精简
 

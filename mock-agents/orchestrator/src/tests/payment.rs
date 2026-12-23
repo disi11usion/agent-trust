@@ -36,22 +36,12 @@ fn version_purpose_target_and_parameters_must_agree() {
     purchase.as_object_mut().unwrap().remove("parameters");
     assert!(!valid(purchase.clone()));
     purchase.as_object_mut().unwrap().remove("intakeVersion");
-    assert!(valid(purchase));
+    assert!(!valid(purchase));
 }
 
 #[tokio::test]
 async fn replayed_payment_only_registers_one_merchant_attempt() {
     let mut f = Fixture::new().await;
-    let service = Arc::get_mut(&mut f.service).unwrap();
-    for role in ["Merchant", "PaymentAgent"] {
-        service.peers.insert(
-            role,
-            config::Peer {
-                port: 0,
-                keys: vec![],
-            },
-        );
-    }
     f.body = sign("mandate", &mandate(f.id), &SigningKey::from_bytes(&[2; 32])).into();
     assert_eq!(f.request().await, StatusCode::ACCEPTED);
     assert_eq!(f.request().await, StatusCode::ACCEPTED);

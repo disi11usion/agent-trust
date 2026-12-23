@@ -24,7 +24,6 @@ pub fn bind_host() -> &'static str {
     if compose() { "0.0.0.0" } else { "127.0.0.1" }
 }
 
-pub const TICKET: &str = "ticket";
 pub const RESULT: &str = "agent-result";
 
 pub fn digest(data: &[u8]) -> String {
@@ -58,13 +57,12 @@ impl Envelope {
     }
 }
 mod merchant;
-mod ticket;
 pub use merchant::{CALLS, Content, Quote, RECEIPT, Receipt};
-pub use ticket::Ticket;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    const TICKET: &str = "ticket";
     use ed25519_dalek::pkcs8::DecodePublicKey;
     #[test]
     fn shared_raw_bytes() {

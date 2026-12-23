@@ -2,9 +2,9 @@ name: AgentTrust CI
 
 on:
   pull_request:
-    branches: [deployment,main]
+    branches: [deploy,main]
   push:
-    branches: [deployment]
+    branches: [deploy]
   workflow_dispatch:
 
 permissions:
@@ -24,37 +24,24 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - &node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - &bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.5'
-      - &install
-        name: Install workbench dependencies
-        working-directory: frontend
-        run: bun install --frozen-lockfile
       - name: Build and test the workbench
-        working-directory: frontend
-        run: |
-          bun run prettier --check src e2e
-          bun run build
-          bun run test
+        run: ./scripts/check.sh frontend
 
   rust:
-    name: Rust checks and Linux cross-builds
+    name: Rust checks and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - *checkout
-      - name: Test the Rust workspace and cross-build static Linux programs
-        run: |
-          (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
-          python3 -B deploy/build.py --linux amd64
-          python3 -B deploy/build.py --linux arm64
+      - name: Check and test the Rust workspace
+        run: ./scripts/check.sh rust
 
   backend:
     name: Backend verification with PostgreSQL 19
@@ -64,18 +51,15 @@ jobs:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
       - *checkout
-      - &java
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - &podman
-        name: Install verified Podman 6.2.1
+      - name: Install verified Podman 6.2.1
         run: bash deploy/tests/install-ci.sh
-      - &postgres
-        name: Start isolated PostgreSQL 19 and create the application role
+      - name: Start isolated PostgreSQL 19 and create the application role
         shell: bash
         run: |
           export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
@@ -91,15 +75,14 @@ jobs:
             --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
           timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
           podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
-      - name: Verify migrations, signed evidence and payment concurrency
-        # Cached Spring contexts must leave slots for recovery JVMs. Keep the 10-connection maximum.
-        env:
-          SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
-          SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '15000'
-        working-directory: backend
-        run: ./mvnw --batch-mode --no-transfer-progress verify
-      - &cleanup
-        name: Remove the disposable database
+      - name: Use the isolated PostgreSQL 19 client
+        run: |
+          clients=$(mktemp -d)
+          install -m 755 deploy/tests/ci_pg.py "$clients/psql"
+          echo "$clients" >> "$GITHUB_PATH"
+      - name: Verify current evidence, payments, replay and scheduling
+        run: ./scripts/check.sh backend
+      - name: Remove the disposable database
         if: always()
         run: |
           if [ -s "$RUNNER_TEMP/agent-trust-ci.cid" ]; then
@@ -109,226 +92,24 @@ jobs:
             podman volume rm "$(cat "$RUNNER_TEMP/agent-trust-ci.volume")"
           fi
 
-  integration:
-    name: JVM restart, upgrades and distributed agents
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    env:
-      AGENT_TRUST_DB_PORT: '55432'
-    steps:
-      - &history
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - *java
-      - &package
-        name: Package the backend for integration
-        working-directory: backend
-        run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
-      - &native
-        name: Build native agent, orchestrator and merchant fixtures
-        working-directory: mock-agents
-        run: cargo build --release --locked
-      - *podman
-      - *postgres
-      - name: Run archived workflow assertions against the last internal producer
-        env:
-          SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
-          SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '15000'
-        run: python3 -B scripts/legacy_runtime.py
-      - name: Verify signed history and public-key-only reconstruction across four JVMs
-        run: python3 scripts/restart-test.py
-      - name: Exercise upgrades, trust, signed roles and the merchant with PostgreSQL 19 clients
-        run: |
-          old=$(mktemp -d)
-          git archive 415708302ba4b8f21347470222c8267498fabafa backend | tar -x -C "$old"
-          (cd "$old/backend" && ./mvnw --batch-mode --no-transfer-progress -DskipTests package)
-          cp "$old"/backend/target/agent-trust-*.jar backend/target/pre-policy.jar
-          clients=$(mktemp -d)
-          for tool in psql pg_dump pg_restore; do
-            install -m 755 deploy/tests/ci_pg.py "$clients/$tool"
-          done
-          export PATH="$clients:$PATH"
-          python3 scripts/policy-test.py backend/target/pre-policy.jar
-          python3 scripts/trust-test.py
-          python3 scripts/anchor-test.py
-          python3 -B scripts/remote-load-test.py
-          python3 -B scripts/roles-test.py
-          python3 -B scripts/search-test.py
-          python3 -B scripts/payment-recovery-test.py
-      - *cleanup
-
-  external-contracts:
-    name: External scenarios, evidence and flow switching
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      AGENT_TRUST_DB_PORT: '55432'
-    steps:
-      - *history
-      - *java
-      - *package
-      - *native
-      - *podman
-      - *postgres
-      - &test-psql
-        name: Use the isolated PostgreSQL 19 client
-        run: |
-          clients=$(mktemp -d)
-          install -m 755 deploy/tests/ci_pg.py "$clients/psql"
-          echo "$clients" >> "$GITHUB_PATH"
-      - name: Verify historical graphs and reject internal writes after upgrade
-        run: python3 -B scripts/history-test.py
-      - name: Compare all external scenarios and concurrent searches
-        run: python3 -B scripts/external-test.py
-      - name: Check dishonest declarations and merchant admission
-        run: python3 -B scripts/external-evidence-test.py
-      - name: Restart the platform with different flow defaults
-        run: python3 -B scripts/external-switch-test.py
-      - *cleanup
-
-  # This suite waits for a real 60-second mandate expiry. Run it beside the shorter suites.
-  external-faults:
-    name: External delivery loss, revocation and process failure
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      AGENT_TRUST_DB_PORT: '55432'
-    steps:
-      - *history
-      - *java
-      - *package
-      - *native
-      - *podman
-      - *postgres
-      - *test-psql
-      - name: Exercise external fault recovery
-        run: python3 -B scripts/external-faults.py
-      - *cleanup
-
-  settlement:
-    name: Merchant orders, payments and duplicate delivery
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      AGENT_TRUST_DB_PORT: '55432'
-    steps:
-      - *history
-      - *java
-      - *package
-      - *native
-      - *podman
-      - *postgres
-      - *test-psql
-      - name: Verify scheduling, calendar settlement and local process isolation
-        run: |
-          python3 -B scripts/local_stack_test.py
-          python3 -B scripts/scheduling-test.py
-      - name: Compare all proposals and complete three rounds of 32 purchases
-        run: python3 -B scripts/settlement-scenarios.py
-      - name: Check concurrent execution, invalid replies and capacity reservations
-        run: python3 -B scripts/settlement-faults.py concurrency rejections capacity
-      - *cleanup
-
-  settlement-recovery:
-    name: Merchant ledger durability and delayed observation
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      AGENT_TRUST_DB_PORT: '55432'
-    steps:
-      - *checkout
-      - *java
-      - *package
-      - *native
-      - name: Compile local crash barriers outside the release directory
-        working-directory: mock-agents
-        run: cargo build --release --locked -p merchant --features fault-injection --target-dir target/faults
-      - *podman
-      - *postgres
-      - *test-psql
-      - name: Exercise platform and merchant process termination, revocation and expiry
-        run: python3 -B scripts/settlement-faults.py platform merchant late
-      - *cleanup
-
-  e2e:
-    name: Legacy workbench journeys and external browser coverage
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    env:
-      AGENT_TRUST_DB_PORT: '55432'
-    steps:
-      - *history
-      - *java
-      - *node
-      - *bun
-      - *install
-      - *package
-      - *native
-      - *podman
-      - *postgres
-      - *test-psql
-      - name: Exercise external browser journeys
-        run: python3 -B scripts/e57-browser.py
-      - name: Order, pay and book from the workbench against every independent service
-        env:
-          AGENT_TRUST_TEST_ONLY: '1'
-          AGENT_TRUST_HTTP_PORT: '20680'
-          AGENT_TRUST_BASE_PORT: '20700'
-          AGENT_TRUST_UI_PORT: '20720'
-          E57_UI_PORT: '20720'
-        run: |
-          python3 -B scripts/local-stack.py start --no-build
-          (cd frontend && bun run test:stack)
-          python3 -B scripts/local-stack.py stop
-      - name: Run legacy desktop, touch and keyboard journeys with the pinned producer
-        working-directory: frontend
-        run: |
-          google-chrome --version
-          legacy=$(python3 -B ../scripts/legacy_runtime.py --jar)
-          cp "$legacy" ../backend/target/agent-trust-0.1.0-SNAPSHOT.jar
-          bun run test:e2e
-      - *cleanup
-
   verify:
     name: PostgreSQL, JVM restart and workbench
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    needs: [frontend, rust, backend, integration, external-contracts, external-faults, settlement, settlement-recovery, e2e]
+    needs: [frontend, rust, backend]
     if: ${{ !cancelled() }}
     steps:
-      # Keep the existing required check red when a prerequisite fails or is skipped.
-      - name: Require all parallel checks
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'skipped') || contains(needs.*.result, 'cancelled')
+      - name: Require all core checks
+        if: needs.frontend.result != 'success' || needs.rust.result != 'success' || needs.backend.result != 'success'
         run: exit 1
       - *checkout
-      - *java
-      - *node
-      - *bun
-      - *install
-      - *package
       - name: Verify deployment selection, Podman isolation and recovery
-        run: PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
-      - *podman
-      - name: Rehearse the local HTTPS stack without publishing
-        id: rehearsal
-        run: |
-          (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
-          python3 -B deploy/local.py start --built
-          curl -fsS --max-time 10 --unix-socket deploy/private/evid60/private/rehearsal/run/api.sock \
-            -H 'X-Demo-Client: 192.0.2.1' http://localhost/api/tasks | grep -qx '\[\]'
-          podman exec agent-trust-evid60-edge-app caddy version
-          python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
-          (cd deploy/bundles && sha256sum -c SHA256SUMS)
-          python3 -B deploy/rehearse.py all
-          (cd frontend && node check-demo.mjs)
-      - name: Remove the isolated rehearsal stack
-        if: always() && steps.rehearsal.outcome != 'skipped' && steps.rehearsal.outcome != ''
-        run: |
-          if command -v podman >/dev/null; then python3 -B deploy/local.py stop; fi
+        run: ./scripts/check.sh deploy
+      - name: Build and verify the release
+        if: github.event_name != 'pull_request'
+        uses: ./.github/actions/verify-release
       - name: Publish the deployment artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment' && !github.event.deleted
+        if: github.event_name == 'push' && github.ref == 'refs/heads/deploy' && !github.event.deleted
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: agent-trust-demo-${{ github.sha }}-${{ github.run_attempt }}
