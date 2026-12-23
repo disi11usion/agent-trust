@@ -16,10 +16,12 @@ type Stage = { label: string; icon: LucideIcon; detail: string; role: string };
 
 // A template illustration, deliberately separate from the persisted evidence graph.
 export function FlowPreview({
+  external,
   meeting,
   sources,
   intent,
 }: {
+  external: boolean;
   meeting: boolean;
   sources: string[];
   intent: string;
@@ -58,14 +60,16 @@ export function FlowPreview({
         " 份报价，按原价加运费减优惠，选出最低到手价。",
   };
   const gateway: Stage = {
-    label: "执行网关",
+    label: external ? "申请评估" : "执行网关",
     icon: ShieldCheck,
     role: "gateway",
-    detail: meeting
-      ? "网关核验日程来源、参会人和时长，通过后才能模拟预订。"
-      : pending
-        ? "下单前需要确认具体报价，补充授权后重新询价和核验。"
-        : "下单与付款各自经过网关核验。下单通过后，仍需手动触发模拟付款。",
+    detail: external
+      ? "平台从证据图重建下单申请并核对授权和报价。本轮不执行下单或付款。"
+      : meeting
+        ? "网关核验日程来源、参会人和时长，通过后才能模拟预订。"
+        : pending
+          ? "下单前需要确认具体报价，补充授权后重新询价和核验。"
+          : "下单与付款各自经过网关核验。下单通过后，仍需手动触发模拟付款。",
   };
   const rows = [
     [start],

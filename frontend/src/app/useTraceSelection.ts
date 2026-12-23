@@ -59,7 +59,9 @@ export function useTraceSelection(
     // Discard the old report before waiting for an independent reconstruction.
     setSnapshot(undefined);
     showView(views[0]);
-    const result = await api<Review>("/events/" + eventId + "/reconstruct", {});
+    const result = graph?.run
+      ? await api<Review>("/events/" + eventId + "/trace-report")
+      : await api<Review>("/events/" + eventId + "/reconstruct", {});
     if (!matchesReview(result, taskId, eventId)) {
       throw Error("重建报告与当前任务或事件不匹配，请刷新数据。");
     }

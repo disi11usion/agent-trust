@@ -1,3 +1,5 @@
+import type { Run } from "./run";
+
 export type Task = {
   id: string;
   originalRequest: string;
@@ -34,6 +36,7 @@ export type Event = {
 };
 export type Edge = { eventId: string; upstreamId: string; kind: string };
 export type Graph = {
+  run?: Run;
   proposal?: Proposal | null;
   events: Event[];
   dependencies: Edge[];

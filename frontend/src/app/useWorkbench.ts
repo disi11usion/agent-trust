@@ -2,10 +2,19 @@ import { useEffect, useState } from "react";
 import type { Jump } from "../features/trace/ForwardSources";
 import { useTraceSelection } from "./useTraceSelection";
 import type { TraceAction } from "../features/trace/TraceToolbar";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  awaitingApproval,
+  externalApproval,
+  runLabels,
+  submitMandate,
+  type Issued,
+} from "../lib/run";
 import {
   approvalCandidate,
   isTraceTarget,
+  matchesReview,
+  type Review,
   type Task,
   type Graph,
 } from "../lib/model";
@@ -26,6 +35,7 @@ function exampleScenario() {
 }
 
 export function useWorkbench() {
+  const client = useQueryClient();
   const [example, setExample] = useState(exampleScenario);
   useEffect(() => {
     if (example)
@@ -44,13 +54,37 @@ export function useWorkbench() {
     queryKey: ["graph", task?.id],
     enabled: !!task,
     queryFn: () => api<Graph>("/tasks/" + task!.id + "/graph"),
+    refetchInterval: ({ state }) =>
+      state.data?.run?.state === "RUNNING" ? 1200 : false,
   });
-
+  const run = graph.data?.run;
+  const external = !!run || graph.data?.events[0]?.output.flow === "external";
   const selection = useTraceSelection(task, graph.data);
   const { target, current, review, requests, committed, reset, reconstruct } =
     selection;
-  const approval =
-    task?.status === "WAITING_APPROVAL" ? approvalCandidate(review) : undefined;
+  const candidate = useQuery({
+    queryKey: ["approval", task?.id, run?.requestId],
+    enabled:
+      !!run &&
+      awaitingApproval(run) &&
+      current?.id === run.requestId &&
+      !review,
+    queryFn: async () => {
+      const result = await api<Review>(
+        "/events/" + run!.requestId + "/trace-report",
+      );
+      if (!matchesReview(result, task!.id, run!.requestId!))
+        throw Error("申请与重建报告不匹配。");
+      return result;
+    },
+  });
+  const approval = run
+    ? current?.id === run.requestId
+      ? externalApproval(run, review ?? candidate.data)
+      : undefined
+    : task?.status === "WAITING_APPROVAL"
+      ? approvalCandidate(review)
+      : undefined;
   // Submit the approved snapshot or version only. The server reconstructs executable parameters.
   const operation = useMutation({
     mutationFn: async (action: "new" | "confirm" | TraceAction | Jump) => {
@@ -86,17 +120,33 @@ export function useWorkbench() {
         action === "execute"
           ? "/events/" + current!.id + "/execute"
           : "/tasks/" + task.id + "/" + action;
-      await api(
+      const result = await api<Issued>(
         path,
         action === "confirm"
           ? { version: graph.data!.proposal!.version, inputs: scenario }
           : action === "approve"
             ? approval!.confirmation
             : action === "revoke"
-              ? { version: current!.authorizationVersion }
+              ? { version: run?.version ?? current!.authorizationVersion }
               : {},
       );
       reset();
+      if (external) {
+        try {
+          if (action === "confirm" || action === "approve")
+            await submitMandate(
+              result,
+              task.id,
+              action === "confirm"
+                ? graph.data!.proposal!.version
+                : approval!.confirmation.version,
+            );
+        } finally {
+          // Confirmation is already committed, even if submission was interrupted.
+          await Promise.all([graph.refetch(), tasks.refetch()]);
+        }
+        return;
+      }
       // Refresh both sources before reconstructing the newest committed target.
       const [{ data }] = await Promise.all([
         graph.refetch({ throwOnError: true }),
@@ -107,8 +157,9 @@ export function useWorkbench() {
     },
   });
   const busy = operation.isPending;
-  const error = operation.error ?? tasks.error ?? graph.error;
-  const pending = task?.status === "PENDING_CONFIRMATION";
+  const error =
+    operation.error ?? tasks.error ?? graph.error ?? candidate.error;
+  const pending = !run && task?.status === "PENDING_CONFIRMATION";
   function navigate(id?: string) {
     setExample(undefined);
     if (id) setActive(id);
@@ -123,6 +174,7 @@ export function useWorkbench() {
     operation.reset();
     void tasks.refetch();
     if (task) void graph.refetch();
+    if (candidate.isEnabled) void candidate.refetch();
   }
 
   const send = operation.mutate;
@@ -144,7 +196,11 @@ export function useWorkbench() {
       : undefined;
   return {
     shell: {
-      tasks: tasks.data ?? [],
+      tasks:
+        tasks.data?.map((t) => {
+          const cached = client.getQueryData<Graph>(["graph", t.id])?.run;
+          return cached ? { ...t, status: runLabels[cached.state] } : t;
+        }) ?? [],
       current: creating ? undefined : task?.id,
       busy,
       navigate,
@@ -153,6 +209,7 @@ export function useWorkbench() {
     setup: {
       task: !creating && pending ? task : undefined,
       proposal: !creating ? graph.data?.proposal : null,
+      external: !creating && external,
       busy: busy || (pending && !creating && !graph.data?.proposal),
       draft,
       setDraft,
