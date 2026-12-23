@@ -61,6 +61,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                 if (!(signed.message() instanceof Result)) valid(signed.actor().equals(ORCHESTRATOR));
                 switch (signed.message()) {
                     case Intent i -> {
+                        IntakeLinks.intent(graph, event, i);
                         var m = protocol.mandate(i, graph.timeline.get(1));
                         valid(call.start() == event
                                 && m.expiresAt() >= call.ticket().expiresAt()
@@ -73,8 +74,12 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                     case Result r -> {
                         valid(signed.actor().equals(call.ticket().callee())
                                 && call.digest().equals(r.ticketDigest()));
-                        if (call.ticket().action().equals("SEARCH") && event.eventType() != FAILURE)
-                            protocol.merchant(call.ticket(), r);
+                        IntakeLinks.result(graph, call.start(), event, r);
+                        if (event.eventType() == FAILURE) {
+                            valid(protocol.failureSource(call.ticket(), call.start(), r) == event.sourceType());
+                        } else if (call.ticket().action().equals("SEARCH"))
+                            protocol.merchant(call.ticket(), call.start(), r, "OK");
+                        else valid(r.merchantReceipt() == null);
                         var receipt = protocol.open(
                                 "result-receipt",
                                 Envelope.JSON.readValue(row.response(), Envelope.class),

@@ -159,14 +159,30 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
         throw new Reject(403, "MANDATE");
     }
 
-    void merchant(CallTicket ticket, Result result) {
+    Evidence.Source failureSource(CallTicket ticket, Evidence start, Result result) {
+        var error = result.content().get("error");
+        if ("SEARCH".equals(ticket.action())
+                && Set.of("NO_STOCK", "NO_QUOTE", "TIMEOUT").contains(error)) {
+            merchant(ticket, start, result, error);
+            return Evidence.Source.TRUSTED_TOOL;
+        }
+        check(
+                result.merchantReceipt() == null
+                        && Set.of("RESULT_UNKNOWN", "FAILED").contains(error),
+                403,
+                "MERCHANT");
+        return Evidence.Source.AGENT_GENERATED;
+    }
+
+    void merchant(CallTicket ticket, Evidence start, Result result, String status) {
         try {
             var env = result.merchantReceipt();
             var raw = env.open("merchant-receipt", keys.get(AgentKeys.MERCHANT, env.keyId()));
             var receipt = JSON.readValue(raw, MerchantReceipt.class);
-            var c = result.content();
-            String text = String.join(
-                    "\n", "AgentTrust/quote/v1", "OK", c.get("merchantId"), c.get("productId"), c.get("priceMinor"));
+            // Failures have no price fields. Recover the catalog identity from the signed start.
+            String price = "OK".equals(status) ? result.content().get("priceMinor") : "0";
+            String digest = MerchantReceipt.quoteDigest(
+                    status, start.input().get("merchantId"), start.input().get("productId"), price);
             var expected = new MerchantReceipt(
                     1,
                     result.taskId(),
@@ -174,7 +190,7 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
                     ticket.callee(),
                     result.ticketDigest(),
                     ticket.requestDigest(),
-                    Canonical.sha256(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    digest,
                     receipt.issuedAt());
             if (expected.equals(receipt)
                     && receipt.issuedAt() >= ticket.issuedAt()

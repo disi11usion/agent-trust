@@ -92,7 +92,12 @@ public final class TraceReconstructor {
                             request.output().get("actual")));
                 if (!domain.roleAction(request.agentId()).equals(request.action())) required.add("FAILURE_ROLE");
             }
-            if (external) states = CallEvidence.check(graph, required, findings);
+            if (external) {
+                boolean proposal = request.eventType() == EXEC_REQ
+                        && domain.evidenceProfile().proposalOnlyActions().contains(request.action())
+                        && domain.approvalReason(auth.output(), request).isPresent();
+                states = CallEvidence.check(graph, required, findings, proposal ? request.parentEventId() : null);
+            }
             domain.checkEvidence(graph, auth, required, findings);
             milestone.accept("branches");
             lineage = domain.lineage(graph, auth, request);

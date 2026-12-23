@@ -25,15 +25,57 @@ final class EvidenceListener {
             "run-end");
     private final HttpServer server;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-    private final Semaphore capacity = new Semaphore(64);
+    private final Semaphore capacity = new Semaphore(64, true);
+    private final Semaphore queue = new Semaphore(128);
+    private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
+    private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
     private final IntakeService intake;
 
     EvidenceListener(IntakeService intake, @Value("${agenttrust.evidence.port:19100}") int port) throws IOException {
         this.intake = intake;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 64);
         server.createContext("/", this::handle);
-        server.setExecutor(executor);
+        timer.setRemoveOnCancelPolicy(true);
+        // Start the absolute deadline before the JDK server reads headers.
+        server.setExecutor(command -> executor.execute(() -> {
+            try (var deadline = new ReadDeadline(timer)) {
+                ScopedValue.where(READING, deadline).run(command);
+            }
+        }));
         server.start();
+    }
+
+    private boolean admit() {
+        if (!queue.tryAcquire()) return false;
+        try {
+            return capacity.tryAcquire(1500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            queue.release();
+        }
+    }
+
+    // Interrupt the virtual thread's blocking socket read, never its later database work.
+    private static final class ReadDeadline implements AutoCloseable {
+        private final Thread reader = Thread.currentThread();
+        private final ScheduledFuture<?> timeout;
+        private boolean reading = true;
+
+        ReadDeadline(ScheduledExecutorService timer) {
+            timeout = timer.schedule(this::expire, 3, TimeUnit.SECONDS);
+        }
+
+        private synchronized void expire() {
+            if (reading) reader.interrupt();
+        }
+
+        @Override
+        public synchronized void close() {
+            reading = false;
+            timeout.cancel(false);
+        }
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -47,7 +89,7 @@ final class EvidenceListener {
                 exchange.sendResponseHeaders(405, -1);
                 return;
             }
-            if (!capacity.tryAcquire()) {
+            if (!admit()) {
                 exchange.sendResponseHeaders(429, -1);
                 return;
             }
@@ -57,6 +99,8 @@ final class EvidenceListener {
                     exchange.sendResponseHeaders(413, -1);
                     return;
                 }
+                READING.get().close();
+                if (Thread.currentThread().isInterrupted()) return;
                 var reply = intake.receive(kind, raw);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(reply.status(), reply.body().length);
@@ -78,5 +122,6 @@ final class EvidenceListener {
     void close() {
         server.stop(0);
         executor.shutdownNow();
+        timer.shutdownNow();
     }
 }

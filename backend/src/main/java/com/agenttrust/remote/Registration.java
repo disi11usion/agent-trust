@@ -28,7 +28,7 @@ record Registration(
     Registered issue(Intent call, long now) {
         var mandate = protocol.mandate(call, grant);
         long deadline = Math.min(
-                now + 30000,
+                now + ("SEARCH".equals(call.action()) ? 2000 : 30000),
                 Math.min(
                         mandate.expiresAt(),
                         java.time.Instant.parse(grant.output().get("expires")).toEpochMilli()));
@@ -73,11 +73,7 @@ record Registration(
                     reference(quote.eventType() == RETURN && quote.action().equals("SEARCH"));
                     var start = graph.nodes.get(
                             graph.nodes.get(quote.parentEventId()).parentEventId());
-                    if (start.eventType() == RETRY)
-                        start = graph.nodes.get(
-                                graph.nodes.get(start.parentEventId()).parentEventId());
-                    var p = graph.nodes.get(
-                            graph.nodes.get(start.parentEventId()).parentEventId());
+                    var p = graph.nodes.get(UUID.fromString(start.input().get("planId")));
                     reference(plan(p) && (parent == grant || p == parent));
                     parent = p;
                     expected.add(Map.of(
@@ -133,22 +129,21 @@ record Registration(
                             RoleWire.digest(expected)));
             start = writer.step(ACCEPT, event, fields, Map.of(), TRUSTED_PLATFORM);
         } else {
-            var failure = graph.nodes.get(call.retryOf());
-            reference(action.equals("SEARCH")
-                    && failure != null
-                    && failure.eventType() == FAILURE
-                    && failure.agentId().equals(agent)
-                    && Set.of("TIMEOUT", "RESULT_UNKNOWN")
-                            .contains(failure.output().get("error"))
-                    && graph.timeline.stream()
-                            .noneMatch(
-                                    e -> e.eventType() == RETRY && failure.id().equals(e.parentEventId())));
-            var prior = graph.nodes.get(failure.parentEventId());
-            reference(prior.eventType() == ACCEPT
+            var trigger = graph.nodes.get(call.retryOf());
+            var prior = com.agenttrust.procurement.SearchRetry.original(graph, trigger, now);
+            reference("SEARCH".equals(action)
+                    && permitted
+                    && prior != null
+                    && "true".equals(prior.input().get("inScope"))
+                    && prior.agentId().equals(agent)
                     && digest.equals(prior.input().get("requestDigest"))
-                    && fields.get("provided").equals(prior.input().get("provided")));
+                    && fields.get("provided").equals(prior.input().get("provided"))
+                    && graph.timeline.stream()
+                            .noneMatch(e -> e.eventType() == RETRY
+                                    && prior.delegationId().equals(e.delegationId())));
+            fields.put("call", prior.id().toString());
             event = start = writer.step(
-                    RETRY, failure, fields, Map.of(), TRUSTED_PLATFORM, new Ref(Evidence.Relation.RETRY_OF, failure));
+                    RETRY, trigger, fields, Map.of(), TRUSTED_PLATFORM, new Ref(Evidence.Relation.RETRY_OF, trigger));
         }
         return new Registered(
                 start,

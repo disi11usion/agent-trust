@@ -10,10 +10,12 @@ import java.util.*;
 final class CallEvidence {
     private CallEvidence() {}
 
-    static Map<UUID, CallState> check(EvidenceGraph graph, List<String> missing, List<TraceReport.Finding> findings) {
+    static Map<UUID, CallState> check(
+            EvidenceGraph graph, List<String> missing, List<TraceReport.Finding> findings, UUID pendingProposal) {
         var results = new HashMap<UUID, String>();
         var received = new HashMap<UUID, String>();
         var starts = new ArrayList<Evidence>();
+        var recovered = new HashSet<UUID>();
         for (var event : graph.timeline) {
             switch (event.eventType()) {
                 case ACCEPT, RETRY -> starts.add(event);
@@ -47,9 +49,22 @@ final class CallEvidence {
             else if (ack == null) state = CallState.UNCONFIRMED;
             else state = ack.equals(result) ? CallState.MATCHED : CallState.MISMATCH;
             states.put(id, state);
-            if (state != CallState.MATCHED) missing.add(state + ":" + id);
-            if ("false".equals(start.input().get("inScope"))) missing.add("OUT_OF_SCOPE:" + id);
+            if (state == CallState.MATCHED && start.eventType() == RETRY) {
+                var trigger = graph.nodes.get(start.parentEventId());
+                if (trigger.eventType() == DELEGATE
+                        && graph.timeline.stream()
+                                .anyMatch(e -> e.eventType() == RETURN
+                                        && id.equals(e.attemptId())
+                                        && graph.ancestors.contains(e.id()))) recovered.add(trigger.attemptId());
+            }
+            if ("false".equals(start.input().get("inScope")) && !start.id().equals(pendingProposal))
+                missing.add("OUT_OF_SCOPE:" + id);
         }
+        // Keep the original UNKNOWN state. Only a verified, consumed retry resolves its gap.
+        states.forEach((id, state) -> {
+            if (state != CallState.MATCHED && !(state == CallState.UNKNOWN && recovered.contains(id)))
+                missing.add(state + ":" + id);
+        });
         return Map.copyOf(states);
     }
 }

@@ -17,6 +17,7 @@ class PurchaseDriver {
     final List<UUID> quotes = new ArrayList<>();
     final List<Map<String, String>> prices = new ArrayList<>();
     UUID plan, comparison, request, registration;
+    Call order;
     static final Map<String, String> ORDER = Map.of(
             "productId",
             "KB-1",
@@ -102,14 +103,17 @@ class PurchaseDriver {
         return intent("PlannerAgent", "PLAN", List.of(), List.of(Map.of("required", "A,B,C", "productId", "KB-1")));
     }
 
-    record Call(UUID attempt, String agent, String digest, JsonNode ticket) {}
+    record Call(UUID attempt, String agent, String digest, JsonNode ticket) {
+        UUID registration() {
+            return UUID.fromString(ticket.get("eventId").asString());
+        }
+    }
 
     Call register(Map<String, Object> body) throws Exception {
         var raw = send("calls", wire(ORCH, "call-intent", body), 200);
         var ticket = verify(raw, "call-ticket");
         assertThat(ticket.get("attemptId").asString())
                 .isEqualTo(body.get("attemptId").toString());
-        registration = UUID.fromString(ticket.get("eventId").asString());
         return new Call((UUID) body.get("attemptId"), (String) body.get("callee"), sha256(raw), ticket);
     }
 
@@ -121,25 +125,7 @@ class PurchaseDriver {
         body.put("used", used);
         body.put("content", content);
         body.put("completedAt", System.currentTimeMillis());
-        body.put("merchantReceipt", null);
-        if (call.agent.startsWith("Search") && !content.containsKey("error")) {
-            String response =
-                    "AgentTrust/quote/v1\nOK\n" + content.get("merchantId") + "\nKB-1\n" + content.get("priceMinor");
-            body.put(
-                    "merchantReceipt",
-                    sign(
-                            "Merchant",
-                            "merchant-receipt",
-                            new MerchantReceipt(
-                                    1,
-                                    task,
-                                    call.attempt,
-                                    call.agent,
-                                    call.digest,
-                                    call.ticket.get("requestDigest").asString(),
-                                    sha256(response.getBytes()),
-                                    (long) body.get("completedAt"))));
-        }
+        body.put("merchantReceipt", TestMerchant.receipt(task, call, content, (long) body.get("completedAt")));
         return body;
     }
 
@@ -166,9 +152,15 @@ class PurchaseDriver {
 
     void search(boolean reverse) throws Exception {
         plan = finish(register(planning()), List.of(), Map.of("sources", "A,B,C"), reverse);
+        offers(reverse, null);
+    }
+
+    void offers(boolean reverse, Call replacement) throws Exception {
         for (var m : List.of("A", "B", "C")) {
             var params = Map.of("merchantId", m, "productId", "KB-1");
-            var c = register(intent("SearchAgent-" + m, "SEARCH", List.of(plan), List.of(params)));
+            var c = replacement != null && m.equals("A")
+                    ? replacement
+                    : register(intent("SearchAgent-" + m, "SEARCH", List.of(plan), List.of(params)));
             int price = switch (m) {
                 case "A" -> 45000;
                 case "B" -> 46200;
@@ -188,16 +180,19 @@ class PurchaseDriver {
 
     void purchase(boolean reverse, boolean omit, boolean drift) throws Exception {
         search(reverse);
+        propose(reverse, omit, drift);
+    }
+
+    void propose(boolean reverse, boolean omit, boolean drift) throws Exception {
         if (drift) prices.set(1, Map.of("id", quotes.get(1).toString(), "merchantId", "B", "amountMinor", "1"));
         var compare = register(intent("ComparisonAgent", "COMPARE", quotes, prices));
-        var delegated = registration;
+        registration = compare.registration();
         var used = new ArrayList<>(quotes);
         if (omit) used.remove(1);
         comparison =
                 finish(compare, used, Map.of("selectedId", quotes.getFirst().toString()), reverse);
-        var order = register(intent("OrderAgent", "CREATE_ORDER", List.of(comparison), List.of(ORDER)));
+        order = register(intent("OrderAgent", "CREATE_ORDER", List.of(comparison), List.of(ORDER)));
         request = finish(order, List.of(comparison), ORDER, reverse);
-        registration = delegated;
         send("runs/end", end(), 200);
     }
 }

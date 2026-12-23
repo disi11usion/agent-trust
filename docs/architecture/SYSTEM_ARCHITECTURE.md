@@ -2,7 +2,7 @@
 
 ## EVID-56 的独立接收入口
 
-默认 internal 沿用下文的流程。设置 agenttrust.flow=external 时，仅在 127.0.0.1 的 agenttrust.evidence.port（默认 19100）启动独立的 EvidenceListener。公开 MVC 与 Unix 套接字没有这些路由，内部端口不挂载工作台、管理或 /api。两个 Caddy 入口显式拒绝证据路径。每次最多 32768 字节，同时最多 64 个处理请求，单任务上限 256 个事件。external 暂不接受公开建任务，测试夹具准备已授权的任务，不自动退回 internal。
+默认 internal 沿用下文的流程。设置 agenttrust.flow=external 时，仅在 127.0.0.1 的 agenttrust.evidence.port（默认 19100）启动独立的 EvidenceListener。公开 MVC 与 Unix 套接字没有这些路由，内部端口不挂载工作台、管理或 /api。两个 Caddy 入口显式拒绝证据路径。每次最多 32768 字节，同时最多 64 个处理请求，单任务上限 256 个事件。另设 128 个等待名额，最多等待 1.5 秒。执行器开始读取后，头部、排队和正文共用 3 秒总期限。超时中断当前读取，完整读入后取消定时器才调用接收服务。external 暂不接受公开建任务，测试夹具准备已授权的任务，不自动退回 internal。
 
 在 /v1/evidence 下，POST /calls 返回 call-ticket，/results 返回带事件编号的 result-receipt，/acks 和 /runs/end 记录签名声明。详见[方案第 3 节](../EVIDENCE_PLATFORM.md)与[实现差异](../adr/0039-evidence-intake.md)。IntakeService 先验原始载荷，再锁任务、复验已存历史、检查授权，使用 IntakeWriter 追加事件。V15 的 evidence_messages 原样保存收发字节，主键按任务、尝试和类型去重。独立的 evidence_rejections 记录拒收原文与原因。等待收发时没有数据库事务或连接。
 

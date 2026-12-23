@@ -163,7 +163,10 @@ final class GraphValidation {
             case RETRY ->
                 same
                         && !sameAttempt
-                        && parent.eventType() == FAILURE
+                        && (parent.eventType() == FAILURE
+                                || e.schemaVersion() == EXTERNAL
+                                        && "SEARCH".equals(e.action())
+                                        && parent.eventType() == DELEGATE)
                         && graph.sources(e, RETRY_OF).equals(List.of(parent));
             case REPLAN ->
                 sameAttempt

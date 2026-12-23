@@ -22,10 +22,8 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
         var content = result.content();
         valid(content != null && content.values().stream().allMatch(IntakeProtocol::validText));
         if (content.keySet().equals(Set.of("error"))) {
-            valid(result.merchantReceipt() == null
-                    && Set.of("TIMEOUT", "RESULT_UNKNOWN", "NO_STOCK", "NO_QUOTE", "FAILED")
-                            .contains(content.get("error")));
-            return writer.step(FAILURE, start, Map.of(), content, AGENT_GENERATED, data);
+            var source = protocol.failureSource(ticket, start, result);
+            return writer.step(FAILURE, start, Map.of(), content, source, data);
         }
         valid(result.merchantReceipt() == null || ticket.action().equals("SEARCH"));
         return switch (ticket.action()) {
@@ -39,7 +37,7 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
                         && content.get("merchantId").equals(start.input().get("merchantId"))
                         && content.get("productId").equals(start.input().get("productId"))
                         && content.get("priceMinor").matches("[1-9][0-9]{0,16}"));
-                protocol.merchant(ticket, result);
+                protocol.merchant(ticket, start, result, "OK");
                 var quote = new HashMap<>(content);
                 quote.putAll(
                         Map.of("quantity", "1", "currency", "CNY", "shippingMinor", "4000", "discountMinor", "400"));

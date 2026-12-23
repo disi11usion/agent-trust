@@ -104,4 +104,4 @@ schema 3 的 ACK 可晚于申请，报告保留整个已核验任务的时间线
 |UNKNOWN|凭证到期且双方均未提交|
 |PENDING|两份声明尚未到达，凭证仍有效|
 
-除 MATCHED 外均列入 missingEvidence。PARAMETER_DRIFT 指向编排方签名登记，OMITTED_QUOTE 指向比价决策。历史评估不能充当商户可执行的签名结论。review 的规则版本按 ROOT 区分，旧执行入口不接受外部任务。详见[学习实验](../learning/33-evidence-intake.md)。
+未配对的调用列入 missingEvidence。例外仅限完全无上报且已过期的 SEARCH。若签名重试引用原登记，重试报价与 ACK 匹配并进入当前申请的因果图，原调用仍为 UNKNOWN，但不再阻止报告完整。普通重复查询不能消除缺口。合理价下单提议仍为 inScope=false，历史评估在其他检查通过时返回 REQUIRE_APPROVAL。PARAMETER_DRIFT 指向编排方签名登记，OMITTED_QUOTE 指向比价决策。历史评估不能充当商户可执行的签名结论。review 的规则版本按 ROOT 区分，旧执行入口不接受外部任务。详见[学习实验](../learning/33-evidence-intake.md)。

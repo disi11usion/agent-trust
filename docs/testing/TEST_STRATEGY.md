@@ -2,6 +2,32 @@
 
 ## EVID-56
 
+### 复审修复
+
+2026-12-23，dev/redesign-plantform，修复基线 9ad6df8。先在旧实现上运行新增测试，见 [ADR 0039](../adr/0039-evidence-intake.md) 的逐项差异。只连接本机 PostgreSQL 19.0 的 agent_trust_test，V15 已应用。用 Java 测试驱动、临时角色密钥、回环 HTTP 和模拟数据。新增用例可按下列命令复现，完整回归命令见本节下方。
+
+```sh
+AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
+(cd backend && ./mvnw -Dtest=IntakeBurstTest,IntakeSearchTest,IntakeStructureTest test)
+```
+
+|场景|失败测试与修复后验证|
+|---|---|
+|32 个任务分别并行询价三家|旧版首轮仅完成 64/96，26 次登记及 6 次结果上报返回 429。IntakeBurstTest 在每轮 32 个计划完成后用屏障释放 96 个查询。每条查询均经登记、结果及 ACK，随后逐任务重建下单申请并断言 COMPLETE 与 ALLOW|
+|耗尽 64 个名额|旧版等待测试约 110 ms 即观察到拒绝。修复后 64 条半截请求均在限定时间内断开，持续滴送字节也未延长期限。正文和排队等待期间抽查 Hikari 活跃连接为 0，之后正常签名登记成功|
+|合理价采购|原因为 MISSING_OUT_OF_SCOPE。修复后 REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED，凭证仍为 inScope=false。仅查询与 400 元预算面对 486 元申请均为 DENY，三个任务均无订单且不能进入旧执行入口|
+|明确失败与无上报重试|旧版拒绝带商户回执的 TIMEOUT，RESULT_UNKNOWN 出现 RETRY_OF，无上报原登记不能重试，普通 SEARCH 凭证长达 30 秒。修复后三种重试均得到 COMPLETE / ALLOW，SEARCH 最多 2 秒。首次无上报的状态仍为 UNKNOWN。拒绝提前重试、变更参数、仅有 ACK 时重试和第二次重试。迟到结果 410 并按原文查到 EXPIRED，未关联的重复查询无法消除 UNKNOWN|
+|商户声明|旧版显式空回执的 NO_STOCK、NO_QUOTE、TIMEOUT 均被接受。修复后缺字段为 400，空回执、坏签名、跨尝试转用、替换状态、给 RESULT_UNKNOWN 附加商户回执均为 403，均查到原文和原因。有效商户失败复验为 TRUSTED_TOOL。补测复现 ACK 晚于失败事件时误报 COMPARISON，已按因果目标修正|
+|schema 3|IntakeStructureTest 对内存副本分别改动 12 个受理字段并移除登记或结果使用的依赖边。旧版领域检查和原文复验存在漏检，修复后逐个检出。保留旧样本和断言，TIMEOUT 测试驱动增加真实模拟商户签名|
+
+完整 verify 中，并行询价三轮分别为 96/96、96/96、96/96，询价阶段分别耗时 1238、1265、1223 ms。每轮从启动询价子任务计至全部查询的结果与 ACK 完成，不计事前建任务、计划和事后比价、下单申请、运行结束及复验。按 IntakeBurstTest 日志时段和三份 SEARCH ACK、RUN_END 在 PostgreSQL 只读核对，96 个完成任务共 1824 份消息，576 份结果和 576 份确认，零订单、零付款。按整秒截取时段会多算随后两条结构测试，已按下一测试的精确开始时刻分开。原有 32 个任务各自串行询价的整链测试也通过，11.37 条链/秒，p50 2706 ms、p95 2810 ms、最大 2813 ms。两种计时口径不同，均为本机观测。
+
+Rust fmt、严格 Clippy、14 项测试、release 构建通过。Maven spotless:apply verify 通过 348 项，0 失败、0 错误、0 跳过。前端冻结安装、构建、8 项 Vitest 和 29 项 Chrome 端到端通过。另跑 43 项部署单测和两份 Caddy 入口断网探测，全部通过，已恢复 Podman 关机状态。Flyway 仍提示 PostgreSQL 19 超出已验证版本 18，Vite 提示主块 599.82 kB。
+
+restart、search、roles、payment-recovery、trust、anchor、remote-load 及从 4157083 单独构建旧 JAR 的 policy 全部通过。重启复验 27 事件、42 条边。14 个采购及 5 个会议场景与本地模式一致，付款恢复无自动付款，显式执行与重放后仅一笔。旧 internal 压测三轮各 32/32、每个任务一笔订单。换钥、回退和锚点检查通过。升级保留五份图，三次 RULES_CHANGED 和两次撤销符合预期。第 6 节无漏项。未运行远端 CI、生产 HTTPS 或线上部署。并行询价用本机 Java 测试驱动，未移出编排。
+
+### 首版记录（9ad6df8）
+
 2026-12-23，main 43b74bd，macOS arm64、JDK 25、PostgreSQL 19.0、Bun 1.4.5。使用本机 agent_trust_test、临时密钥和模拟采购。没有连接线上服务。以下新流程的实测单位是从首次登记到结束响应的整条链，不含创建任务和随后报告复验。旧流程回归另列。
 
 |验收|自动化入口与实测|
