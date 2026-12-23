@@ -4,7 +4,7 @@ import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Relation.*;
 
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
+import com.agenttrust.evidence.Evidence.Ref;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;

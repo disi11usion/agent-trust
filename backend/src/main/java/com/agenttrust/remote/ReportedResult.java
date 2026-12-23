@@ -6,8 +6,8 @@ import static com.agenttrust.remote.IntakeProtocol.*;
 import static com.agenttrust.remote.Registration.*;
 
 import com.agenttrust.evidence.*;
+import com.agenttrust.evidence.Evidence.Ref;
 import com.agenttrust.evidence.Evidence.Relation;
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
 import java.util.*;
 
 record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter writer) {
@@ -21,7 +21,7 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
         var data = used.stream().map(e -> new Ref(Relation.DATA, e)).toArray(Ref[]::new);
         var content = result.content();
         valid(content != null && content.values().stream().allMatch(IntakeProtocol::validText));
-        if ("59".equals(graph.timeline.getFirst().output().get("intakeVersion"))) {
+        if (graph.timeline.getFirst().calendarRun()) {
             reference(List.of(provided).equals(result.used()));
             valid(result.merchantReceipt() == null);
             if (!content.containsKey("error")) return MeetingEvidence.result(writer, start, content, used);
@@ -35,7 +35,7 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
         if (content.containsKey("externalText")) {
             boolean payment = "PAY".equals(ticket.action());
             valid("COMPARE".equals(ticket.action())
-                    || (Permit.settlement(graph.timeline.getFirst())
+                    || (graph.timeline.getFirst().supportsSettlement()
                             ? payment
                             : "CREATE_ORDER".equals(ticket.action())));
             content = new HashMap<>(content);

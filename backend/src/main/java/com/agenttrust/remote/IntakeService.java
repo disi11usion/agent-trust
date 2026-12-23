@@ -60,7 +60,7 @@ record IntakeService(
                 .orElseThrow();
         var run = Permit.current(list);
         var mandate = Permit.id(run);
-        check(!Permit.managed(list.getFirst()) || Permit.settlement(list.getFirst()), 409, "RULES_CHANGED");
+        check(!list.getFirst().hasMandates() || list.getFirst().supportsSettlement(), 409, "RULES_CHANGED");
         int version = grant.authorizationVersion();
         var current = list.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
@@ -83,7 +83,7 @@ record IntakeService(
                 .filter(r -> r.authorizationVersion() == version && Objects.equals(mandate, r.mandateId()))
                 .toList();
         long now = System.currentTimeMillis();
-        if (Permit.managed(list.getFirst())) {
+        if (list.getFirst().hasMandates()) {
             check(now < Long.parseLong(run.input().get("mandateExpires")), 410, "EXPIRED");
             if (message instanceof Intent i
                     && i.mandate() != null

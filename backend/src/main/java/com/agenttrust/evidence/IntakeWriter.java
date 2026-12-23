@@ -4,7 +4,7 @@ import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Source.*;
 
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
+import com.agenttrust.evidence.Evidence.Ref;
 import java.util.*;
 
 /** One verified message, one transaction. No dispatch journal or outbound call. */

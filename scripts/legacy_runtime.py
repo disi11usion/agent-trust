@@ -1,12 +1,33 @@
-"""Historical internal producers only. Read-only JVMs always use the new artifact."""
+"""Pinned historical producers for compatibility tests. Verification uses the current JVM."""
 import os
-from pathlib import Path
-import shutil
 import subprocess
+import sys
 
 import restart_server
-from legacy57 import internal, INTERNAL
 from restart_server import backend, jar, request
+
+INTERNAL = "dc7bff0ffe3c7d978fe09d917f902e800edcfda8"
+EXTERNAL_57 = "e59ae3979b7adec8103edcd648885166aa2858db"
+
+
+def archived(folder, revision=INTERNAL):
+    path = backend / "target" / revision
+    path.mkdir(exist_ok=True)
+    archive = subprocess.check_output(["git", "archive", revision, folder], cwd=backend.parent)
+    subprocess.run(["tar", "-x", "-C", path], input=archive, check=True)
+    return path / folder
+
+
+def baseline(revision=EXTERNAL_57):
+    result = backend / "target" / revision / "backend/target" / jar.name
+    if not result.is_file():
+        subprocess.run(["./mvnw", "--batch-mode", "--no-transfer-progress", "-DskipTests", "package"],
+                       cwd=archived("backend", revision), stdout=sys.stderr, check=True)
+    return result
+
+
+def internal():
+    return baseline(INTERNAL)
 
 
 def service(*args, **kwargs):
@@ -15,31 +36,34 @@ def service(*args, **kwargs):
     return restart_server.service(*args, **kwargs)
 
 
-def archived(folder):
-    path = backend / "target" / INTERNAL
-    path.mkdir(exist_ok=True)
-    archive = subprocess.check_output(["git", "archive", INTERNAL, folder], cwd=backend.parent)
-    subprocess.run(["tar", "-x", "-C", path], input=archive, check=True)
-    return path / folder
-
-
 def use_dispatch_fixture():
-    # The old dispatch tests need a matching producer; never enable dispatch in the application.
     import search_fixture
-    root = backend / "target" / INTERNAL / "mock-agents"
-    binary = root / "target/release/agent"
+    binary = backend / "target" / INTERNAL / "mock-agents/target/release/agent"
     if not binary.is_file():
         subprocess.run(["cargo", "build", "--release", "--locked"], cwd=archived("mock-agents"), check=True)
     search_fixture.binary = binary
 
 
+def historical_tests(old):
+    # These are the packages retired with the internal writer. The two independent
+    # trace tests still run in the current suite against the unchanged frozen data.
+    root = old / "src/test/java/com/agenttrust"
+    names = sorted(p.stem for package in ("procurement", "recovery", "runtime", "scheduling", "trace")
+                   for p in (root / package).glob("*Test.java")
+                   if p.stem not in {"CryptographyTest", "FrozenEvidenceTest"})
+    if len(set(names)) != 43:
+        raise RuntimeError("Expected all 43 internal workflow test classes")
+    return names
+
+
 if __name__ == "__main__":
-    # Run historical tests whose Java entry points and side effects were intentionally removed.
-    old = archived("backend")
-    archived("mock-agents/protocol")
-    tests = backend / "src/legacy-test/java"
-    shutil.copytree(tests, old / "src/test/java", dirs_exist_ok=True)
-    names = sorted(p.stem for p in tests.rglob("*Test.java"))
-    env = dict(os.environ, SPRING_CONFIG_IMPORT=f"optional:file:{backend.parent}/.env[.properties]")
-    subprocess.run(["./mvnw", "--batch-mode", "--no-transfer-progress", "-Dtest=" + ",".join(names), "test"],
-                   cwd=old, env=env, check=True)
+    if sys.argv[1:] == ["--jar"]:
+        print(internal())
+    elif len(sys.argv) == 1:
+        old = archived("backend")
+        archived("mock-agents/protocol")
+        env = dict(os.environ, SPRING_CONFIG_IMPORT=f"optional:file:{backend.parent}/.env[.properties]")
+        subprocess.run(["./mvnw", "--batch-mode", "--no-transfer-progress",
+                        "-Dtest=" + ",".join(historical_tests(old)), "test"], cwd=old, env=env, check=True)
+    else:
+        raise SystemExit("Usage: python3 scripts/legacy_runtime.py [--jar]")

@@ -1,6 +1,6 @@
 """Upgrade both domains in place. Only the pinned historical JVM may write internal facts."""
 from external_fixture import User, fixture, jar, exchange
-from legacy57 import internal
+from legacy_runtime import internal
 import json
 
 with fixture(start_platform=False, settlement=True, historical=True) as s:

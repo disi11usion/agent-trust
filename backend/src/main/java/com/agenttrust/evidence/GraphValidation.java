@@ -107,12 +107,9 @@ final class GraphValidation {
         }
     }
 
-    private static boolean settlement(EvidenceGraph graph) {
-        return Set.of("58", "59").contains(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""))
-                && graph.timeline.getFirst().schemaVersion() == EXTERNAL;
-    }
-
     private static boolean legal(EvidenceGraph graph, Evidence e, Evidence parent) {
+        var root = graph.timeline.getFirst();
+        String executor = root.calendarRun() ? "Calendar" : "Merchant";
         boolean same = e.agentId().equals(parent.agentId())
                 && e.action().equals(parent.action())
                 && e.delegationId() != null
@@ -139,16 +136,9 @@ final class GraphValidation {
                         && grants.getFirst().authorizationId().equals(e.authorizationId())
                         && (Set.of(AUTHORIZE, DECISION, REPLAN, RETURN, EXEC_RESULT)
                                         .contains(parent.eventType())
-                                || settlement(graph)
+                                || root.supportsSettlement()
                                         && parent.eventType() == EXEC_REQ
-                                        && ("59"
-                                                                .equals(graph.timeline
-                                                                        .getFirst()
-                                                                        .output()
-                                                                        .get("intakeVersion"))
-                                                        ? "Calendar"
-                                                        : "Merchant")
-                                                .equals(e.agentId()));
+                                        && executor.equals(e.agentId()));
             }
             case ACCEPT -> sameAttempt && parent.eventType() == DELEGATE;
             case INGEST, FAILURE -> sameAttempt && Set.of(ACCEPT, RETRY).contains(parent.eventType());
@@ -156,7 +146,7 @@ final class GraphValidation {
             case RETURN -> sameAttempt && Set.of(INGEST, DECISION).contains(parent.eventType());
             case EXEC_REQ -> sameAttempt && parent.eventType() == ACCEPT;
             case PAYMENT_CONFIRM ->
-                settlement(graph)
+                root.supportsSettlement()
                         && parent.eventType() == EXEC_REQ
                         && "PAY".equals(parent.action())
                         && "User".equals(e.agentId())
@@ -164,7 +154,7 @@ final class GraphValidation {
                         && parent.requestHash().equals(e.input().get("requestHash"))
                         && parent.output().equals(e.output());
             case VERDICT ->
-                settlement(graph)
+                root.supportsSettlement()
                         ? parent.eventType() == EXEC_REQ
                                 && "Platform".equals(e.agentId())
                                 && e.action().equals(parent.action())
@@ -177,18 +167,11 @@ final class GraphValidation {
                                 && (e.schemaVersion() == 1
                                         || parent.requestHash().equals(e.input().get("requestHash")));
             case EXEC_RESULT ->
-                settlement(graph)
+                root.supportsSettlement()
                         ? parent.eventType() == VERDICT
                                 && "TRUSTED".equals(parent.output().get("value"))
                                 && e.action().equals(parent.action())
-                                && ("59"
-                                                        .equals(graph.timeline
-                                                                .getFirst()
-                                                                .output()
-                                                                .get("intakeVersion"))
-                                                ? "Calendar"
-                                                : "Merchant")
-                                        .equals(e.agentId())
+                                && executor.equals(e.agentId())
                                 && e.attemptId().equals(parent.attemptId())
                                 && graph.sources(e, Relation.DATA)
                                         .equals(List.of(graph.nodes.get(parent.parentEventId())))

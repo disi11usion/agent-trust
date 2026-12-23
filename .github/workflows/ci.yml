@@ -275,7 +275,7 @@ jobs:
         working-directory: frontend
         run: |
           google-chrome --version
-          legacy=$(cd .. && python3 -B -c 'import sys; sys.path.insert(0, "scripts"); from legacy57 import internal; print(internal())' | tail -1)
+          legacy=$(python3 -B ../scripts/legacy_runtime.py --jar)
           cp "$legacy" ../backend/target/agent-trust-0.1.0-SNAPSHOT.jar
           bun run test:e2e
       - *cleanup

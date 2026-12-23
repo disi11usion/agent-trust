@@ -4,6 +4,7 @@ import static com.agenttrust.web.OwnerCookie.owner;
 
 import com.agenttrust.evidence.Evidence;
 import com.agenttrust.gateway.Decision;
+import com.agenttrust.remote.MerchantReconciliation;
 import com.agenttrust.trace.CallHistory;
 import com.agenttrust.trace.ForwardTrace;
 import com.agenttrust.trace.HistoryWitness;
@@ -16,13 +17,20 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api")
 class TraceController {
+    private final MerchantReconciliation reconciliation;
     private final TraceService traces;
     private final CallHistory calls;
 
     private final HistoryWitness witness;
     private final ForwardTrace forward;
 
-    TraceController(TraceService traces, CallHistory calls, HistoryWitness witness, ForwardTrace forward) {
+    TraceController(
+            MerchantReconciliation reconciliation,
+            TraceService traces,
+            CallHistory calls,
+            HistoryWitness witness,
+            ForwardTrace forward) {
+        this.reconciliation = reconciliation;
         this.forward = forward;
         this.witness = witness;
         this.traces = traces;
@@ -75,5 +83,10 @@ class TraceController {
     @PostMapping("/events/{id}/reconstruct")
     TraceService.Review reconstruct(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
         return report(token, id);
+    }
+
+    @GetMapping("/tasks/{id}/reconciliation")
+    MerchantReconciliation.Report compare(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
+        return reconciliation.compare(id, OwnerCookie.owner(token));
     }
 }

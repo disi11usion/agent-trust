@@ -37,7 +37,7 @@ public record ExternalMandates(
     List<Evidence> checked(Task task) {
         var list = events.events(task.id(), Long.MAX_VALUE);
         var root = list.getFirst();
-        if (!Permit.settlement(root)) throw retired();
+        if (!root.supportsSettlement()) throw retired();
         var domain = domains.of(task);
         require(domain.reviewRules(root).equals(root.output().get("rulesVersion"))
                 && task.userId().equals(root.output().get("user"))

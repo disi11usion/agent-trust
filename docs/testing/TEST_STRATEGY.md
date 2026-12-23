@@ -21,6 +21,12 @@
 
 上述四项容器检查通过 `deploy/rehearse.py all` 串行执行。主机模板只做本地入口及结构检查，未接入线上 Caddy、私有仓库拉取服务或真实域名。未跑全量历史和压力回归，未做生产迁移或部署。
 
+### 精简后复验
+
+合并 legacy57 与 legacy_runtime 两个脚本，CI 和对照测试统一通过 legacy_runtime 提取固定版本。逐文件比较 dc7bff0 的源文件和原 55 份副本，内容一致。按旧包路径筛选得到的 43 个测试类与移除副本前的清单相同，缺失会报错。当前 JVM 的 FrozenEvidenceTest 及测试资源继续保留。需使用完整 Git 历史。
+
+精简后，`./mvnw spotless:apply -Dtest=ExternalArchitectureTest,FrozenEvidenceTest,ExternalFlowTest,SettlementProofTest,GraphIntegrityTest,MerchantClientTest package` 通过 23 项。重新运行 scheduling-test.py 和 history-test.py，六组排期、历史图、原始报告、拒绝旧写入与对账均通过。未在精简后重复完整容器演练。
+
 ## EVID-59
 
 2026-12-23，本机简化验收。从 dc7bff0 开始，仅使用模拟采购与会议、真实回环进程和 PostgreSQL 19.0 的 agent_trust_test。[ADR 0042](../adr/0042-external-scheduling.md) 记录旧断言迁移及源码行数。

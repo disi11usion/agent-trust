@@ -7,7 +7,7 @@ import time
 from external_fixture import fixture, User, PURCHASE, QUERY, OPEN
 from restart_fixture import migration_schema
 import restart_server
-from legacy57 import internal as legacy_issuer
+from legacy_runtime import internal as legacy_issuer
 
 SCENARIOS = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()

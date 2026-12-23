@@ -17,17 +17,6 @@ record Permit(
         long expiresAt,
         String required,
         String intentType) {
-    static boolean managed(Evidence root) {
-        return root.schemaVersion() == Evidence.EXTERNAL
-                && ("57".equals(root.output().get("intakeVersion")) || settlement(root));
-    }
-
-    static boolean settlement(Evidence root) {
-        return root.schemaVersion() == Evidence.EXTERNAL
-                && ("58".equals(root.output().get("intakeVersion"))
-                        || "59".equals(root.output().get("intakeVersion")));
-    }
-
     byte[] issue(IntakeProtocol protocol, Map<String, String> parameters) {
         var body = (tools.jackson.databind.node.ObjectNode) Envelope.JSON.valueToTree(this);
         body.put("intakeVersion", "BOOK_MEETING".equals(intentType) ? 59 : 58);

@@ -3,11 +3,12 @@ package com.agenttrust.trace;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 
 import com.agenttrust.evidence.*;
+import com.agenttrust.gateway.MerchantObservation;
 import com.agenttrust.trace.TraceReport.CallState;
 import java.util.*;
 
 /** Pair sibling declarations by attempt, independent of arrival order. */
-final class CallEvidence {
+public final class CallEvidence {
     private CallEvidence() {}
 
     static Map<UUID, CallState> check(
@@ -106,5 +107,25 @@ final class CallEvidence {
                 missing.add(state + ":" + id);
         });
         return Map.copyOf(states);
+    }
+    // A live decision must also account for later open calls.
+
+    public static boolean incomplete(EvidenceGraph graph, Evidence grant, Evidence request) {
+        graph.trace(request.id());
+        var missing = new ArrayList<String>();
+        var findings = new ArrayList<TraceReport.Finding>();
+        check(graph, missing, findings, null, grant);
+        var pending = new HashMap<UUID, TraceReport.CallState>();
+        MerchantObservation.calls(graph, pending, new HashSet<>());
+        // Concurrent deliveries for the same application share one decision and execution.
+        for (var id : pending.keySet()) {
+            var start = graph.timeline.stream()
+                    .filter(e -> e.eventType() == Evidence.Kind.ACCEPT && id.equals(e.attemptId()))
+                    .findFirst()
+                    .orElseThrow();
+            if (start.authorizationId().equals(grant.authorizationId())
+                    && !request.id().toString().equals(start.input().get("requestId"))) return true;
+        }
+        return !missing.isEmpty() || !findings.isEmpty();
     }
 }

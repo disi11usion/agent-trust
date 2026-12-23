@@ -51,7 +51,7 @@ record ConclusionIssuer(
             if (denied.validReplay(cached, q)) return new IntakeService.Response(200, cached.response());
         } else check(saved.size() < 3, 429, "QUERY_LIMIT");
         var list = events.events(task, Long.MAX_VALUE);
-        check(Permit.settlement(list.getFirst()), 403, "FLOW");
+        check(list.getFirst().supportsSettlement(), 403, "FLOW");
         var graph = new EvidenceGraph(task, list.getLast().id(), list, events.edges(task, Long.MAX_VALUE));
         var request = graph.nodes.get(q.requestId());
         if (!verifier.verify(graph, domain.id()).trusted() || cached != null && cached.eventId() == null) {
@@ -177,7 +177,7 @@ record ConclusionIssuer(
             if (!snapshot.trusted() || !report.integrity().trusted())
                 return new Decision("DEVIATION", "UNTRUSTED_EVIDENCE");
             var a = traces.assess(task, report);
-            if (a.decision() == Verdict.ALLOW && com.agenttrust.trace.RunHealth.incomplete(graph, grant, request))
+            if (a.decision() == Verdict.ALLOW && com.agenttrust.trace.CallEvidence.incomplete(graph, grant, request))
                 return new Decision("INCOMPLETE", "INCOMPLETE");
             if (a.decision() == Verdict.REQUIRE_APPROVAL) return new Decision("NEEDS_APPROVAL", a.reasonCode());
             if (!ticket.inScope())

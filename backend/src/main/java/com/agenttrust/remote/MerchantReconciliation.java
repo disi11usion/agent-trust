@@ -59,10 +59,13 @@ public class MerchantReconciliation {
     }
 
     public Report compare(UUID task, String user) {
-        var local = snapshot.execute(_ -> new Local(
-                load(task, user),
-                settlements.results(task),
-                tasks.owned(task, user).domainId().equals(com.agenttrust.scheduling.SchedulingDomain.ID)));
+        var local = snapshot.execute(_ -> {
+            var owned = tasks.owned(task, user);
+            return new Local(
+                    load(owned),
+                    settlements.results(task),
+                    owned.domainId().equals(com.agenttrust.scheduling.SchedulingDomain.ID));
+        });
         var manifest = merchant.calls(task, local.meeting());
         String actor = local.meeting() ? "Calendar" : "Merchant";
         var remote = manifest.quotes();
@@ -90,8 +93,8 @@ public class MerchantReconciliation {
 
     private record Local(Map<UUID, Witness> quotes, List<SettlementStore.ResultRow> results, boolean meeting) {}
 
-    private Map<UUID, Witness> load(UUID task, String user) {
-        var owned = tasks.owned(task, user);
+    private Map<UUID, Witness> load(com.agenttrust.task.Task owned) {
+        var task = owned.id();
         var events = history.checkedEvents(owned);
         if (events.getFirst().schemaVersion() == Evidence.EXTERNAL) return registered(task, events);
         require(AgentProofs.merchantRules(events.getFirst()));

@@ -12,7 +12,7 @@ final class DispatchWire {
     private DispatchWire() {}
 
     static byte[] sign(IntakeProtocol protocol, Evidence root, CallTicket ticket, Intent intent, UUID mandate) {
-        if (!Permit.managed(root)) return protocol.sign("call-ticket", ticket);
+        if (!root.hasMandates()) return protocol.sign("call-ticket", ticket);
         ObjectNode body = (ObjectNode) JSON.valueToTree(ticket);
         if (mandate != null) body.put("mandateId", mandate.toString());
         body.set("upstream", JSON.valueToTree(intent.upstream()));
@@ -22,7 +22,7 @@ final class DispatchWire {
 
     static CallTicket read(IntakeProtocol protocol, IntakeStore.Row row, EvidenceGraph graph, Evidence start) {
         var env = JSON.readValue(row.response(), Envelope.class);
-        if (!Permit.managed(graph.timeline.getFirst())) return protocol.open("call-ticket", env, CallTicket.class);
+        if (!graph.timeline.getFirst().hasMandates()) return protocol.open("call-ticket", env, CallTicket.class);
         var body = protocol.open("call-ticket", env, ObjectNode.class);
         valid(body.has("retryOf")
                 && body.has("upstream")
@@ -33,7 +33,7 @@ final class DispatchWire {
                                 .toString()
                                 .equals(body.get("retryOf").asString())
                         : body.get("retryOf").isNull());
-        if (Permit.settlement(graph.timeline.getFirst()))
+        if (graph.timeline.getFirst().supportsSettlement())
             valid(row.mandateId().toString().equals(body.remove("mandateId").asString()));
         body.remove("retryOf");
         body.remove("upstream");

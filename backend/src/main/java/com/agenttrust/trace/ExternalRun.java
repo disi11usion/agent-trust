@@ -69,7 +69,7 @@ public record ExternalRun(
         } else {
             var findings = new ArrayList<TraceReport.Finding>();
             var missing = new ArrayList<String>();
-            if ("59".equals(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""))) {
+            if (graph.timeline.getFirst().calendarRun()) {
                 states = Map.of();
                 current.stream()
                         .filter(e -> e.eventType() == FAILURE)
@@ -94,8 +94,7 @@ public record ExternalRun(
                 }
             }
         }
-        boolean settlement =
-                Set.of("58", "59").contains(graph.timeline.getFirst().output().getOrDefault("intakeVersion", ""));
+        boolean settlement = graph.timeline.getFirst().supportsSettlement();
         var observations = settlement ? com.agenttrust.gateway.MerchantObservation.all(graph) : null;
         if (settlement) {
             var liveMissing = new ArrayList<String>();

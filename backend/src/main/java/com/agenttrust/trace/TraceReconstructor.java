@@ -92,8 +92,7 @@ public final class TraceReconstructor {
                             request.output().get("actual")));
                 if (!domain.roleAction(request.agentId()).equals(request.action())) required.add("FAILURE_ROLE");
             }
-            boolean settlement =
-                    external && Set.of("58", "59").contains(root.output().getOrDefault("intakeVersion", ""));
+            boolean settlement = external && root.supportsSettlement();
             if (external) {
                 boolean proposal = request.eventType() == EXEC_REQ
                         && domain.evidenceProfile().proposalOnlyActions().contains(request.action())

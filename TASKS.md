@@ -6,6 +6,10 @@
 
 [ADR 0043](docs/adr/0043-container-evidence.md) · [实测与未覆盖项](docs/testing/TEST_STRATEGY.md#evid-60) · [学习实验](docs/learning/37-container-recovery.md)。
 
+### 交付后精简
+
+以 dfbfd71 为基准，代码与 CI 净减 6,387 行、59 个文件，其中 55 个是和固定提交 dc7bff0 完全相同的历史测试副本。保留冻结样本与历史测试入口。统一版本判断、执行前缺口检查和对账路由，减少一次重复归属查询。历史回归需包含基线提交的 Git 历史。
+
 ## EVID-59 · 外部排期与旧流程退役，已实现待验收
 
 新任务统一 external，采购沿用 58，会议使用 59。Rust 编排进程并行采集日程，独立的模拟日历验结论、预订和补报。平台保留两领域历史读取，移除内部派工、租约、恢复和业务台账写入。Java 主源码从 14,220 行降到 10,803 行。运行 `python3 -B scripts/local-stack.py start`，用同一命令的 status 和 stop 检查、停止。未进入 EVID-60。

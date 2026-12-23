@@ -6,8 +6,8 @@ import static com.agenttrust.remote.IntakeProtocol.*;
 import static com.agenttrust.remote.Registration.reference;
 
 import com.agenttrust.evidence.*;
+import com.agenttrust.evidence.Evidence.Ref;
 import com.agenttrust.evidence.Evidence.Relation;
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
 import com.agenttrust.scheduling.SchedulingDomain;
 import java.util.*;
 import java.util.stream.Collectors;

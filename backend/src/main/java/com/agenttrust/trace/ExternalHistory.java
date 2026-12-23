@@ -37,9 +37,7 @@ record ExternalHistory(ExternalRun run, GraphIntegrity integrity) {
                 return broken(events, grant, List.copyOf(issues));
             }
             var verified = new GraphIntegrity(true, List.of());
-            if (grant == null
-                    || !Set.of("57", "58", "59").contains(root.output().getOrDefault("intakeVersion", "")))
-                return new ExternalHistory(null, verified);
+            if (grant == null || !root.hasMandates()) return new ExternalHistory(null, verified);
             var target = events.reversed().stream()
                     .filter(e -> e.eventType() == EXEC_REQ
                             && grant.authorizationId().equals(e.authorizationId())

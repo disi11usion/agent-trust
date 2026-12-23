@@ -26,12 +26,12 @@ final class ExternalBounds {
 
     static void message(EvidenceRepository store, Evidence tail, Evidence root) {
         boolean capacity =
-                Permit.managed(root) ? fits(tail.eventNo(), tail.authorizationVersion()) : tail.eventNo() <= LIMIT;
+                root.hasMandates() ? fits(tail.eventNo(), tail.authorizationVersion()) : tail.eventNo() <= LIMIT;
         check(capacity, 429, "EVENT_LIMIT");
         var graph = read(store, tail);
         check(!graph.errors.contains("DEPTH_LIMIT"), 429, "DEPTH_LIMIT");
         check(graph.errors.isEmpty(), 409, "HISTORY");
-        if (Permit.settlement(root)) {
+        if (root.supportsSettlement()) {
             check(fits(tail.eventNo() + reserved(graph), tail.authorizationVersion()), 429, "EVENT_LIMIT");
             if (tail.eventType() == VERDICT && "TRUSTED".equals(tail.output().get("value"))) {
                 var depths = new java.util.HashMap<java.util.UUID, Integer>();

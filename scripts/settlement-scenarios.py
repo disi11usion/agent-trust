@@ -9,7 +9,7 @@ import time
 from external_fixture import fixture, exchange, User, PURCHASE, QUERY, OPEN
 from restart_fixture import migration_schema
 import restart_server
-from legacy57 import internal as legacy_issuer
+from legacy_runtime import internal as legacy_issuer
 from settlement_support import digest, verified
 
 SCENARIOS = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL

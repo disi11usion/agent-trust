@@ -5,7 +5,7 @@ import static com.agenttrust.evidence.Evidence.Source.*;
 import static com.agenttrust.remote.IntakeProtocol.*;
 
 import com.agenttrust.evidence.*;
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
+import com.agenttrust.evidence.Evidence.Ref;
 import java.util.*;
 
 /** Compare the caller's declared parameters with independently recovered inputs. */
@@ -37,7 +37,7 @@ record Registration(
                         java.time.Instant.parse(grant.output().get("expires")).toEpochMilli()));
         check(deadline > now, 410, "EXPIRED");
         String agent = call.callee(), action = call.action();
-        boolean modern = Permit.settlement(graph.timeline.getFirst());
+        boolean modern = graph.timeline.getFirst().supportsSettlement();
         boolean meeting = domain instanceof com.agenttrust.scheduling.SchedulingDomain;
         boolean merchantCall = modern
                 && action != null

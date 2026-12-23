@@ -6,7 +6,7 @@ import static com.agenttrust.remote.IntakeProtocol.*;
 import static com.agenttrust.remote.SettlementWire.*;
 
 import com.agenttrust.evidence.*;
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
+import com.agenttrust.evidence.Evidence.Ref;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,7 +49,7 @@ record SettlementService(
         UUID task = e.taskId();
         var domain = domains.of(intake.lock(task));
         var list = events.events(task, Long.MAX_VALUE);
-        check(Permit.settlement(list.getFirst()), 403, "FLOW");
+        check(list.getFirst().supportsSettlement(), 403, "FLOW");
         var graph = new EvidenceGraph(task, list.getLast().id(), list, events.edges(task, Long.MAX_VALUE));
         check(verifier.verify(graph, domain.id()).trusted(), 409, "HISTORY");
         var signed = store.verdicts(task).stream()

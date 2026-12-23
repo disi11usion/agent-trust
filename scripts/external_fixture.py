@@ -151,7 +151,7 @@ class Stack:
             if self.settlement:
                 artifact = jar
             else:
-                from legacy57 import baseline
+                from legacy_runtime import baseline
                 artifact = baseline()
         proc = subprocess.Popen(["java","-jar",str(artifact),f"--server.port={port}", "--management.endpoints.web.exposure.include=health,metrics",
             f"--agenttrust.flow={'external' if external else 'internal'}",f"--agenttrust.evidence.port={self.evidence}",

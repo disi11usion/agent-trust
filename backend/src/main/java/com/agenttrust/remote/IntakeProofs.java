@@ -40,7 +40,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
         String problem = "INTAKE_ROOT";
         try {
             var root = graph.timeline.getFirst();
-            boolean calendar = "59".equals(root.output().get("intakeVersion"));
+            boolean calendar = root.calendarRun();
             valid("external".equals(root.output().get("flow"))
                     && (calendar
                                     ? com.agenttrust.scheduling.SchedulingDomain.EXTERNAL_RULES
@@ -49,7 +49,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
             var grants = new HashMap<Integer, Evidence>();
             for (var e : graph.timeline) if (e.eventType() == AUTHORIZE) grants.put(e.authorizationVersion(), e);
             var runs = new HashMap<UUID, Evidence>();
-            if (Permit.managed(root)) {
+            if (root.hasMandates()) {
                 problem = "MANDATE_COUNT";
                 var permits = store.mandates(graph.taskId);
                 valid(permits.size()
@@ -65,7 +65,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
                                     ? authorization.eventType() == AUTHORIZE
                                     : authorization.eventType() == PAYMENT_CONFIRM
                                             && stored.paymentRequestId().equals(authorization.parentEventId())));
-                    if (Permit.settlement(root))
+                    if (root.supportsSettlement())
                         valid(stored.mandateId().equals(Permit.id(authorization))
                                 && runs.put(stored.mandateId(), authorization) == null);
                     valid(stored.eventId().equals(authorization.id())
@@ -86,7 +86,8 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
             for (var row : rows) {
                 problem = "INTAKE_MESSAGE:" + row.eventId();
                 var event = graph.nodes.get(row.eventId());
-                var run = Permit.settlement(root) ? runs.get(row.mandateId()) : grants.get(row.authorizationVersion());
+                var run =
+                        root.supportsSettlement() ? runs.get(row.mandateId()) : grants.get(row.authorizationVersion());
                 valid(run != null && run.authorizationId().equals(event.authorizationId()));
                 var signed = protocol.read(row.kind(), row.rawBody());
                 valid(event.authorizationVersion() == row.authorizationVersion()
@@ -154,7 +155,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, Settlemen
                                 && end.authorizationId().equals(event.authorizationId()));
                 }
             }
-            if (Permit.settlement(root)) {
+            if (root.supportsSettlement()) {
                 problem = "SETTLEMENT_PROOF";
                 settlements.verify(graph, calls, covered);
             }
