@@ -43,7 +43,24 @@ agenttrust.qifanwu.me {
 			header_down Cache-Control "private, no-store"
 		}
 	}
-	@internal path /actuator /actuator/* /error /v1/evidence /v1/evidence/*
+	handle /run/v1/runs {
+		request_body {
+			max_size 16384
+		}
+		rewrite * /v1/runs
+		reverse_proxy unix//srv/agent-trust/run-orchestrator/run.sock {
+			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
+			header_up -CF-Connecting-IP
+			header_up -Cookie
+			header_up -Authorization
+			header_down -Set-Cookie
+			header_down Cache-Control "private, no-store"
+		}
+	}
+	handle /run/* {
+		respond 404
+	}
+	@internal path /run /v1 /v1/* /actuator /actuator/* /error /v1/evidence /v1/evidence/*
 	handle @internal {
 		respond 404
 	}

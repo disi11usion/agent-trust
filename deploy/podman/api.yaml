@@ -30,7 +30,9 @@ spec:
         - {name: DEMO_DATABASE, value: "${DEMO_DATABASE}"}
         - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
         - {name: AGENTTRUST_CONTAINER_NETWORK, value: "true"}
-        - {name: AGENTTRUST_SEARCH_MODE, value: "remote"}
+        - {name: AGENTTRUST_EVIDENCE_PORT, value: "19100"}
+        - {name: AGENTTRUST_CALENDAR_PORT, value: "19097"}
+        - {name: AGENTTRUST_CALENDAR_READER, value: "/secrets/calendar-reader"}
         - {name: AGENTTRUST_SEARCH_KEYS, value: "/pins"}
         - {name: AGENTTRUST_MERCHANT_READER, value: "/secrets/reader"}
       livenessProbe:
@@ -44,6 +46,7 @@ spec:
         - {name: keys, mountPath: /keys, readOnly: true}
         - {name: pins, mountPath: /pins, readOnly: true}
         - {name: reader, mountPath: /secrets/reader, readOnly: true}
+        - {name: calendar-reader, mountPath: /secrets/calendar-reader, readOnly: true}
 $SOCKET_MOUNT
   volumes:
 $SOCKET_VOLUME
@@ -53,5 +56,7 @@ $SOCKET_VOLUME
       hostPath: {path: "${ROOT}/private/${PROFILE}/keys"}
     - name: pins
       hostPath: {path: "${ROOT}/private/${PROFILE}/pins"}
+    - name: calendar-reader
+      hostPath: {path: "${ROOT}/private/${PROFILE}/calendar-reader"}
     - name: reader
       hostPath: {path: "${ROOT}/private/${PROFILE}/reader"}

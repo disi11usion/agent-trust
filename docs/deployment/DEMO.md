@@ -22,7 +22,7 @@ python3 -B deploy/rehearse.py all
 python3 -B deploy/local.py stop
 ```
 
-访问 https://localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/dist46-podman，停止保留卷。5 份模板生成 14 个单进程业务 Pod、17 个网络。只有本地允许经历史项目名和卷名双重核对的演练卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色与商户分别挂载各自身份。
+访问 https://localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid60，停止保留卷。16 个 Pod、32 个网络，独立于旧演练目录与旧卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。工作台已有的运行代理路径是 /run/v1/runs，付款、排期和恢复用演练脚本复验。
 
 ## DIST-54 · Cloudflare 代理与宿主机 Caddy
 
@@ -32,7 +32,7 @@ python3 -B deploy/local.py stop
 
 ~~~sh
 sudo install -d -o ubuntu -g caddy -m 0710 /srv/agent-trust
-sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/sites
+sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/run-orchestrator /srv/agent-trust/sites
 sudo install -m 0644 deploy/host/Caddyfile.origin /etc/caddy/Caddyfile
 sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl enable caddy
@@ -41,16 +41,20 @@ sudo systemctl restart caddy
 
 确认签发成功再按[发布手册](PULL.md)安装应用。Caddy 独立管理证书，持久化目录在 /var/lib/caddy。禁用管理 API，配置更改需校验后重启。常规应用更新无需重启 Caddy。不要把证书或私钥放进工作台目录。Caddy 用户无需读取 ubuntu 家目录。
 
-生产只创建 13 个 Pod 和 15 个内部网络。平台的 TCP 监听限于容器自己的 127.0.0.1，独立 Unix 套接字 /gateway/api.sock 对应主机 /srv/agent-trust/run/api.sock。父目录 0710 限制访问，禁止改成全员可遍历或加入无关用户。静态站点只复制已验证的 release/workbench，current 链接原子替换。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
+生产模板创建 15 个 Pod 和 29 个内部网络。平台 MVC 与编排健康检查仅监听容器回环。宿主 Caddy 分别连接 /srv/agent-trust/run/api.sock 和 /srv/agent-trust/run-orchestrator/run.sock。两个目录分别挂载，不能合用。平台内部监听 19100 用于原始签名证据，不映射到主机。父目录 0710 限制访问，禁止改成全员可遍历或加入无关用户。静态站点只复制已验证的 release/workbench，current 链接原子替换。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
 
 ### 从双代理配置切换
 
 先停止两个定时器并等服务结束，校验新产物、原数据库卷和身份，执行加密备份。利用旧入口把 HTTP-01 请求临时转发给仅在回环高端口运行的新 Caddy，核验证书和站点。保留原控制目录、发布包、运行配置和版本号，停旧栈时不得删除卷。换入与目标提交匹配的 control 和 release，从原 runtime.env 只去掉 DEMO_BIND、DEMO_HTTP，保留数据库和密钥。切换 80、443 后启动新栈并复验。若失败且迁移资源相同，用旧控制文件、应用、运行配置和入口恢复。确认新栈、备份和公网均正常后再移除 Nginx 与 Certbot，启用定时器。整个过程不得重跑 prepare.sh。
 
-## DIST-50 · 备份恢复
+## EVID-60 · 升级前置条件
 
-按[自动发布手册](PULL.md)准备接收方公钥和用户单元。手工备份运行 `systemctl --user start agent-trust-backup.service`。在 private/demo/backups 下先写临时目录，完成 database.cms、signing.cms（含 runtime.env、平台与角色身份、pins 和 reader）、merchant.cms 以及 SHA256SUMS 后整体改名。备份与更新共用锁，停写时网站短暂不可用。备份未自动删除，检查磁盘、异地保管和恢复密钥。源站 TLS 与 GitHub 凭据单独管理。
+旧部署的控制文件、运行包和身份不满足当前清单，不能直接自动升级。先保留旧卷、旧身份、报价日志、原应用及控制文件，用原版本执行备份并在隔离环境验证。停旧栈后单独补齐 Orchestrator 与 Calendar 的密钥、按摘要命名的公钥、独立 calendar-reader 和 calendar、spent 目录，权限与 prepare.sh 一致。不得重新生成已有身份。先在副本验证旧任务复验、两种执行回执和 Caddy 两个套接字，再考虑人工切换。禁止在两个版本间混用控制文件。线上操作另需明确授权。
 
-恢复只在可信隔离环境进行。先核实来源，再运行 `sha256sum -c SHA256SUMS`。用 `openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump` 解密。其余两份同法恢复为 tar，核对成员后还原到权限 0700 的新目录。按原角色创建空 PostgreSQL 19 库，使用 pg_restore --exit-on-error --no-owner --no-acl，核对 Flyway、事件数、签名、历史报告及商户日志。演练通过再切换，不覆盖在用卷。私钥丢失或只有同机副本时无法保证灾难恢复。
+## 备份恢复
+
+按[自动发布手册](PULL.md)准备接收方公钥和用户单元。手工备份运行 `systemctl --user start agent-trust-backup.service`。在 private/demo/backups 下先写临时目录，完成 database.cms、signing.cms（含 runtime.env、平台与角色身份、pins 和两份 reader）、merchant.cms、calendar.cms、spent.cms 以及 SHA256SUMS 后整体改名。备份与更新共用锁，停写时网站短暂不可用。备份未自动删除，检查磁盘、异地保管和恢复密钥。源站 TLS 与 GitHub 凭据单独管理。
+
+恢复只在可信隔离环境进行。先核实来源，再运行 `sha256sum -c SHA256SUMS`。用 `openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump` 解密。其余四份同法恢复为 tar，核对成员后还原到权限 0700 的新目录。按原角色创建空 PostgreSQL 19 库，使用 pg_restore --exit-on-error --no-owner --no-acl，核对 Flyway、事件数、签名、历史报告、settlement_executions、两个 executions.jsonl 和已用凭证目录。所有文件和库必须来自同一组备份。先恢复平台，再恢复商户和日历，最后启动编排和入口。原始回执补报按申请去重。两份执行文件不参与报价日志压缩。演练通过再切换，不覆盖在用卷。私钥丢失或只有同机副本时无法保证灾难恢复。
 
 独立静态案例包仍可用 `python3 -B deploy/build.py` 打包，线上更新只取运行包。

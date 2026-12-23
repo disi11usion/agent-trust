@@ -30,26 +30,26 @@ impl Service {
         let signer = SigningKey::from_pkcs8_der(&fs::read(env::var("AGENT_PRIVATE")?)?)?;
         let platform = VerifyingKey::from_public_key_der(&fs::read(env::var("PLATFORM_PUBLIC")?)?)?;
         let base: u16 = env::var("AGENT_BASE_PORT")?.parse()?;
+        let evidence = env::var("EVIDENCE_PORT")?.parse()?;
+        let compose = protocol::compose();
+        if compose && (base != 19081 || evidence != 19100) {
+            return Err("invalid container ports".into());
+        }
         let pins = PathBuf::from(env::var("AGENT_PINS")?);
         let mut seen = HashSet::from([protocol::key_id(&platform)]);
         let mut peers = HashMap::new();
-        for (role, offset) in [
-            ("SearchAgent-A", 0),
-            ("SearchAgent-B", 1),
-            ("SearchAgent-C", 2),
-            ("ComparisonAgent", 5),
-            ("PlannerAgent", 6),
-            ("OrderAgent", 7),
-            ("Orchestrator", 0),
-            ("Merchant", 4),
-            ("PaymentAgent", 12),
-            ("CalendarAgent", 13),
-            ("SchedulerAgent", 14),
-            ("BookingAgent", 15),
-            ("Calendar", 16),
-        ] {
+        let roles = protocol::transport::AGENTS
+            .iter()
+            .map(|&(name, port, _, offset)| (name, port, offset))
+            .chain([
+                ("Orchestrator", 19101, 8),
+                ("Merchant", 19084, 4),
+                ("Calendar", 19097, 16),
+            ]);
+        for (role, container_port, offset) in roles {
             if (matches!(role, "Merchant" | "PaymentAgent")
                 || crate::meeting::ROLES.contains(&role))
+                && !compose
                 && !pins.join(role).try_exists()?
             {
                 continue; // Check optional peers when accepting the corresponding mandate.
@@ -85,8 +85,12 @@ impl Service {
             };
             let port = match override_port {
                 Some(value) => value.to_str().ok_or("invalid port")?.parse()?,
+                None if compose => container_port,
                 None => base.checked_add(offset).ok_or("invalid base port")?,
             };
+            if compose && port != container_port {
+                return Err("invalid container peer port".into());
+            }
             peers.insert(role, Peer { port, keys });
         }
         let dir = PathBuf::from(env::var("RUN_DIR")?);
@@ -96,7 +100,7 @@ impl Service {
             platform,
             peers,
             dir,
-            evidence: env::var("EVIDENCE_PORT")?.parse()?,
+            evidence,
             slots: Arc::new(Semaphore::new(32)),
             claims: Default::default(),
         })

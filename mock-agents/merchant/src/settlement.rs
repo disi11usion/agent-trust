@@ -75,19 +75,16 @@ impl Engine {
         let (Some(path), Some(port)) =
             (env::var_os("MERCHANT_LEDGER"), env::var_os("EVIDENCE_PORT"))
         else {
-            if role == Executor::Calendar {
-                return Err("Calendar requires MERCHANT_LEDGER and EVIDENCE_PORT".into());
+            if role == Executor::Calendar || protocol::compose() {
+                return Err("Missing MERCHANT_LEDGER or EVIDENCE_PORT".into());
             }
             return Ok(None);
         };
-        if protocol::network().0 != "127.0.0.1" {
-            return Err("Settlement requires loopback".into());
-        }
         let port = port
             .into_string()
             .map_err(|_| "Invalid evidence port")?
             .parse()?;
-        if port == 0 {
+        if port == 0 || (protocol::compose() && port != 19100) {
             return Err("Invalid evidence port".into());
         }
         let path = Path::new(&path);

@@ -305,9 +305,9 @@ jobs:
         run: |
           (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
           python3 -B deploy/local.py start --built
-          curl -fsS --max-time 10 --unix-socket deploy/private/dist46-podman/private/rehearsal/run/api.sock \
+          curl -fsS --max-time 10 --unix-socket deploy/private/evid60/private/rehearsal/run/api.sock \
             -H 'X-Demo-Client: 192.0.2.1' http://localhost/api/tasks | grep -qx '\[\]'
-          podman exec agent-trust-dist46-edge-app caddy version
+          podman exec agent-trust-evid60-edge-app caddy version
           python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
           (cd deploy/bundles && sha256sum -c SHA256SUMS)
           python3 -B deploy/rehearse.py all

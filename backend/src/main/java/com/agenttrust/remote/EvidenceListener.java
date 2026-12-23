@@ -15,7 +15,10 @@ import org.springframework.stereotype.Component;
 @Component
 @Conditional(EvidenceListener.Enabled.class)
 final class EvidenceListener {
-    // Switching the default for new tasks need not disconnect already issued external mandates.
+    static String address(boolean container) {
+        return container ? "0.0.0.0" : "127.0.0.1";
+    }
+
     static final class Enabled implements Condition {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
@@ -52,11 +55,12 @@ final class EvidenceListener {
     EvidenceListener(
             IntakeService intake,
             org.springframework.beans.factory.ObjectProvider<SettlementService> services,
-            @Value("${agenttrust.evidence.port:19100}") int port)
+            @Value("${agenttrust.evidence.port:19100}") int port,
+            @Value("${agenttrust.container.network:false}") boolean container)
             throws IOException {
         this.intake = intake;
         settlement = services.getIfAvailable();
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 64);
+        server = HttpServer.create(new InetSocketAddress(address(container), port), 64);
         server.createContext("/", this::handle);
         timer.setRemoveOnCancelPolicy(true);
         // Start the absolute deadline before the JDK server reads headers.

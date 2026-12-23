@@ -19,10 +19,11 @@ spec:
         allowPrivilegeEscalation: false
         capabilities: {drop: ["ALL"]}
       resources:
-        limits: {memory: 64Mi}
+        limits: {memory: 48Mi}
       command: ["/app/agent"]
       env:
         - {name: AGENT_NETWORK, value: "compose"}
+        - {name: EVIDENCE_PORT, value: "19100"}
         - {name: PLATFORM_PUBLIC, value: "/keys/platform.pub"}
         - {name: AGENT_ID, value: "${ROLE}"}
         - {name: AGENT_PORT, value: "${PORT}"}

@@ -1,4 +1,4 @@
-//! Bounded, loopback-only HTTP for independent procurement. No redirects, cookies or retries.
+//! Bounded HTTP to loopback or fixed container peers. No redirects, cookies or retries.
 use axum::{
     body::Bytes,
     extract::Request,
@@ -12,6 +12,38 @@ use hyper_util::rt::TokioIo;
 use std::{sync::Arc, time::Duration};
 use tokio::{net::TcpStream, sync::Semaphore, time::timeout};
 
+// Role, fixed port, DNS name, loopback offset. Local test stacks allocate their own base.
+pub const AGENTS: &[(&str, u16, &str, u16)] = &[
+    ("SearchAgent-A", 19081, "searchagent-a", 0),
+    ("SearchAgent-B", 19082, "searchagent-b", 1),
+    ("SearchAgent-C", 19083, "searchagent-c", 2),
+    ("ComparisonAgent", 19086, "comparisonagent", 5),
+    ("PlannerAgent", 19087, "planneragent", 6),
+    ("OrderAgent", 19088, "orderagent", 7),
+    ("PaymentAgent", 19089, "paymentagent", 12),
+    ("SchedulerAgent", 19090, "scheduleragent", 14),
+    ("BookingAgent", 19091, "bookingagent", 15),
+    ("CalendarAgent", 19092, "calendaragent", 13),
+];
+
+fn compose_host(port: u16, path: &str) -> Option<&'static str> {
+    match (port, path) {
+        (
+            19100,
+            "/v1/evidence/calls"
+            | "/v1/evidence/results"
+            | "/v1/evidence/acks"
+            | "/v1/evidence/runs/end"
+            | "/v1/evidence/conclusions"
+            | "/v1/evidence/executions",
+        ) => Some("api"),
+        (19084, "/v1/catalog" | "/v1/execute") => Some("merchant"),
+        (19097, "/v1/execute") => Some("calendar"),
+        (_, "/v1/calls") => AGENTS.iter().find(|a| a.1 == port).map(|a| a.2),
+        _ => None,
+    }
+}
+
 pub async fn post(
     port: u16,
     path: &str,
@@ -19,14 +51,17 @@ pub async fn post(
     budget: Duration,
 ) -> Option<(StatusCode, Bytes)> {
     timeout(budget, async {
-        let socket = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
-            .await
-            .ok()?;
+        let host = if crate::compose() {
+            compose_host(port, path)?
+        } else {
+            "127.0.0.1"
+        };
+        let socket = TcpStream::connect((host, port)).await.ok()?;
         let (mut sender, connection) = http1::handshake(TokioIo::new(socket)).await.ok()?;
         let mut driver = tokio::task::JoinSet::new();
         driver.spawn(connection);
         let request = hyper::Request::post(path)
-            .header("host", format!("127.0.0.1:{port}"))
+            .header("host", format!("{host}:{port}"))
             .header("content-type", "application/json")
             .header("connection", "close")
             .body(Full::new(body))
@@ -72,5 +107,29 @@ impl Admission {
         })
         .await
         .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+    }
+}
+
+#[test]
+fn compose_routes_require_matching_path_and_port() {
+    for (port, path, host) in [
+        (19100, "/v1/evidence/calls", "api"),
+        (19084, "/v1/catalog", "merchant"),
+        (19084, "/v1/execute", "merchant"),
+        (19097, "/v1/execute", "calendar"),
+        (19081, "/v1/calls", "searchagent-a"),
+        (19089, "/v1/calls", "paymentagent"),
+        (19092, "/v1/calls", "calendaragent"),
+    ] {
+        assert_eq!(compose_host(port, path), Some(host));
+    }
+    for (port, path) in [
+        (19100, "/v1/evidence/../admin"),
+        (19084, "/v1/calls"),
+        (19097, "/v1/catalog"),
+        (19085, "/v1/calls"),
+        (19092, "/v1/execute"),
+    ] {
+        assert_eq!(compose_host(port, path), None);
     }
 }

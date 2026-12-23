@@ -21,14 +21,14 @@ public final class MerchantClient implements AutoCloseable {
 
     private final AgentKeys keys;
 
-    private record Endpoint(int port, String token, String role) {}
+    private record Endpoint(String host, int port, String token, String role) {}
 
     private final Endpoint merchant;
     private final Endpoint calendar;
     private final HttpClient client;
 
     MerchantClient(AgentKeys keys, int port, String reader) throws IOException {
-        this(keys, port, reader, 19097, "");
+        this(keys, port, reader, 19097, "", false);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -37,11 +37,12 @@ public final class MerchantClient implements AutoCloseable {
             @Value("${agenttrust.merchant.port:19084}") int port,
             @Value("${agenttrust.merchant.reader:}") String reader,
             @Value("${agenttrust.calendar.port:19097}") int calendarPort,
-            @Value("${agenttrust.calendar.reader:}") String calendarReader)
+            @Value("${agenttrust.calendar.reader:}") String calendarReader,
+            @Value("${agenttrust.container.network:false}") boolean container)
             throws IOException {
         this.keys = keys;
-        merchant = endpoint(port, reader, "Merchant");
-        calendar = endpoint(calendarPort, calendarReader, "Calendar");
+        merchant = endpoint(port, reader, "Merchant", container);
+        calendar = endpoint(calendarPort, calendarReader, "Calendar", container);
         if (merchant.token() != null
                 && calendar.token() != null
                 && (port == calendarPort || merchant.token().equals(calendar.token())))
@@ -55,7 +56,14 @@ public final class MerchantClient implements AutoCloseable {
                         .build();
     }
 
-    private Endpoint endpoint(int port, String file, String role) throws IOException {
+    static String host(boolean container, String role) {
+        return switch (role) {
+            case "Merchant", "Calendar" -> container ? role.toLowerCase(Locale.ROOT) : "127.0.0.1";
+            default -> throw new IllegalArgumentException("Unknown executor");
+        };
+    }
+
+    private Endpoint endpoint(int port, String file, String role, boolean container) throws IOException {
         String token = file.isBlank() ? null : Files.readString(Path.of(file)).strip();
         if (token != null
                 && (!token.matches("[a-f0-9]{64}")
@@ -64,7 +72,7 @@ public final class MerchantClient implements AutoCloseable {
                         || port >= keys.basePort && port < keys.basePort + 3
                         || port >= keys.basePort + 5 && port < keys.basePort + 5 + AgentKeys.WORKERS.size()))
             throw new IllegalArgumentException("Invalid manifest reader configuration");
-        return new Endpoint(port, token, role);
+        return new Endpoint(host(container, role), port, token, role);
     }
 
     record Inventory(Map<UUID, Call> quotes, Map<UUID, Claim> executions) {}
@@ -78,7 +86,7 @@ public final class MerchantClient implements AutoCloseable {
         var nonce = UUID.randomUUID();
         try {
             var request = HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + endpoint.port() + "/v1/calls/" + task))
+                            URI.create("http://" + endpoint.host() + ":" + endpoint.port() + "/v1/calls/" + task))
                     .timeout(Duration.ofMillis(1500))
                     .header("Authorization", "Bearer " + endpoint.token())
                     .header("X-Request-Id", nonce.toString())

@@ -1,6 +1,7 @@
 mod admission;
 mod config;
 mod exchange;
+mod gateway;
 mod meeting;
 mod purchase;
 mod settlement;
@@ -177,12 +178,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(middleware::from_fn(move |req, next| {
             queue.clone().serve(req, next)
         }))
-        .route("/healthz", get(|| async { "ok" }))
         .with_state(Arc::new(service));
-    axum::serve(
-        tokio::net::TcpListener::bind(("127.0.0.1", port)).await?,
-        app,
-    )
-    .await?;
-    Ok(())
+    let health = Router::new().route("/healthz", get(|| async { "ok" }));
+    gateway::serve(app, health, port).await
 }

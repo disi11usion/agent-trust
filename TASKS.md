@@ -1,5 +1,11 @@
 # 可信采集与重建任务
 
+## EVID-60 · 容器与恢复，已实现待验收
+
+基线 ccee3fc。商户、日历、十个角色和独立编排接入内部证据端口。演练只公开 Caddy，运行凭证通过 /run/v1/runs 转交。新增执行方台账和运行标记归档，演练覆盖分服务停机、报价断线、同迁移集回退和隔离恢复。未发布上线。
+
+[ADR 0043](docs/adr/0043-container-evidence.md) · [实测与未覆盖项](docs/testing/TEST_STRATEGY.md#evid-60) · [学习实验](docs/learning/37-container-recovery.md)。
+
 ## EVID-59 · 外部排期与旧流程退役，已实现待验收
 
 新任务统一 external，采购沿用 58，会议使用 59。Rust 编排进程并行采集日程，独立的模拟日历验结论、预订和补报。平台保留两领域历史读取，移除内部派工、租约、恢复和业务台账写入。Java 主源码从 14,220 行降到 10,803 行。运行 `python3 -B scripts/local-stack.py start`，用同一命令的 status 和 stop 检查、停止。未进入 EVID-60。

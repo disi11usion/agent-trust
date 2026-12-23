@@ -61,15 +61,15 @@ flowchart LR
 
 采集、重建和网关不包含具体业务规则，新场景通过 [ActionDomain](docs/architecture/ACTION_DOMAIN.md) 接入。
 
-生产使用 Cloudflare 代理和宿主机 Caddy，13 个 Rootless Pod 通过 15 个内部网络隔离。Caddy 通过 Unix 套接字请求平台，独立管理 HTTPS 和工作台静态文件。[部署手册](docs/deployment/DEMO.md)
+生产模板使用 Cloudflare 代理和宿主机 Caddy，15 个 Rootless Pod 通过 29 个内部网络隔离。Caddy 通过独立 Unix 套接字请求平台与编排进程，独立管理 HTTPS 和工作台静态文件。[部署手册](docs/deployment/DEMO.md)
 
 ## 单机多容器演练
 
-以下为迁移前的旧版说明。当前分支尚未完成容器适配，请用下面的本机运行命令。
+[EVID-60](docs/adr/0043-container-evidence.md) 已完成本地演练适配。旧安装需要人工核对身份、套接字和控制文件，不能直接复用旧模板。
 
 本地、CI 和生产统一使用 Rootless Podman 6.2.1。准备 JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。
 
-从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
+从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 16 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
 
 在运行中的本地栈执行 `python3 -B deploy/rehearse.py` 检查 HTTPS。完整故障、回退与备份演练用 `python3 -B deploy/rehearse.py all`，期间会重启服务。
 

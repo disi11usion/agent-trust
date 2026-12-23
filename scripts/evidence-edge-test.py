@@ -19,7 +19,7 @@ for i in 1 2 3 4 5; do
     sleep 1
 done
 wget -qO- --header='CF-Connecting-IP: 127.0.0.1' "$url/" | grep -q workbench || { cat /tmp/log; exit 1; }
-for path in /v1/evidence /v1/evidence/calls /v1/evidence/results /v1/evidence/acks /v1/evidence/runs/end; do
+for path in /v1/evidence /v1/evidence/calls /v1/evidence/results /v1/evidence/acks /v1/evidence/runs/end /v1/evidence/conclusions /v1/evidence/executions /run/v1/evidence/calls /v1/runs; do
     response=$(wget -S -O- --header='CF-Connecting-IP: 127.0.0.1' --post-data='{}' "$url$path" 2>&1 || true)
     echo "$response" | grep -q 'HTTP/1.1 404' || { echo "$response"; exit 1; }
     echo "$path 404"

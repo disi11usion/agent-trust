@@ -49,20 +49,12 @@ fn reply(bytes: Bytes) -> Reply {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let role = env::var("AGENT_ID")?;
-    if !matches!(
-        role.as_str(),
-        "SearchAgent-A"
-            | "SearchAgent-B"
-            | "SearchAgent-C"
-            | "ComparisonAgent"
-            | "PlannerAgent"
-            | "OrderAgent"
-            | "PaymentAgent"
-            | "SchedulerAgent"
-            | "BookingAgent"
-            | "CalendarAgent"
-    ) {
-        return Err("invalid role".into());
+    let port: u16 = env::var("AGENT_PORT")?.parse()?;
+    if !protocol::transport::AGENTS
+        .iter()
+        .any(|&(name, expected, ..)| name == role && (!protocol::compose() || port == expected))
+    {
+        return Err("invalid role or port".into());
     }
     let service = Service {
         merchant_port: if role.starts_with("SearchAgent-") {
@@ -77,15 +69,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if service.platform == service.signer.verifying_key() {
         return Err("shared key".into());
     }
-    if protocol::network().0 != "127.0.0.1" {
-        return Err("invalid evidence endpoint".into());
-    }
     let evidence = env::var("EVIDENCE_PORT")?.parse()?;
+    if protocol::compose()
+        && (evidence != 19100
+            || (service.role.starts_with("SearchAgent-") && service.merchant_port != 19084))
+    {
+        return Err("invalid container endpoint".into());
+    }
     let app =
         registered::routes(Arc::new(service), evidence).route("/healthz", get(|| async { "ok" }));
-    let port: u16 = env::var("AGENT_PORT")?.parse()?;
     axum::serve(
-        tokio::net::TcpListener::bind((protocol::network().0, port)).await?,
+        tokio::net::TcpListener::bind((protocol::bind_host(), port)).await?,
         app,
     )
     .await?;

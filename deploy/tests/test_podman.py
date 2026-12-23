@@ -22,7 +22,7 @@ class PodmanTest(unittest.TestCase):
     def test_native_templates_preserve_pins_and_scope(self):
         pinned = {'@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0', '@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6', '@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2', '@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89'}
         observed = set()
-        self.assertEqual(len(engine.SERVICES), 14)
+        self.assertEqual(len(engine.SERVICES), 16)
         for service in engine.SERVICES:
             with self.subTest(service=service), patch.object(stack, "run") as invoke:
                 stack.play(service, self.settings)
@@ -51,13 +51,36 @@ class PodmanTest(unittest.TestCase):
         self.assertEqual(observed, pinned)
 
     def test_private_networks_and_alias(self):
-        self.assertEqual(len(stack.LINKS), 17)
+        self.assertEqual(len(stack.LINKS), 32)
         for net, expected in {"data": {"api", "postgres"}, "audit": {"merchant", "api"},
                               "edge": {"edge"}, "api": {"edge", "api"}}.items():
             self.assertEqual({s for s, links in stack.NETWORKS.items() if net in links}, expected)
         with patch.object(stack, "run") as invoke:
             stack.play("api", self.settings)
             self.assertIn(engine.PROJECT + "_api:alias=api,alias=api-inlet", invoke.call_args.args)
+
+    def test_external_peers_are_pairwise_isolated(self):
+        actors = {*engine.WORKERS, "calendar", "merchant"}
+        self.assertEqual(set(engine.SERVICES), actors | {"postgres","api","orchestrator","edge"})
+        pairs = [{node for node, links in stack.NETWORKS.items() if net in links} for net in stack.LINKS]
+        required = [{"postgres","api"},{"edge","api"},{"edge","orchestrator"},{"edge"},{"orchestrator","api"}]
+        required.extend([{actor, node} for actor in actors for node in ("api", "orchestrator")])
+        required.extend([{"merchant", "searchagent-"+c} for c in "abc"])
+        self.assertCountEqual(pairs,required)
+        for name in actors | {"orchestrator"}:
+            spec = stack.manifest(name,self.settings)
+            self.assertIn('EVIDENCE_PORT, value: "19100"',spec)
+            self.assertNotIn('platform.pk8',spec)
+            self.assertNotIn('DEMO_PASSWORD',spec)
+            self.assertNotIn('hostPort:',spec)
+        for name in ("merchant","calendar"):
+            spec=stack.manifest(name,self.settings)
+            self.assertIn('MERCHANT_LEDGER, value: "/journal/executions.jsonl"',spec)
+            self.assertIn('/roles/'+name.title()+'.pk8',spec)
+        for file in ("Caddyfile","Caddyfile.origin"):
+            config=(engine.BASE / "host" / file).read_text()
+            for text in ("handle /run/v1/runs {","max_size 16384","header_up -Cookie","header_up -Authorization","rewrite * /v1/runs"):
+                self.assertIn(text,config)
 
     def test_reject_changed_local_scope_and_duplicate_keys(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -104,7 +127,7 @@ class PodmanTest(unittest.TestCase):
                 self.assertNotIn("agent_trust_test", spec)
                 self.assertNotIn("hostPort:", spec)
                 self.assertIn("io.agenttrust.demo:", spec)
-                self.assertEqual("mountPath: /gateway" in spec, service == "api")
+                self.assertEqual("mountPath: /gateway" in spec, service in {"api","orchestrator"})
             api = stack.manifest("api", config)
             self.assertIn('SERVER_ADDRESS, value: "127.0.0.1"', api)
             self.assertIn('AGENTTRUST_HOST_CADDY, value: "true"', api)

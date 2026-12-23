@@ -1,5 +1,26 @@
 # 可信采集与重建验收记录
 
+## EVID-60
+
+2026-12-23，本机 macOS arm64，Rootless Podman 6.2.1。仅在 agent_trust_test 和演练生成的密钥、模拟数据上执行。控制面、Java 与 Rust 先各自增加失败用例。旧配置只有 14 个演练服务、17 张网络，缺少编排和日历，端口适配测试初次编译缺少目标接口。修改后执行以下检查。
+
+|本地命令|结果|
+|---|---|
+|`cd backend && ./mvnw spotless:apply -Dtest=EvidenceListenerTest,MerchantClientTest,ExternalArchitectureTest package`|4 项通过。仅容器使用内部监听，清单目标按角色固定|
+|`cd mock-agents && cargo test --offline --workspace --locked`|55 项通过，另通过格式检查、Clippy 和 Linux arm64 构建|
+|`PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests`|50 项通过，覆盖入口、身份、网络、备份失败恢复、控制清单及切换保护|
+|`python3 -B deploy/local.py start --built`|16 个 Pod，32 张网络，仅边缘代理有主机端口。资源限额合计 3008 MiB，采样时应用和基础容器实际合计 506.95 MiB|
+|`python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz` 与 `sha256sum -c SHA256SUMS`|运行包和静态站点包通过。编排二进制已进入清单|
+|`python3 -B scripts/evidence-edge-test.py`|在隔离的本地 Caddy 中分别载入两套入口规则，每套 9 个内部路径均 404|
+|`python3 -B deploy/rehearse.py https`|同源、体积、访客隔离、限流、下单、付款重放、拒绝和会议预订通过。重启后 24 次并发读取中位数 221.8 ms。模拟过期后两份执行文件摘要未变|
+|`python3 -B deploy/rehearse.py faults`|平台、编排和商户分别停止，断开 B 报价网络，均无意外执行。恢复后原报告不变，两领域新任务可执行|
+|`python3 -B deploy/rehearse.py rollback`|同一迁移集，故意损坏候选首页，15 个非数据库服务重建两次。首次停止部分 Pod 等待超过一分钟，最终自动完成。原数据库、报告、台账、凭证标记均一致|
+|`python3 -B deploy/rehearse.py backup`|五份加密归档校验、解密和文件对比通过。空白隔离库还原后事件 374 条、签名 374 份、执行回执 13 份|
+
+打包浏览器检查首次使用了旧 dist-demo 和同步网关断言，未能找到裁决。重新执行 `bun run build:demo` 并重建演练栈，`frontend/check-demo.mjs` 改为核对 202、实际报告中的申请、签名、评估和执行结果。1440、390、320 三种宽度分别得到 ALLOW、DENY、DENY。工作台源码没有改动。
+
+上述四项容器检查通过 `deploy/rehearse.py all` 串行执行。主机模板只做本地入口及结构检查，未接入线上 Caddy、私有仓库拉取服务或真实域名。未跑全量历史和压力回归，未做生产迁移或部署。
+
 ## EVID-59
 
 2026-12-23，本机简化验收。从 dc7bff0 开始，仅使用模拟采购与会议、真实回环进程和 PostgreSQL 19.0 的 agent_trust_test。[ADR 0042](../adr/0042-external-scheduling.md) 记录旧断言迁移及源码行数。

@@ -152,7 +152,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("Invalid merchant credentials".into());
     }
     let journal_path = env::var("MERCHANT_JOURNAL")?;
-    let role = Executor::configured()?;
+    let (role, port) = Executor::configured()?;
     let engine = settlement::Engine::configured(&signer, platform, &journal_path, role)?;
     let journal = Journal::open(std::path::Path::new(&journal_path), &signer)?;
     let state = Arc::new(Merchant {
@@ -166,9 +166,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let admission = state.admission.clone();
     let mut app = Router::new().route("/v1/calls/{task}", get(calls));
     if role == Executor::Merchant {
-        app = app.route("/v1/quotes", post(quotes));
-        if protocol::network().0 == "127.0.0.1" {
-            app = app.route("/v1/catalog", post(registered::catalog));
+        app = app.route("/v1/catalog", post(registered::catalog));
+        if !protocol::compose() {
+            app = app.route("/v1/quotes", post(quotes));
         }
     }
     let app = app
@@ -192,8 +192,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         app
     };
-    let port: u16 = env::var("MERCHANT_PORT")?.parse()?;
-    let listener = tokio::net::TcpListener::bind((protocol::network().0, port)).await?;
+    let listener = tokio::net::TcpListener::bind((protocol::bind_host(), port)).await?;
     tokio::select! {
         result = axum::serve(listener, app) => result?,
         result = maintain(state) => result?,
