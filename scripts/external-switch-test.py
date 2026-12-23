@@ -1,5 +1,5 @@
 """Restart the only JVM between defaults. Retain the recorded flow and read-only evidence."""
-from external_fixture import fixture, User, QUERY
+from external_fixture import fixture, User, QUERY, jar
 
 with fixture(start_platform=False) as s:
     with s.platform(False) as port:
@@ -17,6 +17,14 @@ with fixture(start_platform=False) as s:
         assert graph["run"]["assessment"]["decision"]=="ALLOW"
     with s.platform(False) as port:
         external.port=port
+        before=external.report(graph["run"]["requestId"])
+        assert graph["events"][0]["output"]["intakeVersion"]=="57"
+        assert external.api("/graph")==graph
+    # Upgrade the very same schema and verify with the new artifact.
+    with s.platform(False,artifact=jar) as port:
+        external.port=port
+        assert external.report(graph["run"]["requestId"])==before
+        external.api("/confirm",dict(version=1,inputs="STANDARD"),409)
         assert external.api("/graph")==graph
         assert external.report(graph["run"]["requestId"])["report"]["integrity"]["signatureValid"]
     print("One JVM at a time: existing tasks retain both flows; fresh JVM verifies complete graph")

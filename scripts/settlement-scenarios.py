@@ -158,8 +158,8 @@ def cases(s):
                 print(scenario, purpose, "internal", before if any(before) else "QUERY",
                       "external", after if any(after) else "QUERY", flush=True)
                 if scenario == "ATTEMPT_PAY":
-                    assert before == (None, None) and after[0] is None and after[1][0] == "DENY"
-                    assert after[1][2] == "48600"
+                    assert before == (None, None)
+                    assert after == (None, ("DENY", "INVALID_DELEGATION", "48600", "PROPOSED"))
                 elif before != after:
                     # A denied payment stays a proposal because no payment permit can be issued.
                     if not (before[0] == after[0] and before[1] and after[1] and before[1][0] == "DENY"

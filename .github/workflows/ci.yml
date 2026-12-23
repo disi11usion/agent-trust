@@ -116,7 +116,8 @@ jobs:
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - &history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -160,7 +161,7 @@ jobs:
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - *checkout
+      - *history
       - *java
       - *package
       - *native
@@ -188,7 +189,7 @@ jobs:
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - *checkout
+      - *history
       - *java
       - *package
       - *native
@@ -197,6 +198,47 @@ jobs:
       - *test-psql
       - name: Exercise external fault recovery
         run: python3 -B scripts/external-faults.py
+      - *cleanup
+
+  settlement:
+    name: Merchant orders, payments and duplicate delivery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AGENT_TRUST_DB_PORT: '55432'
+    steps:
+      - *checkout
+      - *java
+      - *package
+      - *native
+      - *podman
+      - *postgres
+      - *test-psql
+      - name: Compare all proposals and complete three rounds of 32 purchases
+        run: python3 -B scripts/settlement-scenarios.py
+      - name: Check concurrent execution, invalid replies and capacity reservations
+        run: python3 -B scripts/settlement-faults.py concurrency rejections capacity
+      - *cleanup
+
+  settlement-recovery:
+    name: Merchant ledger durability and delayed observation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AGENT_TRUST_DB_PORT: '55432'
+    steps:
+      - *checkout
+      - *java
+      - *package
+      - *native
+      - name: Compile local crash barriers outside the release directory
+        working-directory: mock-agents
+        run: cargo build --release --locked -p merchant --features fault-injection --target-dir target/faults
+      - *podman
+      - *postgres
+      - *test-psql
+      - name: Exercise platform and merchant process termination, revocation and expiry
+        run: python3 -B scripts/settlement-faults.py platform merchant late
       - *cleanup
 
   e2e:
@@ -225,7 +267,7 @@ jobs:
     name: PostgreSQL, JVM restart and workbench
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    needs: [frontend, rust, backend, integration, external-contracts, external-faults, e2e]
+    needs: [frontend, rust, backend, integration, external-contracts, external-faults, settlement, settlement-recovery, e2e]
     if: ${{ !cancelled() }}
     steps:
       # Keep the existing required check red when a prerequisite fails or is skipped.

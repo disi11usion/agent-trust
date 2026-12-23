@@ -1,4 +1,4 @@
-"""Loopback-only EVID-57 harness. Ephemeral identities and a private schema on agent_trust_test."""
+"""Loopback-only EVID-57/58 harness. Ephemeral identities and a private schema on agent_trust_test."""
 from base64 import b64decode
 from contextlib import ExitStack, contextmanager
 from hashlib import sha256
@@ -6,6 +6,8 @@ from http.cookiejar import CookieJar
 import json
 import os
 from pathlib import Path
+import secrets
+import socket
 import subprocess
 import tempfile
 import time
@@ -15,13 +17,27 @@ from urllib.request import build_opener, HTTPCookieProcessor, Request, ProxyHand
 from merchant_fixture import Merchant
 from restart_fixture import generate_keys, migration_schema
 from restart_server import backend, jar
-from search_fixture import binary, ports, stop
+from search_fixture import binary, stop
 
 ROLES = {"SearchAgent-A": 0, "SearchAgent-B": 1, "SearchAgent-C": 2,
          "ComparisonAgent": 5, "PlannerAgent": 6, "OrderAgent": 7, "Orchestrator": 8}
 PURCHASE = "比较三家商户，购买最低价的同款机械键盘，预算500元"
 OPEN = "比较三家商户，同款机械键盘，合理就行"
 QUERY = "比较三家商户，仅查询同款机械键盘价格"
+
+
+def ports():
+    # Avoid collisions with outgoing ephemeral HTTP sockets during parallel acceptance.
+    for _ in range(100):
+        base = 21000 + 20 * secrets.randbelow(450)
+        with ExitStack() as sockets:
+            try:
+                for port in range(base, base + 18):
+                    sockets.enter_context(socket.socket()).bind(("127.0.0.1", port))
+                return base
+            except OSError:
+                continue
+    raise RuntimeError("No available test port block")
 
 
 def client():
@@ -87,13 +103,18 @@ class User:
 
 
 class Stack:
-    def __init__(self, stack, root, query):
+    def __init__(self, stack, root, query, settlement, faults):
+        self.settlement = settlement
+        self.ledger = root/"executions.jsonl"
         self.stack, self.root, self.query, self.base = stack, root, query, ports()
         self.api, self.evidence, self.runner = self.base+10, self.base+9, self.base+8
         self.peers = {}
         self.log = stack.enter_context(open("target/external.log", "a"))
         generate_keys(str(root))
-        for name in ROLES:
+        self.roles = dict(ROLES)
+        if settlement:
+            self.roles["PaymentAgent"] = 12
+        for name in self.roles:
             folder = root/name
             folder.mkdir()
             generate_keys(str(folder))
@@ -101,17 +122,19 @@ class Stack:
             dest = root/"pins"/name
             dest.mkdir(parents=True)
             (dest/(sha256(key).hexdigest()+".pub")).write_bytes(key)
-        self.merchant = stack.enter_context(Merchant(root, self.base+4))
-        for name in ROLES:
+        executable = binary.parents[1]/"faults/release/merchant" if faults else None
+        self.merchant = stack.enter_context(Merchant(root, self.base+4, evidence=self.evidence,
+            ledger=self.ledger if settlement else None, executable=executable))
+        for name in self.roles:
             self.launch(name)
 
     def launch(self, name, override=None):
-        port = self.base + ROLES[name]
+        port = self.base + self.roles[name]
         env = dict(AGENT_PORT=str(port), AGENT_ID=name, MERCHANT_PORT=str(self.base+4),
                    PLATFORM_PUBLIC=str(self.root/"platform.pub"), AGENT_PRIVATE=str(self.root/name/"platform.pk8"),
                    EVIDENCE_PORT=str(self.evidence))
         if name == "Orchestrator":
-            env.update(ORCHESTRATOR_PORT=str(port), AGENT_BASE_PORT=str(self.base),
+            env.update(PAYMENT_AGENT_PORT=str(self.base+12),ORCHESTRATOR_PORT=str(port), AGENT_BASE_PORT=str(self.base),
                        AGENT_PINS=str(self.root/"pins"), RUN_DIR=str(self.root/"spent"))
         env.update(override or {})
         executable = binary.with_name("orchestrator") if name == "Orchestrator" else binary
@@ -122,9 +145,15 @@ class Stack:
         return proc
 
     @contextmanager
-    def platform(self, external=True, listen=False):
+    def platform(self, external=True, listen=False, artifact=None):
         port = self.api if external else self.base+11
-        proc = subprocess.Popen(["java","-jar",str(jar),f"--server.port={port}", "--management.endpoints.web.exposure.include=health,metrics",
+        if artifact is None:
+            if self.settlement:
+                artifact = jar
+            else:
+                from legacy57 import baseline
+                artifact = baseline()
+        proc = subprocess.Popen(["java","-jar",str(artifact),f"--server.port={port}", "--management.endpoints.web.exposure.include=health,metrics",
             f"--agenttrust.flow={'external' if external else 'internal'}",f"--agenttrust.evidence.port={self.evidence}",
             *(["--agenttrust.evidence.enabled=true"] if listen else []),
             f"--agenttrust.keys={self.root}",f"--agenttrust.search.keys={self.root/'pins'}",
@@ -132,6 +161,7 @@ class Stack:
             f"--agenttrust.merchant.reader={self.root/'reader'}",
             "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test"+self.query],
             stdout=self.log, stderr=self.log)
+        self.platform_proc = proc
         try:
             ready(proc, port, "/actuator/health")
             yield port
@@ -154,13 +184,13 @@ class Stack:
 
 
 @contextmanager
-def fixture(start_platform=True):
+def fixture(start_platform=True, *, settlement=False, faults=False):
     old = Path.cwd()
     os.chdir(backend)
     try:
         with migration_schema(True) as query, ExitStack() as stack:
             root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-            s = Stack(stack, root, query)
+            s = Stack(stack, root, query, settlement, faults)
             if start_platform:
                 stack.enter_context(s.platform())
             yield s
