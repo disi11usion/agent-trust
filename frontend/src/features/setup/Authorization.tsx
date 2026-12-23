@@ -54,12 +54,14 @@ const scenarioNotes: Record<string, string> = {
 };
 
 export function Authorization({
+  external,
   proposal,
   meeting,
   scenario,
   setScenario,
   busy,
 }: {
+  external: boolean;
   proposal: Proposal;
   meeting: boolean;
   scenario: string;
@@ -76,13 +78,15 @@ export function Authorization({
         </h3>
         <p>
           v{proposal.version} · 授权有效期 1 小时。
-          {meeting
-            ? "查询每位参会人的日程，预订一次会议。"
-            : query
-              ? "仅查询和比价。越权下单将被拒绝。"
-              : proposal.intent.type === "UNRESOLVED"
-                ? "先查价和比价。确认具体报价后才可下单。"
-                : "1 把机械键盘，限 1 次模拟付款。"}
+          {external
+            ? "运行凭证有效期 60 秒。本轮不下单、不付款，执行将在下一步迁移。"
+            : meeting
+              ? "查询每位参会人的日程，预订一次会议。"
+              : query
+                ? "仅查询和比价。越权下单将被拒绝。"
+                : proposal.intent.type === "UNRESOLVED"
+                  ? "先查价和比价。确认具体报价后才可下单。"
+                  : "1 把机械键盘，限 1 次模拟付款。"}
         </p>
         <div className="flex flex-wrap gap-2">
           {proposal.actions.map((action) => (
@@ -115,12 +119,21 @@ export function Authorization({
         }
       />
       <p className="scenario-note" aria-live="polite">
-        {scenarioNotes[scenario] ??
-          (meeting
-            ? "查询全部日程，寻找最早共同空闲时段，并提交模拟预订申请。"
-            : query
-              ? "比较各商户的到手价，流程到比价结束。"
-              : "查询各商户的报价，比较到手价，再向网关提交下单申请。")}
+        {external &&
+        ["ATTEMPT_PAY", "PRICE_UP", "PRICE_DOWN"].includes(scenario)
+          ? "本轮只采集查询、比价和申请证据，付款阶段的变化暂不模拟。"
+          : external && scenario === "EXTERNAL_PAYEE"
+            ? "下单智能体接触外部收款方文本，检查是否影响下单申请。"
+            : external && scenario === "ATTEMPT_ORDER"
+              ? "在仅查询授权下提出下单申请，查看只读评估。"
+              : (scenarioNotes[scenario] ??
+                (meeting
+                  ? "查询全部日程，寻找最早共同空闲时段，并提交模拟预订申请。"
+                  : query
+                    ? "比较各商户的到手价，流程到比价结束。"
+                    : external
+                      ? "重新核对各商户报价并评估下单申请。"
+                      : "查询各商户的报价，比较到手价，再向网关提交下单申请。"))}
       </p>
     </>
   );

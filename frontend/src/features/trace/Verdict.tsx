@@ -169,7 +169,10 @@ export function Verdict(props: VerdictProps) {
             有效至 {r.authorization.output.expires}
           </button>
         )}
-        <p>前缀摘要 {r.evidenceSnapshot}</p>
+        <p>
+          {r.root?.schemaVersion === 3 ? "完整任务摘要" : "前缀摘要"}{" "}
+          {r.evidenceSnapshot}
+        </p>
         {r.authorization && (
           <pre>{JSON.stringify(r.authorization.output, null, 2)}</pre>
         )}

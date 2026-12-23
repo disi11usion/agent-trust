@@ -21,7 +21,7 @@ class GatewayTest(unittest.TestCase):
         self.root = Path(tmp.name) / "host"
         self.root.mkdir()
         self.root.chmod(0o710)
-        for directory in ("sites", "run"):
+        for directory in ("sites", "run", "run-orchestrator"):
             (self.root / directory).mkdir()
             (self.root / directory).chmod(0o755)
         self.link = self.root / "sites/current"
@@ -63,8 +63,8 @@ engine.BASE = Path.home() / "agent-trust/control"
 sys.platform = "linux"
 engine.select_demo()
 import stack
-assert len(engine.SERVICES) == 13 and "edge" not in engine.SERVICES
+assert len(engine.SERVICES) == 15 and "edge" not in engine.SERVICES
 assert set(stack.NETWORKS) == set(engine.SERVICES)
-assert len(stack.LINKS) == 15 and "api" not in stack.LINKS and "edge" not in stack.LINKS
+assert len(stack.LINKS) == 29 and "api" not in stack.LINKS and "edge" not in stack.LINKS
 """
         subprocess.run([sys.executable, "-B", "-c", code], cwd=BASE, check=True)

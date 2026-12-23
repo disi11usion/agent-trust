@@ -8,9 +8,9 @@ import tempfile
 import stack
 from gateway import publish_site
 from rehearsal import runtime as engine
-from snapshot import publish
+from snapshot import publish, quiesce, resume
 from github_release import GitHub
-from payload import migrations, same_schema, unpack, verify_elf
+from payload import BINARIES, migrations, same_schema, unpack, verify_elf
 
 HOST = engine.DOMAIN
 STATE = Path("private/pull")
@@ -22,7 +22,7 @@ FAILED = STATE / "failed"
 CERT = STATE / "recipient.crt"
 
 
-WORKERS = ["merchant", *engine.WORKERS]
+WORKERS = [service for service in engine.BUSINESS if service not in {"api", "postgres"}]
 
 
 def preflight():
@@ -31,8 +31,8 @@ def preflight():
     engine.settings()
     if sorted(engine.owned("network")) != sorted(engine.PROJECT + "_" + n for n in stack.LINKS):
         raise RuntimeError("Unexpected project networks")
-    for binary in ("agent", "merchant"):
-        verify_elf(ACTIVE / "bin" / binary)
+    for binary in BINARIES:
+        verify_elf(Path(binary))
     if sorted(engine.owned("pod")) != sorted(map(engine.pod, engine.SERVICES)):
         raise RuntimeError("Unexpected service list")
     engine.wait(*engine.SERVICES)
@@ -67,16 +67,9 @@ def restart():
     health()
 
 
-def resume():
-    for service in ("merchant", "api"):
-        if engine.output("inspect", "-f", "{{.State.Running}}", engine.container(service)) != "true":
-            engine.start(service)
-
-
 def backup():
     # Keep writers drained until the caller finishes the switch or aborts.
-    engine.stop("api")
-    engine.stop("merchant")
+    quiesce()
     publish(engine.ENV.parent, engine.container("postgres"), CERT)
 
 
@@ -97,7 +90,7 @@ def activate(candidate, sha, reversible):
     try:
         restart()
     except Exception:
-        if not reversible:
+        if not reversible or not same_schema(PREVIOUS, ACTIVE):
             raise RuntimeError("Migration may have started. Inspect pending state before recovery.")
         ACTIVE.rename(candidate)
         PREVIOUS.rename(ACTIVE)

@@ -39,6 +39,8 @@ export function Inspector({
 }) {
   const byId = new Map(graph.events.map((e) => [e.id, e]));
   const r = review?.report;
+  const fullSnapshot = r?.root?.schemaVersion === 3;
+  const external = allEvents[0]?.output.flow === "external";
   return (
     <aside className="inspector" id="evidence" tabIndex={-1}>
       <div className="inspector-top">
@@ -59,11 +61,18 @@ export function Inspector({
         </nav>
       </div>
       <div className="tip">
-        {!r
-          ? "最新任务日志 · 尚未核验"
-          : r.reconstructionStatus === "INVALID"
-            ? "前缀核验失败 · 关系仅供排查"
-            : "历史前缀 · 截至 #" + r.current.eventNo + " " + r.current.agentId}
+        {!r ? (
+          "最新任务日志 · 尚未核验"
+        ) : r.reconstructionStatus === "INVALID" ? (
+          (fullSnapshot ? "任务核验失败" : "前缀核验失败") + " · 关系仅供排查"
+        ) : fullSnapshot ? (
+          <>
+            复验目标 #{r.current.eventNo} {r.current.agentId}
+            <p>完整任务快照 · 截至 #{r.executionTimeline.at(-1)?.eventNo}</p>
+          </>
+        ) : (
+          "历史前缀 · 截至 #" + r.current.eventNo + " " + r.current.agentId
+        )}
         {r?.current?.schemaVersion === 1 && (
           <p>旧版证据只读，输入仅保留调用者。</p>
         )}
@@ -85,7 +94,11 @@ export function Inspector({
         jump={jump}
         untrusted={review?.execution.fullHistoryVerified === false}
       />
-      <TaskAudit taskId={taskId} />
+      <TaskAudit
+        taskId={taskId}
+        external={external}
+        lastEventId={allEvents.at(-1)?.id}
+      />
       {r?.current && Object.keys(r.parameterPaths).length > 0 && (
         <ParameterPaths
           report={r}

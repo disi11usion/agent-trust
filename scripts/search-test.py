@@ -1,4 +1,7 @@
 """Exercise the remote catalog and merchant through the complete signed workflow."""
+from legacy_runtime import use_dispatch_fixture
+merchant_binary = use_dispatch_fixture()
+
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -11,7 +14,7 @@ import time
 import urllib.error
 
 from restart_fixture import migration_schema, public_keys
-from restart_server import request, service, backend
+from legacy_runtime import request, service, backend
 from search_fixture import agents, ports, protocol_checks, stop
 from merchant_fixture import Merchant, reconcile, merchant_checks
 
@@ -112,7 +115,7 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
     root, port = Path(work), ports()
     start = partial(service, work, schema_query=query, search_port=port, search_keys=root / "pins",
                     merchant_port=port+4, merchant_reader=root / "reader")
-    with agents(root, port) as (processes, relay), Merchant(root, port+4) as merchant:
+    with agents(root, port) as (processes, relay), Merchant(root, port + 4, executable=merchant_binary) as merchant:
         protocol_checks(root, port)
         with start() as pid:
             path, order = run()
@@ -163,6 +166,15 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
             assert len(lost) == 2 and all(a["toolStatus"] == "UNKNOWN" for a in lost)
             assert next(t for t in request("/api/tasks") if missing.endswith(t["id"]))["status"] == "FAILED"
             print("Stopped C: two UNKNOWN attempts, FAILED, zero orders and payments")
+
+            # Reopen the old signed journal with the current reader, without any new dispatch.
+            rows = reconcile(path)
+            journal = (root / "merchant.jsonl").read_bytes()
+            merchant.executable = backend.parent / "mock-agents/target/release/merchant"
+            merchant.restart()
+            assert reconcile(path) == rows
+            assert (root / "merchant.jsonl").read_bytes() == journal
+            print("Current merchant verified the historical journal without rewriting it")
     reader = public_keys(work)
     with service(reader, verify_only=True, search_keys=root / "missing", schema_query=query):
         assert report(order["eventId"])["report"]["reconstructionStatus"] == "INVALID"

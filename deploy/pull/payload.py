@@ -11,7 +11,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 CONTROL = {"manifest.json"}
-BINARIES = {"release/bin/agent", "release/bin/merchant"}
+BINARIES = {"release/bin/agent", "release/bin/merchant", "release/bin/orchestrator"}
 
 
 def manifest(base):

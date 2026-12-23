@@ -9,6 +9,8 @@ import type {
   approvalCandidate,
 } from "../../lib/model";
 import { SCHEDULING } from "../setup/draft";
+import { awaitingApproval } from "../../lib/run";
+import { RunStatus } from "./RunStatus";
 
 const requestNames: Record<string, string> = {
   PAY: "付款申请",
@@ -43,7 +45,10 @@ export function TraceToolbar({
   send: (action: TraceAction) => void;
   reset: (id: string) => void;
 }) {
-  const waiting = task.status === "WAITING_APPROVAL";
+  const run = graph?.run;
+  const waiting = run
+    ? awaitingApproval(run)
+    : task.status === "WAITING_APPROVAL";
   const revoked = graph?.events.some(
     (e) =>
       e.eventType === "REVOKE" &&
@@ -51,6 +56,7 @@ export function TraceToolbar({
   );
   const meeting = task.domainId === SCHEDULING;
   const compared =
+    !run &&
     !meeting &&
     task.status === "COMPLETED" &&
     !task.paid &&
@@ -70,6 +76,7 @@ export function TraceToolbar({
         )}
       </div>
       <h2>{review?.report.root?.output.request ?? task.originalRequest}</h2>
+      {run && <RunStatus run={run} />}
       {booked && (
         <p className="confirmation">
           已预订 · {booked.output.attendees.replaceAll(",", "、")}{" "}
@@ -87,7 +94,8 @@ export function TraceToolbar({
         </p>
       ) : (
         <>
-          {current?.authorizationVersion === 2 &&
+          {!run &&
+            current?.authorizationVersion === 2 &&
             current.action === "PAY" &&
             task.status === "RUNNING" &&
             !revoked && (
@@ -109,7 +117,9 @@ export function TraceToolbar({
                   <p>
                     授权 v2 将替换 v1，预算为 {approval.values.currency}{" "}
                     {(Number(approval.values.amountMinor) / 100).toFixed(2)}
-                    。有效期 1 小时，重新比价通过后下单，限一次模拟付款。
+                    {run
+                      ? "。重新询价，核验新的下单申请。"
+                      : "。有效期 1 小时，重新比价通过后下单，限一次模拟付款。"}
                   </p>
                 </>
               ) : (
@@ -152,21 +162,24 @@ export function TraceToolbar({
             </Button>
             {approval && (
               <Button isDisabled={busy} onPress={() => send("approve")}>
-                确认购买并重验
+                {run ? "补充确认并重验" : "确认购买并重验"}
               </Button>
             )}
-            {waiting &&
-              current?.eventType === "EXEC_REQ" &&
-              current.schemaVersion === 2 && (
-                <Button
-                  variant="outline"
-                  isDisabled={busy}
-                  onPress={() => send("revoke")}
-                >
-                  撤销授权
-                </Button>
-              )}
-            {task.status === "RUNNING" &&
+            {(run
+              ? run.state !== "REVOKED"
+              : waiting &&
+                current?.eventType === "EXEC_REQ" &&
+                current.schemaVersion === 2) && (
+              <Button
+                variant="outline"
+                isDisabled={busy}
+                onPress={() => send("revoke")}
+              >
+                撤销授权
+              </Button>
+            )}
+            {!run &&
+              task.status === "RUNNING" &&
               current?.eventType === "EXEC_REQ" &&
               current.schemaVersion === 2 &&
               current?.action === "PAY" && (

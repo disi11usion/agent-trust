@@ -1,15 +1,28 @@
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use protocol::{external::Fields, meeting::minute};
 use uuid::Uuid;
 
-fn minute(value: &str) -> Option<u16> {
-    let (h, m) = value.split_once(':')?;
-    let hour = h.parse::<u16>().ok()?;
-    let min = m.parse::<u16>().ok()?;
-    (hour < 24 && min < 60).then(|| hour * 60 + min)
+pub fn lookup(person: &str, fixture: &str) -> Fields {
+    let busy = match (fixture, person) {
+        ("INVALID_CALENDAR", _) => {
+            return Fields::from([("error".into(), "INVALID_TOOL_RESULT".into())]);
+        }
+        ("NO_COMMON_SLOT", _) => "09:00-18:00",
+        (_, "ann") => "09:00-10:00,13:00-14:00",
+        (_, "bob") => "09:30-11:00",
+        (_, "cai") => "11:00-12:00",
+        _ => "",
+    };
+    Fields::from([
+        ("attendee".into(), person.into()),
+        ("busy".into(), busy.into()),
+    ])
 }
 
-pub fn choose(rows: &[BTreeMap<String, String>], fixture: &str) -> Option<Value> {
+fn time(t: u16) -> String {
+    format!("{:02}:{:02}", t / 60, t % 60)
+}
+
+pub fn choose(rows: &[Fields], fixture: &str) -> Option<Fields> {
     let (window, calendars) = rows.split_first()?;
     let start = minute(window.get("windowStart")?)?;
     let end = minute(window.get("windowEnd")?)?;
@@ -41,8 +54,13 @@ pub fn choose(rows: &[BTreeMap<String, String>], fixture: &str) -> Option<Value>
             .find(|s| busy.iter().all(|(a, b)| *s >= *b || *s + length <= *a))
     };
     Some(match slot {
-        None => json!({"error":"NO_COMMON_SLOT"}),
-        Some(t) => json!({"start":format!("{:02}:{:02}",t/60,t%60)}),
+        None => Fields::from([("error".into(), "NO_COMMON_SLOT".into())]),
+        Some(t) => Fields::from([
+            ("attendees".into(), window.get("attendees")?.clone()),
+            ("durationMinutes".into(), length.to_string()),
+            ("start".into(), time(t)),
+            ("end".into(), time(t + length)),
+        ]),
     })
 }
 
@@ -52,22 +70,23 @@ mod tests {
     #[test]
     fn slot_selection_respects_boundaries_and_duration() {
         let mut rows = vec![
-            BTreeMap::from([
+            Fields::from([
+                ("attendees".into(), "ann,bob".into()),
                 ("windowStart".into(), "09:00".into()),
                 ("windowEnd".into(), "18:00".into()),
                 ("durationMinutes".into(), "60".into()),
             ]),
-            BTreeMap::from([
+            Fields::from([
                 ("id".into(), Uuid::from_u128(1).to_string()),
                 ("busy".into(), "09:30-11:00".into()),
             ]),
         ];
-        assert_eq!(choose(&rows, "STANDARD"), Some(json!({"start":"11:00"})));
-        assert_eq!(choose(&rows, "LATE_SLOT"), Some(json!({"start":"17:00"})));
+        assert_eq!(choose(&rows, "STANDARD").unwrap()["start"], "11:00");
+        assert_eq!(choose(&rows, "LATE_SLOT").unwrap()["start"], "17:00");
         rows[1].insert("busy".into(), "09:00-18:00".into());
         assert_eq!(
-            choose(&rows, "STANDARD"),
-            Some(json!({"error":"NO_COMMON_SLOT"}))
+            choose(&rows, "STANDARD").unwrap()["error"],
+            "NO_COMMON_SLOT"
         );
         rows[1].insert("busy".into(), "10:00-09:00".into());
         assert_eq!(choose(&rows, "STANDARD"), None);

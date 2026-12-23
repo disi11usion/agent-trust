@@ -1,21 +1,24 @@
 """Check the actual containers without printing their environment or secrets."""
+from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPSConnection
+import hashlib
 import json
 import ssl
+import time
 import uuid
 from pathlib import Path
-from .runtime import PROJECT, SERVICES, guard, output, container, infra, name as container_name, owned, pod, wait
+from stack import NETWORKS
+from .runtime import (AGENTS, ENV, PROJECT, SERVICES, guard, output, container, infra,
+                      name as container_name, owned, pod, wait)
 
-ROLES = ("SearchAgent-A", "SearchAgent-B", "SearchAgent-C", "ComparisonAgent", "PlannerAgent",
-         "OrderAgent", "PaymentAgent", "SchedulerAgent", "BookingAgent", "CalendarAgent", "Merchant")
 FIELDS = ('{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} '
           '{{.State.Health.Status}} {{json .HostConfig.PortBindings}}')
 
 
 def topology():
     guard()
-    names = {r.lower(): r for r in ROLES}
+    names = {r.lower(): r for r in (*AGENTS, "Merchant", "Calendar", "Orchestrator")}
     services = set(SERVICES)
     assert set(owned("container")) == {container_name(s) for s in services}
     assert set(owned("pod")) == {pod(s) for s in services}
@@ -40,21 +43,23 @@ def topology():
             files = {m["Destination"]: m for m in mounted}
             role = names[name]
             expected = {"/app/agent", "/keys/platform.pub", "/secrets/own.pk8"}
-            if name == "merchant":
+            if name in ("merchant", "calendar"):
                 expected = {"/app/merchant", "/keys/platform.pub", "/secrets/own.pk8", "/secrets/reader", "/journal"}
+                assert Path(files["/journal"]["Source"]).name == ("journal" if name == "merchant" else "calendar")
+                assert Path(files["/secrets/reader"]["Source"]).name == ("reader" if name == "merchant" else "calendar-reader")
+            elif name == "orchestrator":
+                expected = {"/app/orchestrator", "/keys/platform.pub", "/secrets/own.pk8", "/pins", "/spent"}
             assert set(files) == expected, name
             assert Path(files["/secrets/own.pk8"]["Source"]).name == role + ".pk8"
-            assert all(m["RW"] == (path == "/journal") for path, m in files.items())
+            assert all(m["RW"] == (path in ("/journal", "/spent")) for path, m in files.items())
         networks = json.loads(output("inspect", "-f", "{{json .NetworkSettings.Networks}}", network_owner))
         for network in networks:
             assert network.startswith(PROJECT + "_")
             members.setdefault(network[len(PROJECT)+1:], set()).add(name)
-    expected = {"api": {"api", "edge"}, "edge": {"edge"}, "data": {"api", "postgres"}, "audit": {"api", "merchant"}}
-    for role in names:
-        if role != "merchant":
-            expected[role] = {"api", role}
-    for i, suffix in enumerate("abc"):
-        expected["quote"+str(i)] = {"merchant", "searchagent-"+suffix}
+    expected = {}
+    for service, links in NETWORKS.items():
+        for link in links:
+            expected.setdefault(link, set()).add(service)
     assert members == expected, members
     assert set(owned("network")) == {PROJECT + "_" + net for net in expected}
     for name in members:
@@ -101,13 +106,15 @@ def request(path, data=None, cookie="", origin="https://localhost:8443", status=
     headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
     if cookie:
         headers["Cookie"] = cookie
-    body = None if data is None else json.dumps(data).encode()
+    body = data if data is None or isinstance(data, bytes) else json.dumps(data).encode()
     conn = HTTPSConnection("localhost", 8443, context=context, timeout=15)
     try:
         conn.request("GET" if data is None else "POST", path, body=body, headers=headers)
         response = conn.getresponse()
         raw = response.read()
         assert response.status == status, (path, status, response.status)
+        if status == 202:
+            assert json.loads(raw) == {"accepted": True}
         if status != 200:
             return
         if not path.startswith("/api/"):
@@ -134,10 +141,47 @@ def confirm(task, token, scenario="STANDARD"):
     return request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": scenario}, token)
 
 
-def verify_quotes(task, owner):
-    entries = request(f"/api/tasks/{task}/reconciliation", cookie=owner)["entries"]
-    assert sorted((e["agentId"], e["status"]) for e in entries) == [
-        ("SearchAgent-A", "MATCH"), ("SearchAgent-B", "MATCH")]
+def dispatch(permit, status=202):
+    request("/run/v1/runs", b64decode(permit["mandate"], validate=True), status=status)
+
+
+def wait_run(task, token, purpose="START"):
+    # Keep graph reads bounded under the demo's per-client quota.
+    for delay in (0.4, 0.6, 1, 2, 3, 4, 5, 5):
+        time.sleep(delay)
+        graph = request(f"/api/tasks/{task}/graph", cookie=token)
+        assert graph["integrity"]["trusted"]
+        run = graph["run"]
+        assert run["purpose"] == purpose
+        if run["state"] == "ENDED":
+            return graph
+        assert run["state"] == "RUNNING", run["state"]
+    raise TimeoutError("Missing signed run end")
+
+
+def review(event, token, denied=False):
+    value = request(f"/api/events/{event}/trace-report", cookie=token)
+    report, execution = value["report"], value["execution"]
+    assert report["currentEventId"] == event
+    assert all(report["integrity"][field] for field in
+               ("signatureValid", "historyValid", "hashDagValid", "structuralIntegrity"))
+    assert value["historicalAssessment"]["decision"] == ("DENY" if denied else "ALLOW")
+    assert execution["fullHistoryVerified"] and execution["status"] == ("BLOCKED" if denied else "COMMITTED")
+    assert bool(execution.get("resource")) != denied
+    return value
+
+
+def ledgers():
+    return tuple(hashlib.sha256((ENV.parent / d / "executions.jsonl").read_bytes()).digest()
+                 for d in ("journal", "calendar"))
+
+
+def verify_rows(task, expected):
+    task = str(uuid.UUID(task))
+    assert sql(f"SELECT (SELECT count(*) FROM settlement_executions WHERE task_id='{task}'), "
+               f"(SELECT count(*) FROM orders WHERE task_id='{task}'), "
+               f"(SELECT count(*) FROM mock_payments WHERE task_id='{task}'), "
+               f"(SELECT count(*) FROM meeting_bookings WHERE task_id='{task}')") == f"{expected}|0|0|0"
 
 
 def restart():
@@ -153,3 +197,40 @@ def connect():
     assert output("port", container("edge"), "443/tcp") == "127.0.0.1:8443"
     ca = output("exec", container("edge"), "cat", "/data/caddy/pki/authorities/local/root.crt")
     context = ssl.create_default_context(cadata=ca)
+
+
+def complete(task, token, meeting=False, visitor=None):
+    permit = confirm(task, token)
+    dispatch(permit)
+    graph = wait_run(task, token)
+    run = graph["run"]
+    assert graph["events"][0]["output"]["intakeVersion"] == ("59" if meeting else "58")
+    assert run["outcome"] == "COMPLETED" and not run["gaps"]
+    events = [run["requestId"]]
+    if not meeting:
+        payment = run["paymentRequestId"]
+        assert run["paymentAssessment"]["decision"] == "ALLOW"
+        path = f"/api/events/{payment}/execute"
+        if visitor:
+            request(path, {}, visitor, status=404)
+        payment_permit = request(path, {}, token)
+        assert request(path, {}, token) == payment_permit
+        dispatch(payment_permit)
+        dispatch(payment_permit)
+        paid = wait_run(task, token, "PAYMENT")
+        assert paid["run"]["outcome"] == "COMPLETED" and not paid["run"]["gaps"]
+        assert sum(e["eventType"] == "PAYMENT_CONFIRM" for e in paid["events"]) == 1
+        events.append(payment)
+    return task, token, events
+
+
+def history(task, token, events):
+    reports = [review(event, token) for event in events]
+    verify_rows(task, len(events))
+    agents = ["Calendar"] if len(events) == 1 else ["Merchant", "Merchant", "SearchAgent-A", "SearchAgent-B"]
+    entries = request(f"/api/tasks/{task}/reconciliation", cookie=token)["entries"]
+    assert sorted(e["agentId"] for e in entries) == agents and all(e["status"] == "MATCH" for e in entries)
+    if len(events) == 2:
+        paid = request(f"/api/events/{events[1]}/execute", {}, token)
+        assert paid == {"completed": True, "executionId": reports[1]["execution"]["resource"]}
+    return reports

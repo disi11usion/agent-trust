@@ -1,4 +1,7 @@
 """Exercise simultaneous remote confirmations against real loopback services and PostgreSQL."""
+from legacy_runtime import use_dispatch_fixture
+merchant_binary = use_dispatch_fixture()
+
 from concurrent.futures import ThreadPoolExecutor
 from http.cookiejar import CookieJar
 import os
@@ -11,7 +14,7 @@ from uuid import UUID
 
 from merchant_fixture import Merchant, write_failure
 from restart_fixture import migration_schema
-from restart_server import backend, request, service
+from legacy_runtime import backend, request, service
 from search_fixture import agents, ports
 
 
@@ -56,7 +59,7 @@ def exercise(query):
 os.chdir(backend)
 with migration_schema(True) as schema_query, tempfile.TemporaryDirectory() as directory:
     root, port = Path(directory), ports()
-    with agents(root, port, direct=True), Merchant(root, port + 4) as merchant:
+    with agents(root, port, direct=True), Merchant(root, port + 4, executable=merchant_binary) as merchant:
         with service(directory, schema_query=schema_query, search_keys=root / "pins", search_port=port):
             exercise(schema_query)
         write_failure(merchant)

@@ -8,7 +8,7 @@ import urllib.request
 from functools import partial
 
 from restart_fixture import generate_keys, migration_schema, public_keys
-from restart_server import backend, request, service as start_server
+from legacy_runtime import backend, request, service as start_server
 
 os.chdir(backend)
 legacy = os.getenv("AGENT_TRUST_LEGACY_JAR")
@@ -178,10 +178,26 @@ with migration_schema(legacy) as schema_query, tempfile.TemporaryDirectory() as 
             assert request(path) == check and request(graph_path) == graph
         print("Signed omission and two failure traces verified unchanged")
         assert request(f"/api/events/{booked['eventId']}/reconstruct", {}) == booking
-        try:
-            request(f"/api/events/{event}/execute", {})
-        except urllib.error.HTTPError as error:
-            assert error.code == 403
-        else:
-            raise AssertionError("Read-only verification server accepted execution")
+        # Read through the verifier again after each rejected write, including both grant versions.
+        approved_history = request(f"/api/tasks/{waiting}/graph")
+        tasks = request("/api/tasks")
+        statuses = {}
+        for path, body in (
+            (f"/api/tasks/{task}/confirm", {"version": 1, "inputs": "STANDARD"}),
+            (f"/api/tasks/{waiting}/approve", confirmation),
+            (f"/api/tasks/{task}/revoke", {"version": 1}),
+            (f"/api/events/{event}/execute", {}),
+        ):
+            try:
+                request(path, body)
+            except urllib.error.HTTPError as error:
+                statuses[path] = error.code
+            else:
+                raise AssertionError(f"Read-only verification server accepted {path}")
+            assert request("/api/tasks") == tasks
+            assert request(f"/api/tasks/{task}/graph") == history
+            assert request(f"/api/tasks/{waiting}/graph") == approved_history
+            assert request(f"/api/events/{event}/trace-report") == review
+            assert request(f"/api/events/{current}/trace-report") == final_approval
+        assert list(statuses.values()) == [403] * 4, statuses
         print("Public-key-only reconstruction verified with read-only connections")

@@ -1,14 +1,27 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
+import { runProxy } from "./runProxy.mjs";
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwind()],
+  plugins: [
+    react(),
+    tailwind(),
+    {
+      name: "local-orchestrator",
+      configureServer(server) {
+        server.middlewares.use(
+          runProxy(Number(process.env.E57_RUN_PORT ?? 19101)),
+        );
+      },
+    },
+  ],
   server: {
     host: "127.0.0.1",
     proxy: {
       "/api":
-        mode === "e2e" ? "http://127.0.0.1:18081" : "http://127.0.0.1:8080",
+        "http://127.0.0.1:" +
+        Number(process.env.E57_API_PORT ?? (mode === "e2e" ? 18081 : 8080)),
     },
   },
 }));

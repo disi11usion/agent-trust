@@ -34,6 +34,9 @@ const statuses: Record<string, string> = {
   RETURNED: "已返回",
   FAILED: "失败",
   INVALID_RESULT: "结果无效",
+  NO_STOCK: "缺货",
+  NO_QUOTE: "未提供报价",
+  RESULT_UNKNOWN: "未能确认结果",
   TIMEOUT: "超时",
   LEGACY: "旧记录，无法核实参数绑定",
 };
@@ -44,9 +47,13 @@ function verified(value: string) {
 export function TaskAudit({
   taskId,
   pending = false,
+  external = false,
+  lastEventId,
 }: {
   taskId: string;
   pending?: boolean;
+  external?: boolean;
+  lastEventId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const base = "/tasks/" + taskId;
@@ -56,7 +63,7 @@ export function TaskAudit({
     retry: false,
   });
   const calls = useQuery({
-    queryKey: ["calls", taskId, pending],
+    queryKey: ["calls", taskId, pending, external ? lastEventId : undefined],
     queryFn: () => api<Call[]>(base + "/calls"),
     enabled: open,
     retry: false,
@@ -106,7 +113,11 @@ export function TaskAudit({
         onToggle={(e) => setOpen(e.currentTarget.open)}
       >
         <summary>任务工具调用记录</summary>
-        <p>全任务 · 平台观察，未取得工具侧独立回执。</p>
+        <p>
+          {external
+            ? "全任务 · 平台记录，商户侧结果以签名回执和对账为准。"
+            : "全任务 · 平台观察，未取得工具侧独立回执。"}
+        </p>
         {calls.isError ? (
           <p role="alert">调用历史未通过核验或读取失败。</p>
         ) : calls.isPending ? (

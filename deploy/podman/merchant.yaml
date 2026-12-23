@@ -19,18 +19,21 @@ spec:
         allowPrivilegeEscalation: false
         capabilities: {drop: ["ALL"]}
       resources:
-        limits: {memory: 128Mi}
+        limits: {memory: 96Mi}
       command: ["/app/merchant"]
       env:
         - {name: AGENT_NETWORK, value: "compose"}
+        - {name: EVIDENCE_PORT, value: "19100"}
+        - {name: EXECUTOR_ROLE, value: "${ROLE}"}
+        - {name: MERCHANT_LEDGER, value: "/journal/executions.jsonl"}
         - {name: PLATFORM_PUBLIC, value: "/keys/platform.pub"}
-        - {name: MERCHANT_PORT, value: "19084"}
+        - {name: MERCHANT_PORT, value: "${PORT}"}
         - {name: MERCHANT_PRIVATE, value: "/secrets/own.pk8"}
         - {name: MERCHANT_READER_FILE, value: "/secrets/reader"}
         - {name: MERCHANT_JOURNAL, value: "/journal/calls.jsonl"}
       livenessProbe:
         exec:
-          command: ["sh", "-c", "wget -qO- http://127.0.0.1:19084/healthz | grep -qx ok"]
+          command: ["sh", "-c", "wget -qO- http://127.0.0.1:${PORT}/healthz | grep -qx ok"]
         periodSeconds: 5
         timeoutSeconds: 4
         failureThreshold: 12
@@ -46,8 +49,8 @@ spec:
     - name: platform
       hostPath: {path: "${ROOT}/private/${PROFILE}/keys/platform.pub"}
     - name: signer
-      hostPath: {path: "${ROOT}/private/${PROFILE}/roles/Merchant.pk8"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/roles/${ROLE}.pk8"}
     - name: reader
-      hostPath: {path: "${ROOT}/private/${PROFILE}/reader"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/${READER}"}
     - name: journal
-      hostPath: {path: "${ROOT}/private/${PROFILE}/journal"}
+      hostPath: {path: "${ROOT}/private/${PROFILE}/${LEDGER}"}

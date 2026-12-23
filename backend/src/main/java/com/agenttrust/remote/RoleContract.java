@@ -14,7 +14,7 @@ final class RoleContract {
                                         .getFirst()
                                         .get("attendee")
                                         .equals(content.get("attendee"))
-                                && com.agenttrust.scheduling.SchedulingAgents.validBusy(content.get("busy"))
+                                && com.agenttrust.scheduling.SchedulingDomain.validBusy(content.get("busy"))
                         ? null
                         : "INVALID_TOOL_RESULT";
             case "BOOK_MEETING" -> content.equals(ticket.parameters().getFirst()) ? null : "INVALID_BOOKING_PROPOSAL";

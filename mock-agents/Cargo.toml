@@ -1,5 +1,5 @@
 [workspace]
-members = ["protocol","agent","merchant"]
+members = ["protocol","agent","merchant","orchestrator"]
 resolver = "3"
 
 [workspace.dependencies]

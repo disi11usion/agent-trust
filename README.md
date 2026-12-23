@@ -1,5 +1,7 @@
 # AgentTrust
 
+> 两个领域都使用 [external 流程](docs/adr/0042-external-scheduling.md)。模拟商户和模拟日历在核对平台结论后独立执行，旧 internal 任务只读。工作台尚未适配新付款和排期结果，请以[真实进程验证](docs/testing/TEST_STRATEGY.md#evid-59)为准。
+
 **多智能体可信调用链的采集与重建。**
 
 多个智能体协作完成一次采购或会议预订时，最终申请看起来合规，过程里却可能漏看了一份报价，收款方可能被外部内容替换，也可能有智能体尝试了授权之外的动作。AgentTrust 把每次调用记成带签名的证据，在执行关键操作前从数据库独立重建整条调用链，再决定是否放行。
@@ -26,13 +28,14 @@
 
 ```mermaid
 flowchart LR
-    U[用户确认授权] --> A[智能体协作]
-    A --> E[逐事件签名存证]
-    E --> DB[(PostgreSQL)]
-    DB --> R[独立重建与验签]
-    R --> G{网关裁决}
-    G -->|允许| X[模拟执行并签名结果]
-    G -->|拒绝或待确认| S[记录原因]
+    U[用户确认] -->|凭证| A[独立编排与角色]
+    A -->|登记和上报| P[证据平台]
+    A -->|带凭证申请| X[模拟商户或日历]
+    X -->|查询结论| P
+    P <--> DB[(PostgreSQL)]
+    P -->|签名答复| X
+    X -->|核验通过| L[(独立执行台账)]
+    L -->|同步后上报回执| P
 ```
 
 1. **采集**：从委托、受理到工具返回和决策，每一步都记为事件，失败也不例外。事件之间连成有向无环图，调用与授权、数据与决策等关系各用不同类型的边。
@@ -58,13 +61,15 @@ flowchart LR
 
 采集、重建和网关不包含具体业务规则，新场景通过 [ActionDomain](docs/architecture/ACTION_DOMAIN.md) 接入。
 
-生产使用 Cloudflare 代理和宿主机 Caddy，13 个 Rootless Pod 通过 15 个内部网络隔离。Caddy 通过 Unix 套接字请求平台，独立管理 HTTPS 和工作台静态文件。[部署手册](docs/deployment/DEMO.md)
+生产模板使用 Cloudflare 代理和宿主机 Caddy，15 个 Rootless Pod 通过 29 个内部网络隔离。Caddy 通过独立 Unix 套接字请求平台与编排进程，独立管理 HTTPS 和工作台静态文件。[部署手册](docs/deployment/DEMO.md)
 
 ## 单机多容器演练
 
+[EVID-60](docs/adr/0043-container-evidence.md) 已完成本地演练适配。旧安装需要人工核对身份、套接字和控制文件，不能直接复用旧模板。
+
 本地、CI 和生产统一使用 Rootless Podman 6.2.1。准备 JDK 25、Bun、Rustup、OpenSSL 3+ 和 Python 3.11+。macOS 先运行 `podman machine start`（虚拟机已运行可跳过）。本地使用 [Podman 原生 YAML](deploy/podman/) 和 `podman kube play`，无需 Compose 提供程序。
 
-从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 14 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
+从仓库根运行 `python3 -B deploy/local.py start`。首次会构建运行包、生成专用密钥并启动 16 个独立 Pod。访问 [本机工作台](https://localhost:8443)，使用本地演练证书。结束时执行 `python3 -B deploy/local.py stop`，保留测试数据和密钥。
 
 在运行中的本地栈执行 `python3 -B deploy/rehearse.py` 检查 HTTPS。完整故障、回退与备份演练用 `python3 -B deploy/rehearse.py all`，期间会重启服务。
 
@@ -72,34 +77,22 @@ flowchart LR
 
 ## 本机运行
 
-默认使用进程内模拟。按[独立进程演示](mock-agents/README.md)可运行十个 Rust 角色进程和一个模拟商户。远程模式没有本地回退，公钥按角色单独登记。
-
-需要 JDK 25、PostgreSQL 19 命令行工具、OpenSSL、Bun 和 Node.js，并确认 `JAVA_HOME` 指向 JDK 25。从仓库根目录启动后端：
+需要 JDK 25、PostgreSQL 19 命令行、Rustup、OpenSSL、Python 3.11+、Bun 和 Node.js。根目录的一条启动命令会构建并启动数据库、平台、独立角色、执行方和开发代理。
 
 ```sh
-./scripts/local-db.sh start
-./scripts/init-keys.sh
-cd backend
-./mvnw verify
-java -jar target/agent-trust-0.1.0-SNAPSHOT.jar
+python3 -B scripts/local-stack.py start
+python3 -B scripts/local-stack.py status
+python3 -B scripts/local-stack.py stop
 ```
 
-另开一个终端启动工作台：
-
-```sh
-cd frontend
-bun install
-bun run dev
-```
-
-打开 <http://127.0.0.1:5173>，新建任务后按[演示指南](docs/DEMO_GUIDE.md)选择场景。结束时用 Ctrl+C 停止服务，再运行 `./scripts/local-db.sh stop`，数据会保留。
+默认工作台 <http://127.0.0.1:5173>。仅后端可加 `--no-ui`。保留 .local/stack、.local/evidence-keys 和数据库，旧的远程角色公钥也应单独保留。stop 只管理本次记录的进程，已在运行的 PostgreSQL 保持原状。
 
 <details>
 <summary>本机端口、密钥与数据库</summary>
 
 - 首次启动会生成仅当前用户可读的 `.env`。数据库和签名密钥都在 `.local`，请勿提交或共享。
 - 已有签名数据时必须保留原来的 `.local/evidence-keys`，否则无法核验历史。升级前先备份数据库、`.env` 和密钥，并阅读[迁移前提](docs/architecture/TRUST_MODEL.md#迁移前提)。
-- 数据库默认端口 55432，后端默认端口 8080，可在 `.env` 中用 `AGENT_TRUST_DB_PORT` 和 `AGENT_TRUST_HTTP_PORT` 修改。改后端端口时，同步修改 `frontend/vite.config.ts` 的代理。
+- 数据库默认端口 55432，后端默认端口 8080，可在 `.env` 中用 `AGENT_TRUST_DB_PORT` 和 `AGENT_TRUST_HTTP_PORT` 修改。启动器自动把端口传给开发代理。
 - 本机开发用 `./scripts/local-db.sh start` 管理 PostgreSQL。需要容器环境时使用[单机多容器演练](#单机多容器演练)，演练数据库只对容器内的平台开放，不占用本机 55432 端口。
 - 默认配置只监听本机，没有生产级登录，不要直接暴露到公网。公开部署请用专门的[演示配置](docs/deployment/DEMO.md)。
 
@@ -111,8 +104,10 @@ bun run dev
 
 ```sh
 (cd backend && ./mvnw verify)
-python3 scripts/restart-test.py
-(cd frontend && bun run build && bun run test && bun run test:e2e)
+(cd mock-agents && cargo build --release --locked)
+python3 -B scripts/scheduling-test.py
+python3 -B scripts/settlement-scenarios.py cases
+python3 -B scripts/history-test.py
 ```
 
 `restart-test.py` 会先后启动四个 JVM，最后一个只持有公钥，用来验证历史能否脱离原进程独立重建。浏览器测试需要本机安装 Chrome。换钥、锚点回退等专项测试及实测数据见[测试记录](docs/testing/TEST_STRATEGY.md)。
@@ -126,7 +121,7 @@ python3 scripts/restart-test.py
 - 没有配置外部锚点时的整库回滚
 - 不可信内容是否真的左右了决策，系统只能证明接触或引用
 
-采购首次确认已改为[短事务](docs/adr/0028-short-transactions.md)。等待搜索时可通过原接口撤销。补充确认和排期也采用短事务。远程付款提议在订单提交后获取，仍需用户触发付款。新任务会签入规则版本。旧任务未记录版本或规则已变更时，请新建任务。已提交的回执仍可验签对账后取回。完整说明见[信任边界](docs/architecture/TRUST_MODEL.md)，后续计划见[路线图](ROADMAP.md)。
+平台在任务锁内签发最长两秒的结论。撤销在后时，执行仍可能发生。平台在回执到达前只展示证据缺口，不能据过期推断没有执行。旧任务未完成的操作返回 RULES_CHANGED。详见[信任边界](docs/architecture/TRUST_MODEL.md)和[路线图](ROADMAP.md)。
 
 ## 项目结构与文档
 

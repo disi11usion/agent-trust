@@ -12,15 +12,18 @@ pub struct Envelope {
 }
 
 /// Only the explicit private-network profile changes the loopback defaults.
-pub fn network() -> (&'static str, &'static str) {
+pub fn compose() -> bool {
     match std::env::var("AGENT_NETWORK").as_deref() {
-        Ok("compose") => ("0.0.0.0", "merchant"),
-        Err(std::env::VarError::NotPresent) | Ok("loopback") => ("127.0.0.1", "127.0.0.1"),
+        Ok("compose") => true,
+        Err(std::env::VarError::NotPresent) | Ok("loopback") => false,
         _ => panic!("invalid network mode"),
     }
 }
 
-pub const TICKET: &str = "ticket";
+pub fn bind_host() -> &'static str {
+    if compose() { "0.0.0.0" } else { "127.0.0.1" }
+}
+
 pub const RESULT: &str = "agent-result";
 
 pub fn digest(data: &[u8]) -> String {
@@ -54,13 +57,12 @@ impl Envelope {
     }
 }
 mod merchant;
-mod ticket;
 pub use merchant::{CALLS, Content, Quote, RECEIPT, Receipt};
-pub use ticket::Ticket;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    const TICKET: &str = "ticket";
     use ed25519_dalek::pkcs8::DecodePublicKey;
     #[test]
     fn shared_raw_bytes() {
@@ -88,3 +90,8 @@ mod tests {
         assert!(env.open(TICKET, &public).is_none());
     }
 }
+pub mod external;
+pub mod intake;
+pub mod meeting;
+pub mod settlement;
+pub mod transport;

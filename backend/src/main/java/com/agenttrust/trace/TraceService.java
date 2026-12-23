@@ -73,8 +73,30 @@ public class TraceService {
         }
     }
 
+    public sealed interface GraphView permits History, DamagedGraph {}
+
+    public record DamagedGraph(
+            List<tools.jackson.databind.JsonNode> events,
+            List<Evidence.Edge> dependencies,
+            List<Decision> decisions,
+            Proposal proposal,
+            GraphIntegrity integrity)
+            implements GraphView {}
+
     public record History(
-            List<Evidence> events, List<Evidence.Edge> dependencies, List<Decision> decisions, Proposal proposal) {}
+            List<Evidence> events,
+            List<Evidence.Edge> dependencies,
+            List<Decision> decisions,
+            Proposal proposal,
+
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            ExternalRun run,
+
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            GraphIntegrity integrity)
+            implements GraphView {}
+
+    public record GraphIntegrity(boolean trusted, List<String> unverifiedSegments) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Review review(UUID id, String user) {
@@ -136,16 +158,37 @@ public class TraceService {
         return loadHistory(tasks.owned(task, user));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public GraphView graph(UUID task, String user) {
+        var owned = tasks.owned(task, user);
+        try {
+            return loadHistory(owned);
+        } catch (ResponseStatusException malformed) {
+            if (malformed.getStatusCode().value() != 422) throw malformed;
+            var rows = store.storedGraphRows(task);
+            if (rows.stream().noneMatch(e -> e.path("schemaVersion").asInt(0) == Evidence.EXTERNAL)) throw malformed;
+            return new DamagedGraph(
+                    rows,
+                    store.edges(task, Long.MAX_VALUE),
+                    decisionStore.decisions(task),
+                    null,
+                    new GraphIntegrity(false, List.of("MALFORMED_EVIDENCE")));
+        }
+    }
+
     private History loadHistory(Task owned) {
         var task = owned.id();
         var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION
                 ? Proposal.of(owned, domains.of(owned).intent(owned.originalRequest()))
                 : null;
-        return new History(
-                store.events(task, Long.MAX_VALUE),
-                store.edges(task, Long.MAX_VALUE),
-                decisionStore.decisions(task),
-                proposal);
+        var events = store.events(task, Long.MAX_VALUE);
+        var edges = store.edges(task, Long.MAX_VALUE);
+        var decisions = decisionStore.decisions(task);
+        if (events.stream().noneMatch(e -> e.schemaVersion() == Evidence.EXTERNAL))
+            return new History(events, edges, decisions, proposal, null, null);
+        var view = ExternalHistory.inspect(
+                owned, events, edges, domains.of(owned), verifier, reconstructor, report -> assess(owned, report));
+        return new History(events, edges, decisions, proposal, view.run(), view.integrity());
     }
 
     public record Snapshot(TraceReport report, EvidenceGraph full, String issue) {
@@ -157,14 +200,6 @@ public class TraceService {
     // Fast path: two bulk reads, one verification pass and one traversal.
     // Retry only a bounded historical read if the later suffix cannot be trusted.
     public Snapshot snapshot(Task task, UUID id, long boundary) {
-        return snapshot(task, id, boundary, false);
-    }
-
-    public Snapshot executionSnapshot(Task task, UUID id, long boundary) {
-        return snapshot(task, id, boundary, true);
-    }
-
-    private Snapshot snapshot(Task task, UUID id, long boundary, boolean executing) {
         var domain = domains.of(task);
         try {
             EvidenceGraph full;
@@ -176,13 +211,15 @@ public class TraceService {
                 return fallback(domain, task, id, boundary, null, "MALFORMED_HISTORY");
             }
             var integrity = telemetry.observe("agenttrust.evidence.verify", () -> verifier.verify(full, domain.id()));
-            if (executing && integrity.trusted()) RulesVersion.requireCurrent(domain, full.timeline.getFirst());
-            if (!integrity.trusted()
+            boolean external =
+                    !full.timeline.isEmpty() && full.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL;
+            if (!external
+                    && !integrity.trusted()
                     && (full.errors.contains("GRAPH_LIMIT")
                             || !full.timeline.isEmpty()
                                     && full.timeline.getLast().eventNo() > boundary))
                 return fallback(domain, task, id, boundary, full, "UNVERIFIED_HISTORY");
-            var graph = integrity.trusted() ? full.prefix(full.nodes.get(id)) : full;
+            var graph = !external && integrity.trusted() ? full.prefix(full.nodes.get(id)) : full;
             var report = reconstructor.describe(domain, task.id(), id, graph, integrity, _ -> {});
             return new Snapshot(report, full, integrity.trusted() ? null : "UNVERIFIED_HISTORY");
         } catch (IllegalArgumentException | NullPointerException | ArithmeticException malformed) {

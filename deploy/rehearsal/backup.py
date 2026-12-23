@@ -1,14 +1,14 @@
-"""Round-trip the local rehearsal's database, credentials and merchant journal in isolation."""
+"""Round-trip the rehearsal database, identities, both journals and run markers in isolation."""
 from pathlib import Path
 import subprocess
 import tempfile
 
-from snapshot import pipe, snapshot
+from snapshot import ARCHIVES, pipe, quiesce, resume, snapshot
 from .probes import connect, sql
-from .runtime import HOST, SERVICES, container, output, start, stop, wait
+from .runtime import HOST, SERVICES, container, output, wait
 
 DATA = HOST / "private/rehearsal"
-QUERY = "SELECT count(*), count(signature) FROM execution_events"
+QUERY = "SELECT count(*), count(signature), (SELECT count(*) FROM settlement_executions) FROM execution_events"
 RESTORE = """
 initdb -A trust -D /tmp/check-db >/dev/null
 pg_ctl -D /tmp/check-db -o "-k /tmp -c listen_addresses=" -l /tmp/pg.log -w start >/dev/null
@@ -31,28 +31,28 @@ def verify(tmp):
     db = container("postgres")
     image = output("inspect", "-f", "{{.Image}}", db)
     try:
-        stop("edge", "api")
-        stop("merchant")
+        quiesce()
         expected = sql(QUERY)
-        events, signed = map(int, expected.split("|"))
-        assert events == signed and events > 0
+        events, signed, receipts = map(int, expected.split("|"))
+        assert events == signed and events > 0 and receipts > 0
         snapshot(DATA, "agent_trust_test", db, cert, tmp)
-        for part, paths in (("signing", ["keys", "roles", "pins", "reader", "runtime.env"]), ("merchant", ["journal"])):
+        for part, paths in ARCHIVES.items():
             decrypt(part, ["tar", "-xf", "-", "-C", tmp])
             for path in paths:
                 subprocess.run(["diff", "-qr", tmp / path, DATA / path], check=True)
         assert (tmp / "journal/calls.jsonl").stat().st_size > 0
+        for directory in ("journal", "calendar"):
+            assert (tmp / directory / "executions.jsonl").stat().st_size > 0
+        assert any((tmp / "spent").iterdir())
     finally:
-        for role in ("merchant", "api", "edge"):
-            if output("inspect", "-f", "{{.State.Running}}", container(role)) != "true":
-                start(role)
+        resume()
         wait(*SERVICES)
 
     restored = decrypt("database", ["podman", "run", "--rm", "-i", "--network", "none", "--user",
                                   "postgres", "--read-only", "--memory", "768m", "--tmpfs", "/tmp:rw,mode=1777",
                                   image, "bash", "-euc", RESTORE, "--", QUERY])
     assert restored.decode() == expected
-    print("PASS encrypted platform, roles, pins, merchant journal and database restore; events|signed =", expected)
+    print("PASS encrypted identities, journals, ledgers, run markers and database restore; events|signed|receipts =", expected)
 
 
 def run():

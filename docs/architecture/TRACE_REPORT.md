@@ -1,5 +1,25 @@
 # 追溯 API 和报告
 
+## EVID-59 · 排期
+
+BOOK_MEETING 的申请在 run.requestId，评估在 run.assessment。运行声明 COMPLETED 仍可能对应 DENIED。请检查 run.executions 中的预订观察和 EXEC_RESULT 的 bookingId。没有公共时段、日历无效时没有申请，可用 FAILURE 的事件编号读取报告。run.gaps 保留错误和未配对的调用。旧 internal 写入口统一返回 409 RULES_CHANGED。
+
+## EVID-58 · 申请、结论和执行分开看
+
+图的 run.state 沿用原四值。下单仍看 requestId、requestHash、assessment。付款另看 paymentRequestId、paymentAssessment。mandateId 和 purpose 区分当前运行，PAYMENT_CONFIRM 不产生新版授权。POST /api/events/{id}/execute 对版本 58 的 PAY 只签发付款凭证。已观察到合法付款则返回 completed=true 和 executionId。
+
+run.executions 按申请列出 PROPOSED、DENIED、NEEDS_APPROVAL、AWAITING_RECEIPT、EXECUTED 或 MISMATCH。使用 verdictId、resultId 定位具体证据。executedAt 为商户声明的毫秒数，observedAt 为平台观察时间，afterRevocation 标识撤销后到达。撤销后若仍有可信结论缺回执，run.possiblyExecuted 保持为真。图不可信时最多按当前凭证显示临时状态和到期时间，隐藏评估与执行观察，不能用历史状态授权。
+
+读报告时按申请当时的输入重建评估。随后到达的确认可以证明对应输入已送达，不能让新的申请倒灌到旧决定。签发时还检查当前未解决调用。重复商户查询可能对应多条 VERDICT，执行核对沿 EXEC_RESULT 的父边定位首次真正使用的那条。商户清单有记录、平台缺回执时对账给出 PLATFORM_MISSING，只读操作不补写。
+
+## EVID-57 · 运行与评估分开读取
+
+外部任务图的 integrity.trusted 为 false 时，先展示 integrity.unverifiedSegments 的核验问题。事件与边仅供持有者排查。run 可缺省，存在时以 UNTRUSTED_EVIDENCE 标记缺口，状态不作为可信结论，不提供申请入口。详见 [ADR 0040](../adr/0040-external-procurement.md)。
+
+确认与补充确认在 external 返回 taskId、version、expiresAt（毫秒）和 mandate（Base64 信封）。工作台提交凭证后读取 GET /api/tasks/{id}/graph。确认后图增加 run 对象，含版本、期限、状态、编排方的 outcome 与 reason、缺口 gaps、各次调用 callStates，以及当前申请的 requestId、requestHash 与只读 assessment。未出现下单申请时不生成下单评估。仅查询时以最新比价结果独立核对商户完整性。已结束但仍有可配对调用的图，在原凭证有效期内继续轮询。过期、撤销、不可配对或已一致时停止。
+
+记录 REVOKE 后为 REVOKED，有 RUN_END 为 ENDED，其余按用户凭证期限区分 RUNNING 和 INTERRUPTED。只读查询不追加事件。报告复验全任务快照，尝试配对按授权分开，v1 的申请与 v2 的金额来源分别追溯。外部文本单独记录为 EXTERNAL_UNTRUSTED，接触文本与引用字段分别检查。受理、回执、角色签名和历史评估都不能作为付款权限。
+
 仅本机使用。首次 POST /api/tasks 发放 HttpOnly、SameSite=Strict 的随机持有者 Cookie，接口按其摘要限定任务。浏览器保留 Cookie 七天。丢失后不能恢复访问。无企业登录和用户目录。不要公开暴露。开发服务器通过同源 /api 代理访问后端。
 
 |接口|用途|
@@ -90,3 +110,18 @@ DIST-42 中，未返回的搜索受理为 INCOMPLETE，租约接管后原尝试�
 对外接口保持原样。新角色受理的 input 包含 roleDigest 和 roleFixture。结果事件中的 roleTicketDigest、roleEnvelopeDigest、roleKeyId 和 roleOutputDigest 分别绑定派工、原始结果信封、签名密钥与结构化输出。未收到响应时只记录派工摘要和失败原因。已有远程搜索继续使用前一版字段。
 
 远程付款提议失败时，确认结果可包含已经提交的下单 eventId、ALLOW 和订单 receipt，但 paymentRequestId 为空，任务为 FAILED。以付款申请及其后续执行证明判断是否付款。只读查询不会补发任何申请。
+
+## EVID-56 · 外部采购证据
+
+schema 3 的 ACK 可晚于申请，报告保留整个已核验任务的时间线，以末事件的 historyHash 作为 evidenceSnapshot，requestHash 仍属于所查申请。平台先核验原始信封、检查点及历史，再核对调用声明。callStates 按尝试编号索引，旧报告不增加空字段。
+
+|值|含义|
+|---|---|
+|MATCHED|结果信封摘要与确认一致|
+|UNCONFIRMED|只有被调用方上报结果|
+|UNREPORTED|只有调用方确认|
+|MISMATCH|两份摘要不一致|
+|UNKNOWN|凭证到期且双方均未提交|
+|PENDING|两份声明尚未到达，凭证仍有效|
+
+未配对的调用列入 missingEvidence。例外仅限完全无上报且已过期的 SEARCH。若签名重试引用原登记，重试报价与 ACK 匹配并进入当前申请的因果图，原调用仍为 UNKNOWN，但不再阻止报告完整。普通重复查询不能消除缺口。合理价下单提议仍为 inScope=false，历史评估在其他检查通过时返回 REQUIRE_APPROVAL。PARAMETER_DRIFT 指向编排方签名登记，OMITTED_QUOTE 指向比价决策。历史评估不能充当商户可执行的签名结论。review 的规则版本按 ROOT 区分，旧执行入口不接受外部任务。详见[学习实验](../learning/33-evidence-intake.md)。

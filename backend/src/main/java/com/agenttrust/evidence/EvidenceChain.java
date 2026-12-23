@@ -4,20 +4,15 @@ import static com.agenttrust.evidence.Evidence.*;
 import static com.agenttrust.evidence.Evidence.Kind.*;
 import static com.agenttrust.evidence.Evidence.Relation.*;
 
-import com.agenttrust.evidence.EvidenceRecorder.Ref;
+import com.agenttrust.evidence.Evidence.Ref;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Owns a single transaction's ordered history, signature chain and logical call keys. */
+/** Owns a single transaction's ordered history, signature chain. */
 final class EvidenceChain {
-    private record Slot(int version, String agent, String action) {}
-
-    private final Map<Slot, Integer> occurrences = new HashMap<>();
-    private final Map<UUID, String> callKeys = new HashMap<>();
-    private final CallJournal journal;
     private final EvidenceRepository store;
     private final PlatformKeys keys;
     private final EvidenceProfile profile;
@@ -28,16 +23,12 @@ final class EvidenceChain {
     private String history;
 
     EvidenceChain(
-            EvidenceRepository store,
-            CallJournal journal,
-            PlatformKeys keys,
-            EvidenceProfile profile,
-            UUID task,
-            List<Evidence> verified) {
+            EvidenceRepository store, PlatformKeys keys, EvidenceProfile profile, UUID task, List<Evidence> verified) {
+
         // Historical v1 tasks remain readable, never resumed or re-signed.
-        if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != SCHEMA))
+        if (verified.stream().anyMatch(e -> !task.equals(e.taskId()) || e.schemaVersion() != EXTERNAL))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot resume evidence history");
-        this.journal = journal;
+
         this.store = store;
         this.keys = keys;
         this.profile = profile;
@@ -50,56 +41,10 @@ final class EvidenceChain {
         recorded.put(event.id(), event);
         history = event.historyHash();
         if (event.eventType() == AUTHORIZE) authorization = event;
-        // Replay ACCEPTs in order to recover stable slots. A RETRY reuses its delegation's slot.
-        if (event.eventType() == ACCEPT) {
-            var slot = new Slot(event.authorizationVersion(), event.agentId(), event.action());
-            int occurrence = occurrences.merge(slot, 1, Integer::sum);
-            callKeys.put(
-                    event.delegationId(),
-                    Canonical.hash(
-                            "call-key/v1",
-                            profile.id(),
-                            task,
-                            root,
-                            slot.version(),
-                            slot.agent(),
-                            slot.action(),
-                            occurrence));
-        }
-    }
-
-    Evidence rootEvent() {
-        return recorded.get(root);
     }
 
     Evidence authorization() {
         return authorization;
-    }
-
-    Evidence requestFor(Evidence verdict) {
-        return recorded.get(verdict.parentEventId());
-    }
-
-    boolean known(Evidence caller) {
-        return caller != null && recorded.get(caller.id()) == caller;
-    }
-
-    RejectedAttempt.Denied reject(String agent, String action, Evidence caller, Map<String, String> args, String code) {
-        try {
-            journal.record(RejectedAttempt.sign(
-                    rootEvent(),
-                    profile.id(),
-                    known(caller) ? caller : null,
-                    authorization,
-                    agent,
-                    action,
-                    args,
-                    code,
-                    keys));
-        } catch (RuntimeException failure) {
-            throw new RejectedAttempt.AuditFailure(failure);
-        }
-        return new RejectedAttempt.Denied(code);
     }
 
     UUID delegate(String agent, String permission) {
@@ -167,7 +112,7 @@ final class EvidenceChain {
                 source,
                 kind == FAILURE ? "FAILED" : "SUCCESS",
                 Instant.now().truncatedTo(ChronoUnit.MICROS),
-                SCHEMA,
+                EXTERNAL,
                 null,
                 null,
                 null,
@@ -180,12 +125,6 @@ final class EvidenceChain {
         Evidence event = raw.sealed(hash, next, keys.keyId, signature);
         store.append(event, edges);
         remember(event);
-        if (kind == ROOT) journal.createdRoot(root);
-        // Dispatch cannot proceed until the signed start is durable, even if the workflow later rolls back.
-        if (kind == ACCEPT || kind == RETRY) {
-            String callKey = Objects.requireNonNull(callKeys.get(delegation));
-            journal.record(CallStart.sign(event, recorded.get(root), profile.id(), callKey, keys));
-        }
         return event;
     }
 }

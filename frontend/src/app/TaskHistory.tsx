@@ -13,6 +13,12 @@ const status: Record<string, string> = {
   PENDING_CONFIRMATION: "待授权",
 };
 
+function statusLabel(task: Task) {
+  // Only the evidence graph can establish the external run state.
+  if (task.external && task.status === "AUTHORIZED") return "查看进度";
+  return status[task.status] ?? task.status;
+}
+
 export function TaskHistory({
   tasks,
   current,
@@ -90,7 +96,7 @@ export function TaskHistory({
                     ? current === t.id && verifiedAction === "BOOK_MEETING"
                       ? "已预订"
                       : "预订待核验"
-                    : (status[t.status] ?? t.status)}
+                    : statusLabel(t)}
               </Chip>
             </span>
             <span className="task-request">{t.originalRequest}</span>

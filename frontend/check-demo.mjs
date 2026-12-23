@@ -49,15 +49,35 @@ try {
     await expect(
       page.locator(".scenario-picker .select__trigger"),
     ).toContainText(scenario);
+    const accepted = page.waitForResponse((r) =>
+      r.url().endsWith("/run/v1/runs"),
+    );
     await page.getByText("确认授权并运行").click();
+    expect((await accepted).status()).toBe(202);
+    const status = page.getByRole("status", { name: "编排进度" });
+    await expect(status).toContainText("已结束", { timeout: 15000 });
+    await expect(status).toContainText(decision);
     if (decision === "ALLOW") {
-      // The latest request is the pending payment. Inspect the completed order instead.
+      await page.getByRole("button", { name: "重建调用链" }).click();
       await expect(page.locator(".decision strong")).toHaveText("尚未执行");
       await page.locator(".event-picker .select__trigger").click();
       await page.getByRole("option", { name: /下单申请/ }).click();
-      await page.getByRole("button", { name: "重建调用链" }).click();
     }
-    await expect(page.locator(".decision strong")).toHaveText(decision);
+    // External tasks have a historical assessment and an independent execution observation.
+    const report = page.waitForResponse((r) =>
+      r.url().endsWith("/trace-report"),
+    );
+    await page.getByRole("button", { name: "重建调用链" }).click();
+    const review = await (await report).json();
+    expect(review.report.integrity.signatureValid).toBe(true);
+    expect(review.report.current.action).toBe("CREATE_ORDER");
+    expect(review.historicalAssessment.decision).toBe(decision);
+    expect(review.execution.status).toBe(
+      decision === "ALLOW" ? "COMMITTED" : "BLOCKED",
+    );
+    await expect(page.locator(".decision")).toContainText(
+      "当前规则重算　" + decision,
+    );
     await page.reload();
     await expect(
       page.getByRole("button", { name: "重建调用链" }),

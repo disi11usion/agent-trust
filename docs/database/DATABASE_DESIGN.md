@@ -1,5 +1,23 @@
 # PostgreSQL 19 数据模型
 
+## EVID-60 备份单元
+
+无新增数据库迁移。数据库与签名材料、商户目录、日历目录和编排已用凭证标记分别形成五份加密归档，归档集校验后整体发布。恢复时不得混用时间点。详见[手册](../deployment/DEMO.md#备份恢复)。
+
+## EVID-59 · 预订
+
+复用 V17 的凭证和 V18 的结论、执行回执表，不需要新迁移。新流程中 meeting_bookings、orders、mock_payments 和 policy_decisions 不新增业务行，历史表仍供只读复验。日历以独立文件限制每个任务和授权版本一笔预订。
+
+## V17 和 V18 · 外部采购执行证据
+
+V17 将 procurement_mandates 主键改为任务、授权版本、凭证编号。部分唯一索引 one_initial_mandate 约束每版至多一张非付款凭证，付款凭证通过组合外键引用本版申请。evidence_messages 增加可空 mandate_id，结束声明用凭证编号占位，历史空值沿用任务编号。原文不改。
+
+V18 的 settlement_conclusions 保存原始查询和平台签名答复，主键为任务、尝试、随机数。受损链的独立拒绝没有事件编号。settlement_executions 按任务和申请唯一，执行编号全局唯一，组合外键指向同一任务、同一申请的具体结论。是否 TRUSTED 还须独立验签和核对。settlement_conflicts 单独保留该申请首份冲突原文。真实模拟业务记录仅在商户的独立文件内，平台的 orders 和 mock_payments 只供旧流程使用。
+
+实测 PostgreSQL 19.0，agent_trust_test，只读事务内对 SettlementStore.verdicts 和 results 的原查询执行 EXPLAIN (ANALYZE, BUFFERS)。分别有 53、18 行的测试表按同一 task_id 取回 3、1 行。均为 Bitmap Heap Scan 加 Bitmap Index Scan，分别用 settlement_conclusions_task_id_event_id_key 和 settlement_executions_task_id_event_id_key，均 shared hit=2，执行 0.034、0.032 ms。已有唯一索引的首列足够，未再建单列索引。小样本热缓存不代表生产性能。
+
+## 旧流程主干
+
 [V1 迁移](../../backend/src/main/resources/db/migration/V1__create_procurement_schema.sql)与后续 V2～V7 共同定义当前结构。本图只列关联主干。Flyway 自身的历史表另计。
 
 ```mermaid
@@ -240,3 +258,53 @@ ROLLBACK;
 [V13](../../backend/src/main/resources/db/migration/V13__approval_lease.sql) 追加 approval_lease，按是否已有首次完成记录区分租约阶段。阶段二通过原批准申请、已签裁决、版本二授权摘要与版本号验证，不覆盖首次确认记录。
 
 [V14](../../backend/src/main/resources/db/migration/V14__agent_exchanges.sql) 按任务和尝试存储原始派工及可空响应，分别限制到 16 KiB。同一尝试只插入一次，响应仅能从空写入，组合外键绑定 tool_dispatches。校验时用主键左前缀按任务一次读取，按尝试编号在内存匹配。没有额外逐节点查询。清理时先删 agent_exchanges，再删 tool_dispatches。旧本地任务不回填。
+
+## V15 · EVID-56
+
+[V15](../../backend/src/main/resources/db/migration/V15__evidence_messages.sql) 沿用原事件表及其外键，扩展签名约束与唯一根索引到 schema 3，不重写旧签名。evidence_messages 保存请求原文、首次响应与对应事件。一次消息可以生成两个连续事件，event_id 指向这一组的最后事件，两个事件都签入 wireDigest。登记凭证中的 eventId 指向 DELEGATE 或 RETRY。复合外键防止消息引用其他任务的事件。主键首列 task_id 支持按任务整批复验，唯一键避免一个末事件绑定两份消息。
+
+evidence_rejections 没有任务外键。无效签名必须在解析业务编号前拒绝，故清理依赖 received_at 索引和 24 小时期限。该表记录拒收诊断，不属于受平台检查点保护的业务历史。DemoRetention 按外键顺序先删除过期任务的消息再删除事件。未改变旧 agent_exchanges 的存储和复验。
+
+2026-12-23 在 PostgreSQL 19 的 agent_trust_test 上对 IntakeStore.rows 做只读抽查。该模拟任务有 19 条消息、31 个事件，测试身份的订单和付款分别为 0 和 0。下面是此次 EXPLAIN (ANALYZE, BUFFERS) 的关键行，查询按 task_id 等值过滤，省去任务编号。
+
+```text
+Bitmap Heap Scan on evidence_messages (actual time=0.022..0.041 rows=19.00 loops=1)
+  Heap Blocks: exact=6
+  Buffers: shared hit=8
+  -> Bitmap Index Scan on evidence_messages_task_id_event_id_key
+     (actual time=0.006..0.006 rows=19.00 loops=1)
+     Index Searches: 1
+Planning Time: 0.260 ms
+Execution Time: 0.064 ms
+```
+
+规划器使用已有唯一键的左前缀，未增加单列任务索引。该耗时仅对应一次热缓存查询，不含传输和验签。
+
+## V16 · 独立编排与多版授权
+
+[V16](../../backend/src/main/resources/db/migration/V16__external_mandates.sql) 从签名事件对应的 authorization_version 回填旧消息。保留 V15 的 run-end 尝试编号检查，将主键扩展为任务、授权版本、尝试、消息类型，另用部分唯一索引保留普通尝试不可跨授权复用的约束。组合外键同时绑定任务、末事件和版本。procurement_mandates 以任务和版本为主键，凭证号唯一，原文摘要由 AUTHORIZE 绑定。DemoRetention 删除事件前先清理两张子表。
+
+2026-12-23 在已有 V15 数据的 agent_trust_test 升级后只读抽查。两版迁移记录均成功，消息版本空值为 0。抽查时已有 12 个授权至第二版的测试任务，第一版各有一条结束，第二版 6 条已经结束、另外 6 条尚无结束，没有重复。新建临时 schema 也从 V1 迁移至 V16。
+
+任务历史的 external 提示只定位首事件，不授予权限，选定任务后仍以已核验图为准。对一个有两版凭证的模拟任务及其持有者执行 EXPLAIN (ANALYZE, BUFFERS)，以下摘录关键行，省去身份与编号。
+
+```text
+Limit (actual time=0.148..0.149 rows=1.00 loops=1)
+  -> Index Scan using task_owner_history_idx on tasks
+     SubPlan exists_1
+       -> Index Only Scan using mock_payments_task_id_key on mock_payments
+     SubPlan expr_1
+       -> Index Scan using one_signed_root on execution_events
+          Index Cond: (task_id = t.id)
+          Buffers: shared hit=4
+Execution Time: 0.174 ms
+
+Sort (actual time=0.031..0.031 rows=2.00 loops=1)
+  Sort Key: authorization_version
+  -> Seq Scan on procurement_mandates (actual time=0.018..0.019 rows=2.00 loops=1)
+     Rows Removed by Filter: 62
+     Buffers: shared hit=6
+Execution Time: 0.041 ms
+```
+
+任务列表命中已有持有者与签名根索引。凭证查询已由组合主键覆盖，在当时仅 64 行的小表上规划器选择顺序扫描。不增加重复索引。上述单次查询耗时不含证据重建或网络时间。

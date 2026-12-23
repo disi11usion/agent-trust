@@ -63,6 +63,29 @@ public record ExecutionCheck(
 
     public static ExecutionCheck verify(
             EvidenceGraph graph, UUID target, List<Decision> decisions, Ledger ledger, List<String> foreign) {
+        if (!graph.timeline.isEmpty() && graph.timeline.getFirst().supportsSettlement()) {
+            if (!foreign.isEmpty() || !ledger.unpaired().isEmpty() || !decisions.isEmpty())
+                return unknown("UNEXPECTED_LEDGER");
+            var request = graph.nodes.get(target);
+            if (request.eventType() != EXEC_REQ)
+                return new ExecutionCheck(Phase.NOT_REQUESTED, null, null, null, true, List.of(), List.of());
+            var observation = MerchantObservation.read(graph, request);
+            var phase = switch (observation.state()) {
+                case "EXECUTED" -> Phase.COMMITTED;
+                case "NEEDS_APPROVAL" -> Phase.WAITING_APPROVAL;
+                case "DENIED" -> Phase.BLOCKED;
+                case "PROPOSED" -> Phase.PROPOSED;
+                default -> Phase.UNKNOWN;
+            };
+            return new ExecutionCheck(
+                    phase,
+                    observation.verdictId(),
+                    observation.resultId(),
+                    phase == Phase.COMMITTED ? observation.executionId() : null,
+                    true,
+                    phase == Phase.UNKNOWN ? List.of(observation.state()) : List.of(),
+                    List.of());
+        }
         var findings = new ArrayList<Finding>();
         var gaps = new LinkedHashSet<String>(foreign);
         var verdicts = new HashMap<UUID, Evidence>();

@@ -23,6 +23,10 @@ import tools.jackson.databind.ObjectMapper;
             "agenttrust.verify-only=true"
         })
 @Transactional
+@org.springframework.context.annotation.Import({
+    com.agenttrust.gateway.RecordedOutcome.class,
+    ConfirmationRepository.class
+})
 class FrozenEvidenceTest {
     record Expected(
             UUID event,
@@ -98,10 +102,7 @@ class FrozenEvidenceTest {
                 assertThat(outcomes.payment(task, expected.event()).receipt())
                         .isEqualTo(review.execution().resource());
             if (name.equals("PENDING"))
-                assertThatThrownBy(() -> traces.executionSnapshot(
-                                task, expected.event(), r.current().eventNo()))
-                        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
-                        .hasMessageContaining("RULES_CHANGED");
+                assertThat(r.root().supportsSettlement()).isFalse();
             var history = traces.history(r.taskId(), expected.user());
             var graph = new EvidenceGraph(r.taskId(), expected.event(), history.events(), history.dependencies());
             assertThat(verifier.verifyFull(graph, name.equals("NO_COMMON_SLOT") ? "scheduling-v1" : "procurement-v1"))

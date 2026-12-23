@@ -1,8 +1,8 @@
 use crate::{Bytes, StatusCode, Uuid, now};
 use std::collections::{BTreeSet, HashMap};
 
-// Keep the exact signed bytes beyond the 10-second lease, even for a delayed JVM restart.
-const TAKEOVER_MS: u64 = 600_000;
+// Keep the original signature for delayed duplicate reports.
+const RETENTION_MS: u64 = 600_000;
 
 #[derive(Default)]
 pub struct Results {
@@ -22,11 +22,6 @@ impl Results {
         }
     }
 
-    pub fn lookup(&mut self, attempt: Uuid) -> Option<Bytes> {
-        self.prune();
-        self.entries.get(&attempt).map(|(_, bytes)| bytes.clone())
-    }
-
     pub fn cached(&mut self, attempt: Uuid, hash: &str) -> Result<Option<Bytes>, StatusCode> {
         self.prune();
         match self.entries.get(&attempt) {
@@ -40,6 +35,6 @@ impl Results {
     pub fn insert(&mut self, attempt: Uuid, hash: &str, bytes: Bytes, expires: u64) {
         self.entries.insert(attempt, (hash.to_owned(), bytes));
         self.expiry
-            .insert((expires.saturating_add(TAKEOVER_MS), attempt));
+            .insert((expires.saturating_add(RETENTION_MS), attempt));
     }
 }
