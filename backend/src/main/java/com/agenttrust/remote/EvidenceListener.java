@@ -28,6 +28,10 @@ final class EvidenceListener {
     }
 
     private static final Map<String, String> ROUTES = Map.of(
+            "/v1/evidence/conclusions",
+            "conclusion-request",
+            "/v1/evidence/executions",
+            "execution-receipt",
             "/v1/evidence/calls",
             "call-intent",
             "/v1/evidence/results",
@@ -43,9 +47,15 @@ final class EvidenceListener {
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
     private final IntakeService intake;
+    private final SettlementService settlement;
 
-    EvidenceListener(IntakeService intake, @Value("${agenttrust.evidence.port:19100}") int port) throws IOException {
+    EvidenceListener(
+            IntakeService intake,
+            org.springframework.beans.factory.ObjectProvider<SettlementService> services,
+            @Value("${agenttrust.evidence.port:19100}") int port)
+            throws IOException {
         this.intake = intake;
+        settlement = services.getIfAvailable();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 64);
         server.createContext("/", this::handle);
         timer.setRemoveOnCancelPolicy(true);
@@ -114,7 +124,10 @@ final class EvidenceListener {
                 }
                 READING.get().close();
                 if (Thread.currentThread().isInterrupted()) return;
-                var reply = intake.receive(kind, raw);
+                var reply = switch (kind) {
+                    case "conclusion-request", "execution-receipt" -> settlement.receive(kind, raw);
+                    default -> intake.receive(kind, raw);
+                };
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(reply.status(), reply.body().length);
                 exchange.getResponseBody().write(reply.body());

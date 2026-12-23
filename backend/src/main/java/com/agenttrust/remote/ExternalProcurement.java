@@ -36,7 +36,7 @@ public record ExternalProcurement(
                 && events.events(task, 1).getFirst().schemaVersion() == Evidence.EXTERNAL;
     }
 
-    private List<Evidence> checked(Task task) {
+    List<Evidence> checked(Task task) {
         var list = events.events(task.id(), Long.MAX_VALUE);
         var root = list.getFirst();
         require(Permit.settlement(root)
@@ -89,6 +89,9 @@ public record ExternalProcurement(
                     && tail.eventType() != REVOKE
                     && auth.live(id, 1)
                     && ExternalBounds.canReplace(list.size(), initial.output().get("required")));
+            require(list.stream()
+                    .noneMatch(e -> e.eventType() == VERDICT
+                            && "TRUSTED".equals(e.output().get("value"))));
             var target = tasks.target(request, user, true);
             require(target.taskId().equals(id));
             var review = traces.review(task, traces.snapshot(task, request, target.eventNo()));
@@ -178,7 +181,7 @@ public record ExternalProcurement(
         return response(m, bytes);
     }
 
-    private static Issued response(Permit permit, byte[] bytes) {
+    static Issued response(Permit permit, byte[] bytes) {
         return new Issued(
                 permit.taskId(),
                 permit.authorizationVersion(),

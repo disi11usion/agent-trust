@@ -60,6 +60,23 @@ public record UserEvidence(EvidenceRepository store, PlatformKeys keys, Procurem
                         proof);
     }
 
+    public Evidence payment(Task task, List<Evidence> history, Evidence request, Map<String, String> proof) {
+        return writer(task, history)
+                .append(
+                        PAYMENT_CONFIRM,
+                        "User",
+                        request,
+                        request.authorizationId(),
+                        request.authorizationVersion(),
+                        null,
+                        UUID.randomUUID(),
+                        "PAY",
+                        request.output(),
+                        USER_CONFIRMED,
+                        List.of(),
+                        proof);
+    }
+
     public Evidence revoke(Task task, List<Evidence> history, String reason) {
         // Revocation concerns the active grant. A peer-controlled tail may already be at maximum depth.
         var chain = writer(task, history);

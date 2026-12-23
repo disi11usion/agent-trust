@@ -107,6 +107,11 @@ final class GraphValidation {
         }
     }
 
+    private static boolean settlement(EvidenceGraph graph) {
+        return "58".equals(graph.timeline.getFirst().output().get("intakeVersion"))
+                && graph.timeline.getFirst().schemaVersion() == EXTERNAL;
+    }
+
     private static boolean legal(EvidenceGraph graph, Evidence e, Evidence parent) {
         boolean same = e.agentId().equals(parent.agentId())
                 && e.action().equals(parent.action())
@@ -132,34 +137,61 @@ final class GraphValidation {
                         && grants.size() == 1
                         && grants.getFirst().eventType() == AUTHORIZE
                         && grants.getFirst().authorizationId().equals(e.authorizationId())
-                        && Set.of(AUTHORIZE, DECISION, REPLAN, RETURN, EXEC_RESULT)
-                                .contains(parent.eventType());
+                        && (Set.of(AUTHORIZE, DECISION, REPLAN, RETURN, EXEC_RESULT)
+                                        .contains(parent.eventType())
+                                || settlement(graph)
+                                        && parent.eventType() == EXEC_REQ
+                                        && "Merchant".equals(e.agentId()));
             }
             case ACCEPT -> sameAttempt && parent.eventType() == DELEGATE;
             case INGEST, FAILURE -> sameAttempt && Set.of(ACCEPT, RETRY).contains(parent.eventType());
             case DECISION -> sameAttempt && parent.eventType() == ACCEPT;
             case RETURN -> sameAttempt && Set.of(INGEST, DECISION).contains(parent.eventType());
             case EXEC_REQ -> sameAttempt && parent.eventType() == ACCEPT;
-            case VERDICT ->
-                e.attemptId().equals(parent.attemptId())
-                        && "Gateway".equals(e.agentId())
+            case PAYMENT_CONFIRM ->
+                settlement(graph)
                         && parent.eventType() == EXEC_REQ
-                        && e.action().equals(parent.action())
-                        && parent.requestHash().equals(e.output().get("requestHash"))
-                        && (e.schemaVersion() == 1
-                                || parent.requestHash().equals(e.input().get("requestHash")));
+                        && "PAY".equals(parent.action())
+                        && "User".equals(e.agentId())
+                        && e.sourceType() == Source.USER_CONFIRMED
+                        && parent.requestHash().equals(e.input().get("requestHash"))
+                        && parent.output().equals(e.output());
+            case VERDICT ->
+                settlement(graph)
+                        ? parent.eventType() == EXEC_REQ
+                                && "Platform".equals(e.agentId())
+                                && e.action().equals(parent.action())
+                                && parent.requestHash().equals(e.input().get("requestHash"))
+                        : e.attemptId().equals(parent.attemptId())
+                                && "Gateway".equals(e.agentId())
+                                && parent.eventType() == EXEC_REQ
+                                && e.action().equals(parent.action())
+                                && parent.requestHash().equals(e.output().get("requestHash"))
+                                && (e.schemaVersion() == 1
+                                        || parent.requestHash().equals(e.input().get("requestHash")));
             case EXEC_RESULT ->
-                e.attemptId().equals(parent.attemptId())
-                        && "Gateway".equals(e.agentId())
-                        && parent.eventType() == VERDICT
-                        && (e.schemaVersion() == 1
-                                || Objects.equals(
-                                        parent.output().get("decisionId"),
-                                        e.input().get("decisionId")))
-                        && graph.sources(e, Relation.DATA).size() == 1
-                        && graph.sources(e, Relation.DATA).getFirst().id().equals(parent.parentEventId())
-                        && "ALLOW".equals(parent.output().get("decision"))
-                        && e.action().equals(parent.action());
+                settlement(graph)
+                        ? parent.eventType() == VERDICT
+                                && "TRUSTED".equals(parent.output().get("value"))
+                                && e.action().equals(parent.action())
+                                && "Merchant".equals(e.agentId())
+                                && e.attemptId().equals(parent.attemptId())
+                                && graph.sources(e, Relation.DATA)
+                                        .equals(List.of(graph.nodes.get(parent.parentEventId())))
+                        : e.attemptId().equals(parent.attemptId())
+                                && "Gateway".equals(e.agentId())
+                                && parent.eventType() == VERDICT
+                                && (e.schemaVersion() == 1
+                                        || Objects.equals(
+                                                parent.output().get("decisionId"),
+                                                e.input().get("decisionId")))
+                                && graph.sources(e, Relation.DATA).size() == 1
+                                && graph.sources(e, Relation.DATA)
+                                        .getFirst()
+                                        .id()
+                                        .equals(parent.parentEventId())
+                                && "ALLOW".equals(parent.output().get("decision"))
+                                && e.action().equals(parent.action());
             case RETRY ->
                 same
                         && !sameAttempt

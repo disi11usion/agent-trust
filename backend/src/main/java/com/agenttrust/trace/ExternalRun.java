@@ -24,9 +24,27 @@ public record ExternalRun(
         String mandateId,
 
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        String purpose) {
+        String purpose,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        UUID paymentRequestId,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Assessment paymentAssessment,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        List<com.agenttrust.gateway.MerchantObservation> executions,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Boolean possiblyExecuted) {
     static ExternalRun read(
-            ActionDomain domain, EvidenceGraph graph, Evidence grant, TraceReport report, Assessment assessment) {
+            ActionDomain domain,
+            EvidenceGraph graph,
+            Evidence grant,
+            TraceReport report,
+            Assessment assessment,
+            TraceReport payment,
+            Assessment paymentAssessment) {
         var current = graph.timeline.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
                 .toList();
@@ -68,6 +86,19 @@ public record ExternalRun(
                 if (comparison.isEmpty()) gaps.add("COMPARISON");
             }
         }
+        boolean v58 = "58".equals(graph.timeline.getFirst().output().get("intakeVersion"));
+        var observations = v58 ? com.agenttrust.gateway.MerchantObservation.all(graph) : null;
+        if (v58) {
+            states = new LinkedHashMap<>(states);
+            if (payment != null) {
+                states.putAll(payment.callStates());
+                gaps.addAll(payment.missingEvidence());
+                payment.anomalies().forEach(f -> gaps.add(f.code()));
+            }
+            com.agenttrust.gateway.MerchantObservation.calls(graph, states, gaps);
+            for (var e : observations)
+                if ("MISMATCH".equals(e.state())) gaps.add("EXECUTION_MISMATCH:" + e.requestId());
+        }
         if (state.equals("INTERRUPTED")) gaps.add("RUN_END");
         return new ExternalRun(
                 state,
@@ -85,7 +116,11 @@ public record ExternalRun(
                         ? null
                         : run.eventType() == PAYMENT_CONFIRM
                                 ? "PAYMENT"
-                                : grant.authorizationVersion() == 1 ? "START" : "APPROVE");
+                                : grant.authorizationVersion() == 1 ? "START" : "APPROVE",
+                payment == null ? null : payment.currentEventId(),
+                paymentAssessment,
+                observations,
+                v58 ? observations.stream().anyMatch(o -> o.state().equals("AWAITING_RECEIPT")) : null);
     }
 
     private static String state(List<Evidence> current, Evidence end, long expires) {
@@ -128,6 +163,10 @@ public record ExternalRun(
                 null,
                 null,
                 Map.of(),
+                null,
+                null,
+                null,
+                null,
                 null,
                 null);
     }

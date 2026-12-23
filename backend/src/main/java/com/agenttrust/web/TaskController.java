@@ -32,6 +32,7 @@ class TaskController {
     private final ConfirmationRecovery recovery;
     private final TaskRepository tasks;
     private final boolean demo;
+    private final com.agenttrust.remote.PaymentConfirmation payments;
     private final com.agenttrust.remote.ExternalProcurement external;
 
     TaskController(
@@ -40,7 +41,9 @@ class TaskController {
             ConfirmationRecovery recovery,
             TaskRepository tasks,
             Environment environment,
-            com.agenttrust.remote.ExternalProcurement external) {
+            com.agenttrust.remote.ExternalProcurement external,
+            com.agenttrust.remote.PaymentConfirmation payments) {
+        this.payments = payments;
         this.external = external;
         this.demo = environment.matchesProfiles("demo");
         for (var service : installed) services.put(service.domainId(), service);
@@ -116,8 +119,9 @@ class TaskController {
     }
 
     @PostMapping("/events/{id}/execute")
-    CriticalGateway.Outcome execute(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
-        return workflow.execute(id, owner(token));
+    Object execute(@CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id) {
+        String user = owner(token);
+        return payments.issue(id, user).orElseGet(() -> workflow.execute(id, user));
     }
 
     // The stored domain decides which workflow runs; the services re-check it under the task lock.

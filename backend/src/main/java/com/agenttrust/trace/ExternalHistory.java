@@ -40,15 +40,32 @@ record ExternalHistory(ExternalRun run, GraphIntegrity integrity) {
             if (grant == null || !Set.of("57", "58").contains(root.output().get("intakeVersion")))
                 return new ExternalHistory(null, verified);
             var target = events.reversed().stream()
-                    .filter(e ->
-                            e.eventType() == EXEC_REQ && grant.authorizationId().equals(e.authorizationId()))
+                    .filter(e -> e.eventType() == EXEC_REQ
+                            && grant.authorizationId().equals(e.authorizationId())
+                            && (!"58".equals(root.output().get("intakeVersion")) || "CREATE_ORDER".equals(e.action())))
                     .findFirst()
                     .orElse(null);
             var report = target == null
                     ? null
                     : reconstructor.describe(domain, task.id(), target.id(), graph, integrity, _ -> {});
+            var payment = "58".equals(root.output().get("intakeVersion"))
+                    ? events.reversed().stream()
+                            .filter(e -> e.eventType() == EXEC_REQ
+                                    && "PAY".equals(e.action())
+                                    && grant.authorizationId().equals(e.authorizationId()))
+                            .findFirst()
+                            .map(e -> reconstructor.describe(domain, task.id(), e.id(), graph, integrity, _ -> {}))
+                            .orElse(null)
+                    : null;
             return new ExternalHistory(
-                    ExternalRun.read(domain, graph, grant, report, report == null ? null : assess.apply(report)),
+                    ExternalRun.read(
+                            domain,
+                            graph,
+                            grant,
+                            report,
+                            report == null ? null : assess.apply(report),
+                            payment,
+                            payment == null ? null : assess.apply(payment)),
                     verified);
         } catch (IllegalArgumentException | NullPointerException | ArithmeticException | DateTimeException malformed) {
             return broken(events, grant, List.of("MALFORMED_EVIDENCE"));

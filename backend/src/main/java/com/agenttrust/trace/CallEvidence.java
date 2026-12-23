@@ -24,6 +24,7 @@ final class CallEvidence {
             if (!grant.authorizationId().equals(event.authorizationId())) continue;
             switch (event.eventType()) {
                 case ACCEPT, RETRY -> {
+                    if ("Merchant".equals(event.agentId())) continue;
                     starts.add(event);
                     if (event.input().containsKey("reusedFailure")) {
                         var cause = UUID.fromString(event.input().get("reusedFailure"));

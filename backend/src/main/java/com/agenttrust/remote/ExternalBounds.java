@@ -31,6 +31,36 @@ final class ExternalBounds {
         var graph = read(store, tail);
         check(!graph.errors.contains("DEPTH_LIMIT"), 429, "DEPTH_LIMIT");
         check(graph.errors.isEmpty(), 409, "HISTORY");
+        if (Permit.settlement(root)) {
+            check(fits(tail.eventNo() + reserved(graph), tail.authorizationVersion()), 429, "EVENT_LIMIT");
+            if (tail.eventType() == VERDICT && "TRUSTED".equals(tail.output().get("value"))) {
+                var depths = new java.util.HashMap<java.util.UUID, Integer>();
+                for (var node : graph.timeline) {
+                    int depth = 1;
+                    for (var edge : graph.dependencies(node.id()))
+                        depth = Math.max(depth, depths.get(edge.upstreamId()) + 1);
+                    depths.put(node.id(), depth);
+                }
+                check(depths.get(tail.id()) < 64, 429, "DEPTH_LIMIT");
+            }
+        }
+    }
+
+    static int reserved(EvidenceGraph graph) {
+        var pending = new java.util.HashSet<java.util.UUID>();
+        var observed = new java.util.HashSet<java.util.UUID>();
+        for (var e : graph.timeline) {
+            if (e.eventType() == VERDICT && "TRUSTED".equals(e.output().get("value"))) pending.add(e.parentEventId());
+            if (e.eventType() == EXEC_RESULT)
+                observed.add(graph.nodes.get(e.parentEventId()).parentEventId());
+        }
+        pending.removeAll(observed);
+        return pending.size();
+    }
+
+    static void receipt(EvidenceRepository store, Evidence result) {
+        var graph = read(store, result);
+        check(graph.errors.isEmpty() && result.eventNo() + reserved(graph) <= LIMIT, 409, "HISTORY");
     }
 
     static void user(EvidenceRepository store, Evidence tail) {
@@ -38,7 +68,9 @@ final class ExternalBounds {
                 tail.eventType() == REVOKE
                         ? tail.eventNo() <= LIMIT
                         : fits(tail.eventNo(), tail.authorizationVersion()));
-        require(read(store, tail).errors.isEmpty());
+        var graph = read(store, tail);
+        require(graph.errors.isEmpty()
+                && tail.eventNo() + reserved(graph) + (tail.eventType() == REVOKE ? 0 : 1) <= LIMIT);
     }
 
     private static EvidenceGraph read(EvidenceRepository store, Evidence tail) {

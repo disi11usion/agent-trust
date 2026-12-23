@@ -110,7 +110,7 @@ record IntakeService(
             if (row.attemptId().equals(attempt) && row.kind().equals("call-intent"))
                 binding = proofs.binding(graph, row);
         if (message instanceof Result || message instanceof Ack) {
-            check(binding != null, 403, "TICKET");
+            check(binding != null && !"Merchant".equals(binding.ticket().callee()), 403, "TICKET");
             check(
                     (message instanceof Ack ? ORCHESTRATOR : binding.ticket().callee()).equals(signed.actor()),
                     403,

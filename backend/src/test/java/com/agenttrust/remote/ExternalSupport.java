@@ -14,7 +14,8 @@ abstract class ExternalSupport extends IntakeSupport {
 
     JsonNode api(String path, Object body, int expected) throws Exception {
         try (var http = HttpClient.newHttpClient()) {
-            var req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web + "/api/tasks" + path))
+            var req = HttpRequest.newBuilder(URI.create(
+                            "http://127.0.0.1:" + web + (path.startsWith("/events/") ? "/api" : "/api/tasks") + path))
                     .header("Content-Type", "application/json")
                     .header("Cookie", "agent_trust_owner=" + token);
             if (body != null) req.POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));

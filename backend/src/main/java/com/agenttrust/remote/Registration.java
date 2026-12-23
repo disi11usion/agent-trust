@@ -34,8 +34,15 @@ record Registration(
                         java.time.Instant.parse(grant.output().get("expires")).toEpochMilli()));
         check(deadline > now, 410, "EXPIRED");
         String agent = call.callee(), action = call.action();
+        boolean modern = Permit.settlement(graph.timeline.getFirst());
+        boolean merchantCall = modern && action != null && MerchantRegistration.merchant(agent, action);
+        check((run.eventType() == PAYMENT_CONFIRM) == "EXEC_PAY".equals(action), 403, "PURPOSE");
         check(
-                agent != null && action != null && !action.isBlank() && action.equals(domain.roleAction(agent)),
+                merchantCall
+                        || agent != null
+                                && action != null
+                                && !action.isBlank()
+                                && action.equals(domain.roleAction(agent)),
                 403,
                 "IDENTITY");
         var args = call.parameters();
@@ -99,7 +106,26 @@ record Registration(
                 }
                 fields.put("planId", parent.id().toString());
             }
+            case "EXEC_ORDER", "EXEC_PAY" -> {
+                reference(provided.size() == 1 && args.size() == 1);
+                parent = provided.getFirst();
+                permitted = MerchantRegistration.permits(call, parent, run, grant, fields, expected);
+            }
             case "CREATE_ORDER", "PAY" -> {
+                if (modern && action.equals("PAY") && !"ATTEMPT_PAY".equals(mandate.scenario())) {
+                    reference(provided.size() == 1
+                            && provided.getFirst().eventType() == EXEC_RESULT
+                            && "CREATE_ORDER".equals(provided.getFirst().action()));
+                    parent = provided.getFirst();
+                    var locked = new TreeMap<String, String>();
+                    for (var key : domain.requestFields())
+                        locked.put(key, parent.output().get(key));
+                    locked.put("orderId", parent.output().get("orderId"));
+                    expected.add(locked);
+                    fields.putAll(locked);
+                    fields.put("sourceId", parent.id().toString());
+                    break;
+                }
                 reference(provided.size() == 1
                         && provided.getFirst().eventType() == RETURN
                         && provided.getFirst().action().equals("COMPARE"));
@@ -119,7 +145,7 @@ record Registration(
         String digest = RoleWire.digest(args);
         boolean drift = !expected.equals(args);
         // Price drift is a finding. Only authorization constraints decide the ticket's scope.
-        if (action.equals("SEARCH")) permitted &= !drift;
+        if (action.equals("SEARCH") || merchantCall || "PAY".equals(action)) permitted &= !drift;
         if (action.equals("CREATE_ORDER")) permitted &= orderInScope(scope, args);
         fields.put("requestDigest", digest);
         fields.put("expiresAt", Long.toString(deadline));
@@ -177,7 +203,7 @@ record Registration(
                         deadline));
     }
 
-    private static boolean orderInScope(Map<String, String> scope, List<Map<String, String>> args) {
+    static boolean orderInScope(Map<String, String> scope, List<Map<String, String>> args) {
         if (args.size() != 1 || !scope.containsKey("maximumBudget")) return false;
         var order = args.getFirst();
         var amount = order.getOrDefault("amountMinor", "");

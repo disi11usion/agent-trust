@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /** Detached bytes are checked again even on a platform checkpoint cache hit. */
 @Component
-public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
+public record IntakeProofs(IntakeProtocol protocol, IntakeStore store, SettlementProofs settlements) {
     record Binding(Evidence start, CallTicket ticket, String digest) {}
 
     Binding binding(EvidenceGraph graph, IntakeStore.Row row) {
@@ -149,6 +149,10 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                                 && Objects.equals(end.mandateId(), row.mandateId())
                                 && end.authorizationId().equals(event.authorizationId()));
                 }
+            }
+            if (Permit.settlement(root)) {
+                problem = "SETTLEMENT_PROOF";
+                settlements.verify(graph, calls, covered);
             }
             for (var e : graph.timeline)
                 if (!Set.of(ROOT, AUTHORIZE, PAYMENT_CONFIRM, REVOKE).contains(e.eventType())

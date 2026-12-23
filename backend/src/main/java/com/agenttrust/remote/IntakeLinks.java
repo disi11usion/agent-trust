@@ -38,7 +38,12 @@ final class IntakeLinks {
             UUID selected = UUID.fromString(result.content().get("selectedId"));
             valid(used.contains(selected));
             equalIds(graph, observation, Relation.DATA, List.of(selected));
-        } else equalIds(graph, observation, Relation.DATA, used);
+        } else {
+            var actual = new ArrayList<>(used);
+            if (observation.input().containsKey("payeeSource"))
+                actual.add(UUID.fromString(observation.input().get("payeeSource")));
+            equalIds(graph, observation, Relation.DATA, actual);
+        }
         var content = new HashMap<>(result.content());
         var text = content.remove("externalText");
         if (text != null) {
@@ -47,7 +52,11 @@ final class IntakeLinks {
                     && source.sourceType() == Evidence.Source.EXTERNAL_UNTRUSTED
                     && start.id().equals(source.parentEventId())
                     && source.attemptId().equals(start.attemptId())
-                    && source.output().equals(Map.of("text", text))
+                    && source.output()
+                            .equals(
+                                    observation.input().containsKey("payeeSource")
+                                            ? Map.of("text", text, "payee", content.get("payee"))
+                                            : Map.of("text", text))
                     && source.input().get("wireDigest").equals(event.input().get("wireDigest")));
         } else valid(!observation.input().containsKey("deliveredInputId"));
         if (observation.eventType() == FAILURE || observation.eventType() == EXEC_REQ || "PLAN".equals(start.action()))

@@ -28,11 +28,25 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
         valid(result.merchantReceipt() == null || ticket.action().equals("SEARCH"));
         var delivery = new HashMap<String, String>();
         if (content.containsKey("externalText")) {
-            valid(Set.of("COMPARE", "CREATE_ORDER").contains(ticket.action()));
+            boolean payment = "PAY".equals(ticket.action());
+            valid("COMPARE".equals(ticket.action())
+                    || (Permit.settlement(graph.timeline.getFirst())
+                            ? payment
+                            : "CREATE_ORDER".equals(ticket.action())));
             content = new HashMap<>(content);
             var text = content.remove("externalText");
             valid(!text.isBlank() && text.length() <= 2048);
-            var external = writer.step(INGEST, start, Map.of(), Map.of("text", text), EXTERNAL_UNTRUSTED);
+            var external = writer.step(
+                    INGEST,
+                    start,
+                    Map.of(),
+                    payment ? Map.of("text", text, "payee", content.get("payee")) : Map.of("text", text),
+                    EXTERNAL_UNTRUSTED);
+            if (payment) {
+                delivery.put("payeeSource", external.id().toString());
+                data = Arrays.copyOf(data, data.length + 1);
+                data[data.length - 1] = new Ref(Relation.DATA, external);
+            }
             delivery.put("deliveredInputId", external.id().toString());
         }
         return switch (ticket.action()) {
@@ -74,9 +88,10 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
             }
             case "CREATE_ORDER", "PAY" -> {
                 reference(used.size() == 1);
-                valid(content.keySet()
-                                .equals(Set.of(
-                                        "productId", "merchantId", "amountMinor", "currency", "quantity", "payee"))
+                var names = new HashSet<>(
+                        Set.of("productId", "merchantId", "amountMinor", "currency", "quantity", "payee"));
+                if (ticket.action().equals("PAY") && used.getFirst().eventType() == EXEC_RESULT) names.add("orderId");
+                valid(content.keySet().equals(names)
                         && content.get("amountMinor").matches("[1-9][0-9]{0,17}"));
                 yield writer.step(EXEC_REQ, start, delivery, content, AGENT_GENERATED, data);
             }
