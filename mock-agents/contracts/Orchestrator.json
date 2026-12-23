@@ -1,0 +1,11 @@
+{
+  "contractVersion": 1,
+  "agentId": "Orchestrator",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "DECLARE",
+      "kind": "declare"
+    }
+  ]
+}

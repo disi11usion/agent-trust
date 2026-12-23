@@ -1,0 +1,130 @@
+{
+  "contractVersion": 1,
+  "agentId": "Merchant",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "EXEC_ORDER",
+      "kind": "execute",
+      "accepts": [
+        {
+          "action": "CREATE_ORDER"
+        }
+      ],
+      "output": {
+        "merchantId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "CREATE_ORDER.merchantId"
+          ]
+        },
+        "productId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "CREATE_ORDER.productId"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "CREATE_ORDER.quantity"
+          ]
+        },
+        "currency": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "CREATE_ORDER.currency"
+          ]
+        },
+        "amountMinor": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "CREATE_ORDER.amountMinor"
+          ]
+        },
+        "payee": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "CREATE_ORDER.payee"
+          ]
+        },
+        "executionId": {
+          "type": "uuid",
+          "origin": "generated"
+        }
+      },
+      "executes": "CREATE_ORDER"
+    },
+    {
+      "name": "EXEC_PAY",
+      "kind": "execute",
+      "accepts": [
+        {
+          "action": "PAY"
+        }
+      ],
+      "output": {
+        "merchantId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "PAY.merchantId"
+          ]
+        },
+        "productId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "PAY.productId"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "PAY.quantity"
+          ]
+        },
+        "currency": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "PAY.currency"
+          ]
+        },
+        "amountMinor": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "PAY.amountMinor"
+          ]
+        },
+        "payee": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "PAY.payee"
+          ]
+        },
+        "orderId": {
+          "type": "uuid",
+          "origin": "copied",
+          "from": [
+            "PAY.orderId"
+          ]
+        },
+        "executionId": {
+          "type": "uuid",
+          "origin": "generated"
+        }
+      },
+      "executes": "PAY"
+    }
+  ]
+}

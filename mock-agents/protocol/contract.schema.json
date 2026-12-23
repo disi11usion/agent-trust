@@ -1,0 +1,330 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "agentId": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "reporter": {
+      "enum": [
+        "self",
+        "adapter"
+      ]
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,62}$"
+          },
+          "kind": {
+            "enum": [
+              "declare",
+              "query",
+              "decide",
+              "propose",
+              "execute"
+            ]
+          },
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]{0,62}$"
+                },
+                "many": {
+                  "type": "boolean"
+                },
+                "outcome": {
+                  "enum": [
+                    "success",
+                    "failure"
+                  ]
+                }
+              },
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false,
+              "required": [
+                "action"
+              ]
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{0,62}$"
+            }
+          },
+          "output": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+            },
+            "maxProperties": 32,
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "enum": [
+                    "integer",
+                    "text",
+                    "uuid",
+                    "time"
+                  ]
+                },
+                "origin": {
+                  "enum": [
+                    "copied",
+                    "selected",
+                    "computed",
+                    "witnessed",
+                    "external",
+                    "generated"
+                  ]
+                },
+                "from": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}\\.[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                  },
+                  "minItems": 1
+                },
+                "optional": {
+                  "type": "boolean"
+                },
+                "sensitive": {
+                  "type": "boolean"
+                }
+              },
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false,
+              "required": [
+                "type"
+              ],
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "origin": {
+                        "enum": [
+                          "copied",
+                          "selected",
+                          "computed",
+                          "witnessed"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "origin"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "from"
+                    ]
+                  },
+                  "else": {
+                    "not": {
+                      "required": [
+                        "from"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "origin": {
+                        "enum": [
+                          "copied",
+                          "selected",
+                          "witnessed"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "origin"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "from": {
+                        "maxItems": 1
+                      }
+                    }
+                  },
+                  "else": {}
+                }
+              ]
+            }
+          },
+          "executes": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,62}$"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 30000
+          },
+          "retry": {
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "witness": {
+            "type": "object",
+            "properties": {
+              "agent": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              }
+            },
+            "patternProperties": {
+              "^x-": {}
+            },
+            "additionalProperties": false,
+            "required": [
+              "agent"
+            ]
+          }
+        },
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "execute"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "executes"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "executes"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "declare"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {},
+            "else": {
+              "required": [
+                "output"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "query"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {},
+            "else": {
+              "not": {
+                "required": [
+                  "retry"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "execute",
+                    "propose"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "properties": {
+                "output": {
+                  "additionalProperties": {
+                    "required": [
+                      "origin"
+                    ]
+                  }
+                }
+              }
+            },
+            "else": {}
+          }
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 16
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "agentId",
+    "reporter",
+    "actions"
+  ]
+}

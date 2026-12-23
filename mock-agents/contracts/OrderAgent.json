@@ -1,0 +1,60 @@
+{
+  "contractVersion": 1,
+  "agentId": "OrderAgent",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "CREATE_ORDER",
+      "kind": "propose",
+      "accepts": [
+        {
+          "action": "COMPARE"
+        }
+      ],
+      "output": {
+        "merchantId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "COMPARE.merchantId"
+          ]
+        },
+        "productId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "COMPARE.productId"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "COMPARE.quantity"
+          ]
+        },
+        "currency": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "COMPARE.currency"
+          ]
+        },
+        "amountMinor": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "COMPARE.amountMinor"
+          ]
+        },
+        "payee": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "COMPARE.payee"
+          ]
+        }
+      }
+    }
+  ]
+}
