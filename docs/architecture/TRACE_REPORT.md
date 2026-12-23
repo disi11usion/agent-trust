@@ -2,6 +2,8 @@
 
 ## EVID-57 · 运行与评估分开读取
 
+外部任务图的 integrity.trusted 为 false 时，先展示 integrity.unverifiedSegments 的核验问题。事件与边仅供持有者排查。run 可缺省，存在时以 UNTRUSTED_EVIDENCE 标记缺口，状态不作为可信结论，不提供申请入口。详见 [ADR 0040](../adr/0040-external-procurement.md)。
+
 确认与补充确认在 external 返回 taskId、version、expiresAt（毫秒）和 mandate（Base64 信封）。工作台提交凭证后读取 GET /api/tasks/{id}/graph。确认后图增加 run 对象，含版本、期限、状态、编排方的 outcome 与 reason、缺口 gaps、各次调用 callStates，以及当前申请的 requestId、requestHash 与只读 assessment。未出现下单申请时不生成下单评估。仅查询时以最新比价结果独立核对商户完整性。已结束但仍有可配对调用的图，在原凭证有效期内继续轮询。过期、撤销、不可配对或已一致时停止。
 
 记录 REVOKE 后为 REVOKED，有 RUN_END 为 ENDED，其余按用户凭证期限区分 RUNNING 和 INTERRUPTED。只读查询不追加事件。报告复验全任务快照，尝试配对按授权分开，v1 的申请与 v2 的金额来源分别追溯。外部文本单独记录为 EXTERNAL_UNTRUSTED，接触文本与引用字段分别检查。受理、回执、角色签名和历史评估都不能作为付款权限。

@@ -1,12 +1,16 @@
 # 可信采集与重建任务
 
-## EVID-57 · 独立采购编排，待验收
+## EVID-57 · 独立采购编排，已验收
+
+审查后修复了不可信图的只读展示、重规划登记和响应丢失重取。四个 external 脚本已加入 CI 的两个并行任务。见 [ADR 0040](docs/adr/0040-external-procurement.md) 和[定向测试记录](docs/testing/TEST_STRATEGY.md#审查后定向修复)。
+
+- [ ] 工作台单独调整时醒目显示证据不可信，展示 integrity.unverifiedSegments。即使无法推导 run，也要显示警示，不把历史状态当作可信结论。
 
 基线 4f43203。[修订方案](docs/EVIDENCE_PLATFORM.md) 和 [ADR 0040](docs/adr/0040-external-procurement.md) 界定第二步。默认 internal，设置 agenttrust.flow=external 后，新建采购只在平台确认授权与核验事实，编排、并行查价、有限重试和缺货重规划由独立 Rust 进程完成。工作台把 60 秒签名凭证经开发代理交给编排方，轮询证据图。批准替换授权后独立查价，撤销后不再接收该版消息。
 
 实测 14 个采购场景及第二版共 15 组下单对照无差异。三轮各 32 个会话并发确认均全部通过，每轮 96 次询价。外部组订单和付款都为 0。
 
-新增 V16 保留已有原文，按授权版本约束结束声明。外部流程止于下单申请和独立只读评估。没有写入订单或付款，没有结论接口，未迁移会议或容器。旧流程和冻结样本保留。[场景对照、故障和回归](docs/testing/TEST_STRATEGY.md#evid-57) · [源码实验](docs/learning/34-external-procurement.md)。等验收后再进入 EVID-58。
+新增 V16 保留已有原文，按授权版本约束结束声明。外部流程止于下单申请和独立只读评估。没有写入订单或付款，没有结论接口，未迁移会议或容器。旧流程和冻结样本保留。[场景对照、故障和回归](docs/testing/TEST_STRATEGY.md#evid-57) · [源码实验](docs/learning/34-external-procurement.md)。本次未开始 EVID-58。
 
 ## EVID-56 · 独立证据接收，已验收
 

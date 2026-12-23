@@ -2,6 +2,31 @@
 
 ## EVID-57
 
+### 审查后定向修复
+
+基线 7a7fdaf。仅用 agent_trust_test 和模拟数据。以下为本轮实测，后面的完整回归来自第二步原验收。
+
+|场景|失败复现与修复后结果|
+|---|---|
+|事件、原始消息、用户凭证损坏|原图返回 409。修复后持有者 GET 返回 200，保留事件与边，integrity.trusted 为 false 并定位问题，run.gaps 含 UNTRUSTED_EVIDENCE。无申请、摘要、评估和完成声明。补充确认与重复确认被拒绝|
+|损坏的授权或根|去掉授权期限仍能读图，期限改成布尔值曾导致 422，现返回图、MALFORMED_EVIDENCE 且无 run。移除 ROOT 的 intakeVersion 后仍按外部证据处理。非持有者 404，重复读取前后对比任务、授权、事件、边、消息、凭证、订单和付款行版本，未发生写入|
+|重规划|原实现对重复引用和非无货失败返回 400。新实现接受并标异常，原计划与失败的两条因果边保留。错误类型、无效引用、无理由计划和跨授权隔离的定向检查通过|
+|丢失响应|旧版丢一次时只调用角色一次，最终 UNCONFIRMED。真实 Rust 角色返回已上报结果后，测试中继分别丢一次、延迟至首次请求超时、连续丢失。前两种为 COMPLETE / ALLOW，连续丢失保留 UNCONFIRMED 且无 ACK。三种情况两次请求及角色交付字节分别相同，每种均仅一个查询尝试、一条结果、商户清单一次报价，无订单或付款|
+|CI 配置|原配置缺少并行任务。本地解析 YAML，核对四个脚本各运行一次、两个任务均有清理步骤并进入 verify。未触发 GitHub Actions|
+
+复现时在根目录执行。丢包专项沿用现有 release 角色和商户，仅重新编译本轮有变化的编排程序。首次构建可省略 -p orchestrator。
+
+```sh
+AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply -Dtest=GraphIntegrityTest,PlanEvidenceTest,ExternalFlowTest#repeatedPlanWithoutTriggerHasAFinding+priorGrantsCannotSupplyInputsToANewGrant package)
+(cd mock-agents && cargo build --release --locked -p orchestrator)
+python3 -B scripts/external-faults.py --delivery-only
+```
+
+后端定向测试 10 项通过，零跳过。按要求未重跑完整回归、前端或其余故障场景。本轮未修改前端、迁移和冻结样本。
+
+### 第二步原验收
+
 2026-12-23，开发基线 4f43203。仅本机 PostgreSQL 19 的 agent_trust_test 与模拟业务数据。脚本用临时 schema、Cookie 和独立测试身份，结束后清理。真实外部服务为平台 JVM、Rust 编排、规划、三个查询、比价、下单和商户。对照组使用另一个 JVM 和独立 schema 的 internal 模式。外部组每轮查库核对 orders 和 mock_payments 均为空。
 
 ### 下单评估对照
