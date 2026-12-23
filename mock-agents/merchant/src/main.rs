@@ -1,12 +1,13 @@
+mod admission;
 mod catalog;
 mod journal;
+use admission::Admission;
 use axum::{
     Json, Router,
     body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, StatusCode},
-    middleware::{self, Next},
-    response::IntoResponse,
+    middleware,
     routing::{get, post},
 };
 use ed25519_dalek::{
@@ -17,17 +18,18 @@ use journal::Journal;
 use protocol::{CALLS, Envelope, Quote, TICKET, Ticket, digest};
 use std::{
     env, fs,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::Semaphore;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 struct Merchant {
     signer: SigningKey,
     platform: VerifyingKey,
-    journal: Mutex<Journal>,
+    journal: Arc<Mutex<Journal>>,
     reader: String,
+    admission: Admission,
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -48,11 +50,12 @@ async fn quotes(
     if !t.valid(&t.agent_id, now()) {
         return Err(StatusCode::FORBIDDEN);
     }
+    let (permit, mut log) = service
+        .admission
+        .worker(&service.journal, t.expires_at)
+        .await?;
     tokio::task::spawn_blocking(move || {
-        let mut log = service
-            .journal
-            .lock()
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let _permit = permit;
         let at = now();
         if !t.valid(&t.agent_id, at) {
             return Err(StatusCode::FORBIDDEN);
@@ -82,13 +85,13 @@ async fn calls(
         .and_then(|v| v.to_str().ok())
         .and_then(|s| Uuid::parse_str(s).ok())
         .ok_or(StatusCode::BAD_REQUEST)?;
+    let (permit, log) = service.admission.worker(&service.journal, u64::MAX).await?;
+    let rows = log
+        .calls(task)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    drop(log);
     tokio::task::spawn_blocking(move || {
-        let rows = service
-            .journal
-            .lock()
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-            .calls(task)
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let _permit = permit;
         let payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
         Ok(Json(Envelope::sign(
             CALLS,
@@ -98,6 +101,25 @@ async fn calls(
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+}
+
+async fn health(State(service): State<Arc<Merchant>>) -> Result<&'static str, StatusCode> {
+    service
+        .journal
+        .lock()
+        .await
+        .healthy()
+        .then_some("ok")
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+// Exit on a latched failure even if the runtime only marks unhealthy containers.
+async fn maintain(service: Arc<Merchant>) -> std::io::Result<()> {
+    loop {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let mut log = service.journal.clone().lock_owned().await;
+        tokio::task::spawn_blocking(move || log.compact(now())).await??;
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -119,34 +141,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(Merchant {
         signer,
         platform,
-        journal: Mutex::new(journal),
+        admission: Admission::new(),
+        journal: Arc::new(Mutex::new(journal)),
         reader: format!("Bearer {token}"),
     });
-    let slots = Arc::new(Semaphore::new(32));
+    let admission = state.admission.clone();
     let app = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
         .route("/v1/quotes", post(quotes))
         .route("/v1/calls/{task}", get(calls))
         .layer(DefaultBodyLimit::max(16384))
-        .layer(middleware::from_fn(
-            move |req: axum::extract::Request, next: Next| {
-                let limit = slots.clone();
-                async move {
-                    let Ok(_permit) = limit.try_acquire() else {
-                        return StatusCode::TOO_MANY_REQUESTS.into_response();
-                    };
-                    tokio::time::timeout(Duration::from_secs(1), next.run(req))
-                        .await
-                        .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
-                }
-            },
-        ))
-        .with_state(state);
+        .layer(middleware::from_fn(move |req, next| {
+            admission.clone().serve(req, next)
+        }))
+        .route("/healthz", get(health))
+        .with_state(state.clone());
     let port: u16 = env::var("MERCHANT_PORT")?.parse()?;
-    axum::serve(
-        tokio::net::TcpListener::bind((protocol::network().0, port)).await?,
-        app,
-    )
-    .await?;
+    let listener = tokio::net::TcpListener::bind((protocol::network().0, port)).await?;
+    tokio::select! {
+        result = axum::serve(listener, app) => result?,
+        result = maintain(state) => result?,
+    }
     Ok(())
 }

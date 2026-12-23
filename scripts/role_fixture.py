@@ -59,6 +59,9 @@ class Fault(BaseHTTPRequestHandler):
         ticket = json.loads(b64decode(json.loads(raw_ticket)["payload"]))
         assert all(set(row) == {"id", "merchantId", "amountMinor"} for row in ticket["parameters"])
         self.server.received += 1
+        if self.server.mode in (429, 408):
+            self.send_error(self.server.mode)
+            return
         if self.server.mode == "timeout":
             time.sleep(1.8)
             return
@@ -79,10 +82,12 @@ def comparison_faults(root, port, run, check):
         server.received = 0
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for mode, reason in [("unknown", "UNKNOWN_QUOTE"), ("malformed", "INVALID_AGENT_RESULT"), ("timeout", "RESULT_UNKNOWN")]:
+            cases = [(429, "RESULT_UNKNOWN"), (408, "RESULT_UNKNOWN"), ("unknown", "UNKNOWN_QUOTE"),
+                     ("malformed", "INVALID_AGENT_RESULT"), ("timeout", "RESULT_UNKNOWN")]
+            for mode, reason in cases:
                 server.mode = mode
                 path, result = run()
                 check(path, result, "ComparisonAgent", reason)
-            assert server.received == 3
+            assert server.received == len(cases)
         finally:
             server.shutdown()

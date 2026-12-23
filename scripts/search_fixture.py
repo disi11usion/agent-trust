@@ -109,6 +109,8 @@ class Relay(BaseHTTPRequestHandler):
             fixture.lookups += 1
         if status != 200 or body is None:
             return self.forward(status, raw)
+        if fixture.mode in (429, 408):
+            return self.forward(fixture.mode, b"")
         if fixture.mode == "pause":
             fixture.ready.set()
             fixture.release.wait(5)
@@ -161,11 +163,11 @@ def stop(process):
 
 
 @contextmanager
-def agents(root, base):
+def agents(root, base, *, direct=False):
     generate_keys(str(root))
     processes = {}
     with ExitStack() as stack:
-        for role, offset in zip("ABC", [0, 3, 2]):
+        for role, offset in zip("ABC", [0, 1 if direct else 3, 2]):
             folder = root / role
             folder.mkdir()
             generate_keys(str(folder))
@@ -189,6 +191,9 @@ def agents(root, base):
                 raise TimeoutError(name)
         from role_fixture import workers
         workers(stack, root, base, processes)
+        if direct:
+            yield processes, None
+            return
         relay = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", base+1), Relay))
         relay.upstream, relay.root, relay.mode = base+3, root, ""
         relay.lookups, relay.ready, relay.release = 0, Event(), Event()

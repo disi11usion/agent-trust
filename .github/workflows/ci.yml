@@ -146,6 +146,7 @@ jobs:
           python3 scripts/policy-test.py backend/target/pre-policy.jar
           python3 scripts/trust-test.py
           python3 scripts/anchor-test.py
+          python3 -B scripts/remote-load-test.py
           python3 -B scripts/roles-test.py
           python3 -B scripts/search-test.py
           python3 -B scripts/payment-recovery-test.py

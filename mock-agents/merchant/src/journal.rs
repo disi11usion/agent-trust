@@ -1,3 +1,4 @@
+mod storage;
 use crate::catalog;
 use ed25519_dalek::SigningKey;
 use protocol::{Quote, RECEIPT, Receipt, Ticket, digest};
@@ -6,7 +7,8 @@ use std::{
     collections::HashMap,
     fs::{File, OpenOptions},
     io::{self, BufRead, BufReader, Write},
-    path::Path,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
 };
 use uuid::Uuid;
 
@@ -30,8 +32,9 @@ pub enum Error {
     Unavailable,
 }
 
-// One locked append-only file. A write failure blocks further service until replay.
+// Both append and rotation run under the same journal mutex.
 pub struct Journal {
+    path: PathBuf,
     file: File,
     healthy: bool,
     attempts: HashMap<Uuid, Entry>,
@@ -41,13 +44,21 @@ pub struct Journal {
 impl Journal {
     pub fn open(path: &Path, key: &SigningKey) -> io::Result<Self> {
         let file = OpenOptions::new()
+            .mode(0o600)
             .create(true)
             .read(true)
             .append(true)
             .open(path)?;
         file.try_lock().map_err(io::Error::other)?;
+        // A concurrent rotation may have replaced the inode between open and lock.
+        let locked = file.metadata()?;
+        let active = path.metadata()?;
+        if (locked.dev(), locked.ino()) != (active.dev(), active.ino()) {
+            return Err(io::Error::other("Merchant journal replaced"));
+        }
         let mut reader = BufReader::new(file.try_clone()?);
         let mut journal = Self {
+            path: path.to_owned(),
             file,
             healthy: true,
             attempts: HashMap::new(),
@@ -56,13 +67,19 @@ impl Journal {
         let mut line = Vec::new();
         while reader.read_until(b'\n', &mut line)? != 0 {
             if !line.ends_with(b"\n") {
-                return Err(io::Error::other("Incomplete merchant journal"));
+                journal.recover_tail(&line)?;
+                break;
             }
             let quote: Quote = serde_json::from_slice(&line)?;
             journal.remember(quote, key)?;
             line.clear();
         }
+        journal.compact(crate::now())?;
         Ok(journal)
+    }
+
+    pub fn healthy(&self) -> bool {
+        self.healthy
     }
 
     fn remember(&mut self, quote: Quote, key: &SigningKey) -> io::Result<()> {

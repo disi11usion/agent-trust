@@ -5,11 +5,14 @@ import java.net.URI;
 import java.net.http.*;
 import java.time.Duration;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Only fixed loopback or private Compose destinations. No redirects, proxies, cookies or application credentials. */
 @Component
 public final class AgentTransport implements AutoCloseable {
+    private static final Logger log = LoggerFactory.getLogger(AgentTransport.class);
     private final AgentKeys keys;
     private final HttpClient client;
 
@@ -38,7 +41,11 @@ public final class AgentTransport implements AutoCloseable {
                 try {
                     var response = send(post);
                     if (response.statusCode() == 200) return response.body();
-                    if (response.statusCode() / 100 == 4) return new byte[0];
+                    // Busy or timed out: there is no signed envelope to reject. Never repeat the POST.
+                    if (response.statusCode() == 429 || response.statusCode() == 408) {
+                        log.warn("Agent {} dispatch returned HTTP {}", role, response.statusCode());
+                        if ("ComparisonAgent".equals(role) && response.statusCode() == 408) return null;
+                    } else if (response.statusCode() / 100 == 4) return new byte[0];
                 } catch (HttpTimeoutException timeout) {
                     if ("ComparisonAgent".equals(role)) return null;
                 } catch (IOException lost) {
