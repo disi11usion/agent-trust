@@ -1,30 +1,37 @@
 import { runLabels, type Run } from "../../lib/run";
 
+const targets: Record<string, string> = {
+  CREATE_ORDER: "下单",
+  BOOK_MEETING: "预订",
+};
+
+/** The orchestrator's own account. The conclusion above relies on platform evidence instead. */
 export function RunStatus({ run }: { run: Run }) {
-  const { state, version, outcome, reason, gaps, assessment } = run;
+  const { state, version, outcome, reason, gaps, assessment, executions } = run;
+  const target = executions?.find((e) => e.requestId === run.requestId)?.action;
   return (
     <div
-      className="confirmation wrap-anywhere"
+      className="run-status wrap-anywhere"
       role="status"
       aria-label="编排进度"
     >
-      <p>
-        <b>
-          编排{runLabels[state]} · v{version}
-        </b>
+      <span>
+        编排{runLabels[state]} · v{version}
         {outcome &&
           (outcome === "COMPLETED" ? " · 编排方报告完成" : " · 编排方报告失败")}
         {reason && " · " + reason}
-      </p>
+      </span>
       {assessment && (
-        <p data-decision={assessment.decision}>
-          下单申请评估 · {assessment.decision} · {assessment.reasonCode}
-        </p>
+        <span>
+          {targets[target ?? "CREATE_ORDER"]}评估 {assessment.decision}
+        </span>
       )}
-      <p className={gaps.length ? "bad" : undefined}>
-        证据缺口 · {gaps.length ? gaps.join("、") : "暂未发现"}
-      </p>
-      <p>本轮不下单、不付款。执行将在下一步迁移。</p>
+      {run.paymentAssessment && (
+        <span>付款评估 {run.paymentAssessment.decision}</span>
+      )}
+      <span className={gaps.length ? "bad" : undefined}>
+        证据缺口 {gaps.length ? gaps.join("、") : "暂未发现"}
+      </span>
     </div>
   );
 }

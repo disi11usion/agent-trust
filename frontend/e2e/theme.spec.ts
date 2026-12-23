@@ -4,7 +4,7 @@ import { light } from "./colors";
 test("graphite theme follows the workbench across reload and preserves the selected evidence", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/workbench");
   const dark = page.getByRole("button", { name: "切换至石墨主题" });
   await dark.focus();
   await dark.press("Enter");
@@ -77,7 +77,7 @@ test("theme switching works on a phone with browser storage disabled", async ({
     }),
   );
   await page.setViewportSize({ width: 320, height: 760 });
-  await page.goto("/");
+  await page.goto("/workbench");
   await page.getByRole("button", { name: "切换至石墨主题" }).click();
   await expect(page.getByText("生成授权摘要")).toBeEnabled();
   await expect(

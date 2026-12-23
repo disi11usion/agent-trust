@@ -11,18 +11,8 @@ import { AlertTriangle, GitBranch, ShieldX } from "lucide-react";
 import type { Graph, Review } from "../../lib/model";
 import { layout, project } from "../../lib/graph";
 import { edgeTypes, routeEdges, EdgeLegend } from "./FlowEdges";
-import { actorIcon } from "./actors";
+import { actorIcon, actorName } from "./actors";
 const mobile = window.matchMedia("(max-width:660px)");
-const shortNames: Record<string, string> = {
-  User: "用户",
-  PlannerAgent: "任务规划",
-  ComparisonAgent: "比价决策",
-  OrderAgent: "下单",
-  PaymentAgent: "付款",
-  SchedulerAgent: "排期决策",
-  BookingAgent: "预订",
-  Gateway: "网关",
-};
 function Center({ id }: { id?: string }) {
   const { getNode, setCenter } = useReactFlow();
   const ready = useNodesInitialized();
@@ -72,7 +62,10 @@ export default function Canvas({
     const focus =
       events.find(
         (e) => e.id === review?.historicalAssessment?.firstDeviation,
-      ) ?? events.at(-1)!;
+      ) ??
+      // The orchestrator's acknowledgement closes a call but does not represent it.
+      events.findLast((e) => e.eventType !== "ACK") ??
+      events.at(-1)!;
     const side = events.every((e) =>
       review?.report.sideBranches.includes(e.id),
     );
@@ -85,10 +78,9 @@ export default function Canvas({
         ? "用户请求"
         : focus.eventType === "AUTHORIZE"
           ? "确认授权"
-          : (shortNames[focus.agentId] ??
-            focus.agentId
-              .replace("SearchAgent-", "商户 ")
-              .replace("CalendarAgent-", "日程 "));
+          : focus.eventType === "RUN_END"
+            ? "编排结束"
+            : actorName(focus.agentId);
     const amount = focus.output.amountMinor;
     const decision =
       focus.output.decision === "REQUIRE_APPROVAL"

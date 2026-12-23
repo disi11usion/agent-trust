@@ -138,7 +138,6 @@ export function Setup({
             </p>
           </section>
           <FlowPreview
-            external={external}
             key={kind + intent + sources.join(",")}
             meeting={meeting}
             sources={sources}

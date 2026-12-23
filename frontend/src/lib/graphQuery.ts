@@ -18,6 +18,8 @@ export function graphQuery(taskId?: string) {
       if (run.state === "RUNNING") return 1200;
       // Results and matching ACKs can arrive after the signed end statement.
       const remaining = run.expiresAt - Date.now();
+      // Merchants resend receipts after a restart. Look for them a little longer.
+      if (run.possiblyExecuted && remaining > -120000) return 5000;
       if (run.state !== "ENDED" || !(remaining > 0)) return false;
       const waiting = Object.values(run.callStates).some((call) =>
         ["PENDING", "UNREPORTED", "UNCONFIRMED"].includes(call),

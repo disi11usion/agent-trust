@@ -2,6 +2,7 @@ import { ForwardSources, type Jump } from "./ForwardSources";
 import { ShieldCheck } from "lucide-react";
 import { TaskAudit } from "./TaskAudit";
 import { RiskSignals } from "./RiskSignals";
+import type { Run } from "../../lib/run";
 import { Verdict } from "./Verdict";
 import { ParameterPaths } from "./ParameterPaths";
 import { EventDetail } from "./EventDetail";
@@ -14,6 +15,7 @@ import {
 
 export function Inspector({
   taskId,
+  run,
   allEvents,
   busy,
   jump,
@@ -26,6 +28,7 @@ export function Inspector({
   select,
 }: {
   taskId: string;
+  run?: Run;
   allEvents: Event[];
   busy: boolean;
   jump: (value: Jump) => void;
@@ -85,7 +88,16 @@ export function Inspector({
         </p>
       )}
 
-      {review && <Verdict review={review} byId={byId} select={select} />}
+      {review && (
+        <Verdict
+          review={review}
+          byId={byId}
+          select={select}
+          execution={run?.executions?.find(
+            (e) => e.requestId === review.report.currentEventId,
+          )}
+        />
+      )}
       {review && <RiskSignals review={review} byId={byId} trace={traceRisk} />}
       <ForwardSources
         taskId={taskId}

@@ -7,6 +7,8 @@ export type Task = {
   domainId?: string;
   paid?: boolean;
   external?: boolean;
+  // Derived in the browser from a loaded evidence graph.
+  tone?: string;
 };
 export type Proposal = {
   version: number;
@@ -38,6 +40,7 @@ export type Event = {
 export type Edge = { eventId: string; upstreamId: string; kind: string };
 export type Graph = {
   run?: Run;
+  integrity?: { trusted: boolean; unverifiedSegments: string[] };
   proposal?: Proposal | null;
   events: Event[];
   dependencies: Edge[];
@@ -56,7 +59,7 @@ type Lineage = {
     sourceType: string;
   }[];
 };
-type Finding = {
+export type Finding = {
   code: string;
   eventId: string | null;
   expected: string | null;

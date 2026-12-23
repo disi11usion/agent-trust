@@ -2,7 +2,7 @@
 :root {
   --font-body:
     "Figtree", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-measure: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-measure: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --accent: #1959d1;
   --accent-foreground: white;
   --focus: var(--accent);
@@ -45,6 +45,8 @@
   --nav-accent-ink: var(--accent-foreground);
   --nav-scroll: #bdcbe0;
   --mark-ink: var(--accent-foreground);
+  --hero: #1450c0;
+  --hero-ink: white;
   --status-good: var(--success);
   --status-good-fill: #e1f7eb;
   --status-bad: var(--danger);
@@ -74,6 +76,8 @@
 }
 
 :root[data-theme="dark"] {
+  --hero: #172a3c;
+  --hero-ink: var(--foreground);
   color-scheme: dark;
   --background: oklch(17% 0.008 250);
   --surface: oklch(21% 0.009 250);
