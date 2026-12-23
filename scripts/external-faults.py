@@ -1,10 +1,10 @@
 """Process failures, delivery loss, cancellation and interrupted runs, with no database-side fault injection."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from external_delivery import lost_response
 import json
 import signal
-import threading
+import argparse
 import time
 
 from external_fixture import fixture, User, exchange, stop, ROLES
@@ -96,40 +96,14 @@ def interrupted(s):
     return u,snapshot
 
 
-def lost_response(s):
-    name="SearchAgent-A"
-    stop(s.peers[name])
-    upstream=s.base+13
-    s.launch(name,{"AGENT_PORT":str(upstream)})
-    seen=[]
-    class Drop(BaseHTTPRequestHandler):
-        def log_message(self,*args):
-            pass
-        def do_POST(self):
-            raw=self.rfile.read(int(self.headers["Content-Length"]))
-            answer=exchange(upstream,self.path,raw)
-            assert json.loads(answer)["receipt"]
-            seen.append(True)
-            self.close_connection=True
-
-    with ThreadingHTTPServer(("127.0.0.1",s.base),Drop) as server:
-        threading.Thread(target=server.serve_forever,daemon=True).start()
-        try:
-            u=User(s.api)
-            s.start(u.confirm())
-            g=u.wait()
-            assert seen==[True] and g["run"]["outcome"]=="FAILED",g["run"]
-            first,=[e for e in g["events"] if e["eventType"]=="ACCEPT" and e["agentId"]==name]
-            assert g["run"]["callStates"][first["attemptId"]]=="UNCONFIRMED"
-            assert not any(e["eventType"]=="ACK" and e["attemptId"]==first["attemptId"] for e in g["events"])
-            print("Lost signed response: UNCONFIRMED, no fake ACK",flush=True)
-        finally:
-            server.shutdown()
-    stop(s.peers[name])
-    s.launch(name)
-
-
+parser = argparse.ArgumentParser()
+parser.add_argument("--delivery-only", action="store_true")
+args = parser.parse_args()
 with fixture() as stack:
+    if args.delivery_only:
+        lost_response(stack)
+        stack.no_effects()
+        raise SystemExit(0)
     pending, before=interrupted(stack)
     revoked(stack)
     lost_response(stack)

@@ -12,6 +12,28 @@ pub struct Output {
     pub content: Fields,
 }
 
+// Recover a missing delivery under the same ticket, before considering a new search attempt.
+// A received reply (including an explicit refusal) is never replaced by a second one.
+async fn deliver(port: u16, body: Bytes, expires_at: i64) -> Option<(StatusCode, Bytes)> {
+    let remaining = || (expires_at - now()).max(0) as u64;
+    let first = (remaining() * 3 / 5).min(2000);
+    if first == 0 {
+        return None;
+    }
+    let response = post(
+        port,
+        "/v1/calls",
+        body.clone(),
+        Duration::from_millis(first),
+    )
+    .await;
+    let second = remaining().min(3000);
+    if response.is_some() || second == 0 {
+        return response;
+    }
+    post(port, "/v1/calls", body, Duration::from_millis(second)).await
+}
+
 impl Run {
     async fn submit(
         &self,
@@ -104,15 +126,8 @@ impl Run {
                 ticket: encode(&raw),
                 parameters: parameters.clone(),
             };
-            let body = serde_json::to_vec(&call).expect("call");
-            let budget = (ticket.expires_at - now()).clamp(0, 5000) as u64;
-            let reply = post(
-                peer.port,
-                "/v1/calls",
-                body.into(),
-                Duration::from_millis(budget),
-            )
-            .await;
+            let body = Bytes::from(serde_json::to_vec(&call).expect("call"));
+            let reply = deliver(peer.port, body, ticket.expires_at).await;
             let Some((StatusCode::OK, bytes)) = reply else {
                 // Silence proves neither a result nor a failure. Wait for the original registration to expire.
                 if action != "SEARCH" || retry_of.is_some() {
