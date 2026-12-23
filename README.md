@@ -108,7 +108,7 @@ python3 -B scripts/local-stack.py stop
 
 单独验证可加 `backend`、`frontend`、`rust` 或 `deploy`。例如 `./scripts/check.sh backend` 运行 Maven、模拟商户和日历的真实进程测试。只改 Java 时可以在数据库就绪后运行 `(cd backend && ./mvnw verify)`，加 `-Pfull` 可包含压力和容量边界测试。
 
-手动运行 AgentTrust CI 或推送到 deploy 会执行完整回归，包含历史升级、浏览器、故障及容器演练。只有 deploy 推送可以上传发布包。详见[分组与复现命令](docs/testing/TEST_STRATEGY.md#ci-61)。
+PR、手动运行和 deploy 推送共用四项检查。手动运行和 deploy 推送还会构建运行包并验证隔离 HTTPS 环境。只有 deploy 推送可以上传发布包。历史升级、压测及故障演练改为[本地专项验证](docs/testing/TEST_STRATEGY.md#ci-63)。
 
 ## 保证范围
 
