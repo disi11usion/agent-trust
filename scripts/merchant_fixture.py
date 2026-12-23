@@ -4,6 +4,7 @@ from base64 import b64decode
 import json
 import secrets
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -30,11 +31,20 @@ class Merchant:
         self.restart()
         return self
 
-    def restart(self, name="merchant.jsonl"):
+    def restart(self, name="merchant.jsonl", *, fail_write=False):
         if self.process:
             stop(self.process)
         root = self.root
-        self.process = subprocess.Popen([binary.with_name("merchant")], env=dict(
+        command = [binary.with_name("merchant")]
+        if fail_write:
+            # Limit just this process. Ignore SIGXFSZ so the merchant observes a short write and EFBIG.
+            command = [sys.executable, "-c", """
+import os, resource, signal, sys
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (256, 256))
+os.execv(sys.argv[1], sys.argv[1:])
+""", *command]
+        self.process = subprocess.Popen(command, env=dict(
             MERCHANT_PORT=str(self.port), MERCHANT_READER_FILE=str(root / "reader"),
             MERCHANT_PRIVATE=str(root / "merchant/platform.pk8"),
             MERCHANT_JOURNAL=str(root / name), PLATFORM_PUBLIC=str(root / "platform.pub")))
@@ -121,3 +131,19 @@ def merchant_checks(merchant, path):
     merchant.restart()
     assert reconcile(path) == rows
     print("MERCHANT_MISSING x3; original journal restored, graph unchanged")
+
+
+def write_failure(merchant):
+    name = "interrupted.jsonl"
+    merchant.restart(name, fail_write=True)
+    body = sign(merchant.root, sample_ticket())
+    wire(merchant.port, "/v1/quotes", body, 503)
+    wire(merchant.port, "/healthz", expected=503)
+    wire(merchant.port, "/v1/quotes", body, 503)
+    damaged = (merchant.root / name).read_bytes()
+    assert len(damaged) == 256
+    merchant.restart(name)
+    assert (merchant.root / name).read_bytes() == b""
+    assert any(p.read_bytes() == damaged for p in merchant.root.glob(name + ".*") if p.is_file())
+    wire(merchant.port, "/v1/quotes", sign(merchant.root, sample_ticket()))
+    print("Partial write: 503 until restart, original saved and new quote accepted")

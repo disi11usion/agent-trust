@@ -1,5 +1,44 @@
 # 可信采集与重建验收记录
 
+## DIST-55
+
+2026-12-23，macOS arm64，基线 main e5eba78。真实进程采用一个平台 JVM、十个 Rust 角色、一家模拟商户和 PostgreSQL 19.0。项目启动脚本自检项目库，业务测试只连接 agent_trust_test。并发脚本建立临时 schema、独立密钥和 32 个 Cookie 会话。直连三个搜索进程，绕过测试中继。每轮先创建 32 个三商户 STANDARD 任务，再用屏障同步确认。按任务检查 ALLOW、付款提议和数据库全部订单的分组计数。
+
+|阶段|观测|
+|---|---|
+|先运行失败测试|首轮 22/32 成功，仅 22 个任务各有一笔订单。比价 429 被记为 INVALID_AGENT_RESULT。短写后健康检查仍返回 200。Rust 复现末尾半行拒绝启动、过期回执未清理、缓存到期仍无法加入第 16385 个结果|
+|最终构建|三轮分别 32/32、32/32、32/32 成功。96 个任务均恰好一笔订单。该样本不代表长期吞吐上限|
+|传输|比价 429、408 未取得结果时为 RESULT_UNKNOWN，内容错误仍为 INVALID_AGENT_RESULT。搜索中继在真实角色完成后返回 429 或 408，各 GET 一次查回有效签名，无 RETRY，对账均 MATCH 且次数为 1。停机只出现两次 UNKNOWN，未新增越权副作用|
+|日志|独立子进程限写 256 字节，报价和探针均返回 503。核对备份字节、WARN、重启后可报价。另一次手动等待维护循环，进程以 1 退出，再次启动成功。Rust 覆盖中间坏行、完整签名缺括号、错误密钥、过期清理、边界时刻、轮转失败、重启计数与锁|
+|接管|时钟测试保留有效结果、拒绝冲突、回收过期项。真实 JVM 被终止后查回搜索和付款提议，显式付款前一笔订单、零付款，显式执行和重放后一笔付款|
+
+### 本地复现
+
+按顺序从项目根目录执行。历史 JAR 分别从 4157083 和 5fa9218 的 backend 用 git archive 解出，在各自独立目录执行 `./mvnw -DskipTests package`。下列 OLD_POLICY_JAR 和 LEGACY_JAR 分别指向这两个 JAR 的绝对路径。升级前版本只用于生成隔离历史。
+
+```sh
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+(cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
+python3 -B scripts/remote-load-test.py
+python3 -B scripts/roles-test.py
+python3 -B scripts/search-test.py
+python3 -B scripts/payment-recovery-test.py
+python3 -B scripts/restart-test.py
+python3 -B scripts/policy-test.py "$OLD_POLICY_JAR"
+AGENT_TRUST_LEGACY_JAR="$LEGACY_JAR" python3 -B scripts/restart-test.py
+python3 -B scripts/trust-test.py
+python3 -B scripts/anchor-test.py
+(cd frontend && bun install --frozen-lockfile && bun run prettier --check src e2e && bun run build && bun run test && bun run build:demo && bun run prettier --check check-demo.mjs && bun run test:e2e)
+PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+python3 -B deploy/build.py --linux amd64
+python3 -B deploy/build.py --linux arm64
+```
+
+Maven 321 项通过，零跳过，Spotless 通过。Rust 13 项、格式、Clippy、原生与两种 Linux 构建通过。重启、换钥、锚点、升级与独立进程脚本通过，旧历史 31 个事件未改。前端两种构建、Prettier、Vitest 8 项、Chrome 29 项和部署脚本单测 42 项通过。用 Ruby 解析工作流 YAML 并用 bash -n 检查新增步骤所在脚本。Flyway 提示已验证到 PostgreSQL 18，Vite 报告大于 500 kB 的分块。
+
+保留期用构造时间验证，未做 24 小时持续压测或物理断电实验。未运行远端 CI、Podman 整栈、容器自动拉起或线上验证。详见 [ADR 0038](../adr/0038-remote-capacity.md)。
+
 ## DIST-54 · 宿主机入口
 
 本机验证真实 Tomcat Unix 套接字、同名普通文件保护、站点原子发布与恢复、生产拓扑和控制文件校验。运行部署单测 42 项，Maven 321 项零跳过，前端 8 项通过。Linux CI 在启动后用 curl --unix-socket 请求实际 API。线上另核对 13 个 Pod、15 个内网、无容器端口映射、Caddy 证书链、HTTP 跳转、跨访客隔离与签名报告。首次签发不等同于已跑过续期周期。

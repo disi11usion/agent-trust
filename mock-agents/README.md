@@ -14,6 +14,7 @@
 ./scripts/local-db.sh start
 (cd mock-agents && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo build --release --locked)
 (cd backend && ./mvnw spotless:apply verify)
+python3 -B scripts/remote-load-test.py
 python3 -B scripts/search-test.py
 python3 -B scripts/roles-test.py
 python3 -B scripts/payment-recovery-test.py
@@ -116,10 +117,10 @@ env -i AGENT_ID="$role" AGENT_PORT="$port" PLATFORM_PUBLIC=.local/evidence-keys/
 
 可通过 `agenttrust.search.base-port` 指定 A 端口，B 和 C 顺延。通过 `agenttrust.search.keys` 指向按角色分目录的公钥集合，默认从 backend 解析 `../.local/search-public`。换钥时保留历史公钥。仅公钥重建时也需提供角色公钥，但无需启动智能体。保留原模式恢复未完成派工，避免切换目录或模式影响历史核验。
 
-所有智能体接口只监听 127.0.0.1。GET /healthz 返回 ok。POST /v1/dispatch 接收已签派工。GET /v1/attempts/{attemptId} 查询当前进程的原始签名结果。只适用于受控主机，不应暴露到公网。详见 [ADR 0029](../docs/adr/0029-remote-search.md)。
+所有智能体接口只监听 127.0.0.1。健康时 GET /healthz 返回 ok。角色结果保留至派工到期后 10 分钟，超时或进程退出后可能无法查回。POST /v1/dispatch 接收已签派工。GET /v1/attempts/{attemptId} 查询当前进程的原始签名结果。只适用于受控主机，不应暴露到公网。详见 [ADR 0029](../docs/adr/0029-remote-search.md)。
 
 ## 只读对账
 
 商户的 POST /v1/quotes 接收原始已签派工单。GET /v1/calls/{taskId} 仅在回环接口提供，要求独立读取凭据和请求随机数。平台从自己的配置加载凭据，持有者只需在原会话中访问 `GET /api/tasks/{id}/reconciliation`。返回值中的 entries 按尝试列出 MATCH、PLATFORM_MISSING、MERCHANT_MISSING 或 CONTENT_MISMATCH，以及商户实际次数 merchantCount。未配置读取凭据时不可对账，离线报告验签不需要该凭据。
 
-商户日志逐次追加，随请求数增长。对账不修复证据，也无法发现智能体与商户串通或商户自己隐瞒的调用。详见 [ADR 0030](../docs/adr/0030-merchant-reconciliation.md)。
+商户日志按签名时间保留至少 24 小时。写失败时 /healthz 返回 503，维护循环会退出。重启恢复末尾残行前会输出 WARN 并保留完整副本，核查后单独处置。中间损坏或验签失败须排查原文件和密钥，勿直接清空日志。详见 [ADR 0038](../docs/adr/0038-remote-capacity.md)。对账不修复证据，也无法发现智能体与商户串通或商户自己隐瞒的调用。详见 [ADR 0030](../docs/adr/0030-merchant-reconciliation.md)。
