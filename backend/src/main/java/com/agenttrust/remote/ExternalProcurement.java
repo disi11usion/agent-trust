@@ -88,7 +88,7 @@ public record ExternalProcurement(
                     && tail.authorizationVersion() == 1
                     && tail.eventType() != REVOKE
                     && auth.live(id, 1)
-                    && ExternalBounds.canReplace(list.size()));
+                    && ExternalBounds.canReplace(list.size(), initial.output().get("required")));
             var target = tasks.target(request, user, true);
             require(target.taskId().equals(id));
             var review = traces.review(task, traces.snapshot(task, request, target.eventNo()));

@@ -12,13 +12,16 @@ final class ExternalBounds {
 
     private ExternalBounds() {}
 
-    // A replacement needs REVOKE, AUTHORIZE and room to revoke the new grant.
-    static boolean canReplace(long size) {
-        return size + 3 <= LIMIT;
+    // Minimum fresh evidence: plan, one search per merchant, comparison, order proposal and run end.
+    static boolean canReplace(long size, String required) {
+        int offers = "A,B".equals(required) ? 2 : "A,B,C".equals(required) ? 3 : 0;
+        int minimum = 4 + 5 * offers + 5 + 4 + 1;
+        return offers > 0 && fits(size + minimum, 1);
     }
 
+    // Keep REVOKE, AUTHORIZE and a final REVOKE available without reducing the first run's limit.
     private static boolean fits(long size, int version) {
-        return version == 1 ? canReplace(size) : size + 1 <= LIMIT;
+        return size + (version == 1 ? 3 : 1) <= LIMIT;
     }
 
     static void message(EvidenceRepository store, Evidence tail, Evidence root) {
