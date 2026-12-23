@@ -256,12 +256,12 @@ flowchart LR
 2. 不修改已应用的 Flyway 脚本和冻结样本，不为通过测试而放宽断言。必须改变的旧断言在 ADR 中逐条说明。
 3. 等待网络时不持有数据库事务、行锁或连接。
 4. 测试只连接 `agent_trust_test`，只使用模拟数据。
-5. 运行完整回归并如实记录：
+5. 以下是分阶段验收的完整回归要求。日常开发和 PR 按 [CI-61](testing/TEST_STRATEGY.md#ci-61) 验证。复现历史浏览器场景时按[工作流](../.github/workflows/ci.yml)使用固定提交的程序。
 
 ```sh
 AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
 (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
-(cd backend && ./mvnw spotless:apply verify)
+(cd backend && ./mvnw -Pfull spotless:apply verify)
 (cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
 for name in restart search roles payment-recovery trust anchor remote-load; do python3 -B "scripts/$name-test.py" || exit 1; done
 ```

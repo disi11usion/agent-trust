@@ -33,16 +33,8 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.5'
-      - &install
-        name: Install workbench dependencies
-        working-directory: frontend
-        run: bun install --frozen-lockfile
       - name: Build and test the workbench
-        working-directory: frontend
-        run: |
-          bun run prettier --check src e2e
-          bun run build
-          bun run test
+        run: ./scripts/check.sh frontend
 
   rust:
     name: Rust checks and Linux cross-builds
@@ -50,9 +42,11 @@ jobs:
     timeout-minutes: 35
     steps:
       - *checkout
-      - name: Test the Rust workspace and cross-build static Linux programs
+      - name: Check and test the Rust workspace
+        run: ./scripts/check.sh rust
+      - name: Cross-build static Linux programs
+        if: &full github.event_name != 'pull_request'
         run: |
-          (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
           python3 -B deploy/build.py --linux amd64
           python3 -B deploy/build.py --linux arm64
 
@@ -91,13 +85,22 @@ jobs:
             --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
           timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
           podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
-      - name: Verify migrations, signed evidence and payment concurrency
-        # Cached Spring contexts must leave slots for recovery JVMs. Keep the 10-connection maximum.
+      - &test-psql
+        name: Use the isolated PostgreSQL 19 client
+        run: |
+          clients=$(mktemp -d)
+          install -m 755 deploy/tests/ci_pg.py "$clients/psql"
+          echo "$clients" >> "$GITHUB_PATH"
+      - name: Verify current evidence, payments, replay and scheduling
+        if: github.event_name == 'pull_request'
+        run: ./scripts/check.sh backend
+      - name: Verify all backend tests including burst and capacity limits
+        if: *full
         env:
           SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
           SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '15000'
         working-directory: backend
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        run: ./mvnw --batch-mode --no-transfer-progress -Pfull verify
       - &cleanup
         name: Remove the disposable database
         if: always()
@@ -110,6 +113,7 @@ jobs:
           fi
 
   integration:
+    if: *full
     name: JVM restart, upgrades and distributed agents
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -160,6 +164,7 @@ jobs:
       - *cleanup
 
   external-contracts:
+    if: *full
     name: Current evidence and historical EVID-57 upgrade
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -172,12 +177,7 @@ jobs:
       - *native
       - *podman
       - *postgres
-      - &test-psql
-        name: Use the isolated PostgreSQL 19 client
-        run: |
-          clients=$(mktemp -d)
-          install -m 755 deploy/tests/ci_pg.py "$clients/psql"
-          echo "$clients" >> "$GITHUB_PATH"
+      - *test-psql
       - name: Verify historical graphs and reject internal writes after upgrade
         run: python3 -B scripts/history-test.py
       - name: Check dishonest declarations and merchant admission on the current platform
@@ -188,6 +188,7 @@ jobs:
 
   # This suite waits for a real 60-second mandate expiry. Run it beside the shorter suites.
   external-faults:
+    if: *full
     name: External delivery loss, revocation and process failure
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -206,6 +207,7 @@ jobs:
       - *cleanup
 
   settlement:
+    if: *full
     name: Merchant orders, payments and duplicate delivery
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -230,6 +232,7 @@ jobs:
       - *cleanup
 
   settlement-recovery:
+    if: *full
     name: Merchant ledger durability and delayed observation
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -251,6 +254,7 @@ jobs:
       - *cleanup
 
   e2e:
+    if: *full
     name: Historical internal and EVID-57 workbench journeys
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -261,7 +265,10 @@ jobs:
       - *java
       - *node
       - *bun
-      - *install
+      - &install
+        name: Install workbench dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
       - *package
       - *podman
       - *postgres
@@ -284,18 +291,31 @@ jobs:
     needs: [frontend, rust, backend, integration, external-contracts, external-faults, settlement, settlement-recovery, e2e]
     if: ${{ !cancelled() }}
     steps:
-      # Keep the existing required check red when a prerequisite fails or is skipped.
-      - name: Require all parallel checks
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'skipped') || contains(needs.*.result, 'cancelled')
+      # Only the six full-suite jobs may be absent on a PR.
+      - name: Require every check selected for this event
+        if: >-
+          needs.frontend.result != 'success' || needs.rust.result != 'success' ||
+          needs.backend.result != 'success' || contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled') ||
+          (github.event_name != 'pull_request' && contains(needs.*.result, 'skipped'))
         run: exit 1
+      - *checkout
+      - name: Verify deployment selection, Podman isolation and recovery
+        run: ./scripts/check.sh deploy
+
+  rehearsal:
+    name: Rehearse and package deployment
+    if: *full
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
       - *checkout
       - *java
       - *node
       - *bun
       - *install
       - *package
-      - name: Verify deployment selection, Podman isolation and recovery
-        run: PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
       - *podman
       - name: Rehearse the local HTTPS stack without publishing
         id: rehearsal

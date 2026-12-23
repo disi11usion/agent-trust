@@ -4,8 +4,10 @@ import static com.agenttrust.remote.PurchaseDriver.*;
 import static org.assertj.core.api.Assertions.*;
 
 import java.util.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("stress")
 class ExternalLimitsTest extends ExternalSupport {
     private void revoke(String path, int count) throws Exception {
         assertThat(api(path + "/graph", null, 200).get("events").size()).isEqualTo(count);

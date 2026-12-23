@@ -136,6 +136,7 @@ class IntakeTest extends IntakeSupport {
     }
 
     @Test
+    @Tag("stress")
     void parallelChains() throws Exception {
         var barrier = new CyclicBarrier(32);
         var drivers = new ArrayList<PurchaseDriver>();
