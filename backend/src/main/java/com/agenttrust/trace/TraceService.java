@@ -74,7 +74,13 @@ public class TraceService {
     }
 
     public record History(
-            List<Evidence> events, List<Evidence.Edge> dependencies, List<Decision> decisions, Proposal proposal) {}
+            List<Evidence> events,
+            List<Evidence.Edge> dependencies,
+            List<Decision> decisions,
+            Proposal proposal,
+
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            ExternalRun run) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Review review(UUID id, String user) {
@@ -141,11 +147,33 @@ public class TraceService {
         var proposal = owned.status() == TaskStatus.PENDING_CONFIRMATION
                 ? Proposal.of(owned, domains.of(owned).intent(owned.originalRequest()))
                 : null;
-        return new History(
-                store.events(task, Long.MAX_VALUE),
-                store.edges(task, Long.MAX_VALUE),
-                decisionStore.decisions(task),
-                proposal);
+        var events = store.events(task, Long.MAX_VALUE);
+        var edges = store.edges(task, Long.MAX_VALUE);
+        ExternalRun run = null;
+        if (!events.isEmpty() && "57".equals(events.getFirst().output().get("intakeVersion"))) {
+            var domain = domains.of(owned);
+            var graph = new EvidenceGraph(task, events.getLast().id(), events, edges);
+            var integrity = verifier.verify(graph, domain.id());
+            com.agenttrust.shared.Preconditions.require(integrity.trusted()
+                    && owned.userId().equals(events.getFirst().output().get("user"))
+                    && owned.originalRequest().equals(events.getFirst().output().get("request")));
+            var grant = events.reversed().stream()
+                    .filter(e -> e.eventType() == Evidence.Kind.AUTHORIZE)
+                    .findFirst()
+                    .orElse(null);
+            if (grant != null) {
+                var target = events.reversed().stream()
+                        .filter(e -> e.eventType() == Evidence.Kind.EXEC_REQ
+                                && grant.authorizationId().equals(e.authorizationId()))
+                        .findFirst()
+                        .orElse(null);
+                var report = target == null
+                        ? null
+                        : reconstructor.describe(domain, task, target.id(), graph, integrity, _ -> {});
+                run = ExternalRun.read(graph, grant, report, report == null ? null : assess(owned, report));
+            }
+        }
+        return new History(events, edges, decisionStore.decisions(task), proposal, run);
     }
 
     public record Snapshot(TraceReport report, EvidenceGraph full, String issue) {

@@ -15,8 +15,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
     Binding binding(EvidenceGraph graph, IntakeStore.Row row) {
         var start = graph.nodes.get(row.eventId());
         var registration = start.eventType() == RETRY ? start : graph.nodes.get(start.parentEventId());
-        var ticket =
-                protocol.open("call-ticket", Envelope.JSON.readValue(row.response(), Envelope.class), CallTicket.class);
+        var ticket = DispatchWire.read(protocol, row, graph, start);
         valid(ticket.taskId().equals(graph.taskId)
                 && ticket.attemptId().equals(row.attemptId())
                 && ticket.eventId().equals(registration.id())
@@ -38,6 +37,19 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
             valid("external".equals(root.output().get("flow"))
                     && com.agenttrust.procurement.ProcurementDomain.EXTERNAL_RULES.equals(
                             root.output().get("rulesVersion")));
+            var grants = new HashMap<Integer, Evidence>();
+            for (var e : graph.timeline) if (e.eventType() == AUTHORIZE) grants.put(e.authorizationVersion(), e);
+            if (Permit.managed(root)) {
+                var permits = store.mandates(graph.taskId);
+                valid(permits.size() == grants.size());
+                for (var stored : permits) {
+                    var authorization = grants.get(stored.authorizationVersion());
+                    valid(stored.eventId().equals(authorization.id())
+                            && stored.mandateId()
+                                    .equals(Permit.verify(protocol, authorization, stored.envelope())
+                                            .mandateId()));
+                }
+            }
             var rows = store.rows(graph.taskId);
             var calls = new HashMap<UUID, Binding>();
             var covered = new HashSet<UUID>();
@@ -45,7 +57,8 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
             for (var row : rows) {
                 var event = graph.nodes.get(row.eventId());
                 var signed = protocol.read(row.kind(), row.rawBody());
-                valid(signed.message().taskId().equals(graph.taskId)
+                valid(event.authorizationVersion() == row.authorizationVersion()
+                        && signed.message().taskId().equals(graph.taskId)
                         && signed.message().attemptId().equals(row.attemptId())
                         && event.attemptId().equals(row.attemptId())
                         && signed.actor().equals(event.input().get("signer"))
@@ -62,7 +75,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                 switch (signed.message()) {
                     case Intent i -> {
                         IntakeLinks.intent(graph, event, i);
-                        var m = protocol.mandate(i, graph.timeline.get(1));
+                        var m = protocol.mandate(i, grants.get(row.authorizationVersion()));
                         valid(call.start() == event
                                 && m.expiresAt() >= call.ticket().expiresAt()
                                 && m.scenario().equals(call.ticket().scenario())
@@ -75,6 +88,12 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                         valid(signed.actor().equals(call.ticket().callee())
                                 && call.digest().equals(r.ticketDigest()));
                         IntakeLinks.result(graph, call.start(), event, r);
+                        if (r.content().containsKey("externalText")) {
+                            var observation =
+                                    event.eventType() == RETURN ? graph.nodes.get(event.parentEventId()) : event;
+                            valid(covered.add(
+                                    UUID.fromString(observation.input().get("deliveredInputId"))));
+                        }
                         if (event.eventType() == FAILURE) {
                             valid(protocol.failureSource(call.ticket(), call.start(), r) == event.sourceType());
                         } else if (call.ticket().action().equals("SEARCH"))

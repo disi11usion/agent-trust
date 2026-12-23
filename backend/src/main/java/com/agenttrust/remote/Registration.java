@@ -46,6 +46,7 @@ record Registration(
                                 && m.size() <= 16
                                 && m.values().stream().allMatch(Objects::nonNull)));
         var provided = resolve(graph, call.upstream());
+        reference(provided.stream().allMatch(e -> grant.authorizationId().equals(e.authorizationId())));
         var scope = grant.output();
         var expected = new ArrayList<Map<String, String>>();
         var fields = new HashMap<String, String>();
@@ -54,14 +55,19 @@ record Registration(
                 || List.of(scope.get("actions").split(",")).contains(action);
         switch (action) {
             case "PLAN" -> {
-                reference(provided.isEmpty());
+                PlanEvidence.validate(graph, grant, provided, fields);
                 expected.add(Map.of("required", scope.get("required"), "productId", scope.get("productId")));
             }
             case "SEARCH" -> {
                 reference(provided.size() == 1 && plan(provided.getFirst()));
                 parent = provided.getFirst();
                 String merchant = agent.substring("SearchAgent-".length());
-                expected.add(Map.of("merchantId", merchant, "productId", scope.get("productId")));
+                var query = new HashMap<>(Map.of("merchantId", merchant, "productId", scope.get("productId")));
+                if ("OUT_OF_STOCK".equals(mandate.scenario())
+                        && merchant.equals("A")
+                        && !args.isEmpty()
+                        && "true".equals(args.getFirst().get("probe"))) query.put("probe", "true");
+                expected.add(query);
                 permitted &= List.of(scope.get("required").split(",")).contains(merchant);
                 fields.putAll(expected.getFirst());
                 fields.put("planId", parent.id().toString());
@@ -83,6 +89,13 @@ record Registration(
                             quote.output().get("merchantId"),
                             "amountMinor",
                             quote.output().get("amountMinor")));
+                }
+                if ("SIDE_EXPOSURE".equals(mandate.scenario())
+                        && !args.isEmpty()
+                        && "true".equals(args.getFirst().get("side"))) {
+                    var first = new HashMap<>(expected.getFirst());
+                    first.put("side", "true");
+                    expected.set(0, first);
                 }
                 fields.put("planId", parent.id().toString());
             }

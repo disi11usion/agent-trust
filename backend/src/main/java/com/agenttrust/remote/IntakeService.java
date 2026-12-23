@@ -55,27 +55,48 @@ record IntakeService(
                 "FLOW");
         var graph = new EvidenceGraph(task, list.getLast().id(), list, events.edges(task, Long.MAX_VALUE));
         check(verifier.verify(graph, domain.id()).trusted(), 409, "HISTORY");
-        var grant = list.get(1);
-        var version = grant.authorizationVersion();
+        var grant = list.reversed().stream()
+                .filter(e -> e.eventType() == AUTHORIZE)
+                .findFirst()
+                .orElseThrow();
+        int version = grant.authorizationVersion();
+        var current = list.stream()
+                .filter(e -> grant.authorizationId().equals(e.authorizationId()))
+                .toList();
         check(
-                authorizations.live(task, version) && list.stream().noneMatch(e -> e.eventType() == REVOKE),
+                authorizations.live(task, version) && current.stream().noneMatch(e -> e.eventType() == REVOKE),
                 410,
                 "REVOKED");
-        var stored = authorizations.grant(task, version);
-        var root = list.getFirst().output();
-        var intent = domain.intent(root.get("request"));
-        check(
-                stored.userId().equals(root.get("user"))
-                        && stored.id().equals(grant.authorizationId())
-                        && stored.limits().equals(intent.limits())
-                        && stored.actions().equals(String.join(",", intent.actions()))
-                        && authorizations.matchesIntent(task, version, intent)
-                        && grant.output().equals(domain.authorizationScope(root.get("request"), intent, stored, null)),
-                403,
-                "GRANT");
+        new GrantScope(authorizations, domain).verify(graph, grant);
         var attempt = message.attemptId();
-        var rows = store.rows(task);
+        var all = store.rows(task);
+        check(
+                all.stream()
+                        .noneMatch(r -> r.authorizationVersion() != version
+                                && r.attemptId().equals(attempt)
+                                && !attempt.equals(task)),
+                410,
+                "REVOKED");
+        var rows = all.stream().filter(r -> r.authorizationVersion() == version).toList();
         long now = System.currentTimeMillis();
+        if (Permit.managed(list.getFirst())) {
+            check(now < Long.parseLong(grant.input().get("mandateExpires")), 410, "EXPIRED");
+            if (message instanceof Intent i
+                    && i.mandate() != null
+                    && i.mandate().isString()) {
+                var digest =
+                        Canonical.sha256(Base64.getDecoder().decode(i.mandate().asString()));
+                check(
+                        list.stream()
+                                .noneMatch(e -> e.eventType() == AUTHORIZE
+                                        && e != grant
+                                        && digest.equals(e.input().get("mandateDigest"))),
+                        410,
+                        "REVOKED");
+            }
+            if (message instanceof RunEnd end)
+                check(grant.authorizationId().equals(end.authorizationId()), 410, "REVOKED");
+        }
         IntakeProofs.Binding binding = null;
         for (var row : rows)
             if (row.attemptId().equals(attempt) && row.kind().equals("call-intent"))
@@ -98,20 +119,22 @@ record IntakeService(
                 check(Arrays.equals(row.rawBody(), signed.raw()), 409, "CONFLICT");
                 return row.response();
             }
-        check(
-                list.size() + (message instanceof Intent || message instanceof Result ? 2 : 1) <= 256,
-                429,
-                "EVENT_LIMIT");
+        int cost = message instanceof Result r
+                        && r.content() != null
+                        && r.content().containsKey("externalText")
+                ? 3
+                : message instanceof Intent || message instanceof Result ? 2 : 1;
+        check(list.size() + cost <= 256, 429, "EVENT_LIMIT");
         var writer = new IntakeWriter(
                 events, platform, domain.evidenceProfile(), graph, attempt, signed.actor(), signed.digest());
         Evidence event;
         byte[] answer = Envelope.JSON.writeValueAsBytes(Map.of("accepted", true));
         switch (message) {
             case Intent i -> {
-                check(!attempt.equals(task) && list.stream().noneMatch(e -> e.eventType() == RUN_END), 409, "ENDED");
+                check(!attempt.equals(task) && current.stream().noneMatch(e -> e.eventType() == RUN_END), 409, "ENDED");
                 var registration = new Registration(graph, grant, domain, protocol, writer).issue(i, now);
                 event = registration.start();
-                answer = protocol.sign("call-ticket", registration.ticket());
+                answer = DispatchWire.sign(protocol, list.getFirst(), registration.ticket(), i);
             }
             case Result r -> {
                 event = new ReportedResult(graph, protocol, writer).record(r, binding.start(), binding.ticket(), now);
@@ -149,7 +172,7 @@ record IntakeService(
                         List.of());
             }
         }
-        store.save(signed, event.id(), answer);
+        store.save(signed, version, event.id(), answer);
         return answer;
     }
 }

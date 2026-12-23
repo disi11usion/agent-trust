@@ -11,14 +11,30 @@ final class CallEvidence {
     private CallEvidence() {}
 
     static Map<UUID, CallState> check(
-            EvidenceGraph graph, List<String> missing, List<TraceReport.Finding> findings, UUID pendingProposal) {
+            EvidenceGraph graph,
+            List<String> missing,
+            List<TraceReport.Finding> findings,
+            UUID pendingProposal,
+            Evidence grant) {
         var results = new HashMap<UUID, String>();
         var received = new HashMap<UUID, String>();
         var starts = new ArrayList<Evidence>();
         var recovered = new HashSet<UUID>();
         for (var event : graph.timeline) {
+            if (!grant.authorizationId().equals(event.authorizationId())) continue;
             switch (event.eventType()) {
-                case ACCEPT, RETRY -> starts.add(event);
+                case ACCEPT, RETRY -> {
+                    starts.add(event);
+                    if (event.input().containsKey("anomaly"))
+                        findings.add(new TraceReport.Finding(
+                                event.input().get("anomaly"),
+                                event.parentEventId(),
+                                "PLAN_FAILURE",
+                                "ABSENT",
+                                event.input().get("signer"),
+                                List.of(),
+                                List.of(event.parentEventId())));
+                }
                 case ACK -> received.put(event.attemptId(), event.output().get("resultDigest"));
                 case DECISION, RETURN, EXEC_REQ, FAILURE ->
                     results.put(event.attemptId(), event.input().get("wireDigest"));

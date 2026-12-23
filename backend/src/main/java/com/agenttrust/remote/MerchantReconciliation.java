@@ -26,12 +26,14 @@ public class MerchantReconciliation {
 
     public record Report(UUID taskId, List<Entry> entries) {}
 
-    private record Witness(Evidence start, String digest, Evidence terminal) {}
+    private record Witness(Evidence start, String digest, Evidence terminal, String receiptDigest) {}
 
     private final TaskRepository tasks;
     private final CallHistory history;
     private final ExchangeRepository store;
     private final MerchantClient merchant;
+    private final IntakeStore intake;
+    private final IntakeProtocol protocol;
     private final TransactionTemplate snapshot;
 
     public MerchantReconciliation(
@@ -39,7 +41,11 @@ public class MerchantReconciliation {
             CallHistory history,
             ExchangeRepository store,
             MerchantClient merchant,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager,
+            IntakeStore intake,
+            IntakeProtocol protocol) {
+        this.intake = intake;
+        this.protocol = protocol;
         this.tasks = tasks;
         this.history = history;
         this.store = store;
@@ -66,6 +72,7 @@ public class MerchantReconciliation {
     private Map<UUID, Witness> load(UUID task, String user) {
         var owned = tasks.owned(task, user);
         var events = history.checkedEvents(owned);
+        if (events.getFirst().schemaVersion() == Evidence.EXTERNAL) return registered(task, events);
         require(AgentProofs.merchantRules(events.getFirst()));
         var exchanges = store.load(task);
         var observations = new HashMap<UUID, Evidence>();
@@ -79,9 +86,32 @@ public class MerchantReconciliation {
                     Envelope.JSON.readValue(exchanges.get(start.attemptId()).ticket(), Envelope.class);
             local.put(
                     start.attemptId(),
-                    new Witness(start, Canonical.sha256(ticket.bytes()), observations.get(start.id())));
+                    new Witness(start, Canonical.sha256(ticket.bytes()), observations.get(start.id()), null));
         }
         return local;
+    }
+
+    private Map<UUID, Witness> registered(UUID task, List<Evidence> events) {
+        var tickets = new HashMap<UUID, String>();
+        var receipts = new HashMap<UUID, String>();
+        for (var row : intake.rows(task)) {
+            if (row.kind().equals("call-intent")) tickets.put(row.attemptId(), Canonical.sha256(row.response()));
+            if (row.kind().equals("agent-result")) {
+                var result = (IntakeProtocol.Result)
+                        protocol.read(row.kind(), row.rawBody()).message();
+                if (result.merchantReceipt() != null)
+                    receipts.put(
+                            row.attemptId(),
+                            Canonical.sha256(result.merchantReceipt().bytes()));
+            }
+        }
+        var entries = new LinkedHashMap<UUID, Witness>();
+        for (var start : events) {
+            if (!"SEARCH".equals(start.action()) || start.eventType() != ACCEPT && start.eventType() != RETRY) continue;
+            var id = start.attemptId();
+            entries.put(id, new Witness(start, tickets.get(id), null, receipts.get(id)));
+        }
+        return entries;
     }
 
     private Status classify(Witness local, MerchantClient.Call row) {
@@ -91,6 +121,10 @@ public class MerchantReconciliation {
                 || !local.start.agentId().equals(receipt.agentId())
                 || !receipt.requestDigest().equals(local.start.input().get("requestDigest")))
             return Status.CONTENT_MISMATCH;
+        if (local.start.schemaVersion() == Evidence.EXTERNAL) {
+            if (local.receiptDigest == null) return Status.PLATFORM_MISSING;
+            return local.receiptDigest.equals(row.receiptDigest()) ? Status.MATCH : Status.CONTENT_MISMATCH;
+        }
         var e = local.terminal;
         if (e == null || "RESULT_UNKNOWN".equals(e.output().get("error"))) return Status.PLATFORM_MISSING;
         return Long.toString(receipt.issuedAt()).equals(e.input().get("merchantIssuedAt"))

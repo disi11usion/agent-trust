@@ -137,7 +137,9 @@ public class CallHistory {
             List<CallStart> records, EvidenceGraph graph, Evidence root, com.agenttrust.domain.ActionDomain domain) {
         var events = graph.timeline;
         var scope = domain.evidenceProfile().toolScope();
-        ToolCoverage.checkStarts(events, records, scope);
+        boolean external = root.schemaVersion() == Evidence.EXTERNAL;
+        if (!external) ToolCoverage.checkStarts(events, records, scope);
+        else if (!records.isEmpty()) throw invalid();
         var terminals = new HashMap<UUID, Evidence>();
         for (var event : events) {
             var kind = event.eventType();
@@ -149,6 +151,34 @@ public class CallHistory {
             }
         }
         var attempts = new ArrayList<Attempt>();
+        if (external) {
+            for (var start : events) {
+                if (start.eventType() != ACCEPT && start.eventType() != RETRY) continue;
+                var last = terminals.get(start.attemptId());
+                var state = last == null
+                        ? Status.INCOMPLETE
+                        : last.eventType() == FAILURE ? Status.FAILED : Status.COMPLETED;
+                var tool = scope.action().equals(start.action()) ? scope.name() : null;
+                attempts.add(new Attempt(
+                        start.delegationId().toString(),
+                        start.attemptId(),
+                        start.id(),
+                        start.eventType().name(),
+                        start.authorizationVersion(),
+                        start.agentId(),
+                        start.action(),
+                        start.occurredAt(),
+                        state,
+                        last == null ? null : last.id(),
+                        last == null ? null : last.eventType(),
+                        tool,
+                        start.input().get("requestDigest"),
+                        tool == null
+                                ? null
+                                : last == null ? "UNKNOWN" : last.output().getOrDefault("error", "RETURNED")));
+            }
+            return List.copyOf(attempts);
+        }
         for (var start : records) {
             if (!start.verified(root, domain.id(), keys)) throw invalid();
             var accepted = graph.nodes.get(start.startEventId());

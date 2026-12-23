@@ -39,8 +39,19 @@ final class IntakeLinks {
             valid(used.contains(selected));
             equalIds(graph, observation, Relation.DATA, List.of(selected));
         } else equalIds(graph, observation, Relation.DATA, used);
-        if (observation.eventType() == FAILURE || observation.eventType() == EXEC_REQ)
-            valid(observation.output().equals(result.content()));
+        var content = new HashMap<>(result.content());
+        var text = content.remove("externalText");
+        if (text != null) {
+            var source = graph.nodes.get(UUID.fromString(observation.input().get("deliveredInputId")));
+            valid(source.eventType() == INGEST
+                    && source.sourceType() == Evidence.Source.EXTERNAL_UNTRUSTED
+                    && start.id().equals(source.parentEventId())
+                    && source.attemptId().equals(start.attemptId())
+                    && source.output().equals(Map.of("text", text))
+                    && source.input().get("wireDigest").equals(event.input().get("wireDigest")));
+        } else valid(!observation.input().containsKey("deliveredInputId"));
+        if (observation.eventType() == FAILURE || observation.eventType() == EXEC_REQ || "PLAN".equals(start.action()))
+            valid(observation.output().equals(content));
         if (observation.eventType() == INGEST)
             valid(observation.output().entrySet().containsAll(result.content().entrySet()));
     }

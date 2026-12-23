@@ -33,6 +33,8 @@ public class TaskWorkflow {
     @org.springframework.beans.factory.annotation.Value("${agenttrust.flow:internal}")
     private String flow;
 
+    private final com.agenttrust.evidence.UserEvidence users;
+
     private final com.agenttrust.evidence.DispatchRepository dispatches;
     private final TaskRepository tasks;
     private final AuthorizationRepository authorizations;
@@ -54,7 +56,9 @@ public class TaskWorkflow {
             PlatformKeys keys,
             EvidenceVerifier verifier,
             CriticalGateway gateway,
-            Telemetry telemetry) {
+            Telemetry telemetry,
+            com.agenttrust.evidence.UserEvidence users) {
+        this.users = users;
         this.dispatches = dispatches;
         this.tasks = tasks;
         this.authorizations = authorizations;
@@ -74,15 +78,18 @@ public class TaskWorkflow {
     @Transactional
     public Proposal submit(String user, String request, String domainId) {
         keys.requireSigner();
-        if (!"internal".equals(flow))
+        if (!Set.of("internal", "external").contains(flow))
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "External submission unavailable");
         var domain = domains.of(domainId);
         Intent intent = domain.intent(request);
         var task = tasks.create(user, request, domain.id());
         authorizations.appendIntent(task.id(), 1, intent);
-        new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), task.id(), List.of())
-                .root(user, request, domain.rulesVersion());
+        if ("external".equals(flow) && com.agenttrust.procurement.ProcurementDomain.ID.equals(domainId))
+            users.root(task);
+        else
+            new EvidenceRecorder(evidence, journal, keys, domain.evidenceProfile(), task.id(), List.of())
+                    .root(user, request, domain.rulesVersion());
         return Proposal.of(task, intent);
     }
 

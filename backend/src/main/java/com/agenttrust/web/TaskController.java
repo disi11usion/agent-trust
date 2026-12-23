@@ -32,13 +32,16 @@ class TaskController {
     private final ConfirmationRecovery recovery;
     private final TaskRepository tasks;
     private final boolean demo;
+    private final com.agenttrust.remote.ExternalProcurement external;
 
     TaskController(
             List<DomainService> installed,
             TaskWorkflow workflow,
             ConfirmationRecovery recovery,
             TaskRepository tasks,
-            Environment environment) {
+            Environment environment,
+            com.agenttrust.remote.ExternalProcurement external) {
+        this.external = external;
         this.demo = environment.matchesProfiles("demo");
         for (var service : installed) services.put(service.domainId(), service);
         this.workflow = workflow;
@@ -72,11 +75,13 @@ class TaskController {
     }
 
     @PostMapping(value = "/tasks/{id}/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
-    CriticalGateway.Outcome confirm(
+    Object confirm(
             @CookieValue(OwnerCookie.NAME) String token,
             @PathVariable UUID id,
             @Valid @RequestBody Confirmation confirmation) {
         String user = owner(token);
+        if (external.external(id, user))
+            return external.confirm(id, user, confirmation.version(), confirmation.inputs());
         return service(id, user).confirm(id, user, confirmation.version(), confirmation.inputs());
     }
 
@@ -86,13 +91,16 @@ class TaskController {
             @PathVariable UUID id,
             @Valid @RequestBody Confirmation confirmation) {
         var user = owner(token);
+        com.agenttrust.shared.Preconditions.require(!external.external(id, user));
         return recovery.recover(id, user, confirmation.version(), confirmation.inputs(), service(id, user));
     }
 
     @PostMapping(value = "/tasks/{id}/approve", consumes = MediaType.APPLICATION_JSON_VALUE)
-    CriticalGateway.Outcome approve(
+    Object approve(
             @CookieValue(OwnerCookie.NAME) String token, @PathVariable UUID id, @Valid @RequestBody Approval approval) {
         String user = owner(token);
+        if (external.external(id, user))
+            return external.approve(id, user, approval.version(), approval.eventId(), approval.requestHash());
         return service(id, user).approve(id, user, approval.version(), approval.eventId(), approval.requestHash());
     }
 
@@ -102,7 +110,9 @@ class TaskController {
             @PathVariable UUID id,
             @RequestBody(required = false) Revocation revocation) {
         int version = revocation == null || revocation.version() == null ? 1 : revocation.version();
-        workflow.revoke(id, owner(token), version);
+        String user = owner(token);
+        if (external.external(id, user)) external.revoke(id, user, version);
+        else workflow.revoke(id, user, version);
     }
 
     @PostMapping("/events/{id}/execute")

@@ -26,10 +26,21 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
             return writer.step(FAILURE, start, Map.of(), content, source, data);
         }
         valid(result.merchantReceipt() == null || ticket.action().equals("SEARCH"));
+        var delivery = new HashMap<String, String>();
+        if (content.containsKey("externalText")) {
+            valid(Set.of("COMPARE", "CREATE_ORDER").contains(ticket.action()));
+            content = new HashMap<>(content);
+            var text = content.remove("externalText");
+            valid(!text.isBlank() && text.length() <= 2048);
+            var external = writer.step(INGEST, start, Map.of(), Map.of("text", text), EXTERNAL_UNTRUSTED);
+            delivery.put("deliveredInputId", external.id().toString());
+        }
         return switch (ticket.action()) {
             case "PLAN" -> {
                 valid(content.keySet().equals(Set.of("sources")));
-                yield writer.step(DECISION, start, Map.of(), content, AGENT_GENERATED);
+                reference(used.equals(
+                        Arrays.stream(provided).map(graph.nodes::get).toList()));
+                yield writer.step(DECISION, start, Map.of(), content, AGENT_GENERATED, data);
             }
             case "SEARCH" -> {
                 reference(used.size() == 1);
@@ -48,15 +59,16 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
             }
             case "COMPARE" -> {
                 valid(content.keySet().equals(Set.of("selectedId")));
+                String selectedId = content.get("selectedId");
                 var selected = used.stream()
-                        .filter(q -> q.id().toString().equals(content.get("selectedId")))
+                        .filter(q -> q.id().toString().equals(selectedId))
                         .findFirst()
                         .orElseThrow(() -> new Reject(400, "REFERENCE"));
                 var refs = new ArrayList<Ref>();
                 refs.add(new Ref(Relation.DATA, selected));
                 used.forEach(q -> refs.add(new Ref(Relation.DECISION, q)));
                 var decision = writer.step(
-                        DECISION, start, Map.of(), selected.output(), AGENT_GENERATED, refs.toArray(Ref[]::new));
+                        DECISION, start, delivery, selected.output(), AGENT_GENERATED, refs.toArray(Ref[]::new));
                 yield writer.step(
                         RETURN, decision, Map.of(), selected.output(), DERIVED, new Ref(Relation.DATA, decision));
             }
@@ -66,7 +78,7 @@ record ReportedResult(EvidenceGraph graph, IntakeProtocol protocol, IntakeWriter
                                 .equals(Set.of(
                                         "productId", "merchantId", "amountMinor", "currency", "quantity", "payee"))
                         && content.get("amountMinor").matches("[1-9][0-9]{0,17}"));
-                yield writer.step(EXEC_REQ, start, Map.of(), content, AGENT_GENERATED, data);
+                yield writer.step(EXEC_REQ, start, delivery, content, AGENT_GENERATED, data);
             }
             default -> throw new Reject(403, "IDENTITY");
         };

@@ -55,7 +55,7 @@ public class ProcurementService implements DomainService {
         return recovery.run(id, user, version, DomainService.scenario(Scenario.class, inputs), null, true);
     }
 
-    static void validate(Scenario inputs, PurchaseIntent.Type type) {
+    public static void validate(Scenario inputs, PurchaseIntent.Type type) {
         boolean query = type == PurchaseIntent.Type.SEARCH_PRODUCT;
         require(
                 query

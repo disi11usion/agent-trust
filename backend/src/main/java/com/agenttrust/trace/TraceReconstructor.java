@@ -96,7 +96,7 @@ public final class TraceReconstructor {
                 boolean proposal = request.eventType() == EXEC_REQ
                         && domain.evidenceProfile().proposalOnlyActions().contains(request.action())
                         && domain.approvalReason(auth.output(), request).isPresent();
-                states = CallEvidence.check(graph, required, findings, proposal ? request.parentEventId() : null);
+                states = CallEvidence.check(graph, required, findings, proposal ? request.parentEventId() : null, auth);
             }
             domain.checkEvidence(graph, auth, required, findings);
             milestone.accept("branches");

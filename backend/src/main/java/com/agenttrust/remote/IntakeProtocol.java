@@ -35,7 +35,7 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
             List<Map<String, String>> parameters,
             List<UUID> upstream,
             UUID retryOf,
-            Envelope mandate)
+            tools.jackson.databind.JsonNode mandate)
             implements Message {}
 
     record CallTicket(
@@ -145,7 +145,15 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
 
     Mandate mandate(Intent intent, Evidence grant) {
         try {
-            var m = open("mandate", intent.mandate(), Mandate.class);
+            if (grant.input().containsKey("mandateDigest")) {
+                check(intent.mandate().isString(), 403, "MANDATE");
+                return Permit.verify(
+                                this,
+                                grant,
+                                Base64.getDecoder().decode(intent.mandate().asString()))
+                        .mandate();
+            }
+            var m = open("mandate", JSON.treeToValue(intent.mandate(), Envelope.class), Mandate.class);
             if (m.mandateId() != null
                     && grant.taskId().equals(m.taskId())
                     && grant.authorizationId().equals(m.authorizationId())
