@@ -200,14 +200,6 @@ public class TraceService {
     // Fast path: two bulk reads, one verification pass and one traversal.
     // Retry only a bounded historical read if the later suffix cannot be trusted.
     public Snapshot snapshot(Task task, UUID id, long boundary) {
-        return snapshot(task, id, boundary, false);
-    }
-
-    public Snapshot executionSnapshot(Task task, UUID id, long boundary) {
-        return snapshot(task, id, boundary, true);
-    }
-
-    private Snapshot snapshot(Task task, UUID id, long boundary, boolean executing) {
         var domain = domains.of(task);
         try {
             EvidenceGraph full;
@@ -219,7 +211,6 @@ public class TraceService {
                 return fallback(domain, task, id, boundary, null, "MALFORMED_HISTORY");
             }
             var integrity = telemetry.observe("agenttrust.evidence.verify", () -> verifier.verify(full, domain.id()));
-            if (executing && integrity.trusted()) RulesVersion.requireCurrent(domain, full.timeline.getFirst());
             boolean external =
                     !full.timeline.isEmpty() && full.timeline.getFirst().schemaVersion() == Evidence.EXTERNAL;
             if (!external

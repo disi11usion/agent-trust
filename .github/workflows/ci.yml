@@ -194,7 +194,7 @@ jobs:
     env:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
-      - *history
+      - *checkout
       - *java
       - *package
       - *native
@@ -263,7 +263,6 @@ jobs:
       - *bun
       - *install
       - *package
-      - *native
       - *podman
       - *postgres
       - *test-psql

@@ -12,13 +12,13 @@
 
 ## 四个可复现实验
 
-在项目根目录按[测试记录](../testing/TEST_STRATEGY.md#evid-57)先构建，再逐个运行。
+在项目根目录按[测试记录](../testing/TEST_STRATEGY.md#当前程序与历史基线)先构建，再逐个运行。
 
 |脚本|观察点|
 |---|---|
 |scripts/settlement-scenarios.py|同一种采购输入跑两个独立 JVM，检查下单评估三元组。缺货时第二个 PLAN 的 DATA 同时指向第一个计划和带商户回执的无货事件。并行询价的完成顺序可以不同|
 |scripts/external-evidence-test.py|模拟不可信编排方漏用 B、改价或只声明完成，实际角色照常签名。先看平台如何指出缺口，再看签名为什么不能证明选择正确|
 |scripts/external-faults.py|角色停机、结果丢失、撤销与强杀。使用原防重目录重启编排进程，凭证到期后图显示中断，事件数不会因刷新而增长|
-|scripts/e57-browser.py|用历史 e59ae39 的平台和角色，在 Chrome 上 确认、补充确认、撤销并等待中断。在窄屏石墨主题里重新查看 v1，目标仍是 v1 申请，快照摘要已经包含 v2 的历史|
+|scripts/e57-browser.py|用历史 e59ae39 的平台和角色，在 Chrome 上确认、补充确认、撤销并等待中断。在窄屏石墨主题里重新查看 v1，目标仍是 v1 申请，快照摘要已经包含 v2 的历史|
 
 用 scripts/external-switch-test.py 从历史版本 57 原地升级。检查新 JVM 能否重建同一张图和报告，并拒绝继续确认。当前平台只签发采购 58 和排期 59 的凭证。

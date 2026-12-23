@@ -166,6 +166,15 @@ with migration_schema(True) as query, tempfile.TemporaryDirectory() as work:
             assert len(lost) == 2 and all(a["toolStatus"] == "UNKNOWN" for a in lost)
             assert next(t for t in request("/api/tasks") if missing.endswith(t["id"]))["status"] == "FAILED"
             print("Stopped C: two UNKNOWN attempts, FAILED, zero orders and payments")
+
+            # Reopen the old signed journal with the current reader, without any new dispatch.
+            rows = reconcile(path)
+            journal = (root / "merchant.jsonl").read_bytes()
+            merchant.executable = backend.parent / "mock-agents/target/release/merchant"
+            merchant.restart()
+            assert reconcile(path) == rows
+            assert (root / "merchant.jsonl").read_bytes() == journal
+            print("Current merchant verified the historical journal without rewriting it")
     reader = public_keys(work)
     with service(reader, verify_only=True, search_keys=root / "missing", schema_query=query):
         assert report(order["eventId"])["report"]["reconstructionStatus"] == "INVALID"

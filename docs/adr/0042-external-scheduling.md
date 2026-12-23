@@ -29,3 +29,10 @@
 ## 退役后的写入边界
 
 只持公钥的进程在确认、批准、撤销和付款确认入口先检查签名身份，再查目标或开启事务。合法格式的这些写请求统一返回 403，避免在只读连接上尝试加锁。具备签名身份的进程仍按任务归属与历史版本判断，旧任务继续返回 409。四进程回归逐次比较任务列表、两份事件图和两份付款报告。
+
+## 归档测试与当前执行代码
+
+- 旧确认记录和结果的读取助手 ConfirmationRepository、RecordedOutcome 只供 FrozenEvidenceTest 导入，发布包不携带这两个类。保留十组原始样本、历史签名、授权快照和台账核对。删除内部网关专用的 executionSnapshot、requireCurrent 及执行标记。冻结的 PENDING 样本检查 ROOT 没有执行能力，旧任务的 409 通过 policy-test、history-test 和 IntakeTest 的实际命令入口验证。
+- 旧登记协议的 Mandate、Intent、CallTicket 和四字段结束声明仍被跨语言向量使用，移入协议测试。运行时要求版本、参数和登记凭证中的 mandateId，当前商户不再提供 /v1/quotes。search-test 用 dc7bff0 写入报价日志，随后用当前商户验签并逐字节检查原文件未改。
+- external-test 的场景转入 settlement-scenarios。版本 57 的 EXTERNAL_PAYEE 只在下单时接触文本。版本 58 的合法订单无该信号，付款报告须在 payee 上指出 VIOLATION。PaymentAgent 停机时同样保留已提交的订单。现有订单不能被解释为付款成功。
+- 当前程序不接收流程切换参数。只有归档平台启动时使用 agenttrust.flow。旧版浏览器实验和升级前的生产者使用同一固定版本的 Java 和 Rust。

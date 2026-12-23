@@ -45,21 +45,13 @@ public record ExternalRun(
             Assessment assessment,
             TraceReport payment,
             Assessment paymentAssessment) {
-        var current = graph.timeline.stream()
-                .filter(e -> grant.authorizationId().equals(e.authorizationId()))
-                .toList();
-        var run = current.reversed().stream()
-                .filter(e -> e.eventType() == PAYMENT_CONFIRM)
-                .findFirst()
-                .orElse(grant);
+        var lifecycle = lifecycle(graph.timeline, grant);
+        var current = lifecycle.events();
+        var run = lifecycle.run();
+        var end = lifecycle.end();
         String mandate = run.input().get("mandateId");
-        var end = current.stream()
-                .filter(e -> e.eventType() == RUN_END
-                        && (mandate == null || e.attemptId().toString().equals(mandate)))
-                .findFirst()
-                .orElse(null);
         long expires = Long.parseLong(run.input().get("mandateExpires"));
-        String state = state(current, end, expires);
+        String state = lifecycle.state(expires);
         var gaps = new LinkedHashSet<String>();
         Map<UUID, TraceReport.CallState> states;
         if (report != null) {
@@ -138,15 +130,15 @@ public record ExternalRun(
                 settlement ? observations.stream().anyMatch(o -> o.state().equals("AWAITING_RECEIPT")) : null);
     }
 
-    private static String state(List<Evidence> current, Evidence end, long expires) {
-        if (current.stream().anyMatch(e -> e.eventType() == REVOKE)) return "REVOKED";
-        if (end != null) return "ENDED";
-        return System.currentTimeMillis() >= expires ? "INTERRUPTED" : "RUNNING";
+    private record Lifecycle(List<Evidence> events, Evidence run, Evidence end) {
+        String state(long expires) {
+            if (events.stream().anyMatch(e -> e.eventType() == REVOKE)) return "REVOKED";
+            if (end != null) return "ENDED";
+            return System.currentTimeMillis() >= expires ? "INTERRUPTED" : "RUNNING";
+        }
     }
 
-    // Show only a provisional lifecycle. No decision or action can be derived from a broken chain.
-    static ExternalRun untrusted(List<Evidence> events, Evidence grant) {
-        if (grant == null || grant.authorizationId() == null || grant.authorizationVersion() == null) return null;
+    private static Lifecycle lifecycle(List<Evidence> events, Evidence grant) {
         var current = events.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
                 .toList();
@@ -154,21 +146,29 @@ public record ExternalRun(
                 .filter(e -> e.eventType() == PAYMENT_CONFIRM)
                 .findFirst()
                 .orElse(grant);
-        long expires;
-        try {
-            expires = Long.parseLong(run.input().get("mandateExpires"));
-        } catch (NumberFormatException invalid) {
-            return null;
-        }
-        if (expires <= 0) return null;
+        // EVID-57 has one run per grant. Later versions can have several payment mandates.
         String mandate = run.input().get("mandateId");
         var end = current.stream()
                 .filter(e -> e.eventType() == RUN_END
                         && (mandate == null || mandate.equals(Objects.toString(e.attemptId(), null))))
                 .findFirst()
                 .orElse(null);
+        return new Lifecycle(current, run, end);
+    }
+
+    // Show only a provisional lifecycle. No decision or action can be derived from a broken chain.
+    static ExternalRun untrusted(List<Evidence> events, Evidence grant) {
+        if (grant == null || grant.authorizationId() == null || grant.authorizationVersion() == null) return null;
+        var lifecycle = lifecycle(events, grant);
+        long expires;
+        try {
+            expires = Long.parseLong(lifecycle.run().input().get("mandateExpires"));
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+        if (expires <= 0) return null;
         return new ExternalRun(
-                state(current, end, expires),
+                lifecycle.state(expires),
                 grant.authorizationVersion(),
                 expires,
                 null,

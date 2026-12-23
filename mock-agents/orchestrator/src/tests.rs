@@ -4,7 +4,6 @@ use ed25519_dalek::SigningKey;
 use protocol::external::sign;
 use std::fs;
 use std::{
-    collections::HashMap,
     pin::Pin,
     task::{Context, Waker},
 };
@@ -72,16 +71,21 @@ impl Fixture {
             dir,
             evidence,
             slots: Arc::new(Semaphore::new(32)),
-            peers: HashMap::from([(
-                "PlannerAgent",
-                config::Peer {
-                    port: 0,
-                    keys: vec![],
-                },
-            )]),
+            peers: ["PlannerAgent", "Merchant", "PaymentAgent"]
+                .into_iter()
+                .map(|name| {
+                    (
+                        name,
+                        config::Peer {
+                            port: 0,
+                            keys: vec![],
+                        },
+                    )
+                })
+                .collect(),
         });
         let mandate = json!({"mandateId":id,"taskId":id,"authorizationId":id,"authorizationVersion":1,"purpose":"START",
-          "target":"","scenario":"STANDARD","expiresAt":now()+60000,"required":"A,B","intentType":"PURCHASE_PRODUCT"});
+          "intakeVersion":58,"parameters":{},"target":"","scenario":"STANDARD","expiresAt":now()+60000,"required":"A,B","intentType":"PURCHASE_PRODUCT"});
         let body = sign("mandate", &mandate, &platform).into();
         Self {
             service,

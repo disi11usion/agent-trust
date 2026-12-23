@@ -27,11 +27,9 @@ class EvidenceListenerTest {
         contexts.run(c -> assertThat(c).hasSingleBean(EvidenceListener.class));
         contexts.withPropertyValues("agenttrust.verify-only=true")
                 .run(c -> assertThat(c).doesNotHaveBean(EvidenceListener.class));
-        contexts.withPropertyValues("agenttrust.flow=external")
+        contexts.withPropertyValues("agenttrust.evidence.enabled=true")
                 .run(c -> assertThat(c).hasSingleBean(EvidenceListener.class));
-        contexts.withPropertyValues("agenttrust.flow=internal", "agenttrust.evidence.enabled=true")
-                .run(c -> assertThat(c).hasSingleBean(EvidenceListener.class));
-        contexts.withPropertyValues("agenttrust.flow=external", "agenttrust.evidence.enabled=false")
+        contexts.withPropertyValues("agenttrust.evidence.enabled=false")
                 .run(c -> assertThat(c).doesNotHaveBean(EvidenceListener.class));
     }
 }

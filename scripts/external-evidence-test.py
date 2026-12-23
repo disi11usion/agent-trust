@@ -2,28 +2,12 @@
 from base64 import b64decode, b64encode
 from hashlib import sha256
 import json
-import subprocess
-import tempfile
 import time
 from uuid import uuid4
 
-from external_fixture import fixture, User, exchange, OPEN, QUERY, ROLES
+from external_fixture import fixture, User, exchange, OPEN, QUERY
 from search_fixture import sign, stop
-
-
-def verified(folder, kind, raw):
-    envelope = json.loads(raw)
-    public = folder/"platform.pub"
-    assert sha256(public.read_bytes()).hexdigest() == envelope["keyId"]
-    payload = b64decode(envelope["payload"])
-    with tempfile.NamedTemporaryFile() as data, tempfile.NamedTemporaryFile() as sig:
-        data.write(f"AgentTrust/{kind}/v1\n".encode()+payload)
-        sig.write(b64decode(envelope["signature"]))
-        data.flush()
-        sig.flush()
-        subprocess.run(["openssl","pkeyutl","-verify","-rawin","-pubin","-inkey",public,
-                        "-in",data.name,"-sigfile",sig.name],stdout=subprocess.DEVNULL,check=True)
-    return json.loads(payload)
+from settlement_support import verified
 
 
 class Peer:
@@ -41,8 +25,8 @@ class Peer:
         return exchange(self.stack.evidence,"/v1/evidence/"+path,raw,expected=expected)
 
     def end(self,expected=200):
-        self.post("runs/end","run-end",dict(authorizationId=self.grant, mandateId=self.mandate_id,
-                                           status="COMPLETED", reason=""),expected)
+        body = dict(authorizationId=self.grant, mandateId=self.mandate_id, status="COMPLETED", reason="")
+        self.post("runs/end", "run-end", body, expected)
 
     def register(self,role,action,params,refs,expected=200,retry=None):
         raw=self.post("calls","call-intent",dict(attemptId=str(uuid4()),callee=role,action=action,parameters=params,
@@ -53,7 +37,7 @@ class Peer:
         request=self.register(role,action,params,refs,retry=retry)
         raw=b64decode(request["ticket"])
         ticket=verified(self.stack.root,"call-ticket",raw)
-        delivery=json.loads(exchange(self.stack.base+ROLES[role],"/v1/calls",request))
+        delivery=json.loads(exchange(self.stack.base + self.stack.roles[role],"/v1/calls",request))
         result=b64decode(delivery["result"])
         content=verified(self.stack.root/role,"agent-result",result)
         receipt=verified(self.stack.root,"result-receipt",b64decode(delivery["receipt"]))
@@ -108,7 +92,7 @@ def unavailable_intake(s):
     stop(s.peers[name])
     try:
         s.launch(name,{"EVIDENCE_PORT":str(s.base+15)})
-        port=s.base+ROLES[name]
+        port=s.base + s.roles[name]
         exchange(port,"/v1/calls",call,expected=502)
         exchange(port,"/v1/attempts/"+ticket["attemptId"],expected=404)
         assert all(e["eventType"] not in ("ACK","DECISION") for e in peer.user.api("/graph")["events"])
@@ -124,6 +108,7 @@ def merchant(s):
     plan=peer.call("PlannerAgent","PLAN",[dict(productId="KB-1",required="A,B")],[])[0]
     def search(m):
         return peer.register("SearchAgent-"+m,"SEARCH",[dict(productId="KB-1",merchantId=m)],[plan])
+    exchange(port, "/v1/quotes", {}, expected=404)
     exchange(port,"/v1/catalog",{},expected=400)
     outside=search("C")
     assert not verified(s.root,"call-ticket",b64decode(outside["ticket"]))["inScope"]

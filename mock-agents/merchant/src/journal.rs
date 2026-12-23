@@ -114,9 +114,9 @@ impl Journal {
         Ok(())
     }
 
-    pub fn quote<'a>(
+    pub fn quote(
         &mut self,
-        t: impl Into<catalog::Query<'a>>,
+        t: catalog::Query<'_>,
         hash: &str,
         now: u64,
         key: &SigningKey,
@@ -124,7 +124,6 @@ impl Journal {
         if !self.healthy {
             return Err(Error::Unavailable);
         }
-        let t = t.into();
         let quote = if let Some(entry) = self.attempts.get(&t.attempt_id) {
             if entry.call.receipt.ticket_digest != hash {
                 return Err(Error::Conflict);

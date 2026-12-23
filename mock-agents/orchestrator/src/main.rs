@@ -46,24 +46,11 @@ struct Mandate {
     expires_at: i64,
     required: String,
     intent_type: String,
-    #[serde(default, deserialize_with = "present")]
-    intake_version: Option<u16>,
-    #[serde(default, deserialize_with = "present")]
-    parameters: Option<Fields>,
-}
-
-// Legacy mandates omit both fields. Explicit null cannot select the older protocol.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
+    intake_version: u16,
+    parameters: Fields,
 }
 
 impl Mandate {
-    fn settlement(&self) -> bool {
-        matches!(self.intake_version, Some(58 | 59))
-    }
-
     fn valid(&self, at: i64) -> bool {
         if [self.mandate_id, self.task_id, self.authorization_id]
             .iter()
@@ -76,12 +63,12 @@ impl Mandate {
         if self.meeting() {
             return self.valid_meeting();
         }
-        let payment = self.purpose == "PAYMENT";
-        match (self.intake_version, &self.parameters) {
-            (None, None) if !payment => {}
-            (Some(58), Some(fields)) if !payment && fields.is_empty() => {}
-            (Some(58), Some(fields)) if payment && settlement::valid_payment(fields) => {}
-            _ => return false,
+        let valid_parameters = match self.purpose.as_str() {
+            "PAYMENT" => settlement::valid_payment(&self.parameters),
+            _ => self.parameters.is_empty(),
+        };
+        if self.intake_version != 58 || !valid_parameters {
+            return false;
         }
         matches!(self.required.as_str(), "A,B" | "A,B,C")
             && matches!(
@@ -149,10 +136,8 @@ async fn start(
     }
     let peers: &[&str] = if mandate.meeting() {
         &meeting::ROLES
-    } else if mandate.settlement() {
-        &["Merchant", "PaymentAgent"]
     } else {
-        &[]
+        &["Merchant", "PaymentAgent"]
     };
     if peers.iter().any(|role| !service.peers.contains_key(role)) {
         return Err(StatusCode::SERVICE_UNAVAILABLE);

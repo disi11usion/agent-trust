@@ -6,6 +6,10 @@
 
 [ADR 0043](docs/adr/0043-container-evidence.md) · [实测与未覆盖项](docs/testing/TEST_STRATEGY.md#evid-60) · [学习实验](docs/learning/37-container-recovery.md)。
 
+### EVID-58 至 60 审查修复
+
+基线 25600d0。确认、批准、撤销和付款确认在访问数据库前检查签名身份。当前证据和故障测试改用版本 58，归档测试显式选择版本。合并采购测试，保留风险信号、重规划和并发断言。清理旧凭证分支、旧商户报价入口和内部执行快照，保留历史台账、公钥与冻结样本。详见[测试范围与实测](docs/testing/TEST_STRATEGY.md#当前程序与历史基线)和[验签实验](docs/learning/37-container-recovery.md#区分当前程序与历史回放)。
+
 ### 交付后精简
 
 以 dfbfd71 为基准，代码与 CI 净减 6,387 行、59 个文件，其中 55 个是和固定提交 dc7bff0 完全相同的历史测试副本。保留冻结样本与历史测试入口。统一版本判断、执行前缺口检查和对账路由，减少一次重复归属查询。历史回归需包含基线提交的 Git 历史。

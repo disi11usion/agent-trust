@@ -7,7 +7,6 @@ mod settlement;
 use admission::Admission;
 use axum::{
     Json, Router,
-    body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, StatusCode},
     middleware,
@@ -19,7 +18,7 @@ use ed25519_dalek::{
 };
 use executor::Executor;
 use journal::Journal;
-use protocol::{CALLS, Envelope, Quote, TICKET, Ticket, digest};
+use protocol::{CALLS, Envelope};
 use std::{
     env, fs,
     sync::Arc,
@@ -41,40 +40,6 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .expect("system time")
         .as_millis() as u64
-}
-
-async fn quotes(
-    State(service): State<Arc<Merchant>>,
-    body: Bytes,
-) -> Result<Json<Quote>, StatusCode> {
-    let envelope: Envelope = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let raw = envelope
-        .open(TICKET, &service.platform)
-        .ok_or(StatusCode::UNAUTHORIZED)?;
-    let t: Ticket = serde_json::from_slice(&raw).map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !t.valid(&t.agent_id, now()) {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    let (permit, mut log) = service
-        .admission
-        .worker(&service.journal, t.expires_at)
-        .await?;
-    tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        let at = now();
-        if !t.valid(&t.agent_id, at) {
-            return Err(StatusCode::FORBIDDEN);
-        }
-        log.quote(&t, &digest(&raw), at, &service.signer)
-            .map(Json)
-            .map_err(|e| match e {
-                journal::Error::Conflict => StatusCode::CONFLICT,
-                journal::Error::Full => StatusCode::TOO_MANY_REQUESTS,
-                journal::Error::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            })
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
 }
 
 async fn calls(
@@ -167,9 +132,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = Router::new().route("/v1/calls/{task}", get(calls));
     if role == Executor::Merchant {
         app = app.route("/v1/catalog", post(registered::catalog));
-        if !protocol::compose() {
-            app = app.route("/v1/quotes", post(quotes));
-        }
     }
     let app = app
         .layer(DefaultBodyLimit::max(16384))

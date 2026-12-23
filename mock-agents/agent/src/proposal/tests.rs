@@ -63,15 +63,9 @@ fn only_unauthorized_attempt_uses_the_comparison_without_order_id() {
 }
 
 #[test]
-fn order_exposure_stays_in_the_legacy_protocol() {
-    let mut t = ticket("EXTERNAL_PAYEE", "CREATE_ORDER");
+fn payee_deviation_does_not_change_the_order() {
+    let t = ticket("EXTERNAL_PAYEE", "CREATE_ORDER");
     assert_eq!(execute(&t, &[order()]), Some(order()));
-    t.mandate_id = None;
-    assert!(
-        execute(&t, &[order()])
-            .unwrap()
-            .contains_key("externalText")
-    );
 }
 
 #[test]

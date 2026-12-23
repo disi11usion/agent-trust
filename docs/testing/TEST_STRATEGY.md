@@ -16,6 +16,31 @@
 
 **合并本分支请使用 merge commit，不能 squash 或 rebase。** CI 依赖完整 Git 历史里的 dc7bff0 和 e59ae39。改写历史再删除分支后，固定提交可能不可达，完整检出也无法保证取到。policy-test.py 另需 4157083 的旧 JAR。
 
+### 审查后本地复验
+
+基线 25600d0，macOS arm64，JDK 25，PostgreSQL 19.0。项目库只连接 agent_trust_test，Podman 演练使用独立卷。下表按验收项列出命令。Python 测试在根目录执行 `python3 -B scripts/<脚本>`，多项逐个运行。远端 CI 与线上发布未执行。
+
+|命令或入口|本轮结果|
+|---|---|
+|`AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start`，backend 下 `./mvnw spotless:apply`、`./mvnw verify`|112 项通过，无失败、错误或跳过。含 10 组冻结样本。发布 JAR 未包含 RecordedOutcome 和 ConfirmationRepository。Flyway 提示已验证的 PostgreSQL 上限为 18|
+|mock-agents 下 `cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked`、`cargo build --release --locked`|全通过，53 项测试。另执行 `cargo build --release --locked -p merchant --features fault-injection --target-dir target/faults`。移除旧票据后首次角色测试缺少 mandateId，补齐夹具后原 502 断言通过|
+|`legacy_runtime.py`|43 个历史测试类，276 项通过，无跳过。首次付款并发只等到 31 个会话，错开历史浏览器后全量原样复跑通过，保留 32 条独立连接和单次副作用断言。两次均使用 CI 的 Hikari minimum-idle=0、idle-timeout=15000|
+|`restart-test.py`|复现四个只读写入接口均 500。修复后全部 403。每次拒绝后任务、图和报告一致，VerificationOnlyTest 另查连接借用次数无增加|
+|`policy-test.py <4157083 的 JAR>`、`trust-test.py`、`anchor-test.py`|升级拒写、旧签名、修改规则、换钥、并发锚点发布、镜像和数据库回滚检查通过|
+|`roles-test.py`、`search-test.py`、`payment-recovery-test.py`、`remote-load-test.py`|通过。当前商户复验历史报价日志后原文件字节相同。三轮各 32 笔恰好一单|
+|`history-test.py`、`scheduling-test.py`、`local_stack_test.py`|四图四报告一致，四个旧写入入口返回 409。六组排期和八项启动器隔离检查通过|
+|`external-evidence-test.py`、`external-faults.py`、`external-switch-test.py`|通过。切换前默认凭证缺版本，切换后固定检查 58。旧报价入口返回 404。含真实 60 秒中断和 57 同库升级|
+|`settlement-scenarios.py`|18 组对照通过。首轮迁移断言错误地向下单报告索取付款偏移信号，已按两份独立报告核验。三轮各 32 个订单和付款全部成功，分别耗时 3.638、3.646、3.705 秒，仅为本机样本|
+|`settlement-faults.py` 全组|平台和商户强退、拒收、容量、撤销、过期与补报通过。相同和不同凭证各 32 条独立连接全部成功，每组只有一次结论、付款和回执|
+|frontend 下 `bun install --frozen-lockfile`、`bun run build`、`bun run test`、`bun run build:demo`|通过，32 项单测。Vite 提示主包超过 500 kB|
+|`bun run test:e2e`、`e57-browser.py`|工作台副本配合 dc7bff0 的 JAR 通过 29 项，历史版本 57 通过 4 项。保留工作区当前 JAR|
+|`PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v`、`evidence-edge-test.py`|50 项通过。两份 Caddy 配置各 9 条内部路径返回 404。CI 在本地栈已准备好固定镜像后执行入口检查|
+|`python3 -B deploy/local.py start --built`、`python3 -B deploy/rehearse.py all`、frontend 下 `node check-demo.mjs`|本机 Rootless Podman 6.2.1 完成 HTTPS、服务停机、报价断网、回退和备份恢复。16 个 Pod，回退时 15 个服务各重建两次。五份归档还原后核对 857 条事件、857 份签名、27 份执行回执，含卷内已有演练数据。1440、390、320 三个宽度依次为 ALLOW、DENY、DENY|
+
+归档程序仍输出 PERF22、LOCK22 和 VERIFY25。将 `legacy_runtime.py` 的标准输出保存为日志，分别执行 `python3 -B scripts/perf-summary.py <日志>` 和 `python3 -B scripts/verification-summary.py <日志>`，本轮分别得到 10 组与 6 组完整样本。保留这两个工具用于历史复现，不能将这些数字当作当前平台性能。
+
+### EVID-60 初次演练
+
 2026-12-23，本机 macOS arm64，Rootless Podman 6.2.1。仅在 agent_trust_test 和演练生成的密钥、模拟数据上执行。控制面、Java 与 Rust 先各自增加失败用例。旧配置只有 14 个演练服务、17 张网络，缺少编排和日历，端口适配测试初次编译缺少目标接口。修改后执行以下检查。
 
 |本地命令|结果|

@@ -10,7 +10,7 @@ pub const ROLES: [&str; 4] = [
 
 impl Mandate {
     pub fn meeting(&self) -> bool {
-        self.intake_version == Some(59)
+        self.intake_version == 59
     }
 
     pub fn valid_meeting(&self) -> bool {
@@ -26,10 +26,8 @@ impl Mandate {
                     | "INVALID_CALENDAR"
                     | "LATE_SLOT"
             )
-            && self
-                .parameters
-                .as_ref()
-                .is_some_and(|row| window(row) && row["attendees"] == self.required)
+            && window(&self.parameters)
+            && self.parameters["attendees"] == self.required
     }
 }
 
@@ -54,7 +52,7 @@ impl Run {
             self.lookup(people.next()),
             self.lookup(people.next())
         );
-        let mut rows = vec![self.mandate.parameters.clone().ok_or("INVALID_MANDATE")?];
+        let mut rows = vec![self.mandate.parameters.clone()];
         let mut ids = Vec::new();
         for response in [a?, b?, c?, d?].into_iter().flatten() {
             if response.content.contains_key("error") {

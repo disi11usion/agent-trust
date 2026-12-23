@@ -24,9 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @org.springframework.context.annotation.Import(com.agenttrust.web.IntakeSocket.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
-            "agenttrust.flow=external"
+        properties = {"spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test"
         })
 abstract class IntakeSupport {
     @Autowired
