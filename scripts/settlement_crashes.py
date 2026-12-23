@@ -10,7 +10,7 @@ import subprocess
 
 from external_fixture import exchange
 from restart_server import backend
-from settlement_relay import relay
+from settlement_relay import after_replay, relay
 from settlement_support import CONCLUSIONS, EXECUTIONS, MERCHANT, Payment, eventually, post, verified
 
 
@@ -152,7 +152,7 @@ def lost_reply(s, path):
     with s.platform():
         p = Payment(s)
         call = p.register()
-        with relay(s, drop):
+        with after_replay(s, drop):
             status, body = post(s.merchant.port, MERCHANT, call)
             assert len(dropped) == 1 and s.platform_proc.returncode == -signal.SIGKILL
             assert p.count("settlement_conclusions") == 1
