@@ -130,4 +130,71 @@ class SettlementProofTest extends ExternalSupport {
                 .filteredOn(e -> e.eventType().name().equals("RUN_END"))
                 .hasSize(2);
     }
+
+    @Test
+    void alteredRegistrationOrCachedConclusionNeverReturnsAuthority() throws Exception {
+        for (boolean ticket : List.of(false, true)) {
+            var d = prepared();
+            var c = d.register(d.intent("Merchant", "EXEC_ORDER", List.of(d.request), List.of(ORDER)));
+            var q = query(d, c);
+            if (!ticket) send("conclusions", q, 200);
+            var before = events.events(d.task, Long.MAX_VALUE).size();
+            String sql = ticket
+                    ? "UPDATE evidence_messages SET response=decode('00','hex') WHERE attempt_id=:id AND kind='call-intent'"
+                    : "UPDATE settlement_conclusions SET response=decode('00','hex') WHERE attempt_id=:id";
+            assertThat(jdbc.sql(sql).param("id", c.attempt()).update()).isOne();
+            var denial = verify(send("conclusions", q, 200), "conclusion");
+            assertThat(denial.get("reasonCode").asString()).isEqualTo("UNTRUSTED_EVIDENCE");
+            assertThat(denial.get("value").asString()).isEqualTo("DEVIATION");
+            assertThat(events.events(d.task, Long.MAX_VALUE)).hasSize(before);
+        }
+    }
+
+    @Test
+    void openCallsBlockIssuanceWithoutRewritingAnEarlierAssessment() throws Exception {
+        var d = prepared();
+        var c = d.register(d.intent("Merchant", "EXEC_ORDER", List.of(d.request), List.of(ORDER)));
+        d.register(d.intent(
+                "SearchAgent-B", "SEARCH", List.of(d.plan), List.of(Map.of("merchantId", "B", "productId", "KB-1"))));
+        var run = api("/" + d.task + "/graph", null, 200).get("run");
+        assertThat(run.at("/assessment/decision").asString()).isEqualTo("ALLOW");
+        assertThat(run.get("gaps").toString()).contains("PENDING");
+        assertThat(verify(send("conclusions", query(d, c), 200), "conclusion")
+                        .get("value")
+                        .asString())
+                .isEqualTo("INCOMPLETE");
+    }
+
+    @Test
+    void anExecutionIdCannotBeUsedTwiceAcrossTasks() throws Exception {
+        var id = UUID.randomUUID();
+        for (int status : List.of(200, 409)) {
+            var d = prepared();
+            var c = d.register(d.intent("Merchant", "EXEC_ORDER", List.of(d.request), List.of(ORDER)));
+            var conclusion = send("conclusions", query(d, c), 200);
+            var raw = receipt(d, c, conclusion, id);
+            if (status == 409) reject("executions", raw, 409, "EXECUTION_CONFLICT");
+            else send("executions", raw, 200);
+        }
+    }
+
+    @Test
+    void disputedExecutionIsVerifiedAndCannotSupportNewAuthority() throws Exception {
+        var d = prepared();
+        var c = d.register(d.intent("Merchant", "EXEC_ORDER", List.of(d.request), List.of(ORDER)));
+        var conclusion = send("conclusions", query(d, c), 200);
+        send("executions", receipt(d, c, conclusion, UUID.randomUUID()), 200);
+        send("executions", receipt(d, c, conclusion, UUID.randomUUID()), 409);
+        assertThat(verify(send("conclusions", query(d, c), 200), "conclusion")
+                        .get("value")
+                        .asString())
+                .isEqualTo("DEVIATION");
+        jdbc.sql("UPDATE settlement_conflicts SET receipt=decode('01','hex') WHERE task_id=:id")
+                .param("id", d.task)
+                .update();
+        assertThat(api("/" + d.task + "/graph", null, 200)
+                        .at("/integrity/trusted")
+                        .asBoolean())
+                .isFalse();
+    }
 }

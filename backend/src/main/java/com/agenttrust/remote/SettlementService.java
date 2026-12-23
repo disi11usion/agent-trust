@@ -31,6 +31,8 @@ record SettlementService(
             }
             var receipt = proofs.merchant(kind, raw, Execution.class);
             return tx.execute(_ -> accept(receipt, raw));
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            return reject(kind, raw, 409, "EXECUTION_CONFLICT");
         } catch (Reject denied) {
             return reject(kind, raw, denied.status, denied.getMessage());
         } catch (IllegalArgumentException | NullPointerException | tools.jackson.core.JacksonException malformed) {

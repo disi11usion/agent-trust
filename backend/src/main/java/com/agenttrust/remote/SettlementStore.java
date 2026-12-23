@@ -82,10 +82,12 @@ public class SettlementStore {
                 .update();
     }
 
-    public Set<UUID> conflicts(UUID task) {
-        return Set.copyOf(jdbc.sql("SELECT request_id FROM settlement_conflicts WHERE task_id=:task")
+    record Conflict(UUID requestId, byte[] receipt) {}
+
+    List<Conflict> conflicts(UUID task) {
+        return jdbc.sql("SELECT request_id,receipt FROM settlement_conflicts WHERE task_id=:task")
                 .param("task", task)
-                .query(UUID.class)
-                .list());
+                .query(Conflict.class)
+                .list();
     }
 }

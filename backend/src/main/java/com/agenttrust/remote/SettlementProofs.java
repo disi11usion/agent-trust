@@ -72,7 +72,7 @@ record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
     }
 
     void verify(EvidenceGraph graph, Map<UUID, IntakeProofs.Binding> calls, Set<UUID> covered) {
-        graph.executionConflicts.addAll(store.conflicts(graph.taskId));
+
         var signed = new HashMap<UUID, SettlementStore.VerdictRow>();
         for (var row : store.verdicts(graph.taskId)) {
             if (row.eventId() == null) continue;
@@ -139,6 +139,20 @@ record SettlementProofs(IntakeProtocol protocol, SettlementStore store) {
                     && ack.equals(new Acknowledgement(
                             graph.taskId, request.id(), e.executionId(), node.id(), sha256(row.receipt()))));
             valid(covered.add(node.id()));
+        }
+        for (var conflict : store.conflicts(graph.taskId)) {
+            var e = merchant("execution-receipt", conflict.receipt(), Execution.class);
+            var verdict = signed.values().stream()
+                    .filter(v -> sha256(v.response()).equals(e.conclusionDigest()))
+                    .findFirst()
+                    .orElseThrow();
+            var c = platform("conclusion", verdict.response(), Conclusion.class);
+            execution(e, c, verdict.response(), graph.nodes.get(conflict.requestId()));
+            valid(graph.timeline.stream()
+                    .anyMatch(v -> v.eventType() == EXEC_RESULT
+                            && conflict.requestId().toString().equals(v.input().get("requestId"))
+                            && !sha256(conflict.receipt()).equals(v.input().get("wireDigest"))));
+            graph.executionConflicts.add(conflict.requestId());
         }
     }
 

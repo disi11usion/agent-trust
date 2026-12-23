@@ -88,7 +88,8 @@ public record ExternalProcurement(
                     && tail.authorizationVersion() == 1
                     && tail.eventType() != REVOKE
                     && auth.live(id, 1)
-                    && ExternalBounds.canReplace(list.size(), initial.output().get("required")));
+                    && ExternalBounds.canReplace(
+                            list.size() + 14, initial.output().get("required")));
             require(list.stream()
                     .noneMatch(e -> e.eventType() == VERDICT
                             && "TRUSTED".equals(e.output().get("value"))));

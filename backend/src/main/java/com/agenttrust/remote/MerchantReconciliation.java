@@ -33,6 +33,7 @@ public class MerchantReconciliation {
     private final ExchangeRepository store;
     private final MerchantClient merchant;
     private final IntakeStore intake;
+    private final SettlementStore settlements;
     private final IntakeProtocol protocol;
     private final TransactionTemplate snapshot;
 
@@ -43,7 +44,9 @@ public class MerchantReconciliation {
             MerchantClient merchant,
             PlatformTransactionManager manager,
             IntakeStore intake,
-            IntakeProtocol protocol) {
+            IntakeProtocol protocol,
+            SettlementStore settlements) {
+        this.settlements = settlements;
         this.intake = intake;
         this.protocol = protocol;
         this.tasks = tasks;
@@ -56,18 +59,32 @@ public class MerchantReconciliation {
     }
 
     public Report compare(UUID task, String user) {
-        var local = snapshot.execute(_ -> load(task, user));
-        var remote = merchant.calls(task);
+        var local = snapshot.execute(_ -> new Local(load(task, user), settlements.results(task)));
+        var manifest = merchant.calls(task);
+        var remote = manifest.quotes();
         var entries = new ArrayList<Entry>();
-        local.forEach((attempt, witness) -> {
+        local.quotes().forEach((attempt, witness) -> {
             var row = remote.remove(attempt);
             entries.add(
                     new Entry(attempt, witness.start.agentId(), classify(witness, row), row == null ? 0 : row.count()));
         });
         remote.forEach((attempt, row) ->
                 entries.add(new Entry(attempt, row.receipt().agentId(), Status.PLATFORM_MISSING, row.count())));
+        var claims = manifest.executions();
+        for (var row : local.results()) {
+            var claim = claims.remove(row.requestId());
+            var execution = new SettlementProofs(protocol, settlements)
+                    .merchant("execution-receipt", row.receipt(), SettlementWire.Execution.class);
+            var status = claim == null
+                    ? Status.MERCHANT_MISSING
+                    : claim.digest().equals(Canonical.sha256(row.receipt())) ? Status.MATCH : Status.CONTENT_MISMATCH;
+            entries.add(new Entry(execution.attemptId(), "Merchant", status, claim == null ? 0 : 1));
+        }
+        claims.values().forEach(c -> entries.add(new Entry(c.attemptId(), "Merchant", Status.PLATFORM_MISSING, 1)));
         return new Report(task, List.copyOf(entries));
     }
+
+    private record Local(Map<UUID, Witness> quotes, List<SettlementStore.ResultRow> results) {}
 
     private Map<UUID, Witness> load(UUID task, String user) {
         var owned = tasks.owned(task, user);

@@ -48,7 +48,11 @@ public final class MerchantClient implements AutoCloseable {
                         .build();
     }
 
-    Map<UUID, Call> calls(UUID task) {
+    record Inventory(Map<UUID, Call> quotes, Map<UUID, Claim> executions) {}
+
+    record Claim(UUID attemptId, String digest) {}
+
+    Inventory calls(UUID task) {
         if (client == null || TransactionSynchronizationManager.isActualTransactionActive())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MERCHANT_UNAVAILABLE");
         var nonce = UUID.randomUUID();
@@ -63,7 +67,7 @@ public final class MerchantClient implements AutoCloseable {
             var response = client.send(
                     request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), 262144));
             if (response.statusCode() != 200) throw new IOException("Manifest unavailable");
-            return verified(response.body(), task, nonce);
+            return inventory(response.body(), task, nonce);
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MERCHANT_UNAVAILABLE");
@@ -73,9 +77,33 @@ public final class MerchantClient implements AutoCloseable {
     }
 
     Map<UUID, Call> verified(byte[] bytes, UUID task, UUID nonce) {
+        return inventory(bytes, task, nonce).quotes();
+    }
+
+    private Inventory inventory(byte[] bytes, UUID task, UUID nonce) {
         var env = Envelope.JSON.readValue(bytes, Envelope.class);
         var raw = env.open("merchant-calls", keys.get(AgentKeys.MERCHANT, env.keyId()));
-        var manifest = Envelope.JSON.readValue(raw, Manifest.class);
+        var body = Envelope.JSON.readValue(raw, tools.jackson.databind.node.ObjectNode.class);
+        var claims = new HashMap<UUID, Claim>();
+        if (body.has("executions")) {
+            var all = body.remove("executions");
+            if (!all.isArray() || all.size() > 4) throw new IllegalArgumentException("Invalid execution list");
+            for (var entry : all) {
+                byte[] original = Base64.getDecoder().decode(entry.asString());
+                var e = Envelope.JSON.readValue(original, Envelope.class);
+                var payload = e.open("execution-receipt", keys.get(AgentKeys.MERCHANT, e.keyId()));
+                var claim = Envelope.JSON.readValue(payload, SettlementWire.Execution.class);
+                if (!task.equals(claim.taskId())
+                        || claim.requestId() == null
+                        || claim.attemptId() == null
+                        || claims.put(
+                                        claim.requestId(),
+                                        new Claim(
+                                                claim.attemptId(), com.agenttrust.evidence.Canonical.sha256(original)))
+                                != null) throw new IllegalArgumentException("Invalid execution");
+            }
+        }
+        var manifest = Envelope.JSON.treeToValue(body, Manifest.class);
         if (manifest.version != 1
                 || !task.equals(manifest.taskId)
                 || !nonce.equals(manifest.nonce)
@@ -96,7 +124,7 @@ public final class MerchantClient implements AutoCloseable {
                     || result.put(r.attemptId(), row) != null)
                 throw new IllegalArgumentException("Invalid merchant call");
         }
-        return result;
+        return new Inventory(result, claims);
     }
 
     @Override

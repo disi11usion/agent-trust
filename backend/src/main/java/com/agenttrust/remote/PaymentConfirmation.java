@@ -35,6 +35,7 @@ public record PaymentConfirmation(
             require(request.id().equals(requestId)
                     && request.eventType() == EXEC_REQ
                     && "PAY".equals(request.action()));
+            require(observations.conflicts(task.id()).isEmpty());
             for (var result : observations.results(task.id()))
                 if (result.requestId().equals(requestId))
                     return Map.of("completed", true, "executionId", result.executionId());

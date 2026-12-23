@@ -89,9 +89,16 @@ public record ExternalRun(
         boolean v58 = "58".equals(graph.timeline.getFirst().output().get("intakeVersion"));
         var observations = v58 ? com.agenttrust.gateway.MerchantObservation.all(graph) : null;
         if (v58) {
-            states = new LinkedHashMap<>(states);
+            var liveMissing = new ArrayList<String>();
+            var liveFindings = new ArrayList<TraceReport.Finding>();
+            UUID held = assessment != null && assessment.decision() == com.agenttrust.gateway.Verdict.REQUIRE_APPROVAL
+                    ? report.current().parentEventId()
+                    : null;
+            states = new LinkedHashMap<>(CallEvidence.check(graph, liveMissing, liveFindings, held, grant));
+            gaps.addAll(liveMissing);
+            liveFindings.forEach(f -> gaps.add(f.code()));
             if (payment != null) {
-                states.putAll(payment.callStates());
+
                 gaps.addAll(payment.missingEvidence());
                 payment.anomalies().forEach(f -> gaps.add(f.code()));
             }

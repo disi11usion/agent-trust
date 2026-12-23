@@ -92,13 +92,22 @@ public final class TraceReconstructor {
                             request.output().get("actual")));
                 if (!domain.roleAction(request.agentId()).equals(request.action())) required.add("FAILURE_ROLE");
             }
+            boolean settlement = external && "58".equals(root.output().get("intakeVersion"));
             if (external) {
                 boolean proposal = request.eventType() == EXEC_REQ
                         && domain.evidenceProfile().proposalOnlyActions().contains(request.action())
                         && domain.approvalReason(auth.output(), request).isPresent();
-                states = CallEvidence.check(graph, required, findings, proposal ? request.parentEventId() : null, auth);
+                states = CallEvidence.check(
+                        graph,
+                        required,
+                        findings,
+                        proposal ? request.parentEventId() : null,
+                        auth,
+                        settlement ? request.eventNo() : Long.MAX_VALUE);
             }
-            domain.checkEvidence(graph, auth, required, findings);
+            var business = settlement ? graph.prefix(request) : graph;
+            if (business != graph) business.trace(current);
+            domain.checkEvidence(business, auth, required, findings);
             milestone.accept("branches");
             lineage = domain.lineage(graph, auth, request);
             for (var item : lineage) {

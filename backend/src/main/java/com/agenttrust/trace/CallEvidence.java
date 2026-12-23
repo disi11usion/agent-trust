@@ -16,12 +16,24 @@ final class CallEvidence {
             List<TraceReport.Finding> findings,
             UUID pendingProposal,
             Evidence grant) {
+        return check(graph, missing, findings, pendingProposal, grant, Long.MAX_VALUE);
+    }
+
+    static Map<UUID, CallState> check(
+            EvidenceGraph graph,
+            List<String> missing,
+            List<TraceReport.Finding> findings,
+            UUID pendingProposal,
+            Evidence grant,
+            long boundary) {
+
         var results = new HashMap<UUID, String>();
         var received = new HashMap<UUID, String>();
         var starts = new ArrayList<Evidence>();
         var recovered = new HashSet<UUID>();
         for (var event : graph.timeline) {
             if (!grant.authorizationId().equals(event.authorizationId())) continue;
+            if (event.eventNo() > boundary && event.eventType() != ACK) continue;
             switch (event.eventType()) {
                 case ACCEPT, RETRY -> {
                     if ("Merchant".equals(event.agentId())) continue;

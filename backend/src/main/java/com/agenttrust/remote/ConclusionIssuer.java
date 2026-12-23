@@ -40,16 +40,31 @@ record ConclusionIssuer(
         var saved = store.verdicts(task).stream()
                 .filter(r -> r.attemptId().equals(q.attemptId()))
                 .toList();
-        for (var row : saved)
-            if (row.nonce().equals(q.nonce())) {
-                check(Arrays.equals(row.queryBody(), raw), 409, "NONCE_CONFLICT");
-                return new IntakeService.Response(200, row.response());
-            }
-        check(saved.size() < 3, 429, "QUERY_LIMIT");
+        var cached = saved.stream()
+                .filter(r -> r.nonce().equals(q.nonce()))
+                .findFirst()
+                .orElse(null);
+        var denied = new DetachedDenial(protocol, intake, store);
+        if (cached != null) {
+            check(Arrays.equals(cached.queryBody(), raw), 409, "NONCE_CONFLICT");
+            if (denied.validReplay(cached, q)) return new IntakeService.Response(200, cached.response());
+        } else check(saved.size() < 3, 429, "QUERY_LIMIT");
         var list = events.events(task, Long.MAX_VALUE);
         check(Permit.settlement(list.getFirst()), 403, "FLOW");
         var graph = new EvidenceGraph(task, list.getLast().id(), list, events.edges(task, Long.MAX_VALUE));
         var request = graph.nodes.get(q.requestId());
+        if (!verifier.verify(graph, domain.id()).trusted() || cached != null && cached.eventId() == null) {
+            return new IntakeService.Response(
+                    200,
+                    denied.reject(
+                            q,
+                            raw,
+                            graph.nodes.get(original.eventId()),
+                            request,
+                            list.getLast().historyHash(),
+                            cached != null));
+        }
+        if (cached != null) return new IntakeService.Response(200, cached.response());
         var binding = proofs.binding(graph, original);
         var t = binding.ticket();
         check(
@@ -68,10 +83,7 @@ record ConclusionIssuer(
                 .filter(e -> e.eventType() == AUTHORIZE)
                 .findFirst()
                 .orElseThrow();
-        boolean trusted = verifier.verify(graph, domain.id()).trusted();
-        var decision = trusted
-                ? evaluate(q, graph, grant, request, binding, original)
-                : new Decision("DEVIATION", "UNTRUSTED_EVIDENCE");
+        var decision = evaluate(q, graph, grant, request, binding, original);
         long now = System.currentTimeMillis();
         long until = Math.min(t.expiresAt(), now + 2000);
         if (until <= now) throw new Reject(410, "EXPIRED");
@@ -94,8 +106,7 @@ record ConclusionIssuer(
                 until);
         byte[] answer = protocol.sign("conclusion", c);
         UUID event = null;
-        if (!trusted
-                || !grant.authorizationId().equals(t.authorizationId())
+        if (!grant.authorizationId().equals(t.authorizationId())
                 || decision.reason().equals("UNTRUSTED_EVIDENCE")) {
             intake.reject("conclusion-request", raw, decision.reason());
         } else {
@@ -153,6 +164,7 @@ record ConclusionIssuer(
                         .anyMatch(e -> e.eventType() == REVOKE
                                 && grant.authorizationId().equals(e.authorizationId())))
             return new Decision("DEVIATION", "REVOKED");
+        if (!graph.executionConflicts.isEmpty()) return new Decision("DEVIATION", "EXECUTION_CONFLICT");
         var run = Permit.current(graph.timeline);
         if (!row.mandateId().equals(Permit.id(run))
                 || graph.timeline.stream()
@@ -169,6 +181,8 @@ record ConclusionIssuer(
             if (!snapshot.trusted() || !report.integrity().trusted())
                 return new Decision("DEVIATION", "UNTRUSTED_EVIDENCE");
             var a = traces.assess(task, report);
+            if (a.decision() == Verdict.ALLOW && com.agenttrust.trace.RunHealth.incomplete(graph, grant, request))
+                return new Decision("INCOMPLETE", "INCOMPLETE");
             if (a.decision() == Verdict.REQUIRE_APPROVAL) return new Decision("NEEDS_APPROVAL", a.reasonCode());
             if (!ticket.inScope())
                 return new Decision("DEVIATION", a.decision() == Verdict.ALLOW ? "NOT_AUTHORIZED" : a.reasonCode());
