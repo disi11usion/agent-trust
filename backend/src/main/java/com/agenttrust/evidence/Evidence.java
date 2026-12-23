@@ -37,6 +37,7 @@ public record Evidence(
     public enum Kind {
         ROOT,
         AUTHORIZE,
+        PAYMENT_CONFIRM,
         DELEGATE,
         ACCEPT,
         INGEST,

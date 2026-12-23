@@ -59,6 +59,9 @@ record IntakeService(
                 .filter(e -> e.eventType() == AUTHORIZE)
                 .findFirst()
                 .orElseThrow();
+        var run = Permit.current(list);
+        var mandate = Permit.id(run);
+        check(!Permit.managed(list.getFirst()) || Permit.settlement(list.getFirst()), 409, "RULES_CHANGED");
         int version = grant.authorizationVersion();
         var current = list.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
@@ -77,10 +80,12 @@ record IntakeService(
                                 && !attempt.equals(task)),
                 410,
                 "REVOKED");
-        var rows = all.stream().filter(r -> r.authorizationVersion() == version).toList();
+        var rows = all.stream()
+                .filter(r -> r.authorizationVersion() == version && Objects.equals(mandate, r.mandateId()))
+                .toList();
         long now = System.currentTimeMillis();
         if (Permit.managed(list.getFirst())) {
-            check(now < Long.parseLong(grant.input().get("mandateExpires")), 410, "EXPIRED");
+            check(now < Long.parseLong(run.input().get("mandateExpires")), 410, "EXPIRED");
             if (message instanceof Intent i
                     && i.mandate() != null
                     && i.mandate().isString()) {
@@ -94,8 +99,11 @@ record IntakeService(
                         410,
                         "REVOKED");
             }
-            if (message instanceof RunEnd end)
+            if (message instanceof Ending end) {
                 check(grant.authorizationId().equals(end.authorizationId()), 410, "REVOKED");
+                check(end.mandateId() != null, 403, "MANDATE");
+                check(end.mandateId().equals(mandate), 409, "MANDATE");
+            }
         }
         IntakeProofs.Binding binding = null;
         for (var row : rows)
@@ -125,10 +133,14 @@ record IntakeService(
         byte[] answer = Envelope.JSON.writeValueAsBytes(Map.of("accepted", true));
         switch (message) {
             case Intent i -> {
-                check(!attempt.equals(task) && current.stream().noneMatch(e -> e.eventType() == RUN_END), 409, "ENDED");
-                var registration = new Registration(graph, grant, domain, protocol, writer).issue(i, now);
+                check(
+                        !attempt.equals(task)
+                                && rows.stream().noneMatch(r -> r.kind().equals("run-end")),
+                        409,
+                        "ENDED");
+                var registration = new Registration(graph, grant, domain, protocol, writer).issue(i, now, run);
                 event = registration.start();
-                answer = DispatchWire.sign(protocol, list.getFirst(), registration.ticket(), i);
+                answer = DispatchWire.sign(protocol, list.getFirst(), registration.ticket(), i, mandate);
             }
             case Result r -> {
                 event = new ReportedResult(graph, protocol, writer).record(r, binding.start(), binding.ticket(), now);
@@ -149,7 +161,7 @@ record IntakeService(
                         AGENT_GENERATED,
                         List.of());
             }
-            case RunEnd end -> {
+            case Ending end -> {
                 check(grant.authorizationId().equals(end.authorizationId()), 403, "GRANT");
                 valid(Set.of("COMPLETED", "FAILED").contains(end.status())
                         && validText(end.reason())
@@ -167,7 +179,7 @@ record IntakeService(
             }
         }
         ExternalBounds.message(events, event, list.getFirst());
-        store.save(signed, version, event.id(), answer);
+        store.save(signed, mandate, version, event.id(), answer);
         return answer;
     }
 }

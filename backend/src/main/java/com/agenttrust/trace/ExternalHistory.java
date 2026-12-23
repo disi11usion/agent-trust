@@ -37,7 +37,7 @@ record ExternalHistory(ExternalRun run, GraphIntegrity integrity) {
                 return broken(events, grant, List.copyOf(issues));
             }
             var verified = new GraphIntegrity(true, List.of());
-            if (grant == null || !"57".equals(root.output().get("intakeVersion")))
+            if (grant == null || !Set.of("57", "58").contains(root.output().get("intakeVersion")))
                 return new ExternalHistory(null, verified);
             var target = events.reversed().stream()
                     .filter(e ->

@@ -4,15 +4,17 @@ import static com.agenttrust.remote.Envelope.JSON;
 import static com.agenttrust.remote.IntakeProtocol.*;
 
 import com.agenttrust.evidence.*;
+import java.util.UUID;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Bind the caller's ordered inputs and retry reference without changing the original schema-3 fixtures. */
 final class DispatchWire {
     private DispatchWire() {}
 
-    static byte[] sign(IntakeProtocol protocol, Evidence root, CallTicket ticket, Intent intent) {
+    static byte[] sign(IntakeProtocol protocol, Evidence root, CallTicket ticket, Intent intent, UUID mandate) {
         if (!Permit.managed(root)) return protocol.sign("call-ticket", ticket);
         ObjectNode body = (ObjectNode) JSON.valueToTree(ticket);
+        if (mandate != null) body.put("mandateId", mandate.toString());
         body.set("upstream", JSON.valueToTree(intent.upstream()));
         body.set("retryOf", JSON.valueToTree(intent.retryOf()));
         return protocol.sign("call-ticket", body);
@@ -31,6 +33,8 @@ final class DispatchWire {
                                 .toString()
                                 .equals(body.get("retryOf").asString())
                         : body.get("retryOf").isNull());
+        if (Permit.settlement(graph.timeline.getFirst()))
+            valid(row.mandateId().toString().equals(body.remove("mandateId").asString()));
         body.remove("retryOf");
         body.remove("upstream");
         return JSON.treeToValue(body, CallTicket.class);

@@ -19,19 +19,55 @@ record Permit(
         String intentType) {
     static boolean managed(Evidence root) {
         return root.schemaVersion() == Evidence.EXTERNAL
-                && "57".equals(root.output().get("intakeVersion"));
+                && ("57".equals(root.output().get("intakeVersion")) || settlement(root));
+    }
+
+    static boolean settlement(Evidence root) {
+        return root.schemaVersion() == Evidence.EXTERNAL
+                && "58".equals(root.output().get("intakeVersion"));
+    }
+
+    byte[] issue(IntakeProtocol protocol, Map<String, String> parameters) {
+        var body = (tools.jackson.databind.node.ObjectNode) Envelope.JSON.valueToTree(this);
+        body.put("intakeVersion", 58);
+        body.set("parameters", Envelope.JSON.valueToTree(parameters));
+        return protocol.sign("mandate", body);
+    }
+
+    static Evidence current(List<Evidence> events) {
+        return events.reversed().stream()
+                .filter(e -> e.eventType() == Evidence.Kind.AUTHORIZE || e.eventType() == Evidence.Kind.PAYMENT_CONFIRM)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    static UUID id(Evidence grant) {
+        var id = grant.input().get("mandateId");
+        return id == null ? null : UUID.fromString(id);
     }
 
     static Permit verify(IntakeProtocol protocol, Evidence grant, byte[] bytes) {
         valid(Canonical.sha256(bytes).equals(grant.input().get("mandateDigest")));
-        var m = protocol.open("mandate", Envelope.JSON.readValue(bytes, Envelope.class), Permit.class);
+        var body = protocol.open(
+                "mandate",
+                Envelope.JSON.readValue(bytes, Envelope.class),
+                tools.jackson.databind.node.ObjectNode.class);
+        boolean payment = grant.eventType() == Evidence.Kind.PAYMENT_CONFIRM;
+        if (id(grant) != null) {
+            valid(body.remove("intakeVersion").asInt() == 58);
+            var values = body.remove("parameters");
+            valid(values.isObject()
+                    && (payment ? values.equals(Envelope.JSON.valueToTree(grant.output())) : values.isEmpty()));
+        }
+        var m = Envelope.JSON.treeToValue(body, Permit.class);
+        valid(id(grant) == null || id(grant).equals(m.mandateId));
         valid(grant.taskId().equals(m.taskId)
                 && grant.authorizationId().equals(m.authorizationId)
                 && grant.authorizationVersion() == m.authorizationVersion
-                && (m.authorizationVersion == 1 ? "START" : "APPROVE").equals(m.purpose)
+                && (payment ? "PAYMENT" : m.authorizationVersion == 1 ? "START" : "APPROVE").equals(m.purpose)
                 && grant.input().get("target").equals(m.target)
                 && grant.input().get("scenario").equals(m.scenario)
-                && grant.output().get("required").equals(m.required)
+                && (payment ? grant.input() : grant.output()).get("required").equals(m.required)
                 && grant.output().getOrDefault("intentType", "PURCHASE_PRODUCT").equals(m.intentType)
                 && Long.toString(m.expiresAt).equals(grant.input().get("mandateExpires")));
         return m;

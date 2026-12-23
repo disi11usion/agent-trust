@@ -45,13 +45,26 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                             root.output().get("rulesVersion")));
             var grants = new HashMap<Integer, Evidence>();
             for (var e : graph.timeline) if (e.eventType() == AUTHORIZE) grants.put(e.authorizationVersion(), e);
+            var runs = new HashMap<UUID, Evidence>();
             if (Permit.managed(root)) {
                 problem = "MANDATE_COUNT";
                 var permits = store.mandates(graph.taskId);
-                valid(permits.size() == grants.size());
+                valid(permits.size()
+                        == grants.size()
+                                + graph.timeline.stream()
+                                        .filter(e -> e.eventType() == PAYMENT_CONFIRM)
+                                        .count());
                 for (var stored : permits) {
                     problem = "MANDATE_PROOF:" + stored.eventId();
-                    var authorization = grants.get(stored.authorizationVersion());
+                    var authorization = graph.nodes.get(stored.eventId());
+                    valid(stored.authorizationVersion() == authorization.authorizationVersion()
+                            && (stored.paymentRequestId() == null
+                                    ? authorization.eventType() == AUTHORIZE
+                                    : authorization.eventType() == PAYMENT_CONFIRM
+                                            && stored.paymentRequestId().equals(authorization.parentEventId())));
+                    if (Permit.settlement(root))
+                        valid(stored.mandateId().equals(Permit.id(authorization))
+                                && runs.put(stored.mandateId(), authorization) == null);
                     valid(stored.eventId().equals(authorization.id())
                             && stored.mandateId()
                                     .equals(Permit.verify(protocol, authorization, stored.envelope())
@@ -70,6 +83,8 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
             for (var row : rows) {
                 problem = "INTAKE_MESSAGE:" + row.eventId();
                 var event = graph.nodes.get(row.eventId());
+                var run = Permit.settlement(root) ? runs.get(row.mandateId()) : grants.get(row.authorizationVersion());
+                valid(run != null && run.authorizationId().equals(event.authorizationId()));
                 var signed = protocol.read(row.kind(), row.rawBody());
                 valid(event.authorizationVersion() == row.authorizationVersion()
                         && signed.message().taskId().equals(graph.taskId)
@@ -89,7 +104,7 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                 switch (signed.message()) {
                     case Intent i -> {
                         IntakeLinks.intent(graph, event, i);
-                        var m = protocol.mandate(i, grants.get(row.authorizationVersion()));
+                        var m = protocol.mandate(i, run);
                         valid(call.start() == event
                                 && m.expiresAt() >= call.ticket().expiresAt()
                                 && m.scenario().equals(call.ticket().scenario())
@@ -129,14 +144,15 @@ public record IntakeProofs(IntakeProtocol protocol, IntakeStore store) {
                         valid(event.eventType() == ACK
                                 && call.digest().equals(a.ticketDigest())
                                 && a.resultDigest().equals(event.output().get("resultDigest")));
-                    case RunEnd end ->
+                    case Ending end ->
                         valid(event.eventType() == RUN_END
+                                && Objects.equals(end.mandateId(), row.mandateId())
                                 && end.authorizationId().equals(event.authorizationId()));
                 }
             }
             for (var e : graph.timeline)
-                if (!Set.of(ROOT, AUTHORIZE, REVOKE).contains(e.eventType()) && !covered.contains(e.id()))
-                    return "MISSING_MESSAGE:" + e.id();
+                if (!Set.of(ROOT, AUTHORIZE, PAYMENT_CONFIRM, REVOKE).contains(e.eventType())
+                        && !covered.contains(e.id())) return "MISSING_MESSAGE:" + e.id();
             return null;
         } catch (RuntimeException invalid) {
             return problem;

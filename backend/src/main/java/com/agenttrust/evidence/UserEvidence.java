@@ -35,7 +35,7 @@ public record UserEvidence(EvidenceRepository store, PlatformKeys keys, Procurem
                                 "flow",
                                 "external",
                                 "intakeVersion",
-                                "57",
+                                "58",
                                 "rulesVersion",
                                 ProcurementDomain.EXTERNAL_RULES),
                         TRUSTED_PLATFORM,

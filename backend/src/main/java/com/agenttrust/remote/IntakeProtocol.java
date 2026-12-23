@@ -66,7 +66,25 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
 
     record Ack(UUID taskId, UUID attemptId, String ticketDigest, String resultDigest) implements Message {}
 
-    record RunEnd(UUID taskId, UUID authorizationId, String status, String reason) implements Message {
+    sealed interface Ending extends Message {
+        UUID authorizationId();
+
+        String status();
+
+        String reason();
+
+        default UUID mandateId() {
+            return null;
+        }
+    }
+
+    record End58(UUID taskId, UUID authorizationId, UUID mandateId, String status, String reason) implements Ending {
+        public UUID attemptId() {
+            return mandateId;
+        }
+    }
+
+    record RunEnd(UUID taskId, UUID authorizationId, String status, String reason) implements Ending {
         public UUID attemptId() {
             return taskId;
         }
@@ -119,7 +137,10 @@ record IntakeProtocol(AgentKeys keys, PlatformKeys platform) {
                 case "call-intent" -> JSON.readValue(payload, Intent.class);
                 case "agent-result" -> JSON.readValue(payload, Result.class);
                 case "call-ack" -> JSON.readValue(payload, Ack.class);
-                case "run-end" -> JSON.readValue(payload, RunEnd.class);
+                case "run-end" ->
+                    JSON.readTree(payload).has("mandateId")
+                            ? JSON.readValue(payload, End58.class)
+                            : JSON.readValue(payload, RunEnd.class);
                 default -> throw new IllegalArgumentException();
             };
             Objects.requireNonNull(message.taskId());

@@ -40,6 +40,24 @@ abstract class ExternalSupport extends IntakeSupport {
                 UUID.fromString(m.get("authorizationId").asString()),
                 m.get("expiresAt").asLong()) {
             @Override
+            byte[] end() throws Exception {
+                return wire(
+                        ORCH,
+                        "run-end",
+                        Map.of(
+                                "taskId",
+                                task,
+                                "authorizationId",
+                                grant,
+                                "mandateId",
+                                m.get("mandateId").asString(),
+                                "status",
+                                "COMPLETED",
+                                "reason",
+                                ""));
+            }
+
+            @Override
             Map<String, Object> intent(String agent, String action, List<UUID> refs, List<Map<String, String>> args) {
                 var i = super.intent(agent, action, refs, args);
                 i.put("mandate", raw);

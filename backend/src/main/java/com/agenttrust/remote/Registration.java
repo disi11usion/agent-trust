@@ -25,8 +25,8 @@ record Registration(
         check(ok, 400, "REFERENCE");
     }
 
-    Registered issue(Intent call, long now) {
-        var mandate = protocol.mandate(call, grant);
+    Registered issue(Intent call, long now, Evidence run) {
+        var mandate = protocol.mandate(call, run);
         long deadline = Math.min(
                 now + ("SEARCH".equals(call.action()) ? 2000 : 30000),
                 Math.min(

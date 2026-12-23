@@ -18,17 +18,29 @@ public record ExternalRun(
         UUID requestId,
         String requestHash,
         Assessment assessment,
-        Map<UUID, TraceReport.CallState> callStates) {
+        Map<UUID, TraceReport.CallState> callStates,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        String mandateId,
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        String purpose) {
     static ExternalRun read(
             ActionDomain domain, EvidenceGraph graph, Evidence grant, TraceReport report, Assessment assessment) {
         var current = graph.timeline.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
                 .toList();
+        var run = current.reversed().stream()
+                .filter(e -> e.eventType() == PAYMENT_CONFIRM)
+                .findFirst()
+                .orElse(grant);
+        String mandate = run.input().get("mandateId");
         var end = current.stream()
-                .filter(e -> e.eventType() == RUN_END)
+                .filter(e -> e.eventType() == RUN_END
+                        && (mandate == null || e.attemptId().toString().equals(mandate)))
                 .findFirst()
                 .orElse(null);
-        long expires = Long.parseLong(grant.input().get("mandateExpires"));
+        long expires = Long.parseLong(run.input().get("mandateExpires"));
         String state = state(current, end, expires);
         var gaps = new LinkedHashSet<String>();
         Map<UUID, TraceReport.CallState> states;
@@ -67,7 +79,13 @@ public record ExternalRun(
                 report == null ? null : report.currentEventId(),
                 report == null ? null : report.requestHash(),
                 assessment,
-                states);
+                states,
+                mandate,
+                mandate == null
+                        ? null
+                        : run.eventType() == PAYMENT_CONFIRM
+                                ? "PAYMENT"
+                                : grant.authorizationVersion() == 1 ? "START" : "APPROVE");
     }
 
     private static String state(List<Evidence> current, Evidence end, long expires) {
@@ -89,8 +107,14 @@ public record ExternalRun(
         var current = events.stream()
                 .filter(e -> grant.authorizationId().equals(e.authorizationId()))
                 .toList();
+        var run = current.reversed().stream()
+                .filter(e -> e.eventType() == PAYMENT_CONFIRM)
+                .findFirst()
+                .orElse(grant);
+        String mandate = run.input().get("mandateId");
         var end = current.stream()
-                .filter(e -> e.eventType() == RUN_END)
+                .filter(e -> e.eventType() == RUN_END
+                        && (mandate == null || e.attemptId().toString().equals(mandate)))
                 .findFirst()
                 .orElse(null);
         return new ExternalRun(
@@ -103,6 +127,8 @@ public record ExternalRun(
                 null,
                 null,
                 null,
-                Map.of());
+                Map.of(),
+                null,
+                null);
     }
 }

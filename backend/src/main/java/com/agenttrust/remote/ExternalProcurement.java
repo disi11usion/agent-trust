@@ -39,7 +39,7 @@ public record ExternalProcurement(
     private List<Evidence> checked(Task task) {
         var list = events.events(task.id(), Long.MAX_VALUE);
         var root = list.getFirst();
-        require(Permit.managed(root)
+        require(Permit.settlement(root)
                 && task.domainId().equals(domain.id())
                 && task.userId().equals(root.output().get("user"))
                 && task.originalRequest().equals(root.output().get("request"))
@@ -133,7 +133,11 @@ public record ExternalProcurement(
         require(scenario.equals(grant.input().get("scenario"))
                 && target.equals(grant.input().get("target"))
                 && hash.equals(grant.output().getOrDefault("approvedRequestHash", "")));
-        var bytes = store.mandates(last.taskId()).get(version - 1).envelope();
+        var bytes = store.mandates(last.taskId()).stream()
+                .filter(s -> s.eventId().equals(grant.id()))
+                .findFirst()
+                .orElseThrow()
+                .envelope();
         return response(Permit.verify(protocol, grant, bytes), bytes);
     }
 
@@ -152,13 +156,15 @@ public record ExternalProcurement(
                 System.currentTimeMillis() + 60000,
                 scope.get("required"),
                 intent.type());
-        byte[] bytes = protocol.sign("mandate", m);
+        byte[] bytes = m.issue(protocol, Map.of());
         var event = users.authorize(
                 task,
                 list,
                 grant,
                 scope,
                 Map.of(
+                        "mandateId",
+                        m.mandateId().toString(),
                         "mandateDigest",
                         Canonical.sha256(bytes),
                         "mandateExpires",

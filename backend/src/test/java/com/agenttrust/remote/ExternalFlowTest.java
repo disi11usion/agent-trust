@@ -66,6 +66,8 @@ class ExternalFlowTest extends ExternalSupport {
                 Map.of(
                         "taskId",
                         path.substring(1),
+                        "mandateId",
+                        permit.get("mandateId").asString(),
                         "authorizationId",
                         permit.get("authorizationId").asString(),
                         "status",
