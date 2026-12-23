@@ -1,5 +1,11 @@
 # 可信采集与重建验收记录
 
+## CI-63
+
+[CI 工作流](../../.github/workflows/ci.yml)只定义 frontend、rust、backend 和 verify。三项前置检查必须全部成功。PR 在部署单测后结束。手动运行和 deploy 推送还在 verify 内调用[发布验证](../../.github/actions/verify-release/action.yml)，构建运行器架构的 Linux 包，校验清单、摘要、入口隔离、HTTPS 和演示页面。只有 deploy 推送上传运行包。
+
+已删除 CI 中的归档升级、历史浏览器、压力、故障矩阵、双架构额外编译、备份与回退演练任务。保留本地入口，包括 `./mvnw -Pfull verify`、`python3 -B scripts/settlement-scenarios.py`、`python3 -B scripts/settlement-faults.py` 和隔离环境的 `python3 -B deploy/rehearse.py all`。准备条件见下方各阶段记录。CI 通过不代表这些专项已执行。
+
 ## CI-61
 
 2026-12-23，基线 871cc66。日常检查见 [check.sh](../../scripts/check.sh) 和 [ADR 0044](../adr/0044-core-checks.md)。下文各阶段的验收次数和命令保留当时口径。
