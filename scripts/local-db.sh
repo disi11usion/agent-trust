@@ -38,7 +38,7 @@ if ! pg_ctl -D "$data" status >/dev/null; then
   LC_ALL="${LC_ALL:-C}" pg_ctl -D "$data" -l "$root/postgres.log" -o "-h 127.0.0.1 -k '$root' -p $port" -w start
 fi
 if [ "${AGENT_TRUST_TEST_ONLY:-0}" = 1 ]; then
-  PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" exec psql -X -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust_test -c 'SELECT current_database(), current_user, version()'
+  PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" exec psql -X -P pager=off -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust_test -c 'SELECT current_database(), current_user, version()'
 fi
 PGHOST="$root" PGPORT="$port" ./scripts/init-db.sh
-PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" psql -X -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust -c 'SELECT current_database(), current_user, version()'
+PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" psql -X -P pager=off -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust -c 'SELECT current_database(), current_user, version()'
