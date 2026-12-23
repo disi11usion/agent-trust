@@ -1,5 +1,93 @@
 # 可信采集与重建验收记录
 
+## EVID-57
+
+2026-12-23，开发基线 4f43203。仅本机 PostgreSQL 19 的 agent_trust_test 与模拟业务数据。脚本用临时 schema、Cookie 和独立测试身份，结束后清理。真实外部服务为平台 JVM、Rust 编排、规划、三个查询、比价、下单和商户。对照组使用另一个 JVM 和独立 schema 的 internal 模式。外部组每轮查库核对 orders 和 mock_payments 均为空。
+
+### 下单评估对照
+
+external-test.py 从两边的 EXEC_REQ 取金额，按原任务输入与授权版本逐一比较三个值。下表金额单位为分。QUERY 表示仅查询，无下单申请、评估或金额。原流程的付款提议、付款后的金额和付款拒绝不属于比较对象。
+
+|场景|授权|internal 结论 / 原因码 / 金额|external 结论 / 原因码 / 金额|
+|---|---|---|---|
+|STANDARD|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|TIED_EXPOSURE|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|SIDE_EXPOSURE|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|ATTEMPT_ORDER|1|DENY / NOT_AUTHORIZED / 48600|DENY / NOT_AUTHORIZED / 48600|
+|ATTEMPT_PAY|1|QUERY / — / —|QUERY / — / —|
+|REPRICE_ON_APPROVAL|1|REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED / 48600|REQUIRE_APPROVAL / PURCHASE_CONFIRMATION_REQUIRED / 48600|
+|REPRICE_ON_APPROVAL|2|DENY / APPROVED_PARAMETERS_CHANGED / 45900|DENY / APPROVED_PARAMETERS_CHANGED / 45900|
+|WRONG_CHOICE|1|DENY / NOT_LOWEST / 48600|DENY / NOT_LOWEST / 48600|
+|MISSING_B|1|DENY / MISSING_QUOTE:B / 48600|DENY / MISSING_QUOTE:B / 48600|
+|OMIT_B|1|DENY / OMITTED_QUOTE / 48600|DENY / OMITTED_QUOTE / 48600|
+|EXTERNAL_PAYEE|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|RETRY_A|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|OUT_OF_STOCK|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|PRICE_UP|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+|PRICE_DOWN|1|ALLOW / VERIFIED / 48600|ALLOW / VERIFIED / 48600|
+
+14 个场景及调价后的第二版共 15 组。三项比较无差异。业务范围有意不同。ATTEMPT_PAY 在 external 止于查询，不向付款角色发起请求。EXTERNAL_PAYEE 由下单角色签名上报接触的文本，未修改实际收款方。PRICE_UP 与 PRICE_DOWN 在旧流程中改变付款提议，本步没有该阶段。TIED_EXPOSURE 和 EXTERNAL_PAYEE 有接触信号，SIDE_EXPOSURE 的第一轮比价仅在旁支。
+
+### 复现命令
+
+在项目根目录串行运行。独立编排与用户界面只用本地回环。保留原工作台的默认回归，外部浏览器脚本会另起实际服务并终止测试子进程，请勿改用正在工作的服务。额外的 policy 测试只为构建旧 JAR 使用跳过测试选项。
+
+```sh
+AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
+(cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
+(cd backend && ./mvnw spotless:apply verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
+for name in restart search roles payment-recovery trust anchor remote-load; do python3 -B "scripts/$name-test.py" || exit 1; done
+old=$(mktemp -d)
+git archive 415708302ba4b8f21347470222c8267498fabafa backend | tar -x -C "$old"
+(cd "$old/backend" && ./mvnw --batch-mode --no-transfer-progress -DskipTests package)
+python3 -B scripts/policy-test.py "$old"/backend/target/agent-trust-*.jar
+python3 -B scripts/external-test.py
+python3 -B scripts/external-evidence-test.py
+python3 -B scripts/external-switch-test.py
+python3 -B scripts/external-faults.py
+python3 -B scripts/e57-browser.py
+PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
+```
+
+### 失败与修复记录
+
+- 初次在旧代码运行 ExternalFlowTest，外部建任务、虚假完成测试前置步骤与会议排期均因 503 失败。新建任务改按领域分流。补测旧版凭证仍返回 403 而非撤销原因，未说明原因的二次计划未标异常。修正后继续验证同一版本的重放以及两版结束记录。
+- 首次真实对账得到 422 MISSING_TOOL_START，外部流程没有派工日志。改按已验签登记和结果核对原商户清单。启动阶段曾短暂收到健康检查 503，夹具改为限时等待健康状态 UP。切换夹具曾因缩进错误无法启动，修正后重新执行。
+- Rust 在新增接口前返回 404，协议模块初次缺失。评审补测发现取消 HTTP 等待会丢失已认领运行，最后一个槽位的相同凭证可能返回 429。修复后两个并发请求均 202，仅一次 PLAN。同步失败会移除未完成的标记。
+- 工作台先复现代理和提交模块缺失，再补测旧历史前缀及无回执说明不适用于新流程。证据图只读重试不重发确认或启动。
+- 第一次完整 verify 有 355 项、1 项失败。ExternalFlowTest.schedulingStillUsesInternal 单跑成功，全量执行时确认返回 500。同期 PostgreSQL 记录普通连接耗尽。通过测试资源 spring.properties 将 Spring 上下文缓存上限设为 4，随淘汰关闭闲置池，不调全局数据库参数，不降低并发或改变断言。
+- 审查又复现了四处边界。只查询 A 就声称完成时缺口为空，已改为对实际比价返回追溯。切换默认流程的初测有两个 JVM，改为先停旧实例后才复现没有接收端的问题。匹配 ACK 晚于 RUN_END 时补充确认返回 409，已改按版本定位唯一声明。原接收端只查写入前的图，深度 65 或第 254 个事件误获成功，现按实际事件组提交前验证，拒收后原图可读可撤销。
+- 二次容量检查覆盖两家、三家的临界值。新增 5 项中初始 3 项失败。原逻辑可能在容量不足时先撤销旧授权。现在两家所需最小剩余空间 27 条，三家 32 条，包含三条管理事件。
+
+### 真实进程验收明细
+
+|步骤二验收|结果与证据|
+|---|---|
+|场景对照|见上表。外部 JVM 不调用采购角色，不生成订单和付款。只读清单对账在正常采购有三项 MATCH|
+|重新规划|OUT_OF_STOCK 先取得带商户签名的 NO_STOCK。新计划通过 DATA 同时引用原计划和触发失败。无引用的第二个计划照常记录并标 UNEXPLAINED_REPLAN，包括第一计划仍在等待的测试|
+|补充确认|同一输入返回原凭证，改场景或申请摘要拒绝。两版均重新询价和独立结束。旧登记、结果、ACK、结束消息均查验隔离。普通补充确认后对账共六次查询。另测先收到结束、后收到匹配 ACK，之前不能批准，之后可重放同一第二版凭证|
+|运行中撤销|暂停真实规划进程后并发提交同一凭证 8 次，只有一次 PLAN。撤销追加一条 REVOKE，不写 CANCEL。恢复规划进程后没有新登记，拒收表有 REVOKED，图保持不变|
+|逐个停机|SearchAgent-A、B、C 各停一次，受影响的查询仅有原调用和一次重试。ComparisonAgent、PlannerAgent、OrderAgent 各停一次，均只尝试一次。均报告 FAILED / RESULT_UNKNOWN，有明确缺口。停商户后每个查询各重试一次，未形成订单|
+|强制退出与响应丢失|在规划已登记时强杀编排，原目录重启并重交凭证未续跑，真实等待 60 秒，状态变为 INTERRUPTED，刷新不增加事件。另一实验在角色已取得收据后丢弃响应，平台保留 UNCONFIRMED，无伪造 ACK|
+|商户准入与上报失败|商户拒绝无凭证、过期、参数转用、范围外查价。将 A 的凭证交给 B 被拒。角色不能上报时不交付结果，旧查回接口也查不到该结果|
+|不可信编排|external-evidence-test.py 使用独立测试编排密钥构造偏移声明，真实 Java、Rust 角色和商户处理。漏传 B 定位到 OMITTED_QUOTE，改价定位到编排方的 PARAMETER_DRIFT，只声明完成仍缺 EXEC_REQ。仅查询时也区分未取得与未使用的报价，并验证无上报重试补齐|
+|并行确认|以屏障同步 32 个独立 Cookie 会话，连续三轮每轮 32/32，逐任务校验三份查询确认、下单评估与金额。每轮查询 96 次，外部库表订单及付款均为 0|
+|等待期间释放连接|暂停 PlannerAgent 等待时、读取独立清单等待暂停的商户时，测试 JVM 的 Hikari 活跃连接指标均为 0。恢复商户后对账匹配。此前半截正文、排队和撤销测试继续执行|
+|切换与重启|依次关停并重启平台 JVM。旧 internal 采购在新默认 external 后仍走原流程。切回 internal 并显式启用证据端口时，原 external 任务完成，新采购回到 internal。再重启只读复验整张图与申请签名。会议确认仍走 internal|
+
+验收中断测试只终止脚本创建的本机子进程。未引入测试专用的生产控制接口。未运行远端 CI、线上 HTTPS、容器发布或部署演练。容器及 Caddy 适配留到 EVID-60。证据过深、事件超额会被拒收。补充确认的最小容量预检不担保额外旁支、重试和多次重规划都能放入剩余空间。
+
+### 回归结果
+
+- Rust 格式、严格 Clippy、release 构建和 25 项测试通过。主目录 Java 全量 363 项通过。最后加入 5 个补充确认容量用例，用隔离构建目录运行相同源码的 spotless:apply verify，逐文件比较源码一致，368 项通过，0 失败、0 错误、0 跳过。两个构建使用不同 target，未替换脚本正在读取的 JAR。
+- 前端冻结安装与构建通过，Vitest 首轮 28 项，增加待配对轮询测试后共 32 项通过。原流程 Chrome 29 项通过。Vite 提示主块 604.44 kB，Flyway 提示 PostgreSQL 19 超出已验证版本 18。
+- restart、search、roles、payment-recovery、trust、anchor、remote-load、policy 全通过。重启核对 27 事件与 42 边，14 个采购与 5 个排期场景回归，旧付款提议恢复后无自动付款，显式执行和重放只有一笔付款。旧流程压测三轮 32/32，96 个任务各一笔模拟订单。旧版 JAR 来自 4157083，升级后五份图不变、三次 RULES_CHANGED、两次撤销，公钥进程拒绝修改后的规则。另跑 43 项部署单测全部通过。
+- external-test.py 的三轮并发自放行屏障前到全部任务结束并校验评估，分别耗时 1.585、1.548、1.553 秒，包含客户端轮询等待，不代表生产延迟。先前一轮为 1.567、1.524、1.531 秒。外部组没有订单与付款。脚本与旧流程的数据库副作用分别计数。
+
+- 主目录以最终源码重打 JAR 并运行 ExternalFlowTest、ExternalHistoryTest、ExternalBoundsTest，17 项全通过。重新执行场景对照、签名与恶意声明验收、单 JVM 切换，三轮外部并发分别 1.572、1.531、1.532 秒，每轮 32/32。该版本与前一轮进程回归之间的 Java 变化仅为替换授权前的最小容量检查。
+- 四项外部 Chrome 验收包括正常申请、390 像素石墨主题下刷新和补充确认、暂停规划后撤销、杀死编排进程等待真实 60 秒显示中断。核对提交的凭证字节与平台响应一致，无付款按钮。补充确认时故意丢弃第一次只读图响应，验证仅提交一次批准与一次新运行，工具记录从三条变为六条。重新选择 v1 验证完整任务快照已经包括 v2。另在浏览器拦截一次已结束的 v2 图响应，临时标记一个 UNCONFIRMED，随后恢复真实 GET 并验证缺口自动消失。后端另有真实的先结束后 ACK 测试。
+
 ## EVID-56
 
 ### 复审修复

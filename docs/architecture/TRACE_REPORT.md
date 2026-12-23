@@ -1,5 +1,11 @@
 # 追溯 API 和报告
 
+## EVID-57 · 运行与评估分开读取
+
+确认与补充确认在 external 返回 taskId、version、expiresAt（毫秒）和 mandate（Base64 信封）。工作台提交凭证后读取 GET /api/tasks/{id}/graph。确认后图增加 run 对象，含版本、期限、状态、编排方的 outcome 与 reason、缺口 gaps、各次调用 callStates，以及当前申请的 requestId、requestHash 与只读 assessment。未出现下单申请时不生成下单评估。仅查询时以最新比价结果独立核对商户完整性。已结束但仍有可配对调用的图，在原凭证有效期内继续轮询。过期、撤销、不可配对或已一致时停止。
+
+记录 REVOKE 后为 REVOKED，有 RUN_END 为 ENDED，其余按用户凭证期限区分 RUNNING 和 INTERRUPTED。只读查询不追加事件。报告复验全任务快照，尝试配对按授权分开，v1 的申请与 v2 的金额来源分别追溯。外部文本单独记录为 EXTERNAL_UNTRUSTED，接触文本与引用字段分别检查。受理、回执、角色签名和历史评估都不能作为付款权限。
+
 仅本机使用。首次 POST /api/tasks 发放 HttpOnly、SameSite=Strict 的随机持有者 Cookie，接口按其摘要限定任务。浏览器保留 Cookie 七天。丢失后不能恢复访问。无企业登录和用户目录。不要公开暴露。开发服务器通过同源 /api 代理访问后端。
 
 |接口|用途|

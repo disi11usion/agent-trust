@@ -261,3 +261,32 @@ Execution Time: 0.064 ms
 ```
 
 规划器使用已有唯一键的左前缀，未增加单列任务索引。该耗时仅对应一次热缓存查询，不含传输和验签。
+
+## V16 · 独立编排与多版授权
+
+[V16](../../backend/src/main/resources/db/migration/V16__external_mandates.sql) 从签名事件对应的 authorization_version 回填旧消息。保留 V15 的 run-end 尝试编号检查，将主键扩展为任务、授权版本、尝试、消息类型，另用部分唯一索引保留普通尝试不可跨授权复用的约束。组合外键同时绑定任务、末事件和版本。procurement_mandates 以任务和版本为主键，凭证号唯一，原文摘要由 AUTHORIZE 绑定。DemoRetention 删除事件前先清理两张子表。
+
+2026-12-23 在已有 V15 数据的 agent_trust_test 升级后只读抽查。两版迁移记录均成功，消息版本空值为 0。抽查时已有 12 个授权至第二版的测试任务，第一版各有一条结束，第二版 6 条已经结束、另外 6 条尚无结束，没有重复。新建临时 schema 也从 V1 迁移至 V16。
+
+任务历史的 external 提示只定位首事件，不授予权限，选定任务后仍以已核验图为准。对一个有两版凭证的模拟任务及其持有者执行 EXPLAIN (ANALYZE, BUFFERS)，以下摘录关键行，省去身份与编号。
+
+```text
+Limit (actual time=0.148..0.149 rows=1.00 loops=1)
+  -> Index Scan using task_owner_history_idx on tasks
+     SubPlan exists_1
+       -> Index Only Scan using mock_payments_task_id_key on mock_payments
+     SubPlan expr_1
+       -> Index Scan using one_signed_root on execution_events
+          Index Cond: (task_id = t.id)
+          Buffers: shared hit=4
+Execution Time: 0.174 ms
+
+Sort (actual time=0.031..0.031 rows=2.00 loops=1)
+  Sort Key: authorization_version
+  -> Seq Scan on procurement_mandates (actual time=0.018..0.019 rows=2.00 loops=1)
+     Rows Removed by Filter: 62
+     Buffers: shared hit=6
+Execution Time: 0.041 ms
+```
+
+任务列表命中已有持有者与签名根索引。凭证查询已由组合主键覆盖，在当时仅 64 行的小表上规划器选择顺序扫描。不增加重复索引。上述单次查询耗时不含证据重建或网络时间。
