@@ -5,7 +5,7 @@ from wire60 import exchange
 
 
 def context(user, view, event):
-    raw = exchange(user.stack.api, "/api/events/" + event["id"] + "/trace-report", browser=user.browser)
+    raw = exchange(user.stack.base+18, "/trace-api/events/" + event["id"] + "/trace-report", browser=user.browser)
     report = json.loads(raw)
     assert report["integrity"] == view["integrity"]
     assert report["authorizationHistory"] == view["authorizationHistory"]

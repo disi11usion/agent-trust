@@ -4,7 +4,7 @@ from wire60 import exchange
 
 
 def trace(stack, browser, view, focus):
-    raw = exchange(stack.api, f"/api/events/{focus}/trace-report", browser=browser)
+    raw = exchange(stack.base+18, f"/trace-api/events/{focus}/trace-report", browser=browser)
     assert b"withheld-material" not in raw
     report = json.loads(raw)
     graph = report.pop("backwardTrace")

@@ -64,10 +64,10 @@ def verify_graph(user, report, meeting, name):
             order = reachable(report,event,"orderId")[0]
             assert len(order)==3 and any(n["field"]=="executionId" and by_id[n["eventId"]]["action"]=="EXEC_ORDER" for n in order)
             if name == "STANDARD":
-                path = f"/api/events/{event['id']}/trace-report?field=amountMinor"
-                assert json.loads(exchange(user.stack.api,path,browser=user.browser))["fieldGraph"] == report["fieldGraph"]
-                exchange(user.stack.api,path+"Unknown",browser=user.browser,expected=404)
-                exchange(user.stack.api,path+"&fieldEvent="+str(uuid4()),browser=user.browser,expected=404)
+                path = f"/trace-api/events/{event['id']}/trace-report?field=amountMinor"
+                assert json.loads(exchange(user.stack.base+18,path,browser=user.browser))["fieldGraph"] == report["fieldGraph"]
+                exchange(user.stack.base+18,path+"Unknown",browser=user.browser,expected=404)
+                exchange(user.stack.base+18,path+"&fieldEvent="+str(uuid4()),browser=user.browser,expected=404)
                 print("Payment DAG",[(by_id[n["eventId"]]["eventNo"],n["position"],n["field"]) for n in nodes],flush=True)
 
 
@@ -129,13 +129,13 @@ def fixture_browser(stack, browser, task, event, probe="print-fields"):
     from local_stack import processes
     from wire60 import ready, stop
     jar, = [h.cookiejar for h in browser.handlers if isinstance(h, HTTPCookieProcessor)]
-    cookie, = list(jar)
+    cookies = [dict(name=c.name,value=c.value,path=c.path,domain=c.domain) for c in jar]
     stack.ui = stack.base + 19
     app = next(a for a in processes(stack, True) if a.name == "Vite")
     server = subprocess.Popen(app.command, cwd=app.cwd, env=app.env)
     try:
         ready(server, app.port, app.health)
-        fixture = dict(port=app.port, task=task, event=event, cookie=dict(name=cookie.name, value=cookie.value))
+        fixture = dict(port=app.port, task=task, event=event, cookies=cookies)
         subprocess.run(["node", f"external/{probe}.mjs"], cwd=app.cwd, check=True, text=True,
                        input=json.dumps(fixture), timeout=55)
     finally:

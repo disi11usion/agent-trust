@@ -9,5 +9,5 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["business/**/*.ts", "shared/**/*.ts"]
+  "include": ["business/*.ts", "shared/*.ts", "trace/*.ts"]
 }

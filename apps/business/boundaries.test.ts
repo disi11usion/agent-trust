@@ -28,7 +28,10 @@ test("only configured query, intake and run clients may send network requests", 
   expect(pkg).not.toMatch(/"pg"|postgres|mysql|sqlite|prisma|drizzle/);
 });
 function manifests() {
-  return ["package.json", "business/package.json", "shared/package.json"].map(
-    (p) => JSON.parse(readFileSync(p, "utf8")),
-  );
+  return [
+    "trace/package.json",
+    "package.json",
+    "business/package.json",
+    "shared/package.json",
+  ].map((p) => JSON.parse(readFileSync(p, "utf8")));
 }

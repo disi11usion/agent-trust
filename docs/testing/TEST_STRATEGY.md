@@ -29,7 +29,7 @@ python3 -B scripts/unknown_task.py --browser
 python3 -B scripts/settlement-scenarios.py late-browser
 export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
 python3 -B scripts/local-stack.py start --no-build
-(cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
+(cd apps && STACK_UI_PORT=31842 bun run test:e2e)
 python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```

@@ -184,7 +184,9 @@ def processes(stack, ui):
                     INTAKE_URL=url(evidence), BUSINESS_KEY=str(keys / "BusinessApp/platform.pk8"),
                     RUN_URL=url(base+8), ENTRY_AGENT="Orchestrator", RUNNER_AGENT="Orchestrator")
     yield Process("Business",stack.api,["bun","--no-env-file","server.ts"],root / "apps/business",business)
+    trace = dict(public,APP_PORT=str(base+18),QUERY_TOKEN=str(keys / "query/trace"))
+    yield Process("Trace",base+18,["bun","--no-env-file","server.ts"],root / "apps/trace",trace)
     if ui:
-        env = dict(PATH=os.environ["PATH"],STACK_API_PORT=str(stack.api))
+        env = dict(PATH=os.environ["PATH"],STACK_API_PORT=str(stack.api),STACK_TRACE_PORT=str(base+18))
         yield Process("Vite", stack.ui, ["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
-                      "--port", str(stack.ui), "--strictPort"], root / "frontend", env, "/")
+                      "--port", str(stack.ui), "--strictPort"], root / "apps", env, "/")

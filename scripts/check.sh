@@ -41,15 +41,16 @@ case "$suite" in
     python3 -B scripts/manifest_test.py
     python3 -B scripts/client_messages.py
     python3 -B scripts/boundaries.py
+    python3 -B scripts/isolated_apps.py
     python3 -B scripts/scenarios60.py
     python3 -B scripts/unknown_task.py
     python3 -B scripts/settlement-scenarios.py core
     ;;
   frontend)
-    (cd apps && bun install --frozen-lockfile && bun run check)
-    cd frontend
+    cd apps
     bun install --frozen-lockfile
-    bun run prettier --check src e2e external
+    bun run check
+    bun run prettier --check business/src shared/src trace/src business/*.ts shared/*.ts trace/*.ts e2e external
     bun run build
     bun run test
     ;;

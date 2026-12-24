@@ -1,3 +1,4 @@
+import { site } from "../shared/site";
 import { readFileSync } from "node:fs";
 import { createPrivateKey } from "node:crypto";
 import { base, env } from "../shared/config";
@@ -18,4 +19,5 @@ const app = createApp({
   entry: env("ENTRY_AGENT"),
   agent: env("RUNNER_AGENT"),
 });
+site(app, "app");
 listen(app.fetch, config.port, process.env.APP_SOCKET);

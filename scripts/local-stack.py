@@ -16,8 +16,7 @@ def build(stack, ui):
     subprocess.run(["cargo", "build", "--release", "--locked"], cwd=stack.root / "mock-agents", check=True)
     subprocess.run(["./mvnw", "-DskipTests", "package"], cwd=stack.root / "backend", check=True)
     subprocess.run(["bun", "install", "--frozen-lockfile"], cwd=stack.root / "apps", check=True)
-    if ui:
-        subprocess.run(["bun", "install", "--frozen-lockfile"], cwd=stack.root / "frontend", check=True)
+
 
 
 def main():
@@ -28,7 +27,7 @@ def main():
 三条命令均设置 AGENT_TRUST_TEST_ONLY=1 可使用已有测试库 agent_trust_test，
 独立 schema local_stack 和 .local/stack-test。stop 保留数据、密钥和原已运行的数据库。
 AGENT_TRUST_HTTP_PORT 默认 8080，AGENT_TRUST_UI_PORT 默认 5173，
-AGENT_TRUST_BASE_PORT 默认 19093，编排端口 +8，证据端口 +9，最大偏移 +16。
+AGENT_TRUST_BASE_PORT 默认 19093，编排端口 +8，证据端口 +9，查询 +17，追溯台 +18。
 仅限本机开发。首次启动需要 PostgreSQL 19、OpenSSL、JDK 25、Rust、Bun 和 Node.js。""")
     cli.add_argument("action", choices=("start", "status", "stop"), help="启动、检查或停止")
     cli.add_argument("--no-build", action="store_true", help="启动时使用已有的发布二进制、JAR 和前端依赖")

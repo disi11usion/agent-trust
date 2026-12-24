@@ -20,7 +20,7 @@ runs:
       with:
         bun-version: '1.4.5'
     - name: Install workbench dependencies
-      working-directory: frontend
+      working-directory: apps
       shell: bash
       run: bun install --frozen-lockfile
     - name: Package the backend for integration
@@ -31,7 +31,7 @@ runs:
       id: rehearsal
       shell: bash
       run: |
-        (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
+        (cd apps && bun run build:demo && bun run prettier --check check-demo.mjs)
         # Disposable CI identities only. Never provision a deployment's trust directory.
         fixture=deploy/private/evid60
         mkdir -p "$fixture"
@@ -52,7 +52,7 @@ runs:
         (cd deploy/bundles && sha256sum -c SHA256SUMS)
         python3 -B scripts/evidence-edge-test.py
         python3 -B deploy/rehearse.py https
-        (cd frontend && node check-demo.mjs)
+        (cd apps && node check-demo.mjs)
     - name: Remove the isolated rehearsal stack
       if: always() && steps.rehearsal.outcome != 'skipped' && steps.rehearsal.outcome != ''
       shell: bash

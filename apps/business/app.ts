@@ -46,13 +46,37 @@ async function run(config: Config, body: Buffer, ip: string, send: Send) {
   }
 }
 export function createApp(config: Config, send: Send = fetch) {
-  const app = new Hono();
+  const app = new Hono<{ Variables: { issued: string } }>();
   app.get("/healthz", (c) => c.text("ok"));
   app.use("/api/*", guard(config));
+  app.use("/api/*", async (c, next) => {
+    await next();
+    const token = getCookie(c, session) ?? c.get("issued");
+    if (token && /^[a-f0-9]{64}$/.test(token)) {
+      const options = {
+        httpOnly: true,
+        secure: !!config.demo,
+        sameSite: "Strict" as const,
+        maxAge: 86400 * (config.demo ? 1 : 7),
+      };
+      setCookie(c, session, token, { ...options, path: "/api" });
+      setCookie(c, "agent_trust_viewer", subject(token), {
+        ...options,
+        path: "/trace-api",
+      });
+    }
+  });
   app.all("/api/*", async (c) => {
     const path = c.req.path.slice(5);
     let token = getCookie(c, session);
     if (token && !/^[0-9a-f]{64}$/.test(token)) return c.body(null, 401);
+    if (
+      c.req.method === "GET" &&
+      !/^(?:agents|tasks|tasks\/[0-9a-f-]{36}\/(?:graph|intent-view))$/.test(
+        path,
+      )
+    )
+      return c.notFound();
     if (c.req.method === "GET")
       return query(
         config,
@@ -87,15 +111,7 @@ export function createApp(config: Config, send: Send = fetch) {
       token = randomBytes(32).toString("hex");
     }
     c.res = await submit(config, op, subject(token), send);
-    if (fresh) {
-      setCookie(c, session, token, {
-        path: "/api",
-        httpOnly: true,
-        secure: !!config.demo,
-        sameSite: "Strict",
-        maxAge: 86400 * (config.demo ? 1 : 7),
-      });
-    }
+    if (fresh) c.set("issued", token);
     return c.res;
   });
   return app;

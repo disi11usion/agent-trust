@@ -1,0 +1,49 @@
+import { test, expect } from "@playwright/test";
+for (const meeting of [false, true])
+  test(
+    "business receipt opens a read-only trace " +
+      (meeting ? "meeting" : "purchase"),
+    async ({ page, context }) => {
+      await page.goto("/app");
+      if (meeting) await page.getByRole("button", { name: "预约会议" }).click();
+      await page.getByText("查看入口声明").click();
+      await page.getByText("确认授权并运行").click();
+      if (!meeting)
+        await page.getByRole("button", { name: "确认付款" }).click();
+      const receipts = page.locator('[data-kind="EXEC_RESULT"]');
+      await expect(receipts).toHaveCount(meeting ? 1 : 2);
+      await expect(
+        page.getByText("业务端签名确认", { exact: true }).first(),
+      ).toBeVisible();
+      const task = page.url();
+      const api = new URL("/trace-api/tasks", task).href;
+      expect((await context.cookies(api)).map((c) => c.name)).toEqual([
+        "agent_trust_viewer",
+      ]);
+      await receipts.last().getByRole("link", { name: "查看调用链" }).click();
+      await expect(page.locator(".binding")).toContainText("执行依据已核验");
+      await expect(page.locator(".backward")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /确认付款|撤销授权|确认授权并运行/ }),
+      ).toHaveCount(0);
+      const trace = page.url();
+      await page.goto(trace.replace("/trace/", "/workbench/"));
+      await expect(page.locator(".binding")).toContainText("执行依据已核验");
+      await page.route("**/trace-api/**", (route) =>
+        route.fulfill({ status: 503 }),
+      );
+      await page.getByText("重新核验").click();
+      await expect(page.getByRole("alert").first()).toContainText("不可用");
+      await expect(page.locator(".binding")).toHaveCount(0);
+      await page.goto(task);
+      await expect(receipts).toHaveCount(meeting ? 1 : 2);
+      await page.route("**/api/tasks/**", (route) =>
+        route.fulfill({ status: meeting ? 422 : 503 }),
+      );
+      await page.getByText("刷新结果").click();
+      await expect(page.getByRole("alert").first()).toContainText(
+        meeting ? "复验失败" : "不可用",
+      );
+      await expect(receipts).toHaveCount(0);
+    },
+  );

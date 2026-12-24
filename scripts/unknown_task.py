@@ -176,7 +176,7 @@ def test(s):
     assert [e["eventType"] for e in report["events"] if e["id"] in proposal["ancestorEventIds"]] == [
         "ROOT", "DECLARE", "AUTHORIZE", "DELEGATE", "ACCEPT"]
     assert snapshot() == before
-    exchange(s.api, f"/api/events/{uid()}/trace-report", browser=browser, expected=404)
+    exchange(s.base+18, f"/trace-api/events/{uid()}/trace-report", browser=browser, expected=404)
     exchange(s.api, path + "/intent-view", browser=client(), expected=400)
     assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}' and event_id in ('{request}','{execution}')") == "2"
     assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "7"
@@ -211,7 +211,7 @@ def tamper(s, task, browser, execution):
         path = f"/api/tasks/{task}/graph"
         try:
             exchange(s.api, path, browser=browser, expected=422)
-            exchange(s.api, f"/api/events/{execution}/trace-report", browser=browser, expected=422)
+            exchange(s.base+18, f"/trace-api/events/{execution}/trace-report", browser=browser, expected=422)
         finally:
             subprocess.run(cmd + ["-c", switch + restore + f"drop table {backup}"], check=True)
         assert json.loads(exchange(s.api, path, browser=browser))["integrity"]["trusted"]

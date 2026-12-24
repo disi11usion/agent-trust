@@ -2,7 +2,7 @@
 
 ## EVID-76 · 三应用拆分
 
-步骤 1 至 5 实现了故障分类、跨语言样例、V24 与客户端签名、业务端和平台只读查询。协议 60 原件不变。见 [ADR 0061](docs/adr/0061-app-split.md)、[验收矩阵](docs/testing/TEST_STRATEGY.md)和[学习资料 46](docs/learning/46-client-evidence.md)。
+步骤 1 至 6 实现了故障分类、跨语言样例、V24 与客户端签名、业务端、平台只读查询和独立追溯台。协议 60 原件不变。见 [ADR 0061](docs/adr/0061-app-split.md)、[验收矩阵](docs/testing/TEST_STRATEGY.md)和[学习资料 46](docs/learning/46-client-evidence.md)。
 
 ## EVID-75 · 测试精简和日常快速检查
 

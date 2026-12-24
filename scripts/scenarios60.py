@@ -118,7 +118,7 @@ def scenario(stack, name, meeting=False, text=None):
     verify_fields(view, name, meeting)
     verify_graph(u, view, meeting, name)
     scenario_traces(u, view, name, meeting)
-    entries = u.api("/reconciliation")["entries"]
+    entries = json.loads(exchange(stack.base+18, f"/trace-api/tasks/{u.id}/reconciliation",browser=u.browser))["entries"]
     assert all(e["status"] == "MATCH" for e in entries), entries
     assert len(entries) == sum(e["eventType"] == "EXEC_RESULT" or
                                e["action"] == "SEARCH" and e["eventType"] in ("RETURN", "FAILURE") for e in view["events"])

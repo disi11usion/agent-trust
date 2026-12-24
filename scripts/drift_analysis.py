@@ -16,8 +16,8 @@ def probe_fields():
 
 
 def analysis(s, browser, event, field=None):
-    path = f"/api/events/{event}/trace-report" + (f"?field={field}" if field else "")
-    raw = exchange(s.api, path, browser=browser)
+    path = f"/trace-api/events/{event}/trace-report" + (f"?field={field}" if field else "")
+    raw = exchange(s.base+18, path, browser=browser)
     assert all(marker not in raw for marker in (b"private-new", b"private-old", b"private-sent", b"withheld-material"))
     return json.loads(raw)["driftAnalysis"]
 

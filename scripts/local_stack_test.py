@@ -19,9 +19,13 @@ class LocalStackTest(unittest.TestCase):
     @patch.dict(os.environ, {"AGENT_TRUST_DB_PASSWORD": "sensitive", "EXECUTOR_FAULT": "fault"})
     def test_isolated_services(self):
         apps = {app.name: app for app in processes(self.stack, ui=False)}
-        self.assertEqual(len(apps), 15)
-        self.assertEqual(len({app.port for app in apps.values()}), 15)
+        self.assertEqual(len(apps), 16)
+        self.assertEqual(len({app.port for app in apps.values()}), 16)
         platform = apps.pop("Platform")
+        trace = apps.pop("Trace")
+        self.assertEqual(trace.port, self.stack.base+18)
+        self.assertNotIn("DB_",str(trace.env))
+        self.assertNotIn("KEY",str(trace.env))
         business = apps.pop("Business")
         self.assertEqual(business.port, self.stack.api)
         self.assertEqual(platform.port, self.stack.base + 17)
