@@ -1,5 +1,7 @@
 # AI-24 · 真实智能体接入边界
 
+> 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](../SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
+
 ## 当前实现
 
 Spring Boot 4.2 使用 Spring AI 2.1.0 的 spring-ai-model。版本选择参考[官方项目配置](https://docs.spring.io/spring-ai/reference/get-started/project-setup.html)。离线替身实际走 [ChatModel 与 Prompt](https://docs.spring.io/spring-ai/reference/models/chat.html)。[结构化输出文档](https://docs.spring.io/spring-ai/reference/structured-output/converters.html)说明格式提示无法保证输出有效。本项目限制应答长度并执行严格解析和业务校验。

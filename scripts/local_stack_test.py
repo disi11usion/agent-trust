@@ -16,7 +16,7 @@ class LocalStackTest(unittest.TestCase):
         self.stack = Stack(Path(temp.name), test=True)
         self.stack.state.mkdir(parents=True)
 
-    @patch.dict(os.environ, {"AGENT_TRUST_DB_PASSWORD": "sensitive", "E58_FAULT": "fault"})
+    @patch.dict(os.environ, {"AGENT_TRUST_DB_PASSWORD": "sensitive", "EXECUTOR_FAULT": "fault"})
     def test_isolated_services(self):
         apps = {app.name: app for app in processes(self.stack, ui=False)}
         self.assertEqual(len(apps), 14)
@@ -26,7 +26,7 @@ class LocalStackTest(unittest.TestCase):
         self.assertTrue(any("/agent_trust_test?currentSchema=local_stack" in a for a in platform.command))
         for app in apps.values():
             self.assertNotIn("AGENT_TRUST_DB_PASSWORD", app.env)
-            self.assertNotIn("E58_FAULT", app.env)
+            self.assertNotIn("EXECUTOR_FAULT", app.env)
             self.assertEqual(app.env["EVIDENCE_PORT"], str(self.stack.base + 9))
         for role, offset in (("CalendarAgent", 13), ("SchedulerAgent", 14),
                              ("BookingAgent", 15), ("Calendar", 16)):
@@ -36,7 +36,9 @@ class LocalStackTest(unittest.TestCase):
         self.assertEqual(calendar.env["EXECUTOR_ROLE"], "Calendar")
         for key in ("MERCHANT_PRIVATE", "MERCHANT_LEDGER", "MERCHANT_JOURNAL", "MERCHANT_READER_FILE"):
             self.assertNotEqual(calendar.env[key], merchant.env[key])
-        self.assertIn("--agenttrust.calendar.reader=" + calendar.env["MERCHANT_READER_FILE"], platform.command)
+        self.assertIn("--agenttrust.executors.file=" + str(self.stack.identities / "executors.json"), platform.command)
+        for name, app in apps.items():
+            self.assertEqual(Path(app.env["AGENT_CONTRACT"]).name, name + ".json")
 
     def test_stale_pid_and_preexisting_database_are_left_alone(self):
         state = {"services": [{"pid": 15, "id": "old", "name": "Platform"}], "db": None}
@@ -85,8 +87,8 @@ class LocalStackTest(unittest.TestCase):
 
     def test_proxy_targets(self):
         apps = {app.name: app for app in processes(self.stack, ui=True)}
-        self.assertEqual(apps["Vite"].env["E57_API_PORT"], str(apps["Platform"].port))
-        self.assertEqual(apps["Vite"].env["E57_RUN_PORT"], str(apps["Orchestrator"].port))
+        self.assertEqual(apps["Vite"].env["STACK_API_PORT"], str(apps["Platform"].port))
+        self.assertEqual(apps["Vite"].env["STACK_RUN_PORT"], str(apps["Orchestrator"].port))
 
     def test_identities_persist_and_incomplete_keys_are_not_replaced(self):
         prepare_keys(self.stack)

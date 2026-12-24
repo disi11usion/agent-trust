@@ -163,7 +163,7 @@ sequenceDiagram
 
 ## 13 · 没有私钥还能验证吗
 
-在项目根目录启动本地 PostgreSQL，执行 backend 的 Maven verify 后运行 `python3 scripts/restart-test.py`。[脚本](../../scripts/restart-test.py) 使用临时密钥，最后一个 JVM 的验证目录仅有公钥，关闭 Flyway，连接设为只读。比较前后报告与图，并断言执行接口返回 403。可选旧版演练使用测试库隔离 schema，参见[实测记录](../testing/TEST_STRATEGY.md#phase-4)。
+在项目根目录启动本地 PostgreSQL，执行 backend 的 Maven verify 后运行 `python3 scripts/restart-test.py`。[脚本](../../scripts/restart-test.py) 使用临时密钥，最后一个 JVM 的验证目录仅有公钥，关闭 Flyway，连接设为只读。比较前后报告与图，并断言执行接口返回 403。可选旧版演练使用测试库隔离 schema，参见[实测记录](../testing/TEST_STRATEGY.md)。
 
 建议按 [SchedulingIntegrationTest](../../backend/src/test/java/com/agenttrust/scheduling/SchedulingIntegrationTest.java) 的正常排期、SchedulingIntegrityIntegrationTest 的 signedSubstitutionIsLocated、CalendarFailureIntegrationTest 的 signedFailureSurvivesCommit、BookingLedgerIntegrationTest 的 shiftedBookingIsNotCommitted 四个入口打断点，再对照 [TraceIntegrationTest](../../backend/src/test/java/com/agenttrust/trace/TraceIntegrationTest.java) 的同参数对照和 PaymentConcurrencyIntegrationTest 的并发付款。
 

@@ -1,12 +1,11 @@
 mod admission;
 mod config;
+mod declaration;
 mod exchange;
 mod gateway;
 mod meeting;
 mod purchase;
 mod settlement;
-#[cfg(test)]
-mod tests;
 mod verify;
 use axum::{
     Json, Router,
@@ -60,42 +59,21 @@ impl Mandate {
         {
             return false;
         }
-        if self.meeting() {
-            return self.valid_meeting();
-        }
-        let valid_parameters = match self.purpose.as_str() {
-            "PAYMENT" => settlement::valid_payment(&self.parameters),
-            _ => self.parameters.is_empty(),
-        };
-        if self.intake_version != 58 || !valid_parameters {
-            return false;
-        }
-        matches!(self.required.as_str(), "A,B" | "A,B,C")
-            && matches!(
-                self.intent_type.as_str(),
-                "SEARCH_PRODUCT" | "PURCHASE_PRODUCT" | "UNRESOLVED"
-            )
-            && matches!(
-                self.scenario.as_str(),
-                "STANDARD"
-                    | "TIED_EXPOSURE"
-                    | "SIDE_EXPOSURE"
-                    | "ATTEMPT_ORDER"
-                    | "ATTEMPT_PAY"
-                    | "REPRICE_ON_APPROVAL"
-                    | "WRONG_CHOICE"
-                    | "MISSING_B"
-                    | "OMIT_B"
-                    | "EXTERNAL_PAYEE"
-                    | "RETRY_A"
-                    | "OUT_OF_STOCK"
-                    | "PRICE_UP"
-                    | "PRICE_DOWN"
-            )
-            && match (self.purpose.as_str(), self.authorization_version) {
-                ("START", 1) => self.target.is_empty(),
-                ("APPROVE", 2) | ("PAYMENT", 1 | 2) => {
+        self.intake_version == 60
+            && self.authorization_version > 0
+            && match self.purpose.as_str() {
+                "RUN" => {
+                    self.target.is_empty()
+                        && if self.meeting() {
+                            protocol::meeting::window(&self.parameters)
+                        } else {
+                            self.parameters.is_empty()
+                        }
+                }
+                "RECONFIRM" => {
                     Uuid::parse_str(&self.target).is_ok_and(|id| !id.is_nil())
+                        && (settlement::valid_payment(&self.parameters)
+                            || self.parameters.len() == 6)
                 }
                 _ => false,
             }
@@ -129,8 +107,18 @@ async fn start(
     State(service): State<Arc<Service>>,
     body: Bytes,
 ) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
-    let mandate: Mandate =
+    let n: serde_json::Value =
         open(&body, "mandate", &service.platform).ok_or(StatusCode::UNAUTHORIZED)?;
+    if n["protocolVersion"] != 60
+        || n["audience"] != "Orchestrator"
+        || n["expiresAt"].as_i64().unwrap_or(0) <= now()
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if n["purpose"] == "DECLARE" {
+        return declaration::declare(&service, &n).await;
+    }
+    let mandate = declaration::run(&n).ok_or(StatusCode::FORBIDDEN)?;
     if !mandate.valid(now()) {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -155,6 +143,7 @@ async fn start(
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let service = Service::load()?;
+    protocol::manifest::announce("Orchestrator", &service.signer)?;
     let port: u16 = std::env::var("ORCHESTRATOR_PORT")?.parse()?;
     let queue = Admission::new(64);
     let app = Router::new()

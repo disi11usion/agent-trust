@@ -20,4 +20,4 @@
 
 私网隔离不替代签名、授权或证据重建。Docker 管理员仍能控制宿主机。容器重启会清空进程缓存。备份和更新有短暂停机，单机整机故障时所有服务同时受影响，不具备跨机高可用。商户日志仍需独立保护，密钥目录、运行配置、证书及离线备份须配套管理。
 
-[本地实测](../testing/TEST_STRATEGY.md#dist-46) · [运行手册](../deployment/DEMO.md) · [更新器](../deployment/PULL.md)
+[本地实测](../testing/TEST_STRATEGY.md) · [运行手册](../deployment/DEMO.md) · [更新器](../deployment/PULL.md)

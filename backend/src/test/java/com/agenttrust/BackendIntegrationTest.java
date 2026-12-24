@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
         properties = {
             "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
             "agenttrust.keys=ephemeral-test",
+            "agenttrust.evidence.port=0",
             "logging.level.com.agenttrust.shared.ApiExceptionHandler=OFF"
         })
 @Import(BackendIntegrationTest.FailureEndpoint.class)
@@ -53,9 +54,12 @@ class BackendIntegrationTest {
                         "authorizations",
                         "delegations",
                         "execution_events",
-                        "orders",
-                        "policy_decisions",
-                        "mock_payments");
+                        "task_mandates",
+                        "task_contracts",
+                        "agent_contracts",
+                        "task_declarations",
+                        "evidence_salts")
+                .doesNotContain("orders", "mock_payments", "policy_decisions");
     }
 
     @Test
@@ -81,17 +85,13 @@ class BackendIntegrationTest {
     }
 
     @Test
-    void submitRoutesByDomainAndRejectsUnknownOnes() throws Exception {
-        var meeting = post("/api/tasks", "{\"originalRequest\":\"为ann,bob预约一个30分钟会议\",\"domain\":\"scheduling-v1\"}");
-        assertThat(meeting.statusCode()).isEqualTo(200);
-        assertThat(meeting.body()).contains("\"domainId\":\"scheduling-v1\"", "\"BOOK_MEETING\"");
-        assertThat(post("/api/tasks", "{\"originalRequest\":\"为ann,bob预约一个30分钟会议\",\"domain\":\"nope\"}")
+    void rejectsClientDomainsAndMissingEntries() throws Exception {
+        assertThat(post("/api/tasks", "{\"originalRequest\":\"anything\",\"domain\":\"unknown\"}")
                         .statusCode())
                 .isEqualTo(400);
-        // Without a domain the request is read as procurement, which does not accept meeting text.
-        assertThat(post("/api/tasks", "{\"originalRequest\":\"为ann,bob预约一个30分钟会议\"}")
-                        .statusCode())
-                .isEqualTo(400);
+        assertThat(post("/api/tasks", "{\"originalRequest\":\"anything\"}").statusCode())
+                .isEqualTo(403);
+        assertThat(post("/v1/evidence/manifests", "{}").statusCode()).isEqualTo(404);
     }
 
     private HttpResponse<String> post(String path, String json) throws Exception {

@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Cases } from "../features/cases/CaseList";
-import { CasePage } from "../features/cases/CasePage";
+
 import { Home } from "../features/home/Home";
 import { Proof } from "../features/proof/Proof";
 import { Site } from "./Site";
@@ -21,11 +21,11 @@ function Entry() {
 export function Pages() {
   return (
     <Routes>
-      <Route path="/workbench/:id?" element={<Workbench />} />
       <Route element={<Site />}>
+        <Route path="/workbench/:id?" element={<Workbench />} />
         <Route path="/" element={<Entry />} />
         <Route path="/cases" element={<Cases />} />
-        <Route path="/cases/:key/:id?" element={<CasePage />} />
+        <Route path="/cases/:key/:id?" element={<Workbench />} />
         <Route path="/proof" element={<Proof />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

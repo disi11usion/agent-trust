@@ -4,7 +4,7 @@
 
 ## 从付款追到报价
 
-按[测试记录](../testing/TEST_STRATEGY.md#evid-58)准备本地环境，运行 `python3 -B scripts/settlement-scenarios.py cases`。先找 STANDARD，再读以下三处。
+按[测试记录](../testing/TEST_STRATEGY.md)准备本地环境，运行 `python3 -B scripts/settlement-scenarios.py cases`。先找 STANDARD，再读以下三处。
 
 1. 在 [场景对照](../../scripts/settlement-scenarios.py) 的 phase 中沿 amountMinor 路径找到带商户签名的报价。45000 分加 4000 分运费，减 400 分折扣，得到 48600 分。付款引用订单执行编号，只有一份申请不足以证明订单存在。
 2. 在 [签发逻辑](../../backend/src/main/java/com/agenttrust/remote/ConclusionIssuer.java) 中比较历史评估和当前运行检查。用户的付款确认固定申请和参数。商户拿到的结论最多有效两秒，重放同一请求不能续期。

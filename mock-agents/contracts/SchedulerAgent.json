@@ -1,0 +1,56 @@
+{
+  "contractVersion": 1,
+  "agentId": "SchedulerAgent",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "SCHEDULE",
+      "kind": "decide",
+      "accepts": [
+        {
+          "action": "LOOKUP",
+          "many": true
+        }
+      ],
+      "output": {
+        "attendees": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "input.attendees"
+          ]
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "input.durationMinutes"
+          ]
+        },
+        "start": {
+          "type": "time",
+          "origin": "computed",
+          "from": [
+            "LOOKUP.busy",
+            "input.windowStart",
+            "input.windowEnd",
+            "input.durationMinutes"
+          ]
+        },
+        "end": {
+          "type": "time",
+          "origin": "computed",
+          "from": [
+            "LOOKUP.busy",
+            "input.windowStart",
+            "input.windowEnd",
+            "input.durationMinutes"
+          ]
+        }
+      },
+      "errors": [
+        "NO_COMMON_SLOT"
+      ]
+    }
+  ]
+}

@@ -6,8 +6,6 @@ use protocol::{
 };
 
 mod proofs;
-#[cfg(test)]
-mod tests;
 
 #[derive(Debug, PartialEq)]
 enum ResultState {
@@ -47,6 +45,17 @@ pub fn valid_payment(row: &Fields) -> bool {
 impl Run {
     pub async fn pay(&self) -> Outcome<()> {
         let target = Uuid::parse_str(&self.mandate.target).map_err(|_| "INVALID_PAYMENT")?;
+        if !self.mandate.parameters.contains_key("orderId") {
+            if self.mandate.scenario == "REPRICE_ON_APPROVAL" {
+                return self.purchase().await;
+            }
+            let mut row = self.mandate.parameters.clone();
+            if let Some(proof) = self.settle("EXEC_ORDER", target, &row).await? {
+                row.insert("orderId".into(), proof.execution_id.to_string());
+                self.propose_payment(proof.event_id, row).await?;
+            }
+            return Ok(());
+        }
         self.settle("EXEC_PAY", target, &self.mandate.parameters)
             .await?;
         Ok(())

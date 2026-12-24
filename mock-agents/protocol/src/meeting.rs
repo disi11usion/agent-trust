@@ -55,7 +55,7 @@ pub fn valid(ticket: &Ticket, rows: &[Fields]) -> bool {
                 && row.len() == 1
                 && row
                     .get("attendee")
-                    .is_some_and(|v| name(v) && role == format!("CalendarAgent-{v}"))
+                    .is_some_and(|v| name(v) && role == "CalendarAgent")
         }
         ("SchedulerAgent", "SCHEDULE") => {
             window(row)

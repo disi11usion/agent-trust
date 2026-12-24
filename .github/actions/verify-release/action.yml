@@ -32,6 +32,18 @@ runs:
       shell: bash
       run: |
         (cd frontend && bun run build:demo && bun run prettier --check check-demo.mjs)
+        # Disposable CI identities only. Never provision a deployment's trust directory.
+        fixture=deploy/private/evid60
+        mkdir -p "$fixture"
+        cp deploy/host/prepare.sh "$fixture/prepare.sh"
+        sh "$fixture/prepare.sh" rehearsal
+        data="$fixture/private/rehearsal"
+        for contract in mock-agents/contracts/*.json; do
+          agent=$(basename "$contract" .json)
+          digest=$(sha256sum "$contract" | cut -d ' ' -f 1)
+          cp "$contract" "$data/contracts/$agent.json"
+          cp "$contract" "$data/agents/$agent/contracts/$digest.json"
+        done
         python3 -B deploy/local.py start --built
         curl -fsS --max-time 10 --unix-socket deploy/private/evid60/private/rehearsal/run/api.sock \
           -H 'X-Demo-Client: 192.0.2.1' http://localhost/api/tasks | grep -qx '\[\]'

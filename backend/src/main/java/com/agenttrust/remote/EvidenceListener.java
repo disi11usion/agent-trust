@@ -31,6 +31,10 @@ final class EvidenceListener {
     }
 
     private static final Map<String, String> ROUTES = Map.of(
+            "/v1/evidence/declarations",
+            "task-declaration",
+            "/v1/evidence/manifests",
+            "agent-manifest",
             "/v1/evidence/conclusions",
             "conclusion-request",
             "/v1/evidence/executions",
@@ -49,17 +53,17 @@ final class EvidenceListener {
     private final Semaphore queue = new Semaphore(128);
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
-    private final IntakeService intake;
-    private final SettlementService settlement;
+    private final Manifests manifests;
+    private final Protocol60 protocol;
 
     EvidenceListener(
-            IntakeService intake,
-            org.springframework.beans.factory.ObjectProvider<SettlementService> services,
+            Protocol60 protocol,
+            Manifests manifests,
             @Value("${agenttrust.evidence.port:19100}") int port,
             @Value("${agenttrust.container.network:false}") boolean container)
             throws IOException {
-        this.intake = intake;
-        settlement = services.getIfAvailable();
+        this.protocol = protocol;
+        this.manifests = manifests;
         server = HttpServer.create(new InetSocketAddress(address(container), port), 64);
         server.createContext("/", this::handle);
         timer.setRemoveOnCancelPolicy(true);
@@ -123,15 +127,13 @@ final class EvidenceListener {
             try {
                 byte[] raw = exchange.getRequestBody().readNBytes(32769);
                 if (raw.length > 32768) {
+                    manifests.reject(kind, raw, 413, "TOO_LARGE");
                     exchange.sendResponseHeaders(413, -1);
                     return;
                 }
                 READING.get().close();
                 if (Thread.currentThread().isInterrupted()) return;
-                var reply = switch (kind) {
-                    case "conclusion-request", "execution-receipt" -> settlement.receive(kind, raw);
-                    default -> intake.receive(kind, raw);
-                };
+                var reply = kind.equals("agent-manifest") ? manifests.receive(raw) : protocol.receive(kind, raw);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(reply.status(), reply.body().length);
                 exchange.getResponseBody().write(reply.body());

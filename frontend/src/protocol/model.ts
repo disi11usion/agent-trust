@@ -1,0 +1,145 @@
+export type Data = Record<string, string>;
+export type Action = {
+  kind: string;
+  output: Record<string, { type: string; marked: boolean; origin: string }>;
+};
+export type Agent = {
+  agentId: string;
+  digest: string;
+  displayName?: string;
+  description?: string;
+  softwareVersion?: string;
+  expiresAt: number;
+  reporter: string;
+  actions: Record<string, Action>;
+};
+export type Evidence = {
+  id: string;
+  eventNo: number;
+  eventType: string;
+  agentId: string;
+  action: string;
+  attemptId: string;
+  eventHash: string;
+  sourceType: string;
+  content?: Data;
+  output: Data;
+  used?: string[];
+  provided?: string[];
+  selected?: string;
+  callee?: string;
+  state?: string;
+  originalRequest?: string;
+  differences?: { field: string; expected: string; actual: string }[];
+  lineage?: { field: string; state: string; sources: Data; actual: string }[];
+};
+export type Proposal = {
+  action: string;
+  content: Data;
+  executed: boolean;
+  canConfirm: boolean;
+  id: string;
+  requestHash: string;
+  assessment: { value: string; reasonCode: string };
+};
+export type Grant = {
+  actions: string[];
+  maxExecutions: Record<string, number>;
+  reconfirm: string[];
+  limits: Record<string, Record<string, unknown>>;
+};
+export type View = {
+  taskId: string;
+  originalRequest: string;
+  entryAgent: string;
+  version: number;
+  state: string;
+  revoked: boolean;
+  authorization?: { grant: Grant; expiresAt: number };
+  integrity: { trusted: boolean; historyHash: string };
+  events: Evidence[];
+  proposals: Proposal[];
+  unused: string[];
+  missingAgents: string[];
+  extraAgents: string[];
+  gaps: string[];
+  edges: { source: string; target: string; kind: string }[];
+  declarations: {
+    declaration: {
+      version: number;
+      goal: string;
+      plan: string[];
+      facts: Data;
+      keyFields: string[];
+      requestedGrant: Grant;
+      reason?: string;
+    };
+    expands: boolean;
+    digest: string;
+  }[];
+};
+export type Permit = { taskId: string; mandate: string };
+export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(
+    "/api/" + path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+  );
+  if (!response.ok)
+    throw Error(
+      (
+        {
+          409: "声明或申请已变化，请刷新后核对。",
+          422: "证据复验失败，请勿执行。",
+          403: "身份未登记或凭证已失效。",
+          404: "找不到任务，请检查浏览器会话。",
+        } as Record<number, string>
+      )[response.status] ?? "请求未完成，请检查服务。",
+    );
+  const raw = await response.text();
+  return JSON.parse(raw || "null");
+}
+export async function deliver(p: Permit) {
+  const response = await fetch("/run/v1/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: Uint8Array.from(atob(p.mandate), (c) => c.charCodeAt(0)),
+  });
+  if (!response.ok)
+    throw Error(
+      response.status === 422
+        ? "入口不支持这条原文。可参考示例修改后重新提交。"
+        : "凭证转交失败，请核对任务记录。",
+    );
+}
+export const typeName: Data = {
+  declare: "声明",
+  query: "查询",
+  decide: "决策",
+  propose: "申请",
+  execute: "执行",
+};
+export function unbounded(g: Grant, agents: Agent[]) {
+  return [
+    ...new Set(
+      agents.flatMap((a) =>
+        g.actions.flatMap((k) =>
+          Object.entries(a.actions[k]?.output ?? {})
+            .filter(
+              ([f, v]) =>
+                v.type === "integer" &&
+                !["equals", "in", "max"].some(
+                  (op) => op in (g.limits[k + "." + f] ?? {}),
+                ),
+            )
+            .map(([f]) => k + "." + f),
+        ),
+      ),
+    ),
+  ];
+}

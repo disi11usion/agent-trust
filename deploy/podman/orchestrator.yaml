@@ -22,6 +22,7 @@ spec:
         limits: {memory: 96Mi}
       command: ["/app/orchestrator"]
       env:
+        - {name: AGENT_CONTRACT, value: "/contract.json"}
         - {name: AGENT_NETWORK, value: "compose"}
         - {name: EVIDENCE_PORT, value: "19100"}
         - {name: PLATFORM_PUBLIC, value: "/keys/platform.pub"}
@@ -41,6 +42,7 @@ $RUN_SOCKET
         timeoutSeconds: 4
         failureThreshold: 12
       volumeMounts:
+        - {name: contract, mountPath: /contract.json, readOnly: true}
         - {name: binary, mountPath: /app/orchestrator, readOnly: true}
         - {name: platform, mountPath: /keys/platform.pub, readOnly: true}
         - {name: signer, mountPath: /secrets/own.pk8, readOnly: true}
@@ -48,6 +50,8 @@ $RUN_SOCKET
         - {name: spent, mountPath: /spent, readOnly: false}
 $RUN_MOUNT
   volumes:
+    - name: contract
+      hostPath: {path: "${ROOT}/private/${PROFILE}/contracts/${ROLE}.json"}
 $RUN_VOLUME
     - name: pins
       hostPath: {path: "${ROOT}/private/${PROFILE}/pins"}

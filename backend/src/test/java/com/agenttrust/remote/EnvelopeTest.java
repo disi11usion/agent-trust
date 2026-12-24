@@ -26,8 +26,8 @@ class EnvelopeTest {
             {"version":3,"ticketDigest":"digest","attemptId":"00000000-0000-0000-0000-000000000001",
              "agentId":"OrderAgent","content":{"amountMinor":%s},"completedAt":123}
             """.formatted(value);
-        assertThatThrownBy(() -> Envelope.JSON.readValue(payload, RoleWire.Response.class))
-                .isInstanceOf(tools.jackson.core.JacksonException.class);
+        assertThatThrownBy(() -> Wire.fields(Envelope.JSON.readTree(payload).get("content")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -38,7 +38,7 @@ class EnvelopeTest {
         var publicKey = key(vector.publicKey());
         assertThat(new String(env.open("ticket", publicKey), java.nio.charset.StandardCharsets.UTF_8))
                 .isEqualTo("{\"商品\": \"机械键盘\", \"编号\": 42}\n");
-        for (String type : List.of("agent-result", "merchant-receipt", "merchant-calls"))
+        for (String type : List.of("agent-result", "tool-receipt", "executor-calls"))
             assertThatThrownBy(() -> env.open(type, publicKey)).isInstanceOf(IllegalArgumentException.class);
         var other = key(vector.otherKey());
         var wrong = new Envelope(env.payload(), Canonical.sha256(other.getEncoded()), env.signature());

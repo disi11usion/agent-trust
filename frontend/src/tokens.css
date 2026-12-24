@@ -153,3 +153,9 @@
   --edge-data: var(--trace);
   --mark-ink: var(--accent-foreground);
 }
+
+/* Resolve before nested React Flow theme classes apply. */
+:root {
+  --diagram-paper: var(--surface-secondary);
+  --diagram-text: var(--foreground);
+}

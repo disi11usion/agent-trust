@@ -1,6 +1,6 @@
 # 36 · 从一笔预订回溯到日程
 
-从根目录运行 `python3 -B scripts/scheduling-test.py`，构建前提见[验收记录](../testing/TEST_STRATEGY.md#evid-59)。脚本会使用测试库的临时 schema、独立密钥和真实台账。
+从根目录运行 `python3 -B scripts/scheduling-test.py`，构建前提见[验收记录](../testing/TEST_STRATEGY.md)。脚本会使用测试库的临时 schema、独立密钥和真实台账。
 
 ## 为什么是 12 点
 

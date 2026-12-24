@@ -1,5 +1,7 @@
 # 可关闭的本机遥测
 
+> 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](../SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
+
 2026-12-17 查阅 GenAI 主分支，git ls-remote 记录 [45c88dc](https://github.com/open-telemetry/semantic-conventions-genai/tree/45c88dc04630157f2a94ddcc648c7df709ab68cd/docs)。核对 [工作流](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md)、[工具](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/registry/spans/gen_ai.execute_tool.md)、[计划](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/plan.md)和[评估](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/evaluation.md)。字段仍在开发中。按项目 Boot BOM 使用 Java 1.68.0 的 sdk-trace，测试专用 sdk-testing 提供内存导出器。未注册全局追踪器。
 
 |维度|可信证据|可观测性|

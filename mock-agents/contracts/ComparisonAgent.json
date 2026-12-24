@@ -1,0 +1,66 @@
+{
+  "contractVersion": 1,
+  "agentId": "ComparisonAgent",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "COMPARE",
+      "kind": "decide",
+      "accepts": [
+        {
+          "action": "SEARCH",
+          "many": true
+        }
+      ],
+      "output": {
+        "merchantId": {
+          "type": "text",
+          "origin": "selected",
+          "from": [
+            "SEARCH.merchantId"
+          ]
+        },
+        "productId": {
+          "type": "text",
+          "origin": "selected",
+          "from": [
+            "SEARCH.productId"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "origin": "selected",
+          "from": [
+            "SEARCH.quantity"
+          ]
+        },
+        "currency": {
+          "type": "text",
+          "origin": "selected",
+          "from": [
+            "SEARCH.currency"
+          ]
+        },
+        "amountMinor": {
+          "type": "integer",
+          "origin": "selected",
+          "from": [
+            "SEARCH.amountMinor"
+          ]
+        },
+        "payee": {
+          "type": "text",
+          "origin": "selected",
+          "from": [
+            "SEARCH.payee"
+          ]
+        },
+        "externalText": {
+          "type": "text",
+          "origin": "external",
+          "optional": true
+        }
+      }
+    }
+  ]
+}

@@ -60,12 +60,13 @@ class VerifiedEnvelopesTest {
     }
 
     @Test
-    void defaultProtocolNeverCachesLiveOrFullChecks() throws Exception {
+    void zeroCapacityNeverCachesFullChecks() throws Exception {
         var keys = spy(new PlatformKeys("ephemeral-test", false));
-        var protocol = new IntakeProtocol(null, keys);
-        var envelope = Envelope.JSON.readValue(protocol.sign("mandate", 7), Envelope.class);
+        var protocol = new VerifiedEnvelopes(0);
+        var envelope = Envelope.JSON.readValue(Wire.sign(keys, "mandate", 7), Envelope.class);
         for (int i = 0; i < 2; i++)
-            assertThat(protocol.open("mandate", envelope, Integer.class)).isEqualTo(7);
+            assertThat(Envelope.JSON.readValue(protocol.platform("mandate", envelope, keys), Integer.class))
+                    .isEqualTo(7);
         verify(keys, times(2)).verifyEnvelope("mandate", envelope.keyId(), envelope.bytes(), envelope.signature());
     }
 }

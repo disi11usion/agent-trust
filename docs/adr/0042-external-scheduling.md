@@ -24,7 +24,7 @@
 2. ExternalHistoryTest 新会议要求 external=true 且状态仍为 PENDING_CONFIRMATION。旧会议无该标记的断言移到 history-test.py 的同库升级场景。EvidenceListenerTest 改为默认启动，纯验签 JVM 默认关闭，保留显式配置测试。
 3. 删除的内部写入 API 曾供 55 个测试源文件使用。这批文件原样迁到 backend/src/legacy-test，含 43 个测试类。scripts/legacy_runtime.py 从固定提交 dc7bff0 提取生产代码并运行这些历史断言。默认 Maven 测试只测当前平台，仍直接运行 FrozenEvidenceTest。旧跨进程脚本用固定版本制造内部任务，纯验签重启使用当前程序。脚本不会给新应用提供切回内部流程的开关。
 4. Rust 移除 /v1/dispatch 和 /v1/attempts。旧缓存测试保留原样重放、异参冲突、容量和过期检查，原查询路径明确返回 404。旧付款提议测试改在登记凭证下验证六个业务字段及 orderId。时段测试从仅比较 start 改为比较完整四字段。签名类型和参数摘要检查保留。
-5. 测试执行范围见[本轮记录](../testing/TEST_STRATEGY.md#evid-59)。历史测试、CI 配置和本次实测分开统计。
+5. 测试执行范围见[本轮记录](../testing/TEST_STRATEGY.md)。历史测试、CI 配置和本次实测分开统计。
 
 ## 退役后的写入边界
 

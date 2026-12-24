@@ -69,3 +69,15 @@ test("bounds loopback traffic and forwards only raw bytes to the configured orch
     }),
   );
 });
+test("forwards declaration success and rejects unrelated OK bodies", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ declared: true }))
+      .mockResolvedValueOnce(Response.json({ accepted: true })),
+  );
+  const proxy = runProxy(19101);
+  expect(await request(proxy)).toBe(200);
+  expect(await request(proxy)).toBe(502);
+});

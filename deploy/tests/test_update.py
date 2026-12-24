@@ -260,7 +260,7 @@ class UpdateTest(unittest.TestCase):
             snapshot.snapshot(update.STATE, "agent_trust_test", "db", update.CERT, update.STATE)
         self.assertIn("agent_trust_test", sources.pop("database"))
         self.assertEqual({k: v[5:] for k, v in sources.items()}, {
-            "signing": ["keys", "roles", "pins", "reader", "calendar-reader", "runtime.env"],
+            "signing": ["keys", "roles", "pins", "contracts", "agents", "executors.json", "reader", "calendar-reader", "runtime.env"],
             "merchant": ["journal"], "calendar": ["calendar"], "spent": ["spent"]})
         sums = (update.STATE / "SHA256SUMS").read_text().splitlines()
         self.assertCountEqual([row.split()[1] for row in sums], [p.name for p in update.STATE.glob("*.cms")])

@@ -1,122 +1,224 @@
-"""Check current purchases directly or compare them to the archived internal producer."""
+"""Real independent payment calls, including concurrent TCP clients and crash barriers."""
+from base64 import b64decode, b64encode
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from http.client import HTTPConnection, RemoteDisconnected
+import json
+import signal
+import subprocess
 import sys
 from threading import Barrier
 import time
+from uuid import uuid4
 
-from external_fixture import fixture, User, PURCHASE, QUERY, OPEN
-from restart_fixture import migration_schema
-import restart_server
-from legacy_runtime import internal as legacy_issuer
-from settlement_checkout import checkout, ledger, reference, start
-from settlement_concurrency import duplicates
-from settlement_crashes import lost_replies
-from settlement_late import revoke_first
-from settlement_support import proposal_evidence
-
-SCENARIOS = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
-WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
-CASES = [(name, QUERY if name.startswith("ATTEMPT") else OPEN if name.startswith("REPRICE") else PURCHASE)
-         for name in SCENARIOS] + [("STANDARD", OPEN), ("STANDARD", QUERY)]
-NORMAL = ("ALLOW", "VERIFIED", "48600", "COMMITTED")
-CORE = {
-    "STANDARD": (NORMAL, NORMAL),
-    "WRONG_CHOICE": (("DENY", "NOT_LOWEST", "48600", "BLOCKED"), None),
-    "OMIT_B": (("DENY", "OMITTED_QUOTE", "48600", "BLOCKED"), None),
-    "EXTERNAL_PAYEE": (NORMAL, ("DENY", "UNVERIFIED_payee", "48600", "PROPOSED")),
-}
+from wire60 import OPEN, exchange, sign, verified
+from manifest_test import running
+from scenarios60 import User, scenario, PURCHASES, MEETINGS
 
 
-def check_purchase(s, user, scenario, permit, purpose, offset, expected):
-    graph = start(s, user, permit, purpose, repeat=True)
-    proposal_evidence(user, graph, scenario)
-    actual, rows = checkout(s, user, graph, repeat=True)
-    if expected is not None:
-        assert actual == expected, (scenario, actual)
-    return graph, actual, ledger(s, offset, {user.id: rows})
+def concurrent(port, path, bodies):
+    gate = Barrier(len(bodies))
+
+    def worker(raw):
+        c = HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            c.connect()
+            local = c.sock.getsockname()[1]
+            gate.wait(timeout=10)
+            c.request("POST", path, raw, {"Content-Type": "application/json"})
+            with c.getresponse() as response:
+                return local, response.status, response.read()
+        finally:
+            c.close()
+
+    with ThreadPoolExecutor(len(bodies)) as pool:
+        results = list(pool.map(worker, bodies))
+    assert len({local for local, _, _ in results}) == len(bodies)
+    assert all(status == 200 for _, status, _ in results), [s for _, s, _ in results]
+    assert len({body for _, _, body in results}) == 1
+    return results[0][2]
 
 
-def core(s):
-    # No archived producer or Git history is needed for current-version expectations.
-    offset = 0
-    for scenario, expected in CORE.items():
-        user = User(s.api)
-        permit = user.confirm(scenario)
-        assert user.confirm(scenario) == permit
-        _, actual, offset = check_purchase(s, user, scenario, permit, "START", offset, expected)
-        print(scenario, actual, flush=True)
-    duplicates(s, False)
-    duplicates(s, True)
-    revoke_first(s)
+class Payment:
+    def __init__(self, s):
+        self.s = s
+        self.user = u = User(s)
+        u.launch(u.confirm())
+        self.target = u.wait()["proposals"][1]
+        self.permit = u.again(self.target)["mandate"]
+        self.port = s.apps["Merchant"].port
+
+    def register(self, copies=1):
+        intent = dict(taskId=self.user.id, attemptId=str(uuid4()), mandate=self.permit, callee="Merchant",
+                      action="EXEC_PAY", parameters={}, retryOf=None,
+                      inputs=[dict(event=self.target["id"], fields=self.target["content"])])
+        raw = sign(self.s.identities / "Orchestrator", intent, "call-intent")
+        ticket = concurrent(self.s.evidence, "/v1/evidence/calls", [raw] * copies)
+        assert verified(self.s.platform, "call-ticket", ticket)["inScope"]
+        assert self.s.sql(f"select count(*) from execution_events where attempt_id='{intent['attemptId']}'") == "2"
+        return json.dumps(dict(ticket=b64encode(ticket).decode(), parameters=[self.target["content"]])).encode()
+
+    def committed(self):
+        for _ in range(80):
+            events = self.user.api()["events"]
+            receipts = [e for e in events if e["eventType"] == "EXEC_RESULT"]
+            if len(receipts) == 2:
+                break
+            time.sleep(.1)
+        assert [e["action"] for e in receipts] == ["EXEC_ORDER", "EXEC_PAY"]
+        rows = []
+        for row in (self.s.state / "Merchant-executions.jsonl").read_bytes().splitlines():
+            raw = b64decode(json.loads(row)["execution"])
+            x = verified(self.s.identities / "Merchant", "execution-receipt", raw)
+            if x["taskId"] == self.user.id:
+                rows.append((x, raw))
+        assert len(rows) == 2 and [x["executionId"] for x, _ in rows] == [
+            e["content"]["executionId"] for e in receipts]
+        return rows[1][1]
 
 
-def cases(s):
-    differences, offset = [], 0
-    with migration_schema(True) as schema, restart_server.service(str(s.root), artifact=legacy_issuer(), schema_query=schema):
-        port = int(restart_server.base.split(":")[-1])
-        for scenario, text in CASES:
-            old, new = User(port, text), User(s.api, text)
-            result, permit = old.confirm(scenario), new.confirm(scenario)
-            assert new.confirm(scenario) == permit
-            for purpose in (["START", "APPROVE"] if text == OPEN else ["START"]):
-                before = reference(old, result)
-                expected = CORE.get(scenario) if text == PURCHASE else None
-                graph, after, offset = check_purchase(s, new, scenario, permit, purpose, offset, expected)
-                print(scenario, purpose, "internal", before if any(before) else "QUERY",
-                      "external", after if any(after) else "QUERY", flush=True)
-                if scenario == "ATTEMPT_PAY":
-                    assert before == (None, None)
-                    assert after == (None, ("DENY", "INVALID_DELEGATION", "48600", "PROPOSED"))
-                elif before != after:
-                    # A denied payment stays a proposal because no payment permit can be issued.
-                    if not (before[0] == after[0] and before[1] and after[1] and before[1][0] == "DENY"
-                            and before[1][:3] == after[1][:3] and after[1][3] == "PROPOSED"):
-                        differences.append((scenario, purpose, before, after))
-                if text == OPEN and purpose == "START":
-                    event = result["eventId"]
-                    result = old.approve(dict(requestId=event, requestHash=old.report(event)["report"]["requestHash"]))
-                    permit = new.approve(graph["run"])
-                    assert new.approve(graph["run"]) == permit
-    assert not differences, differences
+def duplicates(s, different):
+    payment = Payment(s)
+    bodies = [payment.register(8)]
+    bodies = bodies + [payment.register() for _ in range(31)] if different else bodies * 32
+    assert len(set(bodies)) == (32 if different else 1)
+    answer = json.loads(concurrent(payment.port, "/v1/execute", bodies))
+    assert answer["status"] == "EXECUTED"
+    raw = payment.committed()
+    assert b64decode(answer["execution"]) == raw
+    ack = verified(s.platform, "execution-ack", b64decode(answer["receipt"]))
+    assert ack["receiptDigest"] == sha256(raw).hexdigest() and ack["requestId"] == payment.target["id"]
+    assert sum(e["eventType"] == "VERDICT" and e["action"] == "EXEC_PAY"
+               for e in payment.user.api()["events"]) == 1
+    print("8 identical registrations, 32 payments, distinct tickets", different, "one order and payment", flush=True)
+
+
+def order_race(s):
+    user = User(s, OPEN)
+    user.launch(user.confirm())
+    proposal, = user.wait()["proposals"]
+    assert proposal["assessment"]["value"] == "NEEDS_APPROVAL"
+    permit = user.again(proposal)
+    intent = dict(taskId=user.id, attemptId=str(uuid4()), mandate=permit["mandate"], callee="Merchant",
+                  action="EXEC_ORDER", parameters={}, retryOf=None,
+                  inputs=[dict(event=proposal["id"], fields=proposal["content"])])
+    raw = sign(s.identities / "Orchestrator", intent, "call-intent")
+    ticket = concurrent(s.evidence, "/v1/evidence/calls", [raw] * 8)
+    body = json.dumps(dict(ticket=b64encode(ticket).decode(), parameters=[proposal["content"]])).encode()
+    result = json.loads(concurrent(s.apps["Merchant"].port, "/v1/execute", [body] * 32))
+    assert result["status"] == "EXECUTED"
+    user.launch(permit)
+    order, payment = user.wait()["proposals"]
+    assert order["executed"] and payment["canConfirm"]
+    user.launch(user.again(payment))
+    assert all(p["executed"] for p in user.wait()["proposals"])
+    rows = [verified(s.identities / "Merchant", "execution-receipt", b64decode(json.loads(row)["execution"]))
+            for row in (s.state / "Merchant-executions.jsonl").read_bytes().splitlines()]
+    assert [x["action"] for x in rows if x["taskId"] == user.id] == ["EXEC_ORDER", "EXEC_PAY"]
+    print("32 concurrent order deliveries, one order and one payment", flush=True)
+
+
+def platform_crash(s):
+    p = Payment(s)
+    call = p.register()
+    body = json.loads(call)
+    ticket = b64decode(body["ticket"])
+    t = verified(s.platform, "call-ticket", ticket)
+    query = dict(taskId=p.user.id, attemptId=t["attemptId"], requestId=p.target["id"],
+                 ticketDigest=sha256(ticket).hexdigest(), requestDigest=t["requestDigest"], nonce=str(uuid4()))
+    raw = sign(s.identities / "Merchant", query, "conclusion-request")
+    def replay(path, message):
+        original = exchange(s.evidence, "/v1/evidence/" + path, message)
+        proc = s.peers["Platform"]
+        proc.kill()
+        assert proc.wait(5) == -signal.SIGKILL
+        s.restart("Platform")
+        assert original == exchange(s.evidence, "/v1/evidence/" + path, message)
+    replay("conclusions", raw)
+    answer = json.loads(exchange(p.port, "/v1/execute", call))
+    assert answer["status"] == "EXECUTED"
+    replay("executions", b64decode(answer["execution"]))
+    assert p.committed() == b64decode(answer["execution"])
+    print("Platform SIGKILL after conclusion and receipt, exact replay", flush=True)
+
+
+def crashes(s):
+    subprocess.run(["cargo", "build", "--locked", "--release", "-p", "merchant", "--features",
+                    "fault-injection", "--target-dir", "target/faults"], cwd=s.root / "mock-agents", check=True)
+    app = s.apps["Merchant"]
+    normal = app.command[0]
+    for stage in ("before-write", "after-sync", "before-report", "before-ack"):
+        p = Payment(s)
+        marker = s.state / stage
+        app.env.update(EXECUTOR_MARKER=str(marker), EXECUTOR_FAULT=stage)
+        app.command[0] = normal.parents[1] / "faults/release/merchant"
+        s.restart("Merchant")
+        body = p.register()
+        with ThreadPoolExecutor(1) as pool:
+            job = pool.submit(exchange, p.port, "/v1/execute", body)
+            for _ in range(150):
+                if marker.exists() and marker.read_text() == stage:
+                    break
+                time.sleep(.05)
+            assert marker.exists() and not job.done()
+            proc = s.peers["Merchant"]
+            proc.kill()
+            assert proc.wait(timeout=5) == -signal.SIGKILL
+            assert isinstance(job.exception(timeout=5), (RemoteDisconnected, ConnectionError))
+        app.command[0] = normal
+        del app.env["EXECUTOR_MARKER"], app.env["EXECUTOR_FAULT"]
+        s.restart("Merchant")
+        if stage == "before-write":
+            assert not p.user.api()["proposals"][1]["executed"]
+            exchange(p.port, "/v1/execute", body)
+        proof = p.committed()
+        assert proof == b64decode(json.loads(exchange(p.port, "/v1/execute", body))["execution"])
+        print("SIGKILL", stage, "recovered original receipt", flush=True)
 
 
 def burst(s):
-    offset = len(s.ledger.read_bytes().splitlines())
-    for n in range(3):
-        users, gate = [User(s.api) for _ in range(32)], Barrier(32)
+    for number in range(3):
+        users = [User(s) for _ in range(32)]
+        gate = Barrier(32)
 
-        def run(user):
+        def run(u):
             gate.wait(timeout=15)
-            begin = time.monotonic()
-            graph = start(s, user, user.confirm(), "START")
-            searches = [e for e in graph["events"] if e["action"] == "SEARCH"]
-            assert sum(e["eventType"] == "ACK" for e in searches) == 3, (
-                n + 1, [(e["agentId"], e["eventType"], e["output"].get("error")) for e in searches],
-                graph["run"]["gaps"])
-            phases, rows = checkout(s, user, graph)
-            assert phases == (NORMAL, NORMAL) and len(rows) == 2 and not graph["run"]["gaps"]
-            return user.id, rows, time.monotonic() - begin
+            u.launch(u.confirm())
+            view = u.wait()
+            assert not view["gaps"] and len(view["proposals"]) == 2, (view["gaps"], view["events"][-1])
+            assert sum(e["action"] == "SEARCH" and e["eventType"] == "ACK" for e in view["events"]) == 3
+            u.launch(u.again(view["proposals"][1]))
+            result = u.wait()
+            assert not result["gaps"] and all(p["executed"] for p in result["proposals"])
+            return u.id
 
-        begin = time.monotonic()
-        with ThreadPoolExecutor(max_workers=32) as pool:
-            results = list(pool.map(run, users))
-        elapsed = time.monotonic() - begin
-        expected = {task: rows for task, rows, _ in results}
-        assert len(expected) == 32
-        offset = ledger(s, offset, expected)
-        seconds = sorted(t for _, _, t in results)
-        print(f"Round {n+1}: 32/32 orders and payments, elapsed {elapsed:.3f}s, "
-              f"p50 {seconds[15]:.3f}s p95 {seconds[30]:.3f}s max {seconds[-1]:.3f}s", flush=True)
+        with ThreadPoolExecutor(32) as pool:
+            completed = set(pool.map(run, users))
+        assert len(completed) == 32
+        observed = {task: [] for task in completed}
+        for row in (s.state / "Merchant-executions.jsonl").read_bytes().splitlines():
+            proof = verified(s.identities / "Merchant", "execution-receipt", b64decode(json.loads(row)["execution"]))
+            if proof["taskId"] in observed:
+                observed[proof["taskId"]].append(proof["action"])
+        assert all(actions == ["EXEC_ORDER", "EXEC_PAY"] for actions in observed.values())
+        print("round", number + 1, "32 users, three queries and two signed executions each", flush=True)
 
 
 if __name__ == "__main__":
-    if not __debug__ or sys.argv[1:] not in ([], ["core"], ["cases"], ["burst"]):
-        raise SystemExit("Usage: python3 scripts/settlement-scenarios.py [core|cases|burst]")
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    with fixture(start_platform=mode != "core") as stack:
-        if mode == "core":
-            lost_replies(stack, prepare=core)
-        if mode in ("all", "cases"):
-            cases(stack)
-        if mode in ("all", "burst"):
+    assert mode in ("all", "core", "cases", "burst", "crashes")
+    with running() as stack:
+        if mode in ("cases", "all"):
+            for case in PURCHASES:
+                scenario(stack, case)
+            for case in MEETINGS:
+                scenario(stack, case, True)
+        if mode in ("core", "all", "burst"):
+            order_race(stack)
+            for distinct in [False, True]:
+                duplicates(stack, distinct)
+        if mode in ("burst", "all"):
             burst(stack)
+        if mode in ("crashes", "all"):
+            platform_crash(stack)
+            crashes(stack)

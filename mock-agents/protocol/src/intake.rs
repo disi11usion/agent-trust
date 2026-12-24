@@ -1,5 +1,5 @@
 //! Decode these payloads only after Envelope::open verifies the original bytes.
-use crate::Envelope;
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -14,7 +14,8 @@ pub struct ResultMessage {
     pub used: Vec<Uuid>,
     pub content: Fields,
     pub completed_at: i64,
-    pub merchant_receipt: Option<Envelope>,
+    pub witness: Option<String>,
+    pub selected: Option<Uuid>,
 }
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

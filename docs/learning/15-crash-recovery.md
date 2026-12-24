@@ -1,6 +1,6 @@
 # 进程消失后，付款发生了吗？
 
-在项目根目录按[测试策略](../testing/TEST_STRATEGY.md#recovery-19)单独运行六项实验。先只看 `BEFORE_COMMIT` 和 `AFTER_COMMIT`。两次调用都没有把回执交给调用者，重试时为什么一次是 `replay=false`，另一次是 `true`？
+在项目根目录按[测试策略](../testing/TEST_STRATEGY.md)单独运行六项实验。先只看 `BEFORE_COMMIT` 和 `AFTER_COMMIT`。两次调用都没有把回执交给调用者，重试时为什么一次是 `replay=false`，另一次是 `true`？
 
 ## 先看写入
 

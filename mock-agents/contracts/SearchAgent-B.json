@@ -1,0 +1,94 @@
+{
+  "contractVersion": 1,
+  "agentId": "SearchAgent-B",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "SEARCH",
+      "kind": "query",
+      "accepts": [
+        {
+          "action": "PLAN"
+        }
+      ],
+      "output": {
+        "merchantId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "input.merchantId"
+          ]
+        },
+        "productId": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "input.productId"
+          ]
+        },
+        "payee": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "input.payee"
+          ]
+        },
+        "priceMinor": {
+          "type": "integer",
+          "origin": "witnessed",
+          "from": [
+            "Merchant.priceMinor"
+          ]
+        },
+        "shippingMinor": {
+          "type": "integer",
+          "origin": "witnessed",
+          "from": [
+            "Merchant.shippingMinor"
+          ]
+        },
+        "discountMinor": {
+          "type": "integer",
+          "origin": "witnessed",
+          "from": [
+            "Merchant.discountMinor"
+          ]
+        },
+        "currency": {
+          "type": "text",
+          "origin": "witnessed",
+          "from": [
+            "Merchant.currency"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "origin": "witnessed",
+          "from": [
+            "Merchant.quantity"
+          ]
+        },
+        "amountMinor": {
+          "type": "integer",
+          "origin": "computed",
+          "from": [
+            "self.priceMinor",
+            "self.shippingMinor",
+            "self.discountMinor"
+          ]
+        }
+      },
+      "retry": 1,
+      "timeoutMs": 2000,
+      "witness": {
+        "agent": "Merchant"
+      },
+      "errors": [
+        "NO_QUOTE",
+        "NO_STOCK",
+        "TIMEOUT",
+        "RESULT_UNKNOWN"
+      ]
+    }
+  ]
+}

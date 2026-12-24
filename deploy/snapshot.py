@@ -8,7 +8,7 @@ import tempfile
 from rehearsal import runtime as engine
 
 ARCHIVES = {
-    "signing": ("keys", "roles", "pins", "reader", "calendar-reader", "runtime.env"),
+    "signing": ("keys", "roles", "pins", "contracts", "agents", "executors.json", "reader", "calendar-reader", "runtime.env"),
     "merchant": ("journal",),
     "calendar": ("calendar",),
     "spent": ("spent",),

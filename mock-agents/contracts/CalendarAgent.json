@@ -1,0 +1,27 @@
+{
+  "contractVersion": 1,
+  "agentId": "CalendarAgent",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "LOOKUP",
+      "kind": "query",
+      "output": {
+        "attendee": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "input.attendee"
+          ]
+        },
+        "busy": {
+          "type": "text",
+          "origin": "generated"
+        }
+      },
+      "errors": [
+        "INVALID_TOOL_RESULT"
+      ]
+    }
+  ]
+}

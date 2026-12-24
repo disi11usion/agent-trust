@@ -23,29 +23,27 @@ class RehearsalTest(TestCase):
     @patch("time.sleep")
     @patch("rehearsal.probes.request")
     def test_untrusted_end_fails_and_polling_is_bounded(self, request, sleep):
-        graph = {"integrity": {"trusted": False}, "run": {"state": "ENDED", "purpose": "START"}}
+        graph = {"integrity": {"trusted": False}, "state": "ENDED"}
         request.return_value = graph
         with self.assertRaises(AssertionError):
             probes.wait_run("task", "cookie")
         graph["integrity"]["trusted"] = True
-        graph["run"]["state"] = "RUNNING"
+        graph["state"] = "RUNNING"
         with self.assertRaises(TimeoutError):
             probes.wait_run("task", "cookie")
         self.assertLessEqual(request.call_count, 10)
 
     @patch("rehearsal.probes.request")
     def test_external_review_requires_signed_execution(self, request):
-        review = {"historicalAssessment": {"decision": "ALLOW"},
-                  "report": {"currentEventId": "pay", "integrity": {
-                      "signatureValid": True, "historyValid": True, "hashDagValid": True, "structuralIntegrity": True}},
-                  "execution": {"status": "COMMITTED", "fullHistoryVerified": True, "resource": "receipt"}}
+        review = {"currentEventId":"pay", "integrity":{"trusted":True},
+                  "proposals":[{"id":"pay","assessment":{"value":"TRUSTED"},"executed":True}]}
         request.return_value = review
         self.assertEqual(probes.review("pay", "cookie"), review)
-        review["execution"]["status"] = "PROPOSED"
+        review["proposals"][0]["executed"] = False
         with self.assertRaises(AssertionError):
             probes.review("pay", "cookie")
-        review["execution"]["status"] = "COMMITTED"
-        review["report"]["integrity"]["signatureValid"] = False
+        review["proposals"][0]["executed"] = True
+        review["integrity"]["trusted"] = False
         with self.assertRaises(AssertionError):
             probes.review("pay", "cookie")
 
