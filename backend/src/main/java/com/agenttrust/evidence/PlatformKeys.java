@@ -1,6 +1,6 @@
 package com.agenttrust.evidence;
 
-import com.agenttrust.remote.Envelope;
+import com.agenttrust.protocol.Envelope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;

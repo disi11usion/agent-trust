@@ -18,7 +18,7 @@
 
 ```mermaid
 flowchart TD
-    A[事件 UUID 与所有者会话] --> B[TaskApi.trace 定位任务]
+    A[事件 UUID 与所有者会话] --> B[TaskQueryService.trace 定位任务]
     B --> C[只读可重复读事务中核对所有者]
     D[(PostgreSQL)] --> C
     C --> E[EvidenceJournal 与 EvidenceAudit 复验完整历史]
@@ -28,7 +28,7 @@ flowchart TD
     H --> I[同一份事件报告供画布与详情使用]
 ```
 
-读 `backend/src/main/java/com/agenttrust/remote/` 下的 TaskApi 和 EvidenceJournal。taskForEvent 只用于定位。load 在检查任务所有者后，按事件号读出事件、签名答复、消息、凭证和声明。它逐条重算 eventHash、historyHash，核对平台签名、原始消息和答复，检查任务链头。EvidenceAudit 再核对契约、盐、授权和结果，最后检查已配置的锚点。事务结束后，报告构建器使用内存里的已验历史，无须再次加载整条任务。
+从 `web/TaskApi` 经 `trace/TaskQueryService` 读到 `ledger/EvidenceJournal` 和 `persistence/EventRepository`。taskForEvent 只用于定位。load 在检查任务所有者后，按事件号读出事件、签名答复、消息、凭证和声明。它逐条重算 eventHash、historyHash，核对平台签名、原始消息和答复，检查任务链头。EvidenceAudit 再核对契约、盐、授权和结果，最后检查已配置的锚点。事务结束后，报告构建器使用内存里的已验历史，无须再次加载整条任务。
 
 **为什么不能从最后一条日志一路向前读？** 每条历史摘要都包含前一条摘要，这回答了记录是否被改动。A、B、C 并行询价时，B 先交卷并不能说明 A 使用了 B。事件先后只约束可引用范围，关系来自明确绑定。
 

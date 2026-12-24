@@ -5,7 +5,8 @@ import time
 from uuid import uuid4
 
 from backward_trace import trace
-from wire60 import digest, exchange, sign, stop, verified
+from authorization_history import context
+from wire60 import PURCHASE, digest, exchange, sign, stop, verified
 
 
 def attempts(payment, different):
@@ -13,6 +14,9 @@ def attempts(payment, different):
     calls = [e for e in view["events"] if e["eventType"] == "ACCEPT" and e["action"] == "EXEC_PAY"]
     receipt, = [e for e in view["events"] if e["eventType"] == "EXEC_RESULT" and e["action"] == "EXEC_PAY"]
     assert len(calls) == (32 if different else 1)
+    proposal = next(e for e in view["events"] if e["id"] == payment.target["id"])
+    assert proposal["application"]["executionCallEventIds"] == [e["id"] for e in calls]
+    assert proposal["application"]["receiptEventId"] == receipt["id"]
     for call in calls:
         assert call["state"] == ("EXECUTED" if call["attemptId"] == receipt["attemptId"] else "REQUEST_RECEIPTED")
         assert call["id"] not in view["gaps"]
@@ -20,7 +24,7 @@ def attempts(payment, different):
     assert [c["attemptId"] for c in calls if c["id"] in graph["ancestorEventIds"]] == [receipt["attemptId"]]
 
 
-def earlier_verdict(payment):
+def earlier_verdict(payment, rotate=False):
     s, user = payment.s, payment.user
     merchant = s.identities / "Merchant"
 
@@ -36,6 +40,9 @@ def earlier_verdict(payment):
     def ask(data):
         return post("conclusion-request", "conclusions", data | dict(nonce=str(uuid4())))
 
+    if not rotate:
+        from drift_analysis import mismatched_execution
+        mismatched_execution(payment, ask)
     query, other = register(), register()
     first, second, unrelated = ask(query), ask(query), ask(other)
     c = verified(s.platform, "conclusion", first)
@@ -68,16 +75,40 @@ def earlier_verdict(payment):
         post("execution-receipt", "executions", proof | change, 403)
     time.sleep(max(0, (c["expiresAt"]-time.time()*1000+10)/1000))
     assert user.api() == view
+    if rotate:
+        user.launch(user.api("/requests", dict(originalRequest=PURCHASE.replace("500","600"))),200)
+        latest=user.api()["declarations"][-1]
+        user.api("/confirm", dict(version=2, declarationDigest=latest["digest"]))
+        assert user.api()["version"]==2
     ack = post("execution-receipt", "executions", proof)
     receipt = verified(s.platform, "execution-ack", ack)["eventId"]
     after = user.api()
-    assert after["revoked"] and after["proposals"][1]["assessment"]["reasonCode"] == "REVOKED"
+    if rotate:
+        post("execution-receipt","executions",proof | dict(executionId=str(uuid4())),409)
+        after=user.api()
+        old,new=after["authorizationHistory"]
+        conflict, = [e for e in after["events"] if e["eventType"]=="CONFLICT"]
+        assert not after["revoked"] and not after["proposals"]
+        assert conflict["id"] in old["conflictEventIds"] and not new["conflictEventIds"]
+        assert conflict["effectiveAuthorizationVersion"]==1 and context(user,after,conflict)["authorizationVersion"]==1
+        assert receipt in old["receiptEventIds"] and not new["receiptEventIds"]
+    else:
+        assert after["revoked"] and after["proposals"][1]["assessment"]["reasonCode"] == "REVOKED"
+    row=next(e for e in after["events"] if e["id"]==receipt)
+    assert row["afterRevocation"] and row["at"] >= after["authorizationHistory"][0]["revokedAt"] >= row["executedAt"]
+    assert context(user,after,row)["authorizationVersion"]==1
+    assert context(user,after,v1)["receiptEventId"]==receipt
+    assert all(context(user,after,q)["receiptEventId"] is None for q in (v2,v3))
+    assert context(user,after,row)["verdictEventId"]==v1["id"]
+    assert next(e for e in after["events"] if e["id"]==query["requestId"])["latestVerdictEventId"]==v3["id"]
     graph = trace(s, user.browser, after, receipt)
     assert v1["id"] in graph["ancestorEventIds"] and not graph["gaps"]
     assert {v2["id"], v3["id"]} <= set(graph["supportingEventIds"])
     assert all(e["id"] in graph["sideBranchEventIds"] for e in after["events"] if e["attemptId"] == other["attemptId"])
     assert next(e for e in after["events"] if e["id"] == receipt)["executionBinding"]["conclusionDigest"] == digest(first)
+    if rotate: print("Late v1 receipt and conflict remain with v1 after v2 authorization",flush=True)
     print("Earlier TRUSTED, later TRUSTED and REVOKED, outstanding receipt, 11 refusals and late delivery passed", flush=True)
+    return receipt
 
 
 def restart_read_only(s):

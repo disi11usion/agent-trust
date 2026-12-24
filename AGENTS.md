@@ -11,6 +11,8 @@
 ## 工程边界
 
 - Java 25、Spring Boot 4.2、Maven Wrapper、MVC、Validation、Actuator、PostgreSQL 19。按功能包组织模块化单体。Controller 只转换协议，Service 管事务，Repository 用 JdbcClient 命名参数、文本块和 Record 或 RowMapper。禁止拼接输入、JPA、Hibernate ORM、MyBatis 和 Spring Data JDBC Repository。
+- 生产 SQL 与 JDBC 映射只放在 `com.agenttrust.persistence` 下的 `@Repository`。复杂语句放 `backend/src/main/resources/sql/<模块>/<名称>.sql`，通过 `Sql.load` 以代码常量加载。只缓存 SQL 文本，按名称绑定全部外部值。单值可直接映射，复合行使用 Record 或 RowMapper，显式选择列，保留可空类型。数据库行进入报告前必须经过 Service 复验。
+- Service 管理事务。写入先锁任务，同一事务完成事件、附表和链头更新。只读历史使用 REPEATABLE_READ，离开事务再生成报告和发起对账请求。批量读取按任务分组并保持事件顺序，避免按代理、字段和任务循环查库。新增复杂 SQL 需用 agent_trust_test 验证映射、回滚、查询次数与执行计划。调整包或类名后串行运行 `./mvnw clean verify` 和使用该 JAR 的跨进程测试。
 - Flyway 版本迁移只追加，禁止修改已应用脚本。主键、组合外键、唯一约束和 CHECK 保护数据。金额以最小单位存 BIGINT，时间用 timestamptz。复杂查询给出索引理由和真实执行计划。
 - 前端开始前核对 HeroUI v3 官方文档，使用 React 19、TypeScript、Vite、Bun、Tailwind v4、@xyflow/react、TanStack Query、React Router 和 Lucide。中文桌面控制台必须展示后端真实结果。
 - 所有智能体（包括编排方）、LLM、工具和外部文本均不可信。先验原始载荷字节的签名再解析，等待网络时不得持有数据库事务、行锁或连接。默认本地 Mock。真实模型用结构化 DTO、超时、业务校验与降级，独立存储分析，不能授予权限或覆盖硬拒绝。严禁在数据库事务内等待模型。
@@ -27,7 +29,7 @@
 
 ## 验收与交接
 
-在项目根运行 `./scripts/local-db.sh start`，再在 backend 执行 `./mvnw verify`。verify 包含 Spotless 格式检查，提交前在 backend 执行 `./mvnw spotless:apply`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。
+已有项目测试集群在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，运行 `./scripts/local-db.sh start`，确认返回 agent_trust_test 后再在 backend 执行 `./mvnw verify`。verify 包含 Spotless 格式检查，提交前在 backend 执行 `./mvnw spotless:apply`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。
 
 主要任务完成后同步 TASKS、相关设计、ADR 和 docs/learning 中文资料，区分设计、实现、实测。汇报编号、文件、设计、命令与结果、复现方法、风险、学习点与路径、英文提交建议和下一步。
 

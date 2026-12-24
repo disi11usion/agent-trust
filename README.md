@@ -6,6 +6,8 @@
 
 [自描述设计](docs/SELF_DESCRIPTION.md) · [工作台演示](docs/DEMO_GUIDE.md) · [架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [实测](docs/testing/TEST_STRATEGY.md) · [任务](TASKS.md)
 
+后端按证据采集与追溯职责组织。阅读入口见[模块与事务](docs/architecture/SYSTEM_ARCHITECTURE.md#后端模块与事务)，[数据库访问规范和实测计划](docs/database/DATABASE_DESIGN.md#数据库访问与查询计划)与[从一张回执读懂数据库访问层](docs/learning/45-postgres-reconstruction.md)。
+
 ## 从执行回执开始演示
 
 1. 启动下方本地测试栈，打开工作台。选择「正常比价」，查看入口声明，确认授权并运行，收到付款申请后确认付款。
@@ -15,7 +17,15 @@
 
 **同一次调用查询过多次，执行方引用了哪一份？** 在收款回执详情点「查看签名结论」，展开「结论摘要与标识」。平台对保存的完整签名结论信封计算 SHA-256，与回执里的 conclusionDigest 精确匹配。图中的两个「执行依据」分别指向接单和收款回执。可以从结论跳回引用它的回执，也能查看同一申请的其他查询。可信结论本身不能证明执行已经发生。
 
-[追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
+**字段逐字一致，最初是谁给的？** 从收款回执查看「收款方」，点「签名调用」可定位编排方第一次提供这个参数的登记。再从「金额」跳到询价结果，比较商品原价的商户签名见证和到手价的计算声明。「返回起点」回到同一张回执。逐字复制只能证明本跳一致，不能替调用方证明最初填写的收款方正确。
+
+**一项计算用了哪些输入？** 在付款回执的「金额」旁点「追溯字段」，选择询价结果里的计算声明，展开原价、运费、优惠及各自的工具见证。换到正常排期的「开始」字段，可查看多份忙碌时段和本次调用参数。点击字段节点查看依据，复制链接可以恢复原执行点、根字段和当前节点。平台列出签名声明与证据缺口，不复算公式。
+
+**同一任务改过多次要求，付款依据哪一版？** 在任务证据页切换「查看授权版本」，旧版只读。从收款回执进入反向追溯，核对当时的请求原文、声明、授权、再次确认和签名结论。展开「授权历史」查看后来发生的撤销、补充要求与新授权。点时间线中的证据只切换详情，原追溯起点保持不变。
+
+**金额最早在哪里变了？** 在工作台选择「调高付款金额」并运行，从付款申请进入反向追溯，展开「首次可观察偏移」。并排核对原始依据、转交值和结果值，点击「定位首次偏移」或「调用登记」查看签名主体。进入「查看字段依赖」，再切到币种，比较不同字段的分析范围。切换到「错选高价」可看到，演示判断和字段偏移互相独立。
+
+[偏移定位与下游影响](docs/learning/44-drift-analysis.md) · [多轮授权演示](docs/learning/43-historical-authorization-context.md) · [递归字段图演示](docs/learning/42-recursive-field-dependencies.md) · [字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
 
 ## 一份可信申请能说明什么
 
@@ -28,7 +38,7 @@
 
 ## 本地运行
 
-使用 Java 25、PostgreSQL 19、Rust、Bun、Node、OpenSSL 3 和 Python 3.11+。在空的独立工作目录检查端口后运行。以下命令使用独立测试库，前端默认在 http://127.0.0.1:5173/workbench 。
+使用 Java 25、PostgreSQL 19、Rust、Bun、Node、OpenSSL 3 和 Python 3.11+。首次初始化仅在空的独立工作目录中执行，检查端口后使用下方命令。启动器随后使用独立测试库，前端默认在 http://127.0.0.1:5173/workbench 。已有测试集群请直接按[全量回归步骤](docs/testing/TEST_STRATEGY.md)在启动数据库前设置 AGENT_TRUST_TEST_ONLY=1，沿用该集群的实际端口。
 
 ```sh
 export AGENT_TRUST_DB_PORT=55433
@@ -44,7 +54,9 @@ python3 -B scripts/local-stack.py stop
 
 ## 验证
 
-数据库启动后运行 `./scripts/check.sh`。涉及并发、强退或协议时另执行 `python3 -B scripts/settlement-scenarios.py all`。浏览器测试要求真实本地栈，见[测试记录](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
+日常运行 `./scripts/check.sh`，包含构建、单测、真实采购、金额偏移、会议排期和 32 路并发付款。提交前用 `./scripts/check.sh full` 覆盖 19 个场景、未知任务、跨进程复验、篡改和核心结算。两者选一即可。
+
+涉及并发和恢复时，在 full 后补跑 `python3 -B scripts/settlement-scenarios.py stress`。浏览器测试和独立专项见[测试策略](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
 
 签名证明谁报告了什么。双方串通隐瞒整个调用、执行方隐瞒独立台账、平台签名密钥泄露都超出保证范围。没有独立锚点时不能发现整库回滚。结论最长有效两秒，后续撤销无法消除已经发生的执行。
 

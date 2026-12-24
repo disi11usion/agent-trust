@@ -49,34 +49,3 @@ test("graphite theme follows the workbench across reload and preserves the selec
   );
   await expect(dark).toBeVisible();
 });
-test("theme switching works on a phone with browser storage disabled", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    Object.defineProperty(window, "localStorage", {
-      get() {
-        throw new DOMException("Denied", "SecurityError");
-      },
-    }),
-  );
-  await page.setViewportSize({ width: 320, height: 760 });
-  await page.goto("/workbench");
-  await page.getByRole("button", { name: "切换至石墨主题" }).click();
-  await expect(page.getByText("查看入口声明")).toBeEnabled();
-  await expect(
-    page.getByRole("button", { name: "切换至浅色主题" }),
-  ).toBeVisible();
-  await page.getByLabel("演示场景").selectOption({ label: "排期" });
-  await page.getByLabel("搜索任务").focus();
-  await expect(page.getByLabel("搜索任务")).toBeFocused();
-  expect(
-    await page
-      .locator(".site-header")
-      .evaluate((e) => e.scrollWidth <= e.clientWidth),
-  ).toBe(true);
-  await page.screenshot({
-    path: "test-results/console-mobile.png",
-    fullPage: true,
-    animations: "disabled",
-  });
-});

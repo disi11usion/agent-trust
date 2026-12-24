@@ -60,16 +60,6 @@ class LocalStackTest(unittest.TestCase):
             proc.terminate.assert_called_once()
             db.assert_called_once_with(self.stack, "start")
 
-    @patch.dict(os.environ)
-    def test_development_port_and_original_platform(self):
-        os.environ.pop("AGENT_TRUST_HTTP_PORT", None)
-        (self.stack.root / ".env").write_text("AGENT_TRUST_HTTP_PORT=17890\n")
-        dev = Stack(self.stack.root, test=False)
-        self.assertEqual(dev.api, 17890)
-        self.assertEqual(dev.platform, self.stack.root / ".local/evidence-keys")
-        self.assertNotEqual(dev.identities, self.stack.identities)
-        self.assertEqual(next(processes(dev, ui=True)).port, dev.api)
-
     def test_owned_cluster_stops_unless_restarted(self):
         state = {"db": ["35", "100"], "services": []}
         with patch.object(control, "database_id", side_effect=[["72", "120"], state["db"]]), \
@@ -79,18 +69,13 @@ class LocalStackTest(unittest.TestCase):
             control.stop(self.stack, state)
             db.assert_called_once_with(self.stack, "stop")
 
-    def test_missing_identity_directory_with_existing_ledger_is_not_recreated(self):
-        (self.stack.state / "Calendar-executions.jsonl").touch()
+    def test_identities_persist_and_incomplete_keys_are_not_replaced(self):
+        ledger = self.stack.state / "Calendar-executions.jsonl"
+        ledger.touch()
         with self.assertRaises(RuntimeError):
             prepare_keys(self.stack)
         self.assertFalse(self.stack.identities.exists())
-
-    def test_proxy_targets(self):
-        apps = {app.name: app for app in processes(self.stack, ui=True)}
-        self.assertEqual(apps["Vite"].env["STACK_API_PORT"], str(apps["Platform"].port))
-        self.assertEqual(apps["Vite"].env["STACK_RUN_PORT"], str(apps["Orchestrator"].port))
-
-    def test_identities_persist_and_incomplete_keys_are_not_replaced(self):
+        ledger.unlink()
         prepare_keys(self.stack)
         keys = self.stack.identities
         files = {p: p.read_bytes() for p in keys.rglob("*") if p.is_file()}

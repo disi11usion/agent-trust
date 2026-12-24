@@ -10,7 +10,16 @@ public final class Review {
 
     public record Source(String event, String action, Map<String, String> values) {}
 
-    public record Finding(String field, String state, String expected, String actual, Map<String, String> sources) {}
+    /** A contract reference can resolve to zero, one or several concrete field references. */
+    public record Reference(String declared, String resolved) {}
+
+    public record Finding(
+            String field,
+            String state,
+            String expected,
+            String actual,
+            Map<String, String> sources,
+            List<Reference> references) {}
 
     public static <T> List<T> diff(Collection<T> plan, Collection<T> actual) {
         var missing = new LinkedHashSet<>(plan);
@@ -52,19 +61,31 @@ public final class Review {
             var field = action.output().get(key);
             String origin = field.origin();
             var sources = new TreeMap<String, String>();
+            var references = new LinkedHashSet<Reference>();
             boolean missing = false;
-            for (String ref : field.from()) {
+            // Preserve the signed list, but an identical declaration is one dependency.
+            for (String ref : new LinkedHashSet<>(field.from())) {
                 int dot = ref.indexOf('.');
                 String name = ref.substring(0, dot), attr = ref.substring(dot + 1);
-                int before = sources.size();
-                if (origin.equals("witnessed")) sources.put(ref, witness.get(attr));
-                else if (name.equals("input")) sources.put(ref, input.get(attr));
-                else if (name.equals("self")) sources.put(ref, values.get(attr));
-                else
-                    for (var source : used)
-                        if (source.action.equals(name) && (!origin.equals("selected") || source.event.equals(selected)))
-                            sources.put(source.event + "." + attr, source.values.get(attr));
-                missing |= sources.size() == before;
+                if (origin.equals("witnessed") || name.equals("input") || name.equals("self")) {
+                    var owner = origin.equals("witnessed") ? witness : name.equals("input") ? input : values;
+                    references.add(new Reference(ref, ref));
+                    sources.put(ref, owner.get(attr));
+                } else {
+                    boolean matched = false;
+                    for (var source : used) {
+                        if (!source.action.equals(name) || origin.equals("selected") && !source.event.equals(selected))
+                            continue;
+                        String resolved = source.event + "." + attr;
+                        references.add(new Reference(ref, resolved));
+                        sources.put(resolved, source.values.get(attr));
+                        matched = true;
+                    }
+                    if (!matched) {
+                        missing = true;
+                        references.add(new Reference(ref, null));
+                    }
+                }
             }
             var value = values.get(key);
             String expected = sources.size() == 1 ? sources.firstEntry().getValue() : null;
@@ -73,7 +94,7 @@ public final class Review {
             else if (origin.matches("selected|copied|witnessed"))
                 state = expected == null ? "MISSING" : value.equals(expected) ? "VERIFIED" : "PARAMETER_DRIFT";
             if (origin.equals("witnessed")) require(state.equals("VERIFIED"));
-            findings.add(new Finding(key, state, expected, value, sources));
+            findings.add(new Finding(key, state, expected, value, sources, List.copyOf(references)));
         }
         return findings;
     }

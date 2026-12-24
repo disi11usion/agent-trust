@@ -207,8 +207,22 @@ def burst(s):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    assert mode in ("all", "core", "cases", "burst", "crashes")
+    if mode not in ("all", "core", "cases", "burst", "crashes", "late-browser", "reconfirm", "smoke", "stress"):
+        raise SystemExit("Unknown settlement suite: " + mode)
     with running() as stack:
+        if mode == "smoke":
+            scenario(stack, "STANDARD")
+            scenario(stack, "PRICE_UP")
+            scenario(stack, "STANDARD", meeting=True)
+            duplicates(stack, different=False)
+        if mode == "reconfirm":
+            from authorization_history import renewed_confirmation
+            renewed_confirmation(User(stack))
+        if mode == "late-browser":
+            from field_graph import fixture_browser
+            payment = Payment(stack)
+            receipt = earlier_verdict(payment, rotate=True)
+            fixture_browser(stack, payment.user.browser, payment.user.id, receipt, "late-authorization")
         if mode in ("cases", "all"):
             for case in PURCHASES:
                 scenario(stack, case)
@@ -216,11 +230,12 @@ if __name__ == "__main__":
                 scenario(stack, case, True)
         if mode in ("core", "all", "burst"):
             earlier_verdict(Payment(stack))
+            earlier_verdict(Payment(stack), rotate=True)
             order_race(stack)
             for distinct in [False, True]:
                 duplicates(stack, distinct)
-        if mode in ("burst", "all"):
+        if mode in ("burst", "stress", "all"):
             burst(stack)
-        if mode in ("crashes", "all"):
+        if mode in ("crashes", "stress", "all"):
             platform_crash(stack)
             crashes(stack)

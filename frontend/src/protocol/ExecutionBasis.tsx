@@ -1,7 +1,7 @@
 import type { EventReport, Evidence } from "./model";
 import { agentName, reasons } from "./words";
 
-function timestamp(ms: number) {
+export function timestamp(ms: number) {
   const date = new Date(ms);
   return (
     <time dateTime={date.toISOString()}>
@@ -33,9 +33,7 @@ export function ExecutionBasis({
             event.conclusion?.requestEventId,
         );
   if (!request) return <p className="bad">缺少执行申请关联。</p>;
-  const actual = event.executionBinding
-    ? event
-    : events.find((e) => e.executionBinding?.requestEventId === request.id);
+  const actual = byId(request.application?.receiptEventId);
   const verdict = event.conclusion
     ? event
     : byId(actual?.executionBinding?.verdictEventId);
@@ -61,7 +59,10 @@ export function ExecutionBasis({
     <div className="binding">
       {event === request && proposal && (
         <p>
-          申请评估 ·{" "}
+          {proposal.assessmentSource === "SIGNED_QUERY"
+            ? "申请评估（最近签名查询）"
+            : "当前申请评估（只读推导）"}{" "}
+          ·{" "}
           {reasons[proposal.assessment.reasonCode] ??
             proposal.assessment.reasonCode}
         </p>
@@ -95,10 +96,16 @@ export function ExecutionBasis({
               <dd>{timestamp(c.expiresAt)}</dd>
             </div>
             {receipt?.executedAt != null && (
-              <div>
-                <dt>报告执行</dt>
-                <dd>{timestamp(receipt.executedAt)}</dd>
-              </div>
+              <>
+                <div>
+                  <dt>报告执行</dt>
+                  <dd>{timestamp(receipt.executedAt)}</dd>
+                </div>
+                <div>
+                  <dt>平台收件</dt>
+                  <dd>{timestamp(receipt.at)}</dd>
+                </div>
+              </>
             )}
           </dl>
           <details>
@@ -127,6 +134,26 @@ export function ExecutionBasis({
             </dl>
           </details>
         </>
+      )}
+      {!latest && <p>未找到已签发的执行结论。</p>}
+      {receipt?.afterRevocation && (
+        <p className="bad">
+          撤销后收到回执。收件顺序无法证明执行发生在撤销之后。
+        </p>
+      )}
+      {event === request && request.application && (
+        <details>
+          <summary>
+            申请摘要及执行尝试（
+            {request.application.executionCallEventIds.length}）
+          </summary>
+          <code>{request.eventHash}</code>
+          {request.application.executionCallEventIds.map((id) => (
+            <p key={id}>
+              {jump(byId(id)!, "执行登记")} · {byId(id)!.attemptId}
+            </p>
+          ))}
+        </details>
       )}
       {latest && latest !== event && (
         <p>

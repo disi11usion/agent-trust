@@ -1,4 +1,4 @@
-import type { Data, Evidence, Proposal } from "./model";
+import type { Data, Lineage, Evidence, Proposal } from "./model";
 import { demo } from "./plugin";
 
 const names = demo?.names;
@@ -31,7 +31,7 @@ export const reasons: Data = {
   REVOKED: "授权已经撤销或过期",
   ENDED: "本次运行已经结束",
   EXECUTION_CONFLICT: "执行回执互相矛盾",
-  PARAMETER_DRIFT: "有字段在转交时变了",
+  PARAMETER_DRIFT: "参数或执行绑定不一致，具体位置见证据",
   NOT_AUTHORIZED: "你没有授权这个动作",
   UNDECLARED_UPSTREAM: "使用了契约没有声明的上游",
   LIMIT_EXCEEDED: "超出你授权的上限",
@@ -55,9 +55,9 @@ const label = (tone: Label["tone"], text: string): Label => ({
 });
 const unknown = (code: string) => label("neutral", code || "未声明");
 const fieldStates: Record<string, Label> = {
-  VERIFIED: label("good", "已核验"),
-  DECLARED: label("neutral", "自报"),
-  PARAMETER_DRIFT: label("bad", "偏移"),
+  VERIFIED: label("good", "与直接依据一致"),
+  DECLARED: label("neutral", "智能体声明"),
+  PARAMETER_DRIFT: label("bad", "发生偏移"),
   EXTERNAL_UNTRUSTED: label("wait", "外部文字"),
   MISSING: label("bad", "来源缺失"),
 };
@@ -78,7 +78,15 @@ const auditStates: Record<string, Label> = {
   MISSING: label("bad", "对方账本里没有"),
   EXTRA: label("bad", "没有收到这份回执"),
 };
-export const fieldState = (code: string) => fieldStates[code] ?? unknown(code);
+export function fieldState(l: Lineage) {
+  if (l.state !== "VERIFIED") return fieldStates[l.state] ?? unknown(l.state);
+  if (l.origin === "witnessed") return label("good", "与签名回执一致");
+  if (l.origin === "selected") return label("good", "与选中结果一致");
+  const ref = Object.keys(l.sources)[0] ?? "";
+  if (ref.startsWith("input.")) return label("good", "与调用参数一致");
+  if (ref.startsWith("self.")) return label("good", "与本次字段一致");
+  return label("good", "与上游一致");
+}
 export const callState = (code = "") => callStates[code] ?? unknown(code);
 export const auditState = (code: string) => auditStates[code] ?? unknown(code);
 

@@ -23,6 +23,49 @@ WHERE t.domain_id <> 'agent-trust-60'
 
 复验按 task_id 和 event_no 排序。执行事件使用唯一索引 (task_id,event_no)，消息、声明、凭证按 (task_id,event_id) 唯一关联。新任务表同任务主键前缀支持留存清理。报告只读，不补签数据。详见 [ADR 0049](../adr/0049-retirement.md)。
 
-## 一次本机执行计划
+## 数据库访问与查询计划
 
-对隔离库 V22 的 local_stack，在只读事务执行 EvidenceJournal.EVENTS 的 EXPLAIN (ANALYZE, BUFFERS)。某任务返回 47 行。规划器以 task_id 经 Bitmap Index Scan 读取 47 个事件、2 个凭证和 29 份消息，再左连接 1 份声明，最后按事件号排序。两次 Hash Left Join 与一次 Nested Loop Left Join。规划耗时 0.763 ms，SQL 执行耗时 0.216 ms。此单次数据不含验签、网络与序列化，不代表吞吐量。V23 只改约束名。
+EVID-74 沿用 JdbcClient 和 PostgreSQL 19，没有新迁移。生产查询位于 [persistence](../../backend/src/main/java/com/agenttrust/persistence)。长语句、联合查询、批量写入、冲突更新和跳锁语句按职责存入 [sql](../../backend/src/main/resources/sql)。文件名由代码指定，UTF-8 读取，始终使用应用类加载器。缓存中只有 SQL 文本。命名参数、查询结果、签名原件和连接都不进入该缓存。单表短语句可内联。
+
+|模块|操作及约束|
+|---|---|
+|task|任务列表按所有者及域过滤，按创建时间倒序限 100。写前按主键 FOR UPDATE，读历史不加行锁|
+|evidence|按 task_id 和 event_no 读取，消息、凭证、声明以任务与事件双键左连接。原始信封保留 bytea。盐映射以 Base64 字符串绑定为 JSON，集合写入时还原为 bytea|
+|authorization|契约快照与授权版本分开查询，避免每个事件乘以所有身份。写入时将身份到契约摘要的映射作为一个参数，通过 jsonb_each_text 展开|
+|manifest|登记用同一身份的事务级咨询锁串行化。调用登记按去重后的调用方、接收方和可选见证方集合取原件，逐一验签并核对有效期和冻结契约|
+|retention|一次按时间、ID 选取不超过 100 个过期任务，FOR UPDATE SKIP LOCKED 跳过在途写入。按外键顺序删除子表，再检查删除任务数|
+
+单任务的五次读取分别是任务头、带原件的事件、契约、字段盐和授权。事件定位额外一次。锚点巡检对 N 个目标分批，最多 16 个任务一批，共 5 × ⌈N/16⌉ 次读取，主动纳入新任务时另查一次任务编号。每个任务独立计算链头并检查锚点。批量大小限制同时持有的原件数量，不限制任务总数。拒绝将不完整的批次当作成功结果。
+
+### 本机实测
+
+在 V23 的 agent_trust_test.local_stack 只读事务中执行 EXPLAIN (ANALYZE, BUFFERS)。当时有 186 个任务、7662 条事件。取最新的一条任务及最近 16 条任务，代入同一份 history.sql。
+
+|语句|返回行|主要计划节点|执行时间|
+|---|---:|---|---:|
+|task/recent|1|task_owner_history_idx 的 Index Scan，Limit|0.027 ms|
+|manifest/list|13|两张小表顺序扫描、Hash Join、Sort|0.259 ms|
+|evidence/history，单任务|41|事件、消息按任务 Bitmap Index Scan，凭证和声明 Index Scan，左连接后排序|0.418 ms|
+|evidence/history，16 个任务|636|事件用 execution_events_task_id_event_no_key，附表顺序扫描后 Hash Join，按任务和事件号排序|4.114 ms|
+|authorization/contracts|13|task_contracts_pkey 的 Bitmap Index Scan 与契约表 Hash Join|0.066 ms|
+|authorization/grants|1|authorizations_task_id_version_key 与 user_intents_pkey 的 Index Scan，Nested Loop|0.025 ms|
+
+任务前缀索引已覆盖选择条件。批量读取时，规划器选择一次扫描小附表并建哈希表，未为这份样本增加重复索引。数据量或分布变化后应重新检查扫描行数、缓冲区和排序开销。以上是单次 SQL 执行样本，不包括规划、连接、验签、重建和传输时间，不据此推算吞吐量或提速百分比。
+
+可在已有测试栈生成数据后，从仓库根目录复现单任务查询。以下使用项目本地套接字和测试库，用 psql 的变量代入选中的任务 UUID。应用实际调用使用 JdbcClient 参数绑定。
+
+```sh
+{
+  cat <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL search_path TO local_stack;
+SELECT quote_literal(id) AS tasks FROM tasks
+WHERE domain_id = 'agent-trust-60' ORDER BY created_at DESC LIMIT 1
+\gset
+EXPLAIN (ANALYZE, BUFFERS)
+SQL
+  cat backend/src/main/resources/sql/evidence/history.sql
+  echo ';'
+  echo 'ROLLBACK;'
+} | psql -X -v ON_ERROR_STOP=1 -h "$PWD/.local" -p "${AGENT_TRUST_DB_PORT:-55432}" -U agent_trust -d agent_trust_test
+```

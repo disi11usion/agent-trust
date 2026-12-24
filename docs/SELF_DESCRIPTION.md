@@ -163,13 +163,27 @@ sequenceDiagram
 |`copied`|原样传递|恰好一个引用|与来源值逐字比较，不同则为偏移|
 |`selected`|从多个上游中选一个|恰好一个引用|与 `selected` 指明的那个上游事件比较，不同则为偏移|
 |`computed`|由其他字段计算|一个或多个引用|列出用到的字段和值，**不复算**|
-|`witnessed`|来自签名回执|`Merchant.priceMinor` 这类引用|与回执摘要核对，不符则拒绝结果|
+|`witnessed`|来自签名回执|`Merchant.priceMinor` 这类引用|验签并核对调用绑定和回执字段值，不符则拒绝结果|
 |`external`|来自不可信的外部文本|不写|按现有规则写成 `EXTERNAL_UNTRUSTED` 来源，供风险分析使用|
 |`generated`|智能体自己产生|不写|只记录|
 
 引用的写法：`SEARCH.amountMinor` 指上游动作的输出，`input.merchantId` 指本次调用参数，`self.priceMinor` 指本次结果中的另一个字段。`self` 引用不得成环。
 
 `computed`、`generated` 和“未声明”的字段不能算“已核验”，但也不阻止签发可信结论。血缘结果新增状态 `DECLARED` 表示这种情况。
+
+### 字段来源的只读恢复（EVID-70）
+
+报告原样保留本跳 state，另列 origin、provenance 和适用时的 transfer。input 指本次签名调用 parameters，来源指向 ACCEPT 的签名方。转交 inputs[].fields 只携带已有事件的字段，不构成新的原始来源。工具见证来自已核验的嵌套回执，事件编号取承载它的结果。
+
+只有明确使用且引用唯一、结果一致、对应转交字段也一致的复制或选择才继承来源。计算、自行生成和外部声明在当前结果停止。偏移的实际值不继承预期值证明，来源中断后再次复制也不能恢复。上述信息在历史复验后派生，不参与执行评估。详见[报告字段](architecture/TRACE_REPORT.md#字段产生方式本跳核对和原始来源evid-70)。
+
+### 递归字段依赖（EVID-71）
+
+在一份已复验的任务快照中，fieldGraph 为每个结果字段保留直接依赖。self 指同一结果的字段，input 指本次签名登记参数。工具见证在承载它的真实事件内单独标记。契约中的上游动作只匹配实际 used 的结果，selected 还要限定选中编号。每次复制只能确定一个来源；同一个计算引用匹配多次调用则是合法汇合。
+
+计算缺少输入时继续保留声明人和 AGENT_COMPUTED，本跳为 MISSING，缺失的契约引用写入 issues。复制敏感性独立于来源唯一性，候选中存在显式敏感来源便继续隐藏别名，准确选择时只看实际选中的字段。计算输入单独保护，不推断全部计算输出敏感。签名载荷、历史摘要及授权顺序保持不变。见 [ADR 0056](adr/0056-recursive-field-dependencies.md)。
+
+失败结果的保留字段 error 是签名失败事件中的终止证据。下游合法引用时，图中位置为 FAILURE。计算契约的 from 允许重复，签名契约保留原列表，字段核对与构图按不同引用各处理一次。重复不表示来源缺失，也不表示公式使用次数得到验证。
 
 ### 4.4 批准
 
@@ -265,6 +279,14 @@ sequenceDiagram
 
 `audience` 是接收方身份，签名者不符即拒绝。编排方身份取配置 `agenttrust.orchestrator-agent`。
 
+### 5.6 多轮历史复验（EVID-72）
+
+声明版本跟随签名声明递增，授权版本只在产生 AUTHORIZE 时递增。声明的 supersedes 标识上一份声明原始信封摘要；授权通过父事件和 declarationDigest 指向实际确认的声明。声明再经父事件、声明凭证和 requestDigest 回到本次 ROOT 或 REQUEST。请求与声明记录时携带的旧授权版本不能用于决定它们后来形成了哪份授权。
+
+AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行凭证，目标编号和申请摘要同时绑定。后续调用可以沿用该凭证，但没有新确认事件就不能声称用户直接确认了另一份申请。调用票据通过 mandateId 和签名登记内的凭证原件定位运行来源。授权、运行凭证和票据的截止时间各自独立。
+
+读取使用该版冻结的契约和历史签名材料。旧授权下的迟到回执按已绑定票据归属，冲突按申请归属。签发的结论、所引用的执行依据、后续变化和当前操作分开呈现。详情见[历史授权设计](adr/0057-historical-authorization-context.md)。
+
 ## 6. 调用、结果与执行
 
 ### 6.1 登记调用
@@ -357,6 +379,14 @@ sequenceDiagram
 - 清单统一为 kind `executor-calls`：`{version, taskId, nonce, receipts, executions}`，元素都是原始签名回执的 base64。平台逐个验签后按摘要比较。
 - 读取失败只影响对账结果，不影响已签发的结论。
 
+### 6.6 首次可观察偏移与下游影响（EVID-73）
+
+只读重建用已验签的上游字段、ACCEPT 中的 inputs.fields 和签名结果分阶段核对。签名调用参数 input 和同事件 self 仍用各自的直接依据。只有可确定的复制、选择等关系才比较结果是否一致。计算只保留声明，候选、缺失和仅转交不证明实际值传播。转交已改变且结果沿用转交值时，保留与原始依据的差异，合并为一次可观察变化。
+
+分析基于当前执行点或指定根字段的真实依赖，分支分别保留最早可见的差异。下游传播限定在同一任务和实际授权版本中。没有分析结果的地方不从结论原因码补造字段。分析不改变授权与执行决策。
+
+同一申请的多次 RECONFIRM 都是历史事实。只有经回执尝试、执行登记、票据和运行凭证核对相符的那次确认，才直接关联相应的执行依据和回执。其他确认可在申请历史中查看同一份申请的后续执行。
+
 ## 7. 数据库
 
 只追加迁移，不改已应用脚本。设计基线为 V18，协议 60 的 V19 至 V23 迁移见[数据库设计](database/DATABASE_DESIGN.md)。
@@ -374,7 +404,7 @@ sequenceDiagram
 - `execution_events` 允许 `schema_version=4`，新增事件类型 `REQUEST`、`DECLARE`、`RECONFIRM`。`ROOT`、首次授权前的 `REQUEST` 和 `DECLARE` 可以没有授权版本，其他事件仍必须有。
 - `execution_events` 对 `authorizations`、`delegations` 有外键，`authorizations` 又依赖 `user_intents`，这些表继续使用。过渡期新任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定，并放宽 `authorizations` 至少一个动作的限制，以支持仅查询任务。
 - 证据签名的 profile 固定为 `agent-trust-60`。
-- `DemoRetention` 要清理所有新增的任务表。契约表不随任务清理。
+- `DemoRetentionRepository` 要清理所有新增的任务表。契约表不随任务清理。
 
 第五步的删除迁移见第 10 节。
 

@@ -7,6 +7,9 @@ from wire60 import exchange, client, PURCHASE, OPEN, QUERY
 from manifest_test import running
 from backward_trace import scenario_traces, trace
 from verdict_binding import replay_purchase
+from field_provenance import verify_fields
+from field_graph import verify_graph
+from authorization_history import history, preserved_state
 
 PURCHASES = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -112,6 +115,8 @@ def scenario(stack, name, meeting=False, text=None):
                 u.launch(permit)
                 view = u.wait()
                 assert all(p["executed"] and p["assessment"]["value"] == "TRUSTED" for p in view["proposals"]), view["proposals"]
+    verify_fields(view, name, meeting)
+    verify_graph(u, view, meeting, name)
     scenario_traces(u, view, name, meeting)
     entries = u.api("/reconciliation")["entries"]
     assert all(e["status"] == "MATCH" for e in entries), entries
@@ -124,9 +129,14 @@ def scenario(stack, name, meeting=False, text=None):
 def revisions(s):
     u = User(s)
     first = u.confirm()
-    original = u.api()
+    u.launch(first)
+    u.launch(u.again(u.wait()["proposals"][1]))
+    original = u.wait()
+    assert all(p["executed"] for p in original["proposals"])
     for version, budget, expands in [(2, 400, False), (3, 600, True)]:
         text = PURCHASE.replace("500", str(budget))
+        if version == 2:
+            text = text.replace("三家", "两家")
         request = u.api("/requests", dict(originalRequest=text))
         u.launch(request, 200)
         view = u.api()
@@ -135,6 +145,11 @@ def revisions(s):
         assert d["version"] == version and d["supersedes"] == previous["digest"] and d["reason"]
         assert latest["expands"] == expands and view["version"] == 1
         assert view["originalRequest"] == original["originalRequest"]
+        assert latest["authorizationEventId"] is None
+        assert view["authorizationHistory"][0]["plan"] == original["declarations"][0]["declaration"]["plan"]
+        assert not view["extraAgents"]
+        if version == 2:
+            assert "SearchAgent-C" not in d["plan"]
         if expands:
             u.api("/confirm", dict(version=1, declarationDigest=u.digest), 409)
             run = u.api("/confirm", dict(version=version, declarationDigest=latest["digest"]))
@@ -143,6 +158,8 @@ def revisions(s):
             assert view["version"] == 2 and [e["eventType"] for e in view["events"][-2:]] == ["REVOKE","AUTHORIZE"]
             u.launch(run)
             assert u.wait()["proposals"][0]["executed"]
+            u.launch(u.again(u.api()["proposals"][1]))
+            assert all(p["executed"] for p in u.wait()["proposals"])
     u.api("/revoke", dict(version=2))
     assert u.api()["revoked"]
     # A revoked grant no longer covers anything, so the same scope needs fresh consent.
@@ -152,12 +169,17 @@ def revisions(s):
     u.launch(u.api("/confirm", dict(version=4, declarationDigest=latest["digest"])))
     view = u.wait()
     assert view["version"] == 3 and not view["revoked"] and view["proposals"][0]["executed"]
+    u.api("/revoke",dict(version=3))
+    view = u.api()
+    history(u,view)
     for receipt in [e for e in view["events"] if e["eventType"] == "EXEC_RESULT"]:
         graph = trace(s, u.browser, view, receipt["id"])
         upstream = [e for e in view["events"] if e["id"] in graph["ancestorEventIds"]]
-        assert [e["eventType"] for e in upstream[:4]] == ["ROOT", "REQUEST", "DECLARE", "AUTHORIZE"]
-        assert all(e["authorizationVersion"] == receipt["authorizationVersion"] for e in upstream[3:])
+        prefix = ["ROOT"] + (["REQUEST"] if receipt["authorizationVersion"] > 1 else []) + ["DECLARE","AUTHORIZE"]
+        assert [e["eventType"] for e in upstream[:len(prefix)]] == prefix
+        assert all(e["authorizationVersion"] == receipt["authorizationVersion"] for e in upstream[len(prefix)-1:])
     print("Request preservation, narrowing, stale consent, expansion and revocation passed", flush=True)
+    return u
 
 
 if __name__ == "__main__":
@@ -168,9 +190,14 @@ if __name__ == "__main__":
                 if case == "STANDARD":
                     purchase = user
             if len(sys.argv) == 1:
-                revisions(s)
+                revised = revisions(s)
                 for case in MEETINGS:
                     scenario(s, case, True)
+                baseline = preserved_state(revised)
+                snapshot = revised.api()
                 replay_purchase(purchase)
+                assert revised.api() == snapshot
+                history(revised,snapshot)
+                assert preserved_state(revised) == baseline
         finally:
             print(s.sql("select kind, reason from evidence_rejections order by id desc limit 5"))

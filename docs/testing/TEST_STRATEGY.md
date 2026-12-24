@@ -1,19 +1,159 @@
 # 版本 60 验收
 
-在全新的 worktree 独立初始化 PostgreSQL，遵循 [README](../../README.md)。仅测试库可运行专项脚本。Maven 写同一 target，串行运行。
+已有项目集群使用测试模式启动，按本机集群设置端口。新 worktree 的首次独立初始化见 [README](../../README.md)。仅测试库可运行专项脚本。Maven、跨进程专项和浏览器栈共用构建产物，串行运行。
+
+## EVID-75 · 按改动选择测试
+
+|使用时机|命令|覆盖范围|
+|---|---|---|
+|日常开发|`./scripts/check.sh`|Java、Rust、前端、启动脚本、部署静态检查，单个隔离栈跑标准采购、调高金额、正常会议和 32 路同票付款|
+|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、19 场景、旧版授权、独立重建、未知打印、五类篡改、结算绑定、32 路订单和同票及异票付款|
+|并发、补报与进程恢复|`python3 -B scripts/settlement-scenarios.py stress`|接在 full 后，只跑三轮各 32 用户及六处强退，避免重复场景与基础结算|
+|凭证到期与续确认|`python3 -B scripts/settlement-scenarios.py reconfirm`|等待首张凭证自然到期，约一分钟|
+|工作台|在真实栈执行下方 Chrome 命令|保留主路径、旁支、结论绑定、来源、字段图、历史授权、偏移、访问控制和过期响应隔离|
+
+`check.sh backend` 仍跑完整后端组，`check.sh all` 兼容 full。旧的 `settlement-scenarios.py all` 仍可单独使用。命令之间共用 backend/target，请勿同时执行。日常与 full 都包含 Maven verify、前端构建与单测，不必额外重复执行。包名变更后可先清理 target。
+
+### 依次运行完整验收
 
 ```sh
-export AGENT_TRUST_DB_PORT=55433
-./scripts/local-db.sh start
-(cd backend && ./mvnw spotless:apply)
-./scripts/check.sh
-python3 -B scripts/settlement-scenarios.py all
-export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/check.sh full
+python3 -B scripts/settlement-scenarios.py stress
+python3 -B scripts/settlement-scenarios.py reconfirm
+python3 -B scripts/unknown_task.py --browser
+python3 -B scripts/settlement-scenarios.py late-browser
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
 python3 -B scripts/local-stack.py start --no-build
 (cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
 python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
+
+### 数量、取舍与实测
+
+按各框架展开后的用例数统计，参数化变体按实际运行次数计。19 个协议场景、独立脚本、压力轮次与强退点另列，不重复计入。
+
+|测试框架|精简前|精简后|
+|---|---:|---:|
+|Java / JUnit|102|51|
+|前端 / Vitest|30|10|
+|Chrome / Playwright|46|10|
+|Rust / Cargo|11|11|
+|部署 / unittest|51|27|
+|本地启动 / unittest|8|5|
+|合计|248|114|
+
+删除 134 项，约 54%。减少同一签名字段的逐项变体、重复的手写报告、案例和教学页的多尺寸重复回放、部署命令细节与健康检查样例。保留真实签名回执的 11 项拒绝探针、数据库事务及锁检查、原始字节向量、脱敏、任务隔离和回执恢复。标准采购保留六个关键执行点，其他普通事件每种取一个代表。其余场景验证末次申请、回执或失败。部署预检分支、界面组合和单字段变异覆盖相应减少。下方旧任务中的命令、路径和计数仅代表当时版本。
+
+2026-12-25，本机 PostgreSQL 19 的 agent_trust_test 实测。相同工作区、同一集群，逐次运行并记录墙钟时间。
+
+- 修改前 `time ./scripts/check.sh` 通过，81.08 秒。修改后默认检查通过，14.99 秒，缩短约 82%。日常版减少了启动次数和集成路径，不能把差值当作平台运行性能的提升。
+- `./mvnw spotless:apply` 和 `./mvnw clean verify` 通过，Java 51 项、零跳过。精简时修复了两处 Python 测试导入及断言缩进问题。
+- `time ./scripts/check.sh full` 通过，68.79 秒。19 场景、未知任务、仅公钥跨进程复验、五类篡改拒绝、32 路订单和两类 32 路并发付款通过。CI 的 backend 参数仍对应这一组后端测试。
+- `time python3 -B scripts/settlement-scenarios.py stress` 通过，24.81 秒。三轮各 32 用户和六处强退恢复通过。本轮未重跑独立双确认自然到期、打印及迟到回执浏览器专项。
+- 真实栈 `STACK_UI_PORT=31842 bun run test:e2e` 10 项全过，耗时 37.2 秒。上一轮 46 项的记录为 2.2 分钟。
+
+## EVID-74 · 数据库访问重构
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。仅连接项目既有测试集群中的 agent_trust_test。数据库集成测试使用测试库与事务回滚，独立 JVM 测试使用临时 schema，常规浏览器使用 local_stack。复现顺序见上方命令。
+
+- `./mvnw spotless:apply` 和 `./mvnw clean verify` 通过。日常检查时有 100 项 Java 测试，随后只补充了双连接锁和批量授权两项测试。最终 Java 102 项全部通过，零跳过。生产源码与浏览器及独立进程验收时一致。
+- 真实 JdbcClient 计数结果为 17 个锚点任务分两批执行 10 次读取，任一任务原文被修改即拒绝。13 个参与方一次读取，写一版含 13 份契约的授权共 4 次写入。两个字段的盐一次写入，事务回滚后查不到任务。独立连接在登记事务内无法获得同名咨询锁，事务回滚后可获得。
+- `./scripts/check.sh` 通过。前端构建、格式检查和 30 项单测，Rust 11 项、启动脚本 8 项、部署静态检查 51 项通过。13 个独立身份、8 种登记拒绝、19 个采购与排期场景、仅公钥跨进程复验、未知打印和五类篡改拒绝通过。
+- `settlement-scenarios.py all` 通过。32 路订单、同票与异票各 32 路付款、三轮各 32 用户并发、平台两处和执行方四处强退均通过。并发数、时限和断言未改。另跑双确认自然到期，#42 和 #43 中只有后者关联到 #47。
+- 常规真实测试栈 Chrome 46 项全部通过（2.2 分钟），另跑独立打印和迟到回执 Chrome 专项通过，覆盖敏感字段、下游申请共享、旧授权、冲突和后续拒绝。
+- 分包期间修复了导入和可见性错误，重新 clean 构建消除了增量编译残留。首次独立 JAR 验收发现监听线程无法从默认上下文加载 SQL。改为使用应用类加载器，增加 SqlTest 后重跑独立进程验收通过。
+- [数据库执行计划](../database/DATABASE_DESIGN.md#本机实测)采用 local_stack 的只读实测。未连接开发或生产数据库，未部署，未变更迁移。
+
+## EVID-73 / A6 与 R8 本地验收
+
+本轮使用已有项目 PostgreSQL 19 测试集群的 55432 端口，仅访问 agent_trust_test。独立脚本各用临时 schema，工作台使用 local_stack。下列命令给出精简复现顺序。双确认实测时直接在脚本的 running 上下文调用 renewed_confirmation 并补跑 REPRICE_ON_APPROVAL，现可单独用 reconfirm 复现。
+
+```sh
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw clean verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test)
+python3 -B scripts/settlement-scenarios.py reconfirm
+./scripts/check.sh
+python3 -B scripts/unknown_task.py --browser
+python3 -B scripts/settlement-scenarios.py late-browser
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/local-stack.py start --no-build
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e external/drift.spec.ts external/field-graph.spec.ts external/backward.spec.ts)
+python3 -B scripts/local-stack.py stop
+./scripts/local-db.sh stop
+```
+
+- R8 等待旧凭证自然到期。实测同一申请保留确认 #42 和 #43，只有 #43 直接关联回执 #47，从回执也定位到 #43。复用凭证发起另一申请没有新增直接确认。
+- Java 95 项通过，零跳过。前端构建通过，有 Vite 分包大小提示，单测 30 项通过。日常检查通过，包含 19 个业务场景、跨进程仅公钥复验、五类篡改拒绝、32 路订单与同票和异票各 32 路付款。
+- 在 #39 首次定位到收款方 A/A/B、调高金额 48600/48600/48900、调低金额 48600/48600/48500。正常付款、业务错选和成功重试没有误报字段偏移。独立打印验证两处分支首次偏移、共享下游申请、恢复原值、敏感字段隐藏和重启后结果一致。
+- 常规栈定向 Chrome 12 项通过，覆盖浅色桌面、390px 石墨、定位签名事件、键盘和字段切换。独立打印、迟到回执两项浏览器专项另行通过。
+- 首次日常检查在指定字段查询遇到 HTTP 500。明确可空授权版本类型并清理旧编译产物后，重新运行 clean verify 和日常检查通过。独立打印页面初测发现字段问题重复展示，调整后已复验。
+- 按本轮精简范围，未执行完整 settlement-scenarios.py all、三轮 32 用户压力、六处强退及全量浏览器套件。以上均为本地结果。
+
+## EVID-72 / A5 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。使用已有项目测试集群，实际端口 55432，数据库仅 agent_trust_test。独立进程使用临时 schema，常规浏览器使用 local_stack。沿用下方 A4 的全部命令，独立打印和迟到回执两项浏览器专项须在常规 Vite 启动前串行执行。独立测试会话通过本地管道传递，不写入仓库。
+
+```sh
+python3 -B scripts/settlement-scenarios.py late-browser
+# 可单独重跑两项真实栈多版本页面测试，需先按下方步骤启动常规测试栈
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e external/authorization.spec.ts)
+```
+
+- R6、R7 先复现。修正最初测试夹具的参数数量后，A4 上 5 项中 3 项因失败码节点缺失抛错，重复但有效的输入被误判 MISSING，真实缺失的对照项通过。修复后 FieldReferenceTest、FieldGraphTest、FieldProvenanceTest 共 18 项通过。独立签名打印、五类原件篡改与 RETRY_A 通过后才进入 A5。
+- 扩充 revisions 后，旧构建首先失败于声明缺少 authorizationEventId。最终 140 条事件中声明 v1、v3、v4 分别对应授权 v1、v2、v3。v2 声明使用两家询价计划且仅记录，不改变三家调用的历史统计。旧付款回执 #46 和新付款回执 #96 分别引用 #45、#95。第三轮付款申请没有签名查询，未虚构结论。
+- `./mvnw spotless:apply` 和 `./mvnw verify` 通过，Java 89 项、跳过 0。AuthorizationHistoryTest 对授权 ID、任务、版本、请求与声明摘要、冻结入口契约做独立负例。测试用不同观察时点区分凭证到期与授权到期，没有等待一小时或修改签名时间。过期观察不改变授权事实。
+- `bun install --frozen-lockfile`、`bun run build`、`bun run test` 通过，前端 28 项。Vite 仍提示主包超过 500 kB。完整 `./scripts/check.sh` 通过，含 Rust 11 项、启动器 8 项、部署静态 51 项。
+- `python3 -B scripts/scenarios60.py` 的 14 个采购与 5 个排期、四声明三授权及只读复验通过。关闭智能体，仅保留公钥启动只读 JVM。完整报告和字段图、授权关联、执行依据一致，数据库事件数、签名、历史摘要、授权行与商户台账比较不变。独立运行 `python3 -B scripts/unknown_task.py` 和带 --browser 的专项通过，覆盖失败码、重复计算输入、未知业务、敏感别名、多个结论和五类篡改拒绝。
+- `python3 -B scripts/settlement-scenarios.py all` 通过。覆盖撤销后补报、换版后旧回执与冲突、同次查询三份答复、同票异票 32 路付款、32 路订单、三轮各 32 用户与六处强退恢复。单独的 late-browser 通过真实 Chrome 核对旧依据、当前版本、执行方报告时间、收件时间及后续冲突。
+- `STACK_UI_PORT=31842 bun run test:e2e` 常规 Chrome 43 项通过，含桌面浅色与 390px 石墨主题、键盘、未形成授权的声明、版本切换、只读操作隔离、历史定位、执行依据、字段图返回、刷新与复验失败清屏。多轮样例的补充请求与扩权使用已有 API 准备，没有新增审批表单。测试后只关闭本轮启动的进程。
+
+未进行真实支付、开发库迁移、远端部署、性能基准、任意历史时点策略回放或真实等待授权自然过期。
+
+## EVID-71 / A4 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。使用现有测试专用集群和临时 schema，浏览器常规栈使用 local_stack。先执行独立打印浏览器专项，结束后再启动常规栈，避免同时占用 Vite 项目锁。
+
+```sh
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test)
+./scripts/check.sh
+python3 -B scripts/scenarios60.py
+python3 -B scripts/unknown_task.py
+python3 -B scripts/unknown_task.py --browser
+python3 -B scripts/settlement-scenarios.py all
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/local-stack.py start --no-build
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
+python3 -B scripts/local-stack.py stop
+```
+
+- A3 基线新增 5 项测试中 3 项先失败，分别复现双敏感、混合候选的泄露以及缺失的动作引用不可定位。两项显式选择用例原本就正确。旧 Python 断言另复现了 MISSING 计算字段被要求为 UNRESOLVED。修复后保留 AGENT_COMPUTED 和缺口。新增两份敏感结果后，原盐计数测试失败，改为同时检查最初两份独立盐及全任务四份独立盐。
+- 最终 Java 77 项、跳过 0，前端 25 项，完整 check.sh 通过，含 Rust 11 项、启动器 8 项、部署静态 51 项。FieldGraphTest 验证敏感性、确认参数过滤、计算缺失、未声明和环拒绝，前端单测验证菱形、多字段共享、乱序、缺失目标和环。构建仍有 Vite 主包大于 500 kB 的提示。
+- 14 个采购和 5 个排期场景全部通过。一次标准采购的付款金额图有 12 个节点、11 条边，#46、#39、#36、#31、#27、#16 构成逐跳金额链。#16 的三个 self 输入分别关联 Merchant 工具回执字段。正常日历 #31 的 start 反查 #26、#22，再连到 #11、#13、#15 的 busy 和 #20 的三个参数，共 9 个节点、8 条边。并行序号只用于描述这次观测。
+- 独立打印 CHECK 契约覆盖多候选、self 改名、菱形共享及下游继续复制的缺口。完整报告等值比较包含字段图。采购撤销后停止智能体，仅平台公钥和只读 JVM 重启，历史摘要、事件数、原始签名、授权报告、商户台账一致。未知任务五类篡改仍被拒绝。A1–A3、R1–R3、同次多结论、11 项绑定拒绝、迟到回执、32 路订单、同票异票付款、三轮各 32 用户、六处强退恢复均通过。
+- 常规 Chrome 41 项通过。新增 4 项覆盖收款金额、实际见证、跨事件选字段、原执行点、执行依据、链接与刷新、错误清屏、日历六路汇合、偏移、键盘、浅色和 390px 石墨主题。独立打印 --browser 另跑真实只读栈的敏感别名、原始字段、四类缺口和菱形图。首次与常规栈同时启动触发 Vite 锁，改串行后通过。该脚本通过本地管道传递临时测试会话。测试后已关闭本轮启动的服务。
+
+未执行远端部署、生产迁移、性能压测或历史旧凭证泄露样本重放。未引入新的业务判定。
+
+## EVID-70 / A3 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。已有集群沿用下方 A1 测试专用命令，设置 AGENT_TRUST_TEST_ONLY=1 和实际端口 55432，数据库仅 agent_trust_test。专项使用临时 schema，浏览器使用 local_stack。只关闭了本轮启动的服务。
+
+- 先在 A2 构建运行新增标准采购断言，实际失败于缺少 provenance。旧前端新增 4 个渲染用例全部失败。实现过程中修复了 Jackson 输出副本的节点类型、TypeScript 类型导入问题。
+- 后端 `./mvnw spotless:apply`、`./mvnw verify` 通过，68 项、跳过 0。FieldProvenanceTest 覆盖相同值多候选、未用输入、见证与字段改名、转交和结果分别偏移、偏移后复制、外部来源、缺失、歧义与版本隔离。
+- 前端 `bun install --frozen-lockfile`、`bun run build`、`bun run test` 通过，23 项。Vite 仍提示主包超过 500 kB。根目录 `./scripts/check.sh` 通过，含 Rust 11 项、启动器 8 项、部署静态测试 51 项。
+- `python3 -B scripts/scenarios60.py` 与 `python3 -B scripts/unknown_task.py` 通过。14 个采购和 5 个排期场景继续核对原结论及 A1、A2 关系。scripts/field_provenance.py 额外核对来源。一次日常检查中，付款 #46 的 payee 来自编排方登记 #10，amountMinor 是询价 A 在 #16 的计算声明，priceMinor 在 #16 内由 Merchant 见证。另一次为登记 #14、询价结果 #20，断言使用真实引用而非固定序号。
+- 打印任务新加两次签名转交。首次将 copies 从 2 改为 3，结果返回 2，第二次继续复制 2。两跳核对都为 VERIFIED，转交分别为 DRIFT、MATCHED，实际来源持续为 UNRESOLVED。note、公开别名及后续差异的两侧未泄露原值。五类原件篡改均拒绝。停掉所有智能体，公钥只读 JVM 重启，采购和打印报告含字段来源逐项相同，标准采购另比对事件数、原签名和商户台账。
+- `python3 -B scripts/settlement-scenarios.py all` 通过，保留多结论绑定、迟到回执、32 路订单、同票与异票各 32 路付款、三轮各 32 用户、平台两次与商户四次强退恢复。R1、R2 的尝试状态与等待回执断言、R3 的展开旁支布局单测通过。
+- `STACK_UI_PORT=31842 bun run test:e2e` 真实栈 Chrome 37 项通过。新增 3 项验证键盘定位调用和询价结果、保持起点和返回签名结论、中文与原字段偏移、桌面浅色和 390px 石墨主题。敏感值通过真实打印 API 和两种显示模式的组件渲染测试核对，未在 Chrome 注入测试打印会话。
+
+未做多来源字段图、隐式信息流分析、性能基准或部署。
 
 ## EVID-69 / A2 本地验收
 

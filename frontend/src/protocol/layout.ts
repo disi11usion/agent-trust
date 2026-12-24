@@ -54,8 +54,9 @@ export function layout(view: View, agents: Agent[]) {
     const bad = drifted(e) || !!call?.differences?.length;
     const unused = view.unused.includes(e.id);
     const value = unused ? "未引用" : headline(e);
-    const kind = agents.find((a) => a.agentId === e.agentId)?.actions[e.action]
-      ?.kind;
+    const kind =
+      call?.actionKind ??
+      agents.find((a) => a.agentId === e.agentId)?.actions[e.action]?.kind;
     add(
       e.id,
       Math.max(authorized ? 0 : -1, ...inputs.map((id) => depth.get(id)!)) + 1,

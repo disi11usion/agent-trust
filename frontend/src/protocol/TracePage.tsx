@@ -1,7 +1,8 @@
 import { Button } from "@heroui/react";
 import { useTrace } from "./useTrace";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { FieldExplorer } from "./FieldExplorer";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { History } from "../app/History";
 import { type EventReport } from "./model";
 import {
@@ -12,6 +13,8 @@ import {
   CopyTraceLink,
 } from "./ExecutionPoints";
 import { TraceCanvas } from "./TraceCanvas";
+import { DriftPanel } from "./DriftPanel";
+import { TraceAuthority } from "./TraceAuthority";
 import { TraceDetail } from "./TraceDetail";
 import { callState } from "./words";
 
@@ -22,7 +25,14 @@ export function TracePage({
   taskId?: string;
   eventId: string;
 }) {
-  const query = useTrace(eventId, taskId);
+  const [params] = useSearchParams();
+  const query = useTrace(
+    eventId,
+    taskId,
+    params.get("fieldEvent"),
+    params.get("field"),
+  );
+  const inspect = params.get("inspect");
   // Do not render an earlier owner's snapshot while rechecking a deep link.
   const view =
     query.isFetchedAfterMount && !query.isError ? query.data : undefined;
@@ -39,7 +49,24 @@ export function TracePage({
             <Button onPress={reload}>重新核验</Button>
           </>
         ) : view ? (
-          <Trace key={view.integrity.historyHash} v={view} reload={reload} />
+          params.has("field") || params.has("fieldEvent") ? (
+            <FieldExplorer
+              view={view}
+              key={
+                view.integrity.historyHash +
+                params.get("fieldEvent") +
+                params.get("field")
+              }
+              reload={reload}
+            />
+          ) : (
+            <Trace
+              key={view.integrity.historyHash + inspect}
+              v={view}
+              reload={reload}
+              initial={inspect}
+            />
+          )
         ) : (
           <p role="status">正在复验任务证据…</p>
         )}
@@ -48,11 +75,21 @@ export function TracePage({
   );
 }
 
-function Trace({ v, reload }: { v: EventReport; reload: () => void }) {
+function Trace({
+  v,
+  reload,
+  initial,
+}: {
+  v: EventReport;
+  reload: () => void;
+  initial: string | null;
+}) {
   const navigate = useNavigate();
   const t = v.backwardTrace;
   const focus = v.events.find((e) => e.id === t.focusEventId)!;
-  const [picked, pick] = useState(focus.id);
+  const [picked, pick] = useState(
+    initial && v.events.some((e) => e.id === initial) ? initial : focus.id,
+  );
   const [side, showSide] = useState(false);
   const [extra, showExtra] = useState(false);
 
@@ -72,6 +109,17 @@ function Trace({ v, reload }: { v: EventReport; reload: () => void }) {
       .querySelector<HTMLElement>(".reading h1")
       ?.focus({ preventScroll: true });
   }, [focus.id]);
+  function locate(id: string) {
+    pick(id);
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>("#trace-detail h2")
+        ?.focus({ preventScroll: true });
+      document
+        .getElementById("trace-detail")
+        ?.scrollIntoView({ block: "start" });
+    });
+  }
   function inspect(id: string) {
     pick(id);
     if (window.matchMedia("(max-width: 1100px)").matches)
@@ -107,12 +155,16 @@ function Trace({ v, reload }: { v: EventReport; reload: () => void }) {
         </label>
         <div>
           <strong>{summary(v, focus)}</strong>
-          <p>{v.originalRequest}</p>
+          <p>
+            {focus.action} · {focus.eventType}
+          </p>
           <small>
             任务 #{v.taskId.slice(0, 8)} · 已复验 {v.events.length} 条证据
           </small>
         </div>
       </div>
+      <DriftPanel view={v} inspect={locate} />
+      <TraceAuthority view={v} inspect={locate} />
       <div className="button-row">
         <b>上游 {t.ancestorEventIds.length} 条</b>
         <button

@@ -30,4 +30,26 @@ class ArchitectureTest {
         }
         assertEquals(1, clients);
     }
+
+    @Test
+    void onlyRepositoriesOwnSqlAndOnlyServicesOpenTransactions() throws Exception {
+        try (var files = Files.walk(Path.of("src/main/java"))) {
+            for (var file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                var text = Files.readString(file);
+                if (text.contains("org.springframework.jdbc")
+                        || text.contains(".sql(")
+                        || text.contains("javax.sql.")) {
+                    assertTrue(
+                            file.endsWith("persistence/" + file.getFileName()) && text.contains("@Repository"),
+                            file::toString);
+                    assertFalse(
+                            text.contains("@Transactional") || text.contains("TransactionTemplate"), file::toString);
+                }
+                if (text.contains("TransactionTemplate") || text.contains("@Transactional"))
+                    assertTrue(text.contains("@Service"), file::toString);
+                if (text.contains("@RestController"))
+                    assertFalse(text.contains("import com.agenttrust.persistence."), file::toString);
+            }
+        }
+    }
 }
