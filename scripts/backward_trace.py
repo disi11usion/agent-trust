@@ -8,9 +8,25 @@ def trace(stack, browser, view, focus):
     assert b"withheld-material" not in raw
     report = json.loads(raw)
     graph = report.pop("backwardTrace")
+    context = report.pop("authorizationContext")
+    assert context["focusEventId"] == focus
     assert view["currentEventId"] is None and report == view | {"currentEventId": focus}
     rows = {e["id"]: e for e in view["events"]}
     assert graph["focusEventId"] == focus and graph["focusEventType"] == rows[focus]["eventType"]
+    row = rows[focus]
+    if row["eventType"] in ("ACCEPT","EXEC_REQ","EXEC_RESULT","VERDICT","AUTHORIZE","RECONFIRM","REVOKE"):
+        assert context["authorizationVersion"] == row["authorizationVersion"]
+        grant = rows[context["authorizationEventId"]]
+        assert grant["authorization"]["authorizationId"] == context["authorizationId"]
+        assert grant["parentEventId"] == context["declarationEventId"]
+        assert rows[grant["parentEventId"]]["parentEventId"] == context["userRequestEventId"]
+        if row["eventType"] in ("ACCEPT","EXEC_REQ","EXEC_RESULT","VERDICT"):
+            call = rows[context["callEventId"]]
+            assert call["ticket"]["mandateEventId"] == context["mandateEventId"]
+            assert rows[context["mandateEventId"]]["mandate"]["mandateId"] == context["mandateId"]
+        if row["eventType"] == "EXEC_REQ" and rows[context["mandateEventId"]]["eventType"] == "RECONFIRM":
+            assert context["directConfirmationEventId"] is None
+            assert rows[context["mandateEventId"]]["mandate"]["confirmedRequestEventId"] != focus
     partition = [focus]
     for group in ("ancestorEventIds", "supportingEventIds", "sideBranchEventIds"):
         ids = graph[group]

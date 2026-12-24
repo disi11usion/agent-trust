@@ -63,10 +63,10 @@ public final class Review {
             var sources = new TreeMap<String, String>();
             var references = new LinkedHashSet<Reference>();
             boolean missing = false;
-            for (String ref : field.from()) {
+            // Preserve the signed list, but an identical declaration is one dependency.
+            for (String ref : new LinkedHashSet<>(field.from())) {
                 int dot = ref.indexOf('.');
                 String name = ref.substring(0, dot), attr = ref.substring(dot + 1);
-                int before = sources.size();
                 if (origin.equals("witnessed") || name.equals("input") || name.equals("self")) {
                     var owner = origin.equals("witnessed") ? witness : name.equals("input") ? input : values;
                     references.add(new Reference(ref, ref));
@@ -81,9 +81,11 @@ public final class Review {
                         sources.put(resolved, source.values.get(attr));
                         matched = true;
                     }
-                    if (!matched) references.add(new Reference(ref, null));
+                    if (!matched) {
+                        missing = true;
+                        references.add(new Reference(ref, null));
+                    }
                 }
-                missing |= sources.size() == before;
             }
             var value = values.get(key);
             String expected = sources.size() == 1 ? sources.firstEntry().getValue() : null;

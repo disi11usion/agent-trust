@@ -1,3 +1,8 @@
+import type {
+  Application,
+  GrantHistory,
+  AuthorityContext,
+} from "./authorization";
 import type { FieldGraph } from "./fieldGraph";
 export type Data = Record<string, string>;
 export type Action = {
@@ -25,6 +30,7 @@ export type Provenance =
   | {
       kind:
         | "CALLER_SUPPLIED"
+        | "SIGNED_FAILURE"
         | "SIGNED_WITNESS"
         | "AGENT_COMPUTED"
         | "AGENT_GENERATED"
@@ -57,7 +63,29 @@ export type Evidence = {
   messageSigner: string | null;
   declarationDigest?: string;
   actionKind?: string;
-  authorization?: { grant: Grant };
+  effectiveAuthorizationVersion?: number;
+  parentEventId?: string | null;
+  afterRevocation?: boolean;
+  authorization?: {
+    grant: Grant;
+    expiresAt: number;
+    authorizationId: string;
+    catalogDigest: string;
+    declarationDigest: string;
+  };
+  mandate?: {
+    mandateId: string;
+    expiresAt: number;
+    confirmedRequestEventId: string | null;
+    requestHash: string | null;
+  };
+  ticket?: {
+    mandateEventId: string;
+    mandateId: string;
+    issuedAt: number;
+    expiresAt: number;
+  };
+  application?: Application;
   executedAt?: number;
   latestVerdictEventId?: string | null;
   executionBinding?: {
@@ -97,6 +125,7 @@ export type Proposal = {
   canConfirm: boolean;
   id: string;
   requestHash: string;
+  assessmentSource: "SIGNED_QUERY" | "CURRENT_EVALUATION";
   assessment: { value: string; reasonCode: string };
 };
 export type Grant = {
@@ -134,9 +163,11 @@ export type BackwardTrace = {
 export type EventReport = View & {
   currentEventId: string;
   backwardTrace: BackwardTrace;
+  authorizationContext: AuthorityContext;
 };
 export type View = {
   fieldGraph: FieldGraph;
+  authorizationHistory: GrantHistory[];
   taskId: string;
   originalRequest: string;
   entryAgent: string;
@@ -153,8 +184,13 @@ export type View = {
   gaps: string[];
   edges: { source: string; target: string; kind: string }[];
   declarations: {
+    eventId: string;
+    userRequestEventId: string;
+    authorizationEventId: string | null;
+    supersededByEventId: string | null;
     declaration: {
       version: number;
+      supersedes: string | null;
       goal: string;
       plan: string[];
       facts: Data;

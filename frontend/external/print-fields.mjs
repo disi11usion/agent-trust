@@ -30,6 +30,18 @@ try {
   await page.getByLabel("追溯字段", { exact: true }).selectOption("total");
   await expect(page.locator(".field-canvas .react-flow__node")).toHaveCount(6);
   await expect(page.locator(".field-canvas .react-flow__edge")).toHaveCount(6);
+  const report = await (
+    await page.request.get("/api/tasks/" + task + "/graph")
+  ).json();
+  const reused = report.events.find((e) => e.content?.outcome === "NO_DATA");
+  await page.goto(
+    "/workbench/" + task + "?event=" + reused.id + "&field=tally",
+  );
+  await expect(page.locator(".field-canvas .FAILURE")).toHaveCount(1);
+  await expect(info).toContainText("计算输入具备对应证据");
+  await page.locator(".field-canvas .FAILURE").click();
+  await expect(info).toContainText("签名失败结果");
+  await expect(info).toContainText("NO_DATA");
   console.log(
     "Read-only Chrome print graph: sensitive aliases, missing inputs and diamond passed",
   );

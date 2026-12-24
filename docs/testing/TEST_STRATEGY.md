@@ -15,6 +15,26 @@ python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
 
+## EVID-72 / A5 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。使用已有项目测试集群，实际端口 55432，数据库仅 agent_trust_test。独立进程使用临时 schema，常规浏览器使用 local_stack。沿用下方 A4 的全部命令，独立打印和迟到回执两项浏览器专项须在常规 Vite 启动前串行执行。独立测试会话通过本地管道传递，不写入仓库。
+
+```sh
+python3 -B scripts/settlement-scenarios.py late-browser
+# 可单独重跑两项真实栈多版本页面测试，需先按下方步骤启动常规测试栈
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e external/authorization.spec.ts)
+```
+
+- R6、R7 先复现。修正最初测试夹具的参数数量后，A4 上 5 项中 3 项因失败码节点缺失抛错，重复但有效的输入被误判 MISSING，真实缺失的对照项通过。修复后 FieldReferenceTest、FieldGraphTest、FieldProvenanceTest 共 18 项通过。独立签名打印、五类原件篡改与 RETRY_A 通过后才进入 A5。
+- 扩充 revisions 后，旧构建首先失败于声明缺少 authorizationEventId。最终 140 条事件中声明 v1、v3、v4 分别对应授权 v1、v2、v3。v2 声明使用两家询价计划且仅记录，不改变三家调用的历史统计。旧付款回执 #46 和新付款回执 #96 分别引用 #45、#95。第三轮付款申请没有签名查询，未虚构结论。
+- `./mvnw spotless:apply` 和 `./mvnw verify` 通过，Java 89 项、跳过 0。AuthorizationHistoryTest 对授权 ID、任务、版本、请求与声明摘要、冻结入口契约做独立负例。测试用不同观察时点区分凭证到期与授权到期，没有等待一小时或修改签名时间。过期观察不改变授权事实。
+- `bun install --frozen-lockfile`、`bun run build`、`bun run test` 通过，前端 28 项。Vite 仍提示主包超过 500 kB。完整 `./scripts/check.sh` 通过，含 Rust 11 项、启动器 8 项、部署静态 51 项。
+- `python3 -B scripts/scenarios60.py` 的 14 个采购与 5 个排期、四声明三授权及只读复验通过。关闭智能体，仅保留公钥启动只读 JVM。完整报告和字段图、授权关联、执行依据一致，数据库事件数、签名、历史摘要、授权行与商户台账比较不变。独立运行 `python3 -B scripts/unknown_task.py` 和带 --browser 的专项通过，覆盖失败码、重复计算输入、未知业务、敏感别名、多个结论和五类篡改拒绝。
+- `python3 -B scripts/settlement-scenarios.py all` 通过。覆盖撤销后补报、换版后旧回执与冲突、同次查询三份答复、同票异票 32 路付款、32 路订单、三轮各 32 用户与六处强退恢复。单独的 late-browser 通过真实 Chrome 核对旧依据、当前版本、执行方报告时间、收件时间及后续冲突。
+- `STACK_UI_PORT=31842 bun run test:e2e` 常规 Chrome 43 项通过，含桌面浅色与 390px 石墨主题、键盘、未形成授权的声明、版本切换、只读操作隔离、历史定位、执行依据、字段图返回、刷新与复验失败清屏。多轮样例的补充请求与扩权使用已有 API 准备，没有新增审批表单。测试后只关闭本轮启动的进程。
+
+未进行真实支付、开发库迁移、远端部署、性能基准、任意历史时点策略回放或真实等待授权自然过期。
+
 ## EVID-71 / A4 本地验收
 
 2026-12-25，macOS、Java 25、PostgreSQL 19。使用现有测试专用集群和临时 schema，浏览器常规栈使用 local_stack。先执行独立打印浏览器专项，结束后再启动常规栈，避免同时占用 Vite 项目锁。

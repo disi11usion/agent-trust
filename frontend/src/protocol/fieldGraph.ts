@@ -3,7 +3,7 @@ import type { Evidence, Lineage, View } from "./model";
 export type FieldNode = {
   id: string;
   eventId: string;
-  position: "OUTPUT" | "WITNESS" | "PARAMETER";
+  position: "OUTPUT" | "WITNESS" | "PARAMETER" | "FAILURE";
   field: string;
   agentId: string;
   sensitive: boolean;

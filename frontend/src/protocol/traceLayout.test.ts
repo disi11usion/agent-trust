@@ -35,6 +35,8 @@ function report(
     gaps: [],
     edges: [],
     declarations: [],
+    authorizationHistory: [],
+    authorizationContext: { focusEventId: events.at(-1)!.id },
     events,
     currentEventId: events.at(-1)!.id,
     backwardTrace: {

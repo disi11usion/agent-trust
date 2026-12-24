@@ -13,6 +13,7 @@ import {
   CopyTraceLink,
 } from "./ExecutionPoints";
 import { TraceCanvas } from "./TraceCanvas";
+import { TraceAuthority } from "./TraceAuthority";
 import { TraceDetail } from "./TraceDetail";
 import { callState } from "./words";
 
@@ -137,12 +138,28 @@ function Trace({
         </label>
         <div>
           <strong>{summary(v, focus)}</strong>
-          <p>{v.originalRequest}</p>
+          <p>
+            {focus.action} · {focus.eventType}
+          </p>
           <small>
             任务 #{v.taskId.slice(0, 8)} · 已复验 {v.events.length} 条证据
           </small>
         </div>
       </div>
+      <TraceAuthority
+        view={v}
+        inspect={(id) => {
+          pick(id);
+          requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLElement>("#trace-detail h2")
+              ?.focus({ preventScroll: true });
+            document
+              .getElementById("trace-detail")
+              ?.scrollIntoView({ block: "start" });
+          });
+        }}
+      />
       <div className="button-row">
         <b>上游 {t.ancestorEventIds.length} 条</b>
         <button

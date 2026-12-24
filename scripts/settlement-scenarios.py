@@ -207,8 +207,13 @@ def burst(s):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    assert mode in ("all", "core", "cases", "burst", "crashes")
+    assert mode in ("all", "core", "cases", "burst", "crashes", "late-browser")
     with running() as stack:
+        if mode == "late-browser":
+            from field_graph import fixture_browser
+            payment = Payment(stack)
+            receipt = earlier_verdict(payment, rotate=True)
+            fixture_browser(stack, payment.user.browser, payment.user.id, receipt, "late-authorization")
         if mode in ("cases", "all"):
             for case in PURCHASES:
                 scenario(stack, case)
@@ -216,6 +221,7 @@ if __name__ == "__main__":
                 scenario(stack, case, True)
         if mode in ("core", "all", "burst"):
             earlier_verdict(Payment(stack))
+            earlier_verdict(Payment(stack), rotate=True)
             order_race(stack)
             for distinct in [False, True]:
                 duplicates(stack, distinct)

@@ -145,11 +145,11 @@ export function TraceDetail({
             </div>
           </>
         )}
-        {e.authorizationVersion &&
+        {e.effectiveAuthorizationVersion &&
           !["REQUEST", "DECLARE"].includes(e.eventType) && (
             <div>
               <dt>授权版本</dt>
-              <dd>第 {e.authorizationVersion} 版</dd>
+              <dd>第 {e.effectiveAuthorizationVersion} 版</dd>
             </div>
           )}
         {Array.from(links, ([id, names]) => {

@@ -7,6 +7,7 @@ export const sourceText: Record<Provenance["kind"], [string, string]> = {
     "调用方提供",
     "来自调用方签名的参数。签名能确认谁提供了值，不能证明业务事实正确。",
   ],
+  SIGNED_FAILURE: ["签名失败结果", "错误码由失败结果的报告方签名上报。"],
   SIGNED_WITNESS: [
     "签名回执见证",
     "工具签名回执已核对，保存在来源事件的签名结果中。见证只覆盖回执所报的字段。",

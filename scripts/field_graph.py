@@ -74,7 +74,7 @@ def verify_graph(user, report, meeting, name):
 def probe_output():
     def item(origin,*refs,sensitive=False):
         return dict(type="text",origin=origin,optional=True,sensitive=sensitive,**({"from":refs} if refs else {}))
-    return dict(restored=item("copied","PRINT.copies"),again=item("copied","CHECK.restored"),
+    return dict(outcome=item("copied","CHECK.error"),tally=item("computed","CHECK.error","CHECK.error"),restored=item("copied","PRINT.copies"),again=item("copied","CHECK.restored"),
                 alias=item("copied","PRINT.note"),note=item("generated",sensitive=True),
                 ambiguous=item("copied","CHECK.note"),mirror=item("copied","self.ambiguous"),
                 raw=item("generated"),left=item("copied","self.raw"),right=item("computed","self.raw"),
@@ -94,12 +94,21 @@ def verify_branches(stack,post,snapshot,check,result):
              ticketDigest=digest(ticket),resultDigest=digest(raw)))
         return verified(stack.platform,"result-receipt",reply)["eventId"]
 
+    failure=send(dict(error="NO_DATA"),{})
+    reusing=send(dict(outcome="NO_DATA", tally="1"),{failure:dict(error="NO_DATA")})
     candidates = {send(dict(note="sealed-"+v,raw=v),{}):dict(note="sealed-"+v,raw=v) for v in ["one","two"]}
     merged=send(dict(ambiguous="sealed-one",mirror="sealed-one",raw="x",left="x",right="y",total="z",gap="g"),candidates)
     downstream=send(dict(downstream="g"),{merged:dict(gap="g")})
     report=snapshot()
     assert "sealed-" not in json.dumps(report)
     rows={e["id"]:e for e in report["events"]}
+    for key, state in [("outcome","VERIFIED"),("tally","DECLARED")]:
+        nodes,edges,issues=reachable(report,rows[reusing],key)
+        assert len(nodes)==2 and len(edges)==1 and not issues
+        assert nodes[1]["eventId"]==failure and nodes[1]["position"]=="FAILURE"
+        assert nodes[1]["value"]=="NO_DATA" and nodes[1]["agentId"]=="Probe"
+        assert next(f for f in rows[reusing]["lineage"] if f["field"]==key)["state"]==state
+    assert not any(e["id"] in report["gaps"] for e in rows.values() if e["attemptId"]==rows[failure]["attemptId"])
     nodes,edges,issues=reachable(report,rows[merged],"mirror")
     assert len(nodes)==4 and all(n["sensitive"] and n["value"] is None for n in nodes)
     assert sum(e["meaning"]=="CANDIDATE" for e in edges)==2 and issues[0]["reason"]=="AMBIGUOUS_COPY"
@@ -113,7 +122,7 @@ def verify_branches(stack,post,snapshot,check,result):
     return merged
 
 
-def print_browser(stack, browser, task, event):
+def fixture_browser(stack, browser, task, event, probe="print-fields"):
     """Pass the ephemeral owner session only through a private pipe to the local browser."""
     from urllib.request import HTTPCookieProcessor
     import subprocess
@@ -127,7 +136,7 @@ def print_browser(stack, browser, task, event):
     try:
         ready(server, app.port, app.health)
         fixture = dict(port=app.port, task=task, event=event, cookie=dict(name=cookie.name, value=cookie.value))
-        subprocess.run(["node", "external/print-fields.mjs"], cwd=app.cwd, check=True, text=True,
+        subprocess.run(["node", f"external/{probe}.mjs"], cwd=app.cwd, check=True, text=True,
                        input=json.dumps(fixture), timeout=55)
     finally:
         stop(server)

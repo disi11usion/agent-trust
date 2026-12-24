@@ -15,7 +15,8 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
     enum Position {
         OUTPUT,
         PARAMETER,
-        WITNESS
+        WITNESS,
+        FAILURE
     }
 
     enum Relation {
@@ -81,6 +82,20 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
         }
 
         void add(Stored result, Inspection inspection, FieldProvenance origins, Map<String, String> forwarded) {
+            // A signed failure has a reserved error field but no ordinary contract findings.
+            if (result.type().equals("FAILURE")) {
+                var id = key(result, FAILURE, "error");
+                nodes.put(
+                        id,
+                        new Node(
+                                id,
+                                result.id(),
+                                FAILURE,
+                                "error",
+                                result.agent(),
+                                false,
+                                result.content().get("error")));
+            }
             // Register every sibling before connecting self references, regardless of dictionary order.
             for (var f : inspection.findings()) {
                 var id = key(result, OUTPUT, f.field());
@@ -121,7 +136,7 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
             var position = origin.equals("witnessed") ? WITNESS : parts[0].equals("input") ? PARAMETER : OUTPUT;
             var event = switch (position) {
                 case PARAMETER -> inspection.call();
-                case WITNESS -> result;
+                case WITNESS, FAILURE -> result;
                 case OUTPUT -> parts[0].equals("self") ? result : h.byId.get(UUID.fromString(parts[0]));
             };
             require(event != null
@@ -133,7 +148,7 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
                 issues.add(new Issue(target, ref.declared(), event.id(), reason));
                 return;
             }
-            String source = key(event, position, name);
+            String source = key(event, position == OUTPUT && event.type().equals("FAILURE") ? FAILURE : position, name);
             Transfer transfer = null;
             if (position == OUTPUT) {
                 require(nodes.containsKey(source));

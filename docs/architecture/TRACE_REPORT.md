@@ -154,3 +154,43 @@
 |RESULT_DRIFT|结果与直接预期不符|
 
 在工作台 `/workbench/{taskId}?event=…&fieldEvent=…&field=…&node=…` 中，event 保留关键执行点，fieldEvent 与 field 选择结果根字段，node 是当前查看的可达节点。字段缺失、无效引用、环或复验失败不会沿用旧图。案例和工作台均使用后端的关系，界面只筛选、分层和定位。图的可达 issues 为空只表示没有发现所列缺口，不能证明计算、业务或未上报的过程。
+
+## 多轮授权与关键执行点（EVID-72）
+
+原有三个所有者接口继续返回同一复验快照。任务与事件报告新增 authorizationHistory 及事件引用，事件接口另附 authorizationContext。以下短名代替 UUID，省略其他字段，序号取自多轮采购实测。
+
+```json
+{
+  "authorizationHistory": [
+    {"authorizationVersion":1,"authorizationEventId":"a3","declarationVersion":1,"declarationEventId":"d2","userRequestEventId":"r1","successorEventId":"a53"},
+    {"authorizationVersion":2,"authorizationEventId":"a53","declarationVersion":3,"declarationEventId":"d51","userRequestEventId":"r50","revocationEventId":"x98"}
+  ],
+  "authorizationContext": {
+    "focusEventId":"receipt96","authorizationVersion":2,"authorizationEventId":"a53",
+    "declarationVersion":3,"declarationEventId":"d51","userRequestEventId":"r50",
+    "mandateEventId":"m92","directConfirmationEventId":"m92","callEventId":"call94",
+    "executionRequestEventId":"proposal89","verdictEventId":"v95","receiptEventId":"receipt96"
+  }
+}
+```
+
+|位置|依据和用途|
+|---|---|
+|declarations[]|签名声明原文保留 version、supersedes、reason、requestedGrant。新增 eventId、userRequestEventId、authorizationEventId、supersededByEventId。只记录声明时授权引用为空，expands 不能替代确认事件|
+|authorizationHistory[]|按实际授权版本排列。authorizationId 和 authorizationEventId 分别为授权身份和签发事件，声明与请求通过 ID、版本和摘要定位。按授权事件取 grant、序号和事件时间，catalogDigest 对应该版本冻结契约|
+|生命周期|authorizedAt、expiresAt、revokedAt、revocationEventId、successorEventId 分列。expired 是查询时点的派生标记，后续授权时间取后续事件 at。撤销与自然过期可以同时成立|
+|版本统计|plan、called、missingAgents、extraAgents、unused、gaps、eventIds、mandateEventIds、proposalEventIds、receiptEventIds、conflictEventIds。计划按实际授权声明，gaps 复用登记核对状态。差异不新增拒绝条件|
+|events[].effectiveAuthorizationVersion|由明确关联恢复的归属，原 authorizationVersion 不变。未形成授权的声明不计入旧版。旧申请冲突可能记在新版本生效后，按父申请归属|
+|AUTHORIZE / RECONFIRM 的 mandate|仅含 mandateId、expiresAt、confirmedRequestEventId、requestHash。授权首次签发的后两项为空。没有原始凭证或目标参数|
+|ACCEPT 的 ticket|mandateId、mandateEventId、issuedAt、expiresAt。登记行已有 attemptId、调用方、接收方及状态|
+|EXEC_REQ 的 application|proposalCallEventId 是提出申请的登记。executionCallEventIds、verdictEventIds、confirmationEventIds、conflictEventIds 保留各次事实，receiptEventId 与 basisEventId 只来自已核验回执。申请摘要是该行 eventHash|
+|authorizationContext|焦点的授权、声明、用户请求、登记、运行凭证与执行引用。用户原文用 userRequestEventId，执行申请用 executionRequestEventId。没有授权时只返回可确定的请求、声明和焦点引用|
+|proposals[].assessmentSource|SIGNED_QUERY 表示沿用最近查询，CURRENT_EVALUATION 表示当前申请的只读评估。旧版申请不调用当前评估器，查看 application 中实际存在的证据|
+
+从回执进入，verdictEventId 来自 A2。以某份结论为起点时，仅明确引用它的回执才出现在上下文中；同申请的其他查询通过 application 查阅。以申请为起点时，callEventId 和 mandateEventId 解释提出申请时的调用，后续各次执行登记另列。directConfirmationEventId 只在该运行凭证直接确认当前申请时填写，其他确认记录见申请上的列表。
+
+顶层 originalRequest 保留最初原文，version、authorization、revoked 和 proposals 仍用于当前版本。当前的计划差异使用实际生效声明；尚无授权时保留原先的待确认计划展示。历史时间线不会给 backwardTrace 添加边。执行方报告的 executedAt 与平台收件 at 分列，afterRevocation 只比较同版撤销和收件的事件顺序。
+
+**字段图兼容修复。** FAILURE 节点以真实失败事件、error 和签名主体定位错误码。复制得到的来源可为 SIGNED_FAILURE，计算引用仍为声明。重复 from 在图上只产生一条相同依赖，缺少对应输入时仍报告 MISSING。旧 VERDICT 和旧信封不改写，修复后现场重新评估时不再因输入声明重复而单独判缺口。
+
+[ADR 0057](../adr/0057-historical-authorization-context.md) · [阅读实例](../learning/43-historical-authorization-context.md)

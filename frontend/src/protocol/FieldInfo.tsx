@@ -30,13 +30,15 @@ export function FieldInfo({
   const detail =
     line?.origin === "computed" && !graph.issues.length
       ? "计算输入具备对应证据，平台未核验业务计算公式。"
-      : item.position === "WITNESS"
-        ? "工具回执经签名和调用绑定核验，保存在这份结果中。"
-        : item.position === "PARAMETER"
-          ? "调用方签署的参数，无法据此证明业务事实。"
-          : line
-            ? sourceText[line.provenance.kind][1]
-            : "";
+      : item.position === "FAILURE"
+        ? "该错误码来自已签名的失败结果。是否收到确认请查看该次调用。"
+        : item.position === "WITNESS"
+          ? "工具回执经签名和调用绑定核验，保存在这份结果中。"
+          : item.position === "PARAMETER"
+            ? "调用方签署的参数，无法据此证明业务事实。"
+            : line
+              ? sourceText[line.provenance.kind][1]
+              : "";
   return (
     <section className="panel" id="field-info">
       <div className="field-facts">

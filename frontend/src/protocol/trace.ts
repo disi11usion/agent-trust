@@ -23,7 +23,11 @@ export function trace(view: View, start: Evidence, field: string): Hop[] {
       if (from.line) follows = true;
       else
         outside.push([
-          from.position === "PARAMETER" ? "input" : from.agentId,
+          from.position === "PARAMETER"
+            ? "input"
+            : from.position === "FAILURE"
+              ? from.event.id
+              : from.agentId,
           from.field,
           from.value,
         ]);

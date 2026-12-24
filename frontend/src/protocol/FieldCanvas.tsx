@@ -25,6 +25,7 @@ export function relation(edge: FieldEdge) {
 }
 
 export function positionText(item: FieldItem) {
+  if (item.position === "FAILURE") return "签名失败结果";
   if (item.position === "WITNESS") return "工具签名回执";
   if (item.position === "PARAMETER") return "签名调用参数";
   if (item.issues.length) return "存在问题";

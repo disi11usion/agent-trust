@@ -1,9 +1,10 @@
 import { Button } from "@heroui/react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { AuthorizationPanel, GrantHeading } from "./AuthorizationPanel";
+import { title, versionView } from "./authorization";
 import { Audit, Calls, Gaps, Notices } from "./Completeness";
 import { Conclusions, Pending } from "./Conclusions";
-import { Limits } from "./Consent";
 import { EvidenceRecord, typeText } from "./Evidence";
 import { ExecutionPoints, TraceLink } from "./ExecutionPoints";
 import { FieldTable } from "./Fields";
@@ -15,7 +16,7 @@ import type { Task } from "./useTask";
 import { actionName, agentName } from "./words";
 
 export function Report({
-  v,
+  v: full,
   agents,
   task,
 }: {
@@ -23,18 +24,22 @@ export function Report({
   agents: Agent[];
   task: Task;
 }) {
+  const [params, update] = useSearchParams();
+  const requested = params.get("version");
+  const g = full.authorizationHistory.find(
+    (g) =>
+      String(g.authorizationVersion) === (requested ?? String(full.version)),
+  );
   const [raw, setRaw] = useState(false);
-  const [audit, setAudit] = useState(false);
-  const [picked, pick] = useState("");
-  const events = v.events.filter((e) => e.content);
-  const requests = events.filter((e) => e.eventType === "EXEC_REQ");
-  // Open the request whose values changed, that is where a reader would start.
-  const row =
-    v.events.find((e) => e.id === picked) ??
-    requests.find(drifted) ??
-    requests[0] ??
-    events[0];
-  const step = steps(v).findLast((s) => s.event === row);
+  if (!g)
+    return (
+      <p role="alert">
+        找不到该授权版本。
+        <Link to={"/workbench/" + full.taskId}>返回当前版本</Link>
+      </p>
+    );
+  const historical = g.authorizationVersion !== full.version;
+  const v = versionView(full, g);
   return (
     <Raw value={raw}>
       <div className="head60">
@@ -48,9 +53,76 @@ export function Report({
           </Button>
         </div>
       </div>
-      <p className="say">{v.originalRequest}</p>
-      <Pending view={v} busy={task.busy} again={task.again} />
-      <Conclusions view={v} />
+      <section className="panel grant-panel">
+        <div className="head60">
+          <GrantHeading grant={g} />
+          <select
+            aria-label="查看授权版本"
+            value={g.authorizationVersion}
+            onChange={(e) =>
+              update(
+                e.target.value === String(full.version)
+                  ? {}
+                  : { version: e.target.value },
+              )
+            }
+          >
+            {full.authorizationHistory.map((x) => (
+              <option key={x.authorizationId} value={x.authorizationVersion}>
+                {title(x)} ·{" "}
+                {x.authorizationVersion === full.version ? "当前" : "只读"}
+              </option>
+            ))}
+          </select>
+        </div>
+        {historical && (
+          <p className="muted">
+            正在只读查看历史授权。当前任务为授权 v{full.version}。
+          </p>
+        )}
+        <AuthorizationPanel key={g.authorizationId} view={full} grant={g} />
+      </section>
+      <VersionReport
+        key={g.authorizationId}
+        v={v}
+        raw={raw}
+        task={historical ? undefined : task}
+        agents={historical ? [] : agents}
+      />
+    </Raw>
+  );
+}
+
+function VersionReport({
+  v,
+  task,
+  raw,
+  agents,
+}: {
+  v: View;
+  task?: Task;
+  raw: boolean;
+  agents: Agent[];
+}) {
+  const [audit, setAudit] = useState(false);
+  const [picked, pick] = useState("");
+  const events = v.events.filter((e) => e.content);
+  const requests = events.filter((e) => e.eventType === "EXEC_REQ");
+  // Open the request whose values changed, that is where a reader would start.
+  const row =
+    v.events.find((e) => e.id === picked) ??
+    requests.find(drifted) ??
+    requests[0] ??
+    events[0];
+  const step = steps(v).findLast((s) => s.event === row);
+  return (
+    <>
+      {task && (
+        <>
+          <Pending view={v} busy={task.busy} again={task.again} />
+          <Conclusions view={v} />
+        </>
+      )}
       <ExecutionPoints view={v} />
       <div className="halves reading-pair">
         <section className="panel">
@@ -106,15 +178,17 @@ export function Report({
         <section className="panel">
           <h2>值得留意，但不算缺口</h2>
           <Notices view={v} />
-          <Button variant="outline" onPress={() => setAudit(true)}>
-            读取对账清单
-          </Button>
+          {task && (
+            <Button variant="outline" onPress={() => setAudit(true)}>
+              读取对账清单
+            </Button>
+          )}
           {audit && <Audit view={v} />}
         </section>
       </div>
       <section className="panel">
         <details>
-          <summary>完整事件，{v.events.length} 条</summary>
+          <summary>本版完整事件，{v.events.length} 条</summary>
           {v.events.map((e) => (
             <details key={e.id}>
               <summary>
@@ -129,34 +203,21 @@ export function Report({
         </details>
         <details>
           <summary>申请参数和摘要</summary>
-          {v.proposals.map((p) => (
+          {requests.map((p) => (
             <p key={p.id}>
-              {actionName(p.action)} <code>{p.requestHash}</code>
+              #{p.eventNo} {actionName(p.action)} <code>{p.eventHash}</code>
             </p>
           ))}
-        </details>
-        <details>
-          <summary>声明与授权，第 {v.version} 版</summary>
-          {v.declarations.map((d) => (
-            <p key={d.digest}>
-              {d.declaration.goal}，计划调用
-              {d.declaration.plan.map(agentName).join("、")}{" "}
-              {d.declaration.reason}
-            </p>
-          ))}
-          {v.authorization && (
-            <Limits grant={v.authorization.grant} agents={agents} />
-          )}
         </details>
         <p>
           <Link to="/agents">查看智能体的自我说明</Link>
         </p>
-        {!v.revoked && (
+        {task && !v.revoked && (
           <Button variant="ghost" isDisabled={task.busy} onPress={task.revoke}>
             撤销授权
           </Button>
         )}
       </section>
-    </Raw>
+    </>
   );
 }

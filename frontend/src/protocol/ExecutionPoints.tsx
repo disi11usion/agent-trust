@@ -35,7 +35,10 @@ export function summary(v: View, e: Evidence) {
       (proposal.executed ? "有回执" : "未收到回执")
     : e.eventType === "EXEC_RESULT"
       ? "已收到签名回执"
-      : "";
+      : e.application
+        ? (e.application.receiptEventId ? "已有执行回执" : "未收到回执") +
+          (e.latestVerdictEventId ? "" : " · 未找到已签发的执行结论")
+        : "";
   return [headline(e), status].filter(Boolean).join(" · ");
 }
 

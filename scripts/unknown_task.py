@@ -9,7 +9,7 @@ from uuid import uuid4
 from backward_trace import trace
 from verdict_binding import restart_read_only
 from field_provenance import verify_print, verify_relay, verify_fields
-from field_graph import probe_output, verify_branches, print_browser
+from field_graph import probe_output, verify_branches, fixture_browser
 from local_stack import generate
 from manifest_test import running
 from wire60 import client, digest, exchange, sign, test_psql, verified
@@ -133,6 +133,9 @@ def test(s):
     merged = verify_branches(s, post, snapshot, check, result)
     before = snapshot()
     verify_fields(before, "PRINT", False)
+    reused=next(e for e in before["events"] if "outcome" in e.get("content",{}))
+    assert not trace(s,browser,before,reused["id"])["gaps"]
+    assert json.loads(exchange(s.api,path+"/graph",browser=browser)) == before
     check_graph = trace(s, browser, before, key)
     assert original in check_graph["ancestorEventIds"] and not check_graph["gaps"]
     assert request in check_graph["sideBranchEventIds"]
@@ -145,6 +148,10 @@ def test(s):
     view = exchange(s.api, path + "/intent-view", browser=browser)
     assert b"withheld-material" not in view
     report = json.loads(view)
+    grant, = report["authorizationHistory"]
+    assert grant["declarationVersion"] == 1 and grant["missingAgents"] == ["Extra"]
+    assert grant["receiptEventIds"] == [execution] and grant["proposalEventIds"] == [request]
+    assert grant["userRequestEventId"] == report["events"][0]["id"]
     assert report["missingAgents"] == ["Extra"] and report["proposals"][0]["executed"]
     assert "sealed-" not in json.dumps(report)
     assert report == before and trace(s, browser, report, execution) == saved
@@ -170,7 +177,7 @@ def test(s):
     assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "4"
     print("Independent entry, unknown task, sensitive data and cross-process verification passed", flush=True)
     if "--browser" in sys.argv:
-        print_browser(s, browser, task, merged)
+        fixture_browser(s, browser, task, merged)
     tamper(s, task, browser, execution)
 
 

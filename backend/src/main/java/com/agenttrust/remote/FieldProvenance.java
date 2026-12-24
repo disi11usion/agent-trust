@@ -13,6 +13,7 @@ final class FieldProvenance {
     enum Kind {
         CALLER_SUPPLIED,
         SIGNED_WITNESS,
+        SIGNED_FAILURE,
         AGENT_COMPUTED,
         AGENT_GENERATED,
         EXTERNAL_UNTRUSTED,
@@ -56,6 +57,10 @@ final class FieldProvenance {
 
     /** Result events arrive in verified journal order. Self references are acyclic by contract. */
     Map<String, String> index(Stored result, Inspection inspection) {
+        if (result.type().equals("FAILURE")) {
+            var error = new Source(Kind.SIGNED_FAILURE, result.agent(), result.id(), "error");
+            resolved.put(new Key(result, result.id(), "error"), new Resolution(error, null, null, false));
+        }
         inspection.action().output().forEach((name, field) -> {
             if (field.sensitive()) sensitive.add(new Key(result, result.id(), name));
         });

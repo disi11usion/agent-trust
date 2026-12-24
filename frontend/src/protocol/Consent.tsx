@@ -90,7 +90,13 @@ export function Consent({
   confirm: () => void;
   children?: ReactNode;
 }) {
-  const latest = view.declarations.at(-1);
+  const active = view.authorizationHistory.find(
+    (g) => g.authorizationVersion === view.version,
+  );
+  const latest =
+    done && active
+      ? view.declarations.find((d) => d.eventId === active.declarationEventId)
+      : view.declarations.at(-1);
   if (!latest) return <p>等待入口声明</p>;
   const d = latest.declaration;
   const facts = Object.entries(d.facts);
@@ -99,7 +105,10 @@ export function Consent({
       <section className="panel">
         <h2>你的原话</h2>
         <p className="say">
-          {view.events.findLast((e) => e.originalRequest)?.originalRequest}
+          {
+            view.events.find((e) => e.id === latest.userRequestEventId)
+              ?.originalRequest
+          }
         </p>
         <p className="muted">
           证据链平台先原样保存，一个字也不改，也不去理解它。
@@ -127,9 +136,14 @@ export function Consent({
         <h2>{done ? "你授权了的事" : "你要授权的事"}</h2>
         <Limits
           grant={view.authorization?.grant ?? d.requestedGrant}
-          agents={agents}
+          agents={done ? [] : agents}
         />
-        <p className="muted">一小时内有效，随时可以撤销。</p>
+        <p className="muted">
+          {done && active
+            ? "授权有效截止 " +
+              new Date(active.expiresAt).toLocaleString("zh-CN")
+            : "一小时内有效，随时可以撤销。"}
+        </p>
         <div className="button-row">
           {done ? (
             <b>已确认授权</b>

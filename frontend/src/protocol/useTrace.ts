@@ -12,6 +12,7 @@ export async function fetchTrace(eventId: string, taskId?: string) {
     !v.integrity.trusted ||
     !focus ||
     v.currentEventId !== focus.id ||
+    v.authorizationContext?.focusEventId !== focus.id ||
     v.backwardTrace?.focusEventId !== focus.id ||
     v.backwardTrace.focusEventType !== focus.eventType
   )

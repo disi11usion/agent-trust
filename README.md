@@ -19,7 +19,9 @@
 
 **一项计算用了哪些输入？** 在付款回执的「金额」旁点「追溯字段」，选择询价结果里的计算声明，展开原价、运费、优惠及各自的工具见证。换到正常排期的「开始」字段，可查看多份忙碌时段和本次调用参数。点击字段节点查看依据，复制链接可以恢复原执行点、根字段和当前节点。平台列出签名声明与证据缺口，不复算公式。
 
-[递归字段图演示](docs/learning/42-recursive-field-dependencies.md) · [字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
+**同一任务改过多次要求，付款依据哪一版？** 在任务证据页切换「查看授权版本」，旧版只读。从收款回执进入反向追溯，核对当时的请求原文、声明、授权、再次确认和签名结论。展开「授权历史」查看后来发生的撤销、补充要求与新授权。点时间线中的证据只切换详情，原追溯起点保持不变。
+
+[多轮授权演示](docs/learning/43-historical-authorization-context.md) · [递归字段图演示](docs/learning/42-recursive-field-dependencies.md) · [字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
 
 ## 一份可信申请能说明什么
 

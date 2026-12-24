@@ -4,7 +4,6 @@ import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
@@ -14,23 +13,24 @@ import tools.jackson.databind.node.ObjectNode;
 final class TraceReportBuilder {
     private final TaskHistory h;
     private final ReportFields fields;
+    private final AuthorizationHistory history;
     private final List<JsonNode> declarations = new ArrayList<>(),
             events = new ArrayList<>(),
             edges = new ArrayList<>(),
             proposals = new ArrayList<>();
-    private final Set<String> called = new LinkedHashSet<>(), results = new LinkedHashSet<>(), used = new HashSet<>();
-    private final List<UUID> gaps = new ArrayList<>();
 
     TraceReportBuilder(TaskHistory h) {
         this.h = h;
         this.fields = new ReportFields(h);
+        history = new AuthorizationHistory(h);
     }
 
     JsonNode report(UUID focus) {
         for (var s : h.all) events.add(event(s));
-        var plan = h.declaration == null
-                ? List.<String>of()
-                : strings(h.declaration.body().get("plan"), ".+");
+        var versions = history.snapshot(System.currentTimeMillis());
+        var current = versions.isEmpty() ? null : versions.getLast();
+        var pendingPlan =
+                current == null && h.declaration != null ? h.declaration.body().get("plan") : JSON.createArrayNode();
         var report = obj(
                 kv("taskId", h.task),
                 kv("currentEventId", focus),
@@ -40,18 +40,24 @@ final class TraceReportBuilder {
                 kv("declarations", declarations),
                 kv("authorization", h.authorization == null ? null : h.authorization.meta()),
                 kv("version", h.version),
-                kv("revoked", h.authorization != null && h.revoked()),
+                kv("authorizationHistory", versions),
+                kv(
+                        "revoked",
+                        current != null
+                                && (current.hasNonNull("revocationEventId")
+                                        || current.get("expired").asBoolean())),
                 kv("events", events),
                 kv("fieldGraph", fields.graph()),
                 kv("edges", edges),
                 kv("proposals", proposals),
-                kv("gaps", gaps),
+                kv("gaps", current == null ? List.of() : current.get("gaps")),
                 kv("state", state()),
-                kv("missingAgents", Review.diff(plan, called)),
-                kv("extraAgents", Review.diff(called, plan)),
-                kv("unused", Review.diff(results, used)));
+                kv("missingAgents", current == null ? pendingPlan : current.get("missingAgents")),
+                kv("extraAgents", current == null ? List.of() : current.get("extraAgents")),
+                kv("unused", current == null ? List.of() : current.get("unused")));
         if (focus != null) {
             var trace = new BackwardTraceBuilder(h).build(focus, events);
+            report.set("authorizationContext", history.context(focus));
             report.set("backwardTrace", JSON.valueToTree(trace));
         }
         return report;
@@ -86,10 +92,12 @@ final class TraceReportBuilder {
             case "DECLARE" -> {
                 var digest = sha256(s.raw());
                 row.put("declarationDigest", digest);
-                declarations.add(obj(
+                var declaration = obj(
                         kv("digest", digest),
                         kv("declaration", s.body()),
-                        kv("expands", s.meta().get("expands"))));
+                        kv("expands", s.meta().get("expands")));
+                history.declaration(s, declaration);
+                declarations.add(declaration);
             }
             case "AUTHORIZE" -> row.set("authorization", s.meta());
             case "ACCEPT" -> call(row, s);
@@ -97,31 +105,22 @@ final class TraceReportBuilder {
             case "EXEC_RESULT" -> {
                 row.set("executionBinding", JSON.valueToTree(h.bindings.receipt(s.id())));
                 row.put("executedAt", num(s.body(), "executedAt"));
-                row.put("afterRevocation", afterRevocation(s));
+                row.put("afterRevocation", history.afterRevocation(s));
                 content(row, s);
             }
-            case "RETURN", "FAILURE" -> {
-                if (s.type().equals("RETURN") && s.version(h.version)) results.add(s.id().toString());
-                content(row, s);
-            }
+            case "RETURN", "FAILURE" -> content(row, s);
             case "EXEC_REQ" -> {
                 row.set("latestVerdictEventId", JSON.valueToTree(h.bindings.latest(s.id())));
                 var visible = content(row, s);
                 if (s.version(h.version)) proposals.add(proposal(s, visible));
             }
         }
+        history.record(s, row);
         return row;
     }
 
     private void edge(Object source, Stored target, String kind) {
         edges.add(obj(kv("source", source), kv("target", target.id()), kv("kind", kind)));
-    }
-
-    private boolean afterRevocation(Stored s) {
-        return h.all.stream()
-                .anyMatch(x -> x.type().equals("REVOKE")
-                        && x.version(s.event().authorizationVersion())
-                        && x.event().eventNo() < s.event().eventNo());
     }
 
     private void call(ObjectNode row, Stored s) {
@@ -133,10 +132,6 @@ final class TraceReportBuilder {
         for (var key : List.of("drift", "undeclared", "provided"))
             row.set(key, s.meta().get(key));
         row.set("inScope", s.reply().get("inScope"));
-        if (s.version(h.version)) {
-            called.add(callee);
-            if (Evaluation.unresolved(state)) gaps.add(s.id());
-        }
         if (s.body().hasNonNull("retryOf")) edge(str(s.body(), "retryOf"), s, "RETRY_OF");
     }
 
@@ -147,7 +142,6 @@ final class TraceReportBuilder {
         row.set("selected", s.meta().get("selected"));
         boolean decision = h.action(call).kind().equals("decide");
         for (var ref : s.meta().get("used")) {
-            used.add(ref.asString());
             edge(ref, s, decision ? "DECISION" : "DATA");
         }
         return visible;
@@ -164,6 +158,7 @@ final class TraceReportBuilder {
                 kv("action", s.action()),
                 kv("content", visible),
                 kv("executed", executed),
+                kv("assessmentSource", decided ? "SIGNED_QUERY" : "CURRENT_EVALUATION"),
                 kv("assessment", decided ? verdict.event().output() : assessment),
                 kv("canConfirm", !executed && assessment.value().equals("NEEDS_APPROVAL")));
     }
