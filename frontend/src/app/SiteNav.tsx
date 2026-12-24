@@ -3,6 +3,8 @@ import { NavLink } from "react-router";
 const pages = [
   ["/", "首页"],
   ["/cases", "案例"],
+  ["/rules", "追溯规则"],
+  ["/agents", "智能体"],
   ["/proof", "防篡改"],
   ["/workbench", "工作台"],
 ];

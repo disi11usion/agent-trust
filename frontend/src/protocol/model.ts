@@ -1,7 +1,13 @@
 export type Data = Record<string, string>;
 export type Action = {
   kind: string;
-  output: Record<string, { type: string; marked: boolean; origin: string }>;
+  output: Record<
+    string,
+    { type: string; marked: boolean; origin: string; from?: string[] }
+  >;
+  accepts?: { action: string; many?: boolean; outcome?: string }[] | null;
+  timeoutMs?: number;
+  retry?: number;
 };
 export type Agent = {
   agentId: string;
@@ -12,6 +18,13 @@ export type Agent = {
   expiresAt: number;
   reporter: string;
   actions: Record<string, Action>;
+};
+export type Lineage = {
+  field: string;
+  state: string;
+  sources: Record<string, string | null>;
+  // Null when the field is declared sensitive.
+  actual: string | null;
 };
 export type Evidence = {
   id: string;
@@ -31,7 +44,7 @@ export type Evidence = {
   state?: string;
   originalRequest?: string;
   differences?: { field: string; expected: string; actual: string }[];
-  lineage?: { field: string; state: string; sources: Data; actual: string }[];
+  lineage?: Lineage[];
 };
 export type Proposal = {
   action: string;
@@ -117,13 +130,6 @@ export async function deliver(p: Permit) {
         : "凭证转交失败，请核对任务记录。",
     );
 }
-export const typeName: Data = {
-  declare: "声明",
-  query: "查询",
-  decide: "决策",
-  propose: "申请",
-  execute: "执行",
-};
 export function unbounded(g: Grant, agents: Agent[]) {
   return [
     ...new Set(

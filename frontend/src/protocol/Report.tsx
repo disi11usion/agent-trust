@@ -1,165 +1,142 @@
 import { Button } from "@heroui/react";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Agent, type View, type Proposal, api } from "./model";
+import { Link } from "react-router";
+import { Audit, Calls, Gaps, Notices } from "./Completeness";
+import { Conclusions, Pending } from "./Conclusions";
+import { Limits } from "./Consent";
+import { EvidenceRecord, typeText } from "./Evidence";
+import { FieldTable } from "./Fields";
 import { Graph } from "./Graph";
-import { Directory, Limits } from "./Consent";
-import { demo } from "./plugin";
+import type { Agent, View } from "./model";
+import { Raw } from "./Raw";
+import { drifted, steps, YOU } from "./story";
+import type { Task } from "./useTask";
+import { actionName, agentName } from "./words";
 
 export function Report({
   v,
   agents,
-  busy,
-  again,
-  revoke,
-  refresh,
+  task,
 }: {
   v: View;
   agents: Agent[];
-  busy: boolean;
-  again: (p: Proposal) => void;
-  revoke: () => void;
-  refresh: () => void;
+  task: Task;
 }) {
-  const [audit, set] = useState(false);
-  const proof = useQuery({
-    queryKey: ["audit", v.taskId, v.events.length],
-    enabled: audit,
-    queryFn: () =>
-      api<{ entries: { agentId: string; status: string; digest?: string }[] }>(
-        "tasks/" + v.taskId + "/reconciliation",
-      ),
-  });
-  const note = demo?.judge(v);
-  const issues = v.events.filter(
-    (e) =>
-      e.eventType === "FAILURE" ||
-      (e.sourceType === "EXTERNAL_UNTRUSTED" && e.content) ||
-      v.unused.includes(e.id) ||
-      e.differences?.length,
-  );
+  const [raw, setRaw] = useState(false);
+  const [audit, setAudit] = useState(false);
+  const [picked, pick] = useState("");
+  const events = v.events.filter((e) => e.content);
+  const requests = events.filter((e) => e.eventType === "EXEC_REQ");
+  // Open the request whose values changed, that is where a reader would start.
+  const row =
+    v.events.find((e) => e.id === picked) ??
+    requests.find(drifted) ??
+    requests[0] ??
+    events[0];
+  const step = steps(v).findLast((s) => s.event === row);
   return (
-    <>
+    <Raw value={raw}>
       <div className="head60">
         <h1 tabIndex={-1}>任务证据</h1>
-        <Button variant="outline" onPress={refresh}>
-          重新核验
-        </Button>
+        <div className="button-row">
+          <Button variant="outline" onPress={() => setRaw(!raw)}>
+            {raw ? "只看中文" : "显示原始字段"}
+          </Button>
+          <Button variant="outline" onPress={task.refresh}>
+            重新核验
+          </Button>
+        </div>
       </div>
-      <p className="original">{v.originalRequest}</p>
-      <section aria-live="polite">
-        <h2>平台结论</h2>
-        {v.revoked && <p className="bad">授权已撤销</p>}
-        {v.state === "RUNNING" && <p>正在接收上报…</p>}
-        {v.state === "INTERRUPTED" && (
-          <p className="bad">运行中断，执行状态需核对回执。</p>
-        )}
-        {!v.proposals.length && v.state === "ENDED" && <p>没有执行申请</p>}
-        {v.proposals.map((p) => (
-          <article key={p.id} className="proposal60">
-            <div>
-              <b>{p.action}</b>　{p.executed ? "已执行" : "未收到执行回执"}
-              <p
-                className={
-                  p.assessment.value === "TRUSTED"
-                    ? "good"
-                    : p.canConfirm
-                      ? "warning"
-                      : "bad"
-                }
-              >
-                {p.assessment.value === "TRUSTED"
-                  ? "证据完整、来源可查、操作在授权范围内"
-                  : p.canConfirm
-                    ? "需要再次确认"
-                    : "未签发可信结论"}{" "}
-                · {p.assessment.reasonCode}
-              </p>
-              <details>
-                <summary>申请参数和摘要</summary>
-                <code>{p.requestHash}</code>
-                {Object.entries(p.content).map(([k, x]) => (
-                  <p key={k}>
-                    {k}　{x}
-                  </p>
-                ))}
-              </details>
-              {p.canConfirm && (
-                <p>
-                  {Object.entries(p.content)
-                    .map(([k, x]) => k + " " + x)
-                    .join(" · ")}
-                </p>
-              )}
-            </div>
-            {p.canConfirm && !v.revoked && (
-              <Button isDisabled={busy} onPress={() => again(p)}>
-                确认 {p.action}
-              </Button>
-            )}
-          </article>
-        ))}
-        {v.events.flatMap(
-          (e) =>
-            e.lineage
-              ?.filter((f) => f.state === "PARAMETER_DRIFT")
-              .map((f) => (
-                <p className="bad" key={e.id + f.field}>
-                  #{e.eventNo} {e.agentId} · {f.field} 偏移，来源{" "}
-                  {Object.values(f.sources).join("、")}，实际 {f.actual}
-                </p>
-              )) ?? [],
-        )}
-        {v.gaps.length > 0 && (
-          <p className="warning">待核对的调用 · {v.gaps.length}</p>
-        )}
-      </section>
-      {note && (
-        <aside className="demo-note">
-          <b>演示判断，不是平台结论</b>
-          <p>{note}</p>
-        </aside>
-      )}
-      <section>
-        <h2>计划与实际</h2>
-        <p>
-          计划内未调用 · {v.missingAgents.join("、") || "无"}　计划外调用 ·{" "}
-          {v.extraAgents.join("、") || "无"}
-        </p>
-        {issues.map((e) => (
-          <p key={e.id} className="warning">
-            #{e.eventNo} {e.agentId} ·{" "}
-            {e.content?.error ??
-              (e.differences?.length
-                ? "转交偏移"
-                : e.sourceType === "EXTERNAL_UNTRUSTED"
-                  ? "接触外部文本"
-                  : "未引用")}{" "}
-            {e.differences
-              ?.map((x) => x.field + " " + x.expected + " → " + x.actual)
-              .join("、")}
+      <p className="say">{v.originalRequest}</p>
+      <Pending view={v} busy={task.busy} again={task.again} />
+      <Conclusions view={v} />
+      <div className="halves reading-pair">
+        <section className="panel">
+          <h2>调用图</h2>
+          <p className="muted">
+            点一个节点，看它留下的证据。实线表示用到了，虚线表示给了但没用。
           </p>
-        ))}
-      </section>
-      <Graph v={v} agents={agents} />
-      <section>
+          <Graph
+            view={v}
+            agents={agents}
+            current={row && (row.eventType === "AUTHORIZE" ? YOU : row.id)}
+            select={(id) =>
+              pick(
+                id === YOU
+                  ? (v.events.find((e) => e.eventType === "AUTHORIZE")?.id ??
+                      "")
+                  : id,
+              )
+            }
+            controls
+          />
+        </section>
+        {row && (
+          <section className="panel">
+            <label>
+              查看结果
+              <select value={row.id} onChange={(e) => pick(e.target.value)}>
+                {v.events
+                  .filter((e) => e.content || e === row)
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      #{e.eventNo} {agentName(e.agentId)}{" "}
+                      {raw ? e.action : actionName(e.action)}
+                      {v.unused.includes(e.id) ? "，未引用" : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {step && <p>{step.text}</p>}
+            <EvidenceRecord view={v} event={row} />
+            <h3>字段来源</h3>
+            <FieldTable view={v} event={row} />
+          </section>
+        )}
+      </div>
+      <div className="halves">
+        <section className="panel">
+          <h2>证据全不全</h2>
+          <Gaps view={v} />
+          <Calls view={v} />
+        </section>
+        <section className="panel">
+          <h2>值得留意，但不算缺口</h2>
+          <Notices view={v} />
+          <Button variant="outline" onPress={() => setAudit(true)}>
+            读取对账清单
+          </Button>
+          {audit && <Audit view={v} />}
+        </section>
+      </div>
+      <section className="panel">
         <details>
-          <summary>完整事件 · {v.events.length} 条</summary>
+          <summary>完整事件，{v.events.length} 条</summary>
           {v.events.map((e) => (
             <details key={e.id}>
               <summary>
-                #{e.eventNo}　{e.agentId}　{e.eventType}　{e.action} {e.state}
+                #{e.eventNo} {agentName(e.agentId)}{" "}
+                {raw ? e.eventType : typeText(e.eventType)}{" "}
+                {raw ? e.action : actionName(e.action)}
               </summary>
-              <code>{e.eventHash}</code>
               <pre>{JSON.stringify(e, null, 2)}</pre>
             </details>
           ))}
         </details>
         <details>
-          <summary>声明与授权 · 第 {v.version} 版</summary>
+          <summary>申请参数和摘要</summary>
+          {v.proposals.map((p) => (
+            <p key={p.id}>
+              {actionName(p.action)} <code>{p.requestHash}</code>
+            </p>
+          ))}
+        </details>
+        <details>
+          <summary>声明与授权，第 {v.version} 版</summary>
           {v.declarations.map((d) => (
             <p key={d.digest}>
-              {d.declaration.goal} · {d.declaration.plan.join("、")}{" "}
+              {d.declaration.goal}，计划调用
+              {d.declaration.plan.map(agentName).join("、")}{" "}
               {d.declaration.reason}
             </p>
           ))}
@@ -167,30 +144,15 @@ export function Report({
             <Limits grant={v.authorization.grant} agents={agents} />
           )}
         </details>
-        <Directory agents={agents} />
-        <div className="buttons">
-          <Button
-            variant="outline"
-            onPress={() => {
-              set(true);
-              if (audit) void proof.refetch();
-            }}
-          >
-            读取对账清单
+        <p>
+          <Link to="/agents">查看智能体的自我说明</Link>
+        </p>
+        {!v.revoked && (
+          <Button variant="ghost" isDisabled={task.busy} onPress={task.revoke}>
+            撤销授权
           </Button>
-          {!v.revoked && (
-            <Button variant="ghost" isDisabled={busy} onPress={revoke}>
-              撤销授权
-            </Button>
-          )}
-        </div>
-        {proof.isError && <p>对账服务不可用</p>}
-        {proof.data?.entries.map((x, i) => (
-          <p key={i}>
-            {x.agentId} · {x.status}　<code>{x.digest?.slice(0, 16)}</code>
-          </p>
-        ))}
+        )}
       </section>
-    </>
+    </Raw>
   );
 }

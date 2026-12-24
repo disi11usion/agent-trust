@@ -1,0 +1,266 @@
+/* Evidence shown on both the case pages and the workbench. */
+.diagram {
+  width: 100%;
+  margin-inline: auto;
+  --xy-node-background-color: var(--surface);
+  --xy-node-color: var(--foreground);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-color: var(--foreground);
+}
+/* React Flow puts its own theme class here. Keep the page colors instead of that theme's. */
+.diagram .react-flow {
+  --foreground: inherit;
+  --surface: inherit;
+  --border: inherit;
+  --muted: inherit;
+  --danger: inherit;
+  --focus: inherit;
+  --xy-attribution-background-color: transparent;
+}
+.diagram .react-flow__node {
+  display: grid;
+  align-content: center;
+  width: 130px;
+  height: 52px;
+  padding: 2px 6px;
+  border: 1.5px solid var(--trace);
+  border-radius: 10px;
+  background: var(--trace-tint);
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+}
+.diagram .react-flow__node :is(b, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diagram .react-flow__node span {
+  font-size: 13px;
+}
+.diagram .react-flow__node.side-node {
+  border: 1.5px dashed var(--status-wait);
+  background: var(--trace-side);
+}
+.diagram .react-flow__node.risk-node {
+  border-color: var(--danger);
+  background: var(--trace-bad);
+}
+.diagram .react-flow__node.future {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+.diagram .react-flow__node.current {
+  box-shadow: var(--selection-ring);
+}
+.diagram .react-flow__node:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.diagram .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.diagram .react-flow__edge-path {
+  stroke: var(--edge-data);
+  stroke-width: 1.75;
+}
+.diagram .grant .react-flow__edge-path {
+  stroke: var(--edge-grant);
+}
+.diagram .decision .react-flow__edge-path {
+  stroke: var(--edge-decision);
+}
+.diagram .offered .react-flow__edge-path {
+  stroke-dasharray: 5 5;
+}
+.diagram .future .react-flow__edge-path {
+  stroke: var(--border);
+}
+.site .demo-note {
+  border: 1px dashed var(--trace);
+  background: var(--trace-tint);
+}
+.site .notice > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.notice > strong {
+  display: block;
+  margin-top: 10px;
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.3;
+}
+.site .verdict[data-tone] > :is(h2, strong) {
+  color: var(--tone);
+}
+.site .notice > .muted {
+  margin: 0;
+  color: inherit;
+}
+.proposal60 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--status-neutral);
+}
+.proposal60 > :is(p, code) {
+  grid-column: 1/-1;
+}
+.site .proposal60 .muted {
+  color: inherit;
+}
+.proposal60 b {
+  font-size: 18px;
+}
+.site .tag.solid {
+  background: var(--surface);
+}
+.site .pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+.pending > div {
+  flex: 1 1 280px;
+}
+.site .say {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.site .warning {
+  color: var(--warning);
+}
+.checks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding-block: 10px;
+}
+.checks li + li {
+  border-top: 1px solid var(--border);
+}
+.checks small,
+.fields small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.site code {
+  overflow-wrap: anywhere;
+}
+.site code.raw {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.site .scroll {
+  overflow-x: auto;
+}
+.calls,
+.fields {
+  width: 100%;
+  font-size: 15px;
+}
+:is(.calls, .fields) :is(th, td) {
+  padding: 9px 10px 9px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.calls :is(th, td) {
+  white-space: nowrap;
+}
+.fields td {
+  overflow-wrap: anywhere;
+}
+:is(.calls, .fields) th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.record {
+  font-size: 14px;
+}
+.record div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 2px;
+}
+.record dt {
+  color: var(--muted);
+}
+.record dd {
+  overflow-wrap: anywhere;
+}
+.site .choice {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--field-radius);
+}
+.site .choice:hover:enabled {
+  border-color: var(--trace);
+}
+.site .choice:disabled {
+  opacity: 0.45;
+}
+.site .choice[aria-pressed="true"] {
+  border-color: var(--trace);
+  background: var(--trace-fill);
+  font-weight: 650;
+}
+.trail li {
+  display: grid;
+  grid-template-columns: 13em 7em minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+  margin-left: 6px;
+  padding: 12px;
+  border-left: 3px solid var(--trace);
+}
+.trail li + li {
+  border-top: 1px solid var(--border);
+}
+.trail :is(small, span:not(.tag)) {
+  color: var(--muted);
+}
+.trail li.bad {
+  border-left-color: var(--danger);
+  background: var(--trace-bad);
+}
+.trail li.bad span:not(.tag) {
+  color: var(--foreground);
+}
+.site summary {
+  padding-block: 6px;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .trail li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .trail span:not(.tag) {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .trail small {
+    display: none;
+  }
+  .calls,
+  .fields {
+    font-size: 14px;
+  }
+}
