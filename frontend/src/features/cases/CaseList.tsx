@@ -20,10 +20,9 @@ export function CaseCards({ except }: { except?: CaseKey }) {
 export function Cases() {
   return (
     <div className="site-wrap page">
-      <h1 tabIndex={-1}>四个案例，现场运行</h1>
+      <h1 tabIndex={-1}>五个案例，两个领域</h1>
       <p className="muted">
-        任务都一样：比较三家商户，买最低价的同款键盘，预算 500
-        元。每次都按同样的三个问题来查：发生了什么，证据全不全，结论可不可信。
+        前四个是买键盘，最后一个是约会议，都会现场运行。证据链平台的代码里没有“键盘”，也没有“会议”，它对两类任务用的是同一套检查。
       </p>
       <CaseCards />
     </div>

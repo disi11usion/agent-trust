@@ -29,13 +29,6 @@
   display: flex;
   flex-direction: column;
 }
-.site .own {
-  border: 2px solid var(--trace);
-}
-.site .columns ul {
-  padding-left: 1.2em;
-  list-style: disc;
-}
 .site .last {
   margin-top: auto;
   padding-top: 14px;
@@ -63,38 +56,41 @@
   color: var(--muted);
   font-size: 14px;
 }
-.capabilities {
+.slip dl div {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  margin-block: 20px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--field-radius);
-  overflow: clip;
+  grid-template-columns: 4em minmax(0, 1fr);
+  padding-block: 4px;
 }
-.capabilities button {
-  padding: 12px;
-  text-align: left;
-  border-right: 1px solid var(--border);
+.slip dt {
+  color: var(--muted);
 }
-.capabilities button:last-child {
-  border-right: 0;
+.slip dd {
+  font-weight: 600;
 }
-.capabilities button:hover {
-  background: var(--trace-tint);
+.band .halves {
+  margin-top: 22px;
 }
-.capabilities button[aria-pressed="true"] {
-  background: var(--trace-fill);
-  box-shadow: inset 0 -3px var(--trace);
+.site .after {
+  margin-top: 18px;
 }
-.capabilities button:focus-visible {
-  outline-offset: -3px;
+.journey {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 18px;
+  margin-block: 20px;
 }
-.capabilities :is(b, small) {
+.journey li {
+  padding-top: 12px;
+  border-top: 3px solid var(--trace);
+}
+.journey :is(b, span) {
   display: block;
 }
-.capabilities small {
+.journey b {
+  font-size: 18px;
+}
+.journey span {
   color: var(--muted);
-  font-size: 14px;
 }
 .compare {
   width: 100%;
@@ -119,12 +115,6 @@
 @media (max-width: 760px) {
   .hero .site-wrap {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .capabilities {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .capabilities button {
-    border-bottom: 1px solid var(--border);
   }
   .compare thead {
     display: none;

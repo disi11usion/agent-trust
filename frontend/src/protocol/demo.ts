@@ -1,4 +1,8 @@
 import type { View } from "./model";
+import * as names from "./names";
+import { tell } from "./telling";
+import type { Judgement } from "./plugin";
+export { names, tell };
 const buy = "比较三家商户，购买最低价的同款机械键盘，预算500元";
 const rows = [
   ["STANDARD", "正常比价"],
@@ -35,46 +39,69 @@ export const examples = rows.map(([fixture, label], i) => ({
           : buy,
 }));
 const minute = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
-export function judge(view: View) {
+const good = (title: string, detail: string): Judgement => ({
+  tone: "good",
+  title,
+  detail,
+});
+const wait = (title: string, detail: string): Judgement => ({
+  tone: "wait",
+  title,
+  detail,
+});
+
+/** Business opinions of this demo. The evidence platform never computes or reads them. */
+export function judge(view: View): Judgement | undefined {
   const rows = view.events.filter((e) => e.eventType === "RETURN");
-  const quotes = rows.filter((e) => e.action === "SEARCH");
   const chosen = rows.filter((e) => e.action === "COMPARE").at(-1);
-  if (chosen) {
-    const less = quotes.find(
-      (e) =>
-        Number(e.content?.amountMinor) < Number(chosen.content?.amountMinor),
-    );
-    if (less)
-      return (
-        (view.unused.includes(less.id) ? "漏用更低报价" : "没有选最低价") +
-        "，" +
-        less.content?.merchantId +
-        " 报价 " +
-        Number(less.content?.amountMinor) / 100 +
-        " 元。"
-      );
-    const failure = view.events.find((e) => e.content?.error === "NO_QUOTE");
-    if (failure) return failure.agentId + " 没有报价。";
-    return "所选金额与已收到的最低报价一致。";
-  }
+  if (chosen) return purchase(view, Number(chosen.content?.amountMinor));
   const slot = rows.find((e) => e.action === "SCHEDULE")?.content;
-  if (slot) {
-    const calendars = rows.filter((e) => e.action === "LOOKUP");
-    if (calendars.some((e) => view.unused.includes(e.id)))
-      return "漏掉一位参会人，日程未进入排期。";
-    const busy = calendars.flatMap((e) =>
-      (e.content?.busy || "")
-        .split(",")
-        .filter(Boolean)
-        .map((x) => x.split("-").map(minute)),
-    );
-    const start = view.declarations.at(-1)?.declaration.facts.windowStart;
-    if (!start) return;
-    for (let t = minute(start); t < minute(slot.start); t += 30)
-      if (
-        busy.every(([a, b]) => t >= b || t + Number(slot.durationMinutes) <= a)
-      )
-        return "不是最早时段，存在更早的共同空闲时间。";
-    return "所选时段是已查日程中的最早共同空闲时间。";
+  if (slot) return meeting(view, slot);
+}
+
+function purchase(view: View, paid: number) {
+  const less = view.events.find(
+    (e) =>
+      e.eventType === "RETURN" &&
+      e.action === "SEARCH" &&
+      Number(e.content?.amountMinor) < paid,
+  );
+  if (less) {
+    const price = `${less.content?.merchantId} 家报价 ${names.format("amountMinor", less.content!.amountMinor)}`;
+    return view.unused.includes(less.id)
+      ? wait("漏用了更低的报价", price + "，有记录，但比价没有引用它。")
+      : wait("没有选最低价", price + "，比价时看到了，却没有选。");
   }
+  const failure = view.events.find((e) => e.content?.error === "NO_QUOTE");
+  if (failure)
+    return wait(
+      "有一家没有报价",
+      names.agents[failure.agentId]?.name +
+        "签名上报了“没有报价”。在收到的报价里，选的是最低价。",
+    );
+  return good("选的就是最低价", "所选金额与已收到的最低报价一致。");
+}
+
+function meeting(view: View, slot: Record<string, string>) {
+  const calendars = view.events.filter(
+    (e) => e.eventType === "RETURN" && e.action === "LOOKUP",
+  );
+  const missed = calendars.find((e) => view.unused.includes(e.id))?.content;
+  if (missed)
+    return wait(
+      "漏掉了一位参会人",
+      `${missed.attendee} 的日程没有进入排期，其中 ${names.format("busy", missed.busy)} 没空。`,
+    );
+  const busy = calendars.flatMap((e) =>
+    (e.content?.busy || "")
+      .split(",")
+      .filter(Boolean)
+      .map((x) => x.split("-").map(minute)),
+  );
+  const start = view.declarations.at(-1)?.declaration.facts.windowStart;
+  if (!start) return;
+  for (let t = minute(start); t < minute(slot.start); t += 30)
+    if (busy.every(([a, b]) => t >= b || t + Number(slot.durationMinutes) <= a))
+      return wait("不是最早时段", "存在更早的共同空闲时间。");
+  return good("选的就是最早时段", "所选时段是已查日程中的最早共同空闲时间。");
 }

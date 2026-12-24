@@ -21,7 +21,7 @@ test("graphite theme follows the workbench across reload and preserves the selec
   await page.getByLabel("演示条件").selectOption({ label: "漏用低价" });
   await page.getByText("查看入口声明").click();
   await page.getByText("确认授权并运行").click();
-  await expect(page.locator(".proposal60").first()).toContainText("VERIFIED");
+  await expect(page.locator(".proposal60").first()).toContainText("可信");
   await expect(page.locator(".side-node")).toHaveCount(1);
   const selection = page.getByLabel("查看结果");
   const selected = await selection.inputValue();
@@ -43,7 +43,7 @@ test("graphite theme follows the workbench across reload and preserves the selec
     "background-color",
     light.action,
   );
-  await expect(page.locator(".proposal60 .good").first()).toHaveCSS(
+  await expect(page.locator(".proposal60 .tag.good").first()).toHaveCSS(
     "color",
     light.success,
   );

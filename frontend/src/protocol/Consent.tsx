@@ -1,139 +1,146 @@
 import { Button } from "@heroui/react";
+import type { ReactNode } from "react";
+import { type Agent, type Grant, type View, unbounded } from "./model";
+import { Tag, Term } from "./Raw";
 import {
-  type Agent,
-  type View,
-  type Grant,
-  typeName,
-  unbounded,
-} from "./model";
-export function Directory({ agents }: { agents: Agent[] }) {
-  const marked = agents.some((a) =>
-    Object.values(a.actions).some((x) =>
-      Object.values(x.output).some((f) => f.marked),
-    ),
-  );
-  return (
-    <details className="registry">
-      <summary>智能体自描述 · {agents.length} 个身份</summary>
-      {!marked && <p>未声明敏感字段</p>}
-      {agents.map((a) => (
-        <details key={a.agentId}>
-          <summary>
-            {a.displayName || a.agentId} · {a.softwareVersion || "版本未声明"} ·{" "}
-            {a.reporter === "adapter" ? "由适配程序代报" : "自行上报"} ·{" "}
-            {a.expiresAt < Date.now()
-              ? "已过期"
-              : "有效至 " + new Date(a.expiresAt).toLocaleTimeString()}
-          </summary>
-          <p>
-            {a.agentId} {a.description}
-          </p>
-          <code>{a.digest}</code>
-          {Object.entries(a.actions).map(([k, x]) => (
-            <p key={k}>
-              {k} · {typeName[x.kind] ?? x.kind}{" "}
-              {Object.entries(x.output)
-                .map(([f, t]) => f + " · " + (t.origin || "来源未声明"))
-                .join("，")}
-            </p>
-          ))}
-        </details>
-      ))}
-    </details>
-  );
-}
+  actionName,
+  agentName,
+  byImportance,
+  fieldName,
+  valueText,
+} from "./words";
+
+const operators: Record<string, string> = {
+  min: "不低于",
+  max: "不超过",
+  equals: "必须是",
+  in: "只能是",
+};
+const compare = (op: string, value: unknown) =>
+  /^\d\d:\d\d$/.test(String(value))
+    ? ({ min: "不早于", max: "不晚于" }[op] ?? operators[op] ?? op)
+    : (operators[op] ?? op);
+const say = (field: string, value: unknown) =>
+  [value]
+    .flat()
+    .map((v) => valueText(field, String(v)))
+    .join(" 或 ");
+
 export function Limits({ grant, agents }: { grant: Grant; agents: Agent[] }) {
   const free = unbounded(grant, agents);
+  const fields = free.map((key) => {
+    const [action, field] = key.split(".");
+    return actionName(action) + "的" + fieldName(field);
+  });
   return (
     <>
       {!grant.actions.length && <p>仅查询，未授予执行权限。</p>}
-      {grant.actions.map((k) => (
-        <div key={k} className="permission">
-          <b>{k}</b> · 最多 {grant.maxExecutions[k] ?? 1} 次{" "}
-          {grant.reconfirm.includes(k) && <strong> · 需要再次确认</strong>}
-          {Object.entries(grant.limits)
-            .filter(([key]) => key.startsWith(k + "."))
-            .map(([name, rule]) => (
-              <div key={name}>
-                {name.split(".")[1]}{" "}
-                {Object.entries(rule)
-                  .map(
-                    ([op, v]) =>
-                      (({ min: "≥", max: "≤", equals: "=", in: "属于" })[op] ??
-                        op) +
-                      " " +
-                      String(v),
-                  )
-                  .join("，")}
-              </div>
-            ))}
-        </div>
-      ))}
+      <ul className="checks">
+        {grant.actions.map((action) => (
+          <li key={action} className="permission">
+            <span>
+              <b>
+                <Term text={actionName(action)} raw={action} />
+              </b>
+              <small>最多 {grant.maxExecutions[action] ?? 1} 次</small>
+              {byImportance(
+                Object.entries(grant.limits).filter(([key]) =>
+                  key.startsWith(action + "."),
+                ),
+                ([key]) => key.slice(action.length + 1),
+              ).map(([key, rule]) => {
+                const field = key.slice(action.length + 1);
+                return (
+                  <small key={key}>
+                    <Term text={fieldName(field)} raw={field} />
+                    {Object.entries(rule)
+                      .map(([op, v]) => compare(op, v) + " " + say(field, v))
+                      .join("，")}
+                  </small>
+                );
+              })}
+            </span>
+            {grant.reconfirm.includes(action) && (
+              <Tag tone="wait" label="执行前再问你一次" />
+            )}
+          </li>
+        ))}
+      </ul>
       {!!free.length && (
-        <p className="warning">未设上限的整数字段 · {free.join("、")}</p>
+        <p className="warning">这些数字没有上限：{fields.join("、")}</p>
       )}
     </>
   );
 }
+
+/** Original words, the entry agent's reading, and the permission to sign, in that order. */
 export function Consent({
   view,
   agents,
   busy,
+  done,
   confirm,
-  leave,
+  children,
 }: {
   view: View;
   agents: Agent[];
   busy: boolean;
+  // Already authorized. The same page then only shows what was agreed.
+  done?: boolean;
   confirm: () => void;
-  leave: () => void;
+  children?: ReactNode;
 }) {
   const latest = view.declarations.at(-1);
   if (!latest) return <p>等待入口声明</p>;
   const d = latest.declaration;
+  const facts = Object.entries(d.facts);
   return (
-    <>
-      <h1 tabIndex={-1}>核对声明与授权</h1>
-      <div className="duo">
-        <section>
-          <h2>用户原文</h2>
-          <p className="original">
-            {
-              view.events.filter((e) => e.originalRequest).at(-1)
-                ?.originalRequest
-            }
+    <div className="columns consent">
+      <section className="panel">
+        <h2>你的原话</h2>
+        <p className="say">
+          {view.events.findLast((e) => e.originalRequest)?.originalRequest}
+        </p>
+        <p className="muted">
+          证据链平台先原样保存，一个字也不改，也不去理解它。
+        </p>
+      </section>
+      <section className="panel">
+        <h2>入口智能体的理解</h2>
+        <p className="say">{d.goal}</p>
+        <p>打算调用：{d.plan.map(agentName).join("、") || "未列出"}</p>
+        {facts.length > 0 && (
+          <p>
+            它读出的条件：
+            {facts
+              .map(([k, v]) => `${fieldName(k)} ${valueText(k, v)}`)
+              .join("，")}
           </p>
-          <h2>入口的理解</h2>
-          <p>{d.goal}</p>
-          <small>
-            {view.entryAgent} · 第 {d.version} 版
-          </small>
-          <h2>计划调用</h2>
-          <p>{d.plan.join("、") || "未列出"}</p>
-          <small>计划与实际的差异只作展示。</small>
-          <h2>关键数据</h2>
-          {Object.entries(d.facts).map(([k, v]) => (
-            <p key={k}>
-              {k}　<b>{v}</b>
-            </p>
-          ))}
-          <p>{d.keyFields.join("、")}</p>
-        </section>
-        <section>
-          <h2>建议授权</h2>
-          <Limits grant={d.requestedGrant} agents={agents} />
-          <p>有效期一小时。确认后，编排方可在授权范围内登记调用。</p>
-          <div className="buttons">
+        )}
+        {d.reason && <p>原因：{d.reason}</p>}
+        <p className="muted">
+          这是{agentName(view.entryAgent)}自己的说法，已签名，第 {d.version}{" "}
+          版。证据链平台只保存，不判断对错。
+        </p>
+      </section>
+      <section className="panel own">
+        <h2>{done ? "你授权了的事" : "你要授权的事"}</h2>
+        <Limits
+          grant={view.authorization?.grant ?? d.requestedGrant}
+          agents={agents}
+        />
+        <p className="muted">一小时内有效，随时可以撤销。</p>
+        <div className="button-row">
+          {done ? (
+            <b>已确认授权</b>
+          ) : (
             <Button isDisabled={busy} onPress={confirm}>
               确认授权并运行
             </Button>
-            <Button variant="outline" onPress={leave}>
-              放弃
-            </Button>
-          </div>
-        </section>
-      </div>
-      <Directory agents={agents} />
-    </>
+          )}
+          {children}
+        </div>
+      </section>
+    </div>
   );
 }

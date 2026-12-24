@@ -9,4 +9,7 @@
 @import "./app/site.css";
 @import "./features/home/home.css";
 @import "./features/proof/proof.css";
+@import "./protocol/trace.css";
+@import "./features/cases/cases.css";
+@import "./features/agents/agents.css";
 @import "./protocol/desk.css";

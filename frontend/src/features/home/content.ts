@@ -9,24 +9,32 @@ const dearer = (merchant: string): Quote => ({
   note: "进入比价，更贵",
 });
 
-export const guesses: { key: CaseKey; label: string; quotes: Quote[] }[] = [
+export const guesses: {
+  key: CaseKey;
+  label: string;
+  opinion: string;
+  quotes: Quote[];
+}[] = [
   {
     key: "normal",
     label: "三家都比过了",
+    opinion: "选的就是最低价",
     quotes: [chosen, dearer("B"), dearer("C")],
   },
   {
     key: "missing",
     label: "有一家没报价",
+    opinion: "有一家没有报价",
     quotes: [
       chosen,
-      { merchant: "B", note: "没有给出报价", unused: true },
+      { merchant: "B", note: "签名上报：没有报价", unused: true },
       dearer("C"),
     ],
   },
   {
     key: "omit",
     label: "漏用了一份报价",
+    opinion: "漏用了更低的报价",
     quotes: [
       chosen,
       {
@@ -40,69 +48,29 @@ export const guesses: { key: CaseKey; label: string; quotes: Quote[] }[] = [
   },
 ];
 
-export const roles = [
-  {
-    name: "编排方和智能体",
-    duty: "负责做事",
-    items: [
-      "决定顺序、并行和重试",
-      "询价、比价、提出申请",
-      "可能出错，也可能说谎",
-    ],
-  },
-  {
-    name: "证据平台",
-    duty: "只负责留证和核验",
-    items: ["收集、签名、串链", "重建、溯源、对账", "别人来问时，签发一份结论"],
-  },
-  {
-    name: "商户",
-    duty: "负责决定和执行",
-    items: [
-      "执行前向平台查询结论",
-      "自己决定接单还是拒绝",
-      "保存自己的账本，交回执",
-    ],
-  },
+/** What the trace conclusion names, and what is only listed. Neither side judges the purchase. */
+export const findings = [
+  ["签名无效，记录被改过", "证据不可信"],
+  ["转交时改了金额或收款方", "参数偏移"],
+  ["做了你没授权的事，或超出上限", "越权"],
+  ["调用了，却没人上报结果", "证据缺口"],
+];
+export const facts = [
+  ["没有选最低价", "给出候选和选择"],
+  ["拿到报价却没有用", "列为未引用"],
+  ["说好要问三家，只问了两家", "列出计划差异"],
+  ["金额算得对不对", "列出算式和来源"],
 ];
 
-export const capabilities = [
-  {
-    name: "收集",
-    brief: "每次调用留三份说法",
-    text: "编排方先登记要调用谁，被调用方签名上报结果，编排方再确认收到了什么。三份说法对得上，这次调用才算数。",
-    code: "登记 call-intent\n结果 agent-result\n确认 call-ack\n三份摘要一致 = MATCHED",
-  },
-  {
-    name: "签名",
-    brief: "各签各的",
-    text: "每个智能体、商户和编排方都有自己的 Ed25519 密钥，只为自己说的话签名。平台核对后写入证据，再签上平台的名字。",
-    code: "先验原始字节的签名，再解析内容\n一种消息一种签名类型，不能互换",
-  },
-  {
-    name: "串链",
-    brief: "改一处，后面全对不上",
-    text: "每条证据的摘要包含上游证据的摘要，所有证据再按先后串成一条历史。",
-    code: "node    = SHA-256(正文, 上游摘要)\nhistory = SHA-256(上一个 history, node)",
-  },
-  {
-    name: "重建",
-    brief: "不听解释，从头再算",
-    text: "平台从数据库读出证据，重算摘要、重新验签，再从结果往回走，找出真正影响它的步骤。",
-    code: "从申请反向遍历，得到真正用到的步骤\n其余是拿到了却没用的旁支",
-  },
-  {
-    name: "溯源",
-    brief: "每个数字都有出处",
-    text: "金额、收款方、数量逐个字段往上追，直到商户的原始报价，或某段不可信的外部文字。",
-    code: "amountMinor ← 比价 ← 询价 A ← 原始报价",
-  },
-  {
-    name: "对账",
-    brief: "和商户自己的账本比",
-    text: "平台读取商户签名的清单，与自己收到的回执逐笔比较，找出漏报和多报。",
-    code: "平台收到的回执 ⟷ 商户账本\nMATCH 或具体差异",
-  },
+export const journey = [
+  [
+    "登记自己",
+    "每个智能体先交一份签名的自我说明：我会做什么，结果里每个字段从哪来。",
+  ],
+  ["保存原话", "你的要求一字不改地存下来，证据链平台不解读。"],
+  ["说明理解", "入口智能体写明它的理解和需要的权限，由你确认。"],
+  ["边做边留证", "每次调用都有登记、结果和确认三份签名。"],
+  ["查完再执行", "商户先查调用链追溯结论，再自己决定接不接单。"],
 ];
 
 export const comparisons = [
@@ -110,6 +78,11 @@ export const comparisons = [
     "服务",
     "智能体（Agent）",
     "下一步调用什么由模型决定，同样的输入可能走出不同的过程。只看代码，推不出当时发生了什么。",
+  ],
+  [
+    "接口文档",
+    "自描述契约",
+    "文档写错了没人知道。这里的契约有签名，证据链平台拿它逐个字段核对实际结果。",
   ],
   [
     "调用链追踪",
