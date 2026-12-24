@@ -74,3 +74,30 @@ def history(user, view):
               "revocation",rows[g["revocationEventId"]]["eventNo"],flush=True)
     pending=rows[grants[-1]["proposalEventIds"][-1]]["application"]
     assert not pending["verdictEventIds"] and pending["receiptEventId"] is None
+
+
+def renewed_confirmation(user):
+    """Let the first permit actually expire. Only the second is delivered to the runner."""
+    import time
+    user.launch(user.confirm())
+    proposal = user.wait()["proposals"][1]
+    user.again(proposal)
+    before = user.api()
+    first = before["events"][-1]
+    assert first["eventType"] == "RECONFIRM"
+    assert context(user, before, first)["receiptEventId"] is None
+    time.sleep(max(0, first["mandate"]["expiresAt"] / 1000 - time.time() + .1))
+    user.launch(user.again(proposal))
+    view = user.wait()
+    a, b = [e for e in view["events"] if e["eventType"] == "RECONFIRM"]
+    app = next(e["application"] for e in view["events"] if e["id"] == proposal["id"])
+    assert app["confirmationEventIds"] == [a["id"], b["id"]]
+    assert app["receiptEventId"] and app["basisEventId"]
+    old = context(user, view, a)
+    assert old["receiptEventId"] is None and old["verdictEventId"] is None and old["callEventId"] is None
+    new = context(user, view, b)
+    assert new["receiptEventId"] == app["receiptEventId"] and new["verdictEventId"] == app["basisEventId"]
+    receipt = next(e for e in view["events"] if e["id"] == app["receiptEventId"])
+    back = context(user, view, receipt)
+    assert back["directConfirmationEventId"] == b["id"] and new["callEventId"] == back["callEventId"]
+    print("Two confirmations: only the second permit was used", a["eventNo"], b["eventNo"], receipt["eventNo"])

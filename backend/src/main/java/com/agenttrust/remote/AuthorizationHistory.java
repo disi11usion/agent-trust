@@ -207,6 +207,13 @@ final class AuthorizationHistory {
         };
         var app = applications.get(request);
         var receipt = app == null ? null : index.h.byId.get(app.receiptEventId);
+        // A request may have several confirmations. Only the ticket on the actual
+        // receipt can tie a particular confirmation to an execution.
+        if (receipt != null && s.type().equals("RECONFIRM")) {
+            var execution = index.calls.get(receipt.attempt());
+            if (index.run(execution) == s) call = execution;
+            else receipt = null;
+        }
         if (receipt != null
                 && (s.type().equals("VERDICT") && !s.id().equals(app.basisEventId)
                         || call != null

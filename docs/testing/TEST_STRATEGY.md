@@ -15,6 +15,33 @@ python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
 
+## EVID-73 / A6 与 R8 本地验收
+
+本轮使用已有项目 PostgreSQL 19 测试集群的 55432 端口，仅访问 agent_trust_test。独立脚本各用临时 schema，工作台使用 local_stack。下列命令给出精简复现顺序。双确认实测时直接在脚本的 running 上下文调用 renewed_confirmation 并补跑 REPRICE_ON_APPROVAL，现可单独用 reconfirm 复现。
+
+```sh
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw clean verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test)
+python3 -B scripts/settlement-scenarios.py reconfirm
+./scripts/check.sh
+python3 -B scripts/unknown_task.py --browser
+python3 -B scripts/settlement-scenarios.py late-browser
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/local-stack.py start --no-build
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e external/drift.spec.ts external/field-graph.spec.ts external/backward.spec.ts)
+python3 -B scripts/local-stack.py stop
+./scripts/local-db.sh stop
+```
+
+- R8 等待旧凭证自然到期。实测同一申请保留确认 #42 和 #43，只有 #43 直接关联回执 #47，从回执也定位到 #43。复用凭证发起另一申请没有新增直接确认。
+- Java 95 项通过，零跳过。前端构建通过，有 Vite 分包大小提示，单测 30 项通过。日常检查通过，包含 19 个业务场景、跨进程仅公钥复验、五类篡改拒绝、32 路订单与同票和异票各 32 路付款。
+- 在 #39 首次定位到收款方 A/A/B、调高金额 48600/48600/48900、调低金额 48600/48600/48500。正常付款、业务错选和成功重试没有误报字段偏移。独立打印验证两处分支首次偏移、共享下游申请、恢复原值、敏感字段隐藏和重启后结果一致。
+- 常规栈定向 Chrome 12 项通过，覆盖浅色桌面、390px 石墨、定位签名事件、键盘和字段切换。独立打印、迟到回执两项浏览器专项另行通过。
+- 首次日常检查在指定字段查询遇到 HTTP 500。明确可空授权版本类型并清理旧编译产物后，重新运行 clean verify 和日常检查通过。独立打印页面初测发现字段问题重复展示，调整后已复验。
+- 按本轮精简范围，未执行完整 settlement-scenarios.py all、三轮 32 用户压力、六处强退及全量浏览器套件。以上均为本地结果。
+
 ## EVID-72 / A5 本地验收
 
 2026-12-25，macOS、Java 25、PostgreSQL 19。使用已有项目测试集群，实际端口 55432，数据库仅 agent_trust_test。独立进程使用临时 schema，常规浏览器使用 local_stack。沿用下方 A4 的全部命令，独立打印和迟到回执两项浏览器专项须在常规 Vite 启动前串行执行。独立测试会话通过本地管道传递，不写入仓库。

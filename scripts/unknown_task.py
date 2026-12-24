@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from backward_trace import trace
+from drift_analysis import probe_fields, signed_branches, analysis
 from verdict_binding import restart_read_only
 from field_provenance import verify_print, verify_relay, verify_fields
 from field_graph import probe_output, verify_branches, fixture_browser
@@ -22,8 +23,9 @@ def uid():
 def setup(stack):
     actions = {
         "Intake": dict(name="DESCRIBE", kind="declare"),
-        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output=probe_output()),
+        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output=probe_output() | probe_fields()),
         "Designer": dict(name="PRINT", kind="propose", output={
+            "link":dict(type="text", origin="copied", optional=True, **{"from":["CHECK.value"]}),
             "copies": dict(type="integer", origin="generated"), "note": dict(type="text", sensitive=True,
                                                                               origin="generated")}),
         "Press": dict(name="STAMP", kind="execute", executes="PRINT",
@@ -131,6 +133,7 @@ def test(s):
     key = verified(s.platform, "result-receipt", reply)["eventId"]
     verify_relay(s, post, snapshot, check, result, request, content)
     merged = verify_branches(s, post, snapshot, check, result)
+    drift_root, drift_before, extra_requests, private = signed_branches(s,browser,post,check,result)
     before = snapshot()
     verify_fields(before, "PRINT", False)
     reused=next(e for e in before["events"] if "outcome" in e.get("content",{}))
@@ -150,10 +153,12 @@ def test(s):
     report = json.loads(view)
     grant, = report["authorizationHistory"]
     assert grant["declarationVersion"] == 1 and grant["missingAgents"] == ["Extra"]
-    assert grant["receiptEventIds"] == [execution] and grant["proposalEventIds"] == [request]
+    assert grant["receiptEventIds"] == [execution] and grant["proposalEventIds"] == [request,*extra_requests]
     assert grant["userRequestEventId"] == report["events"][0]["id"]
     assert report["missingAgents"] == ["Extra"] and report["proposals"][0]["executed"]
     assert "sealed-" not in json.dumps(report)
+    assert analysis(s,browser,drift_root,"totalValue") == drift_before
+    analysis(s,browser,private)
     assert report == before and trace(s, browser, report, execution) == saved
     assert request in saved["ancestorEventIds"] and key in saved["sideBranchEventIds"]
     v1, v2, v3 = [e for e in report["events"] if e["eventType"] == "VERDICT"]
@@ -174,7 +179,7 @@ def test(s):
     exchange(s.api, f"/api/events/{uid()}/trace-report", browser=browser, expected=404)
     exchange(s.api, path + "/intent-view", browser=client(), expected=400)
     assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}' and event_id in ('{request}','{execution}')") == "2"
-    assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "4"
+    assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "7"
     print("Independent entry, unknown task, sensitive data and cross-process verification passed", flush=True)
     if "--browser" in sys.argv:
         fixture_browser(s, browser, task, merged)

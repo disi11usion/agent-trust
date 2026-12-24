@@ -31,7 +31,7 @@ export const reasons: Data = {
   REVOKED: "授权已经撤销或过期",
   ENDED: "本次运行已经结束",
   EXECUTION_CONFLICT: "执行回执互相矛盾",
-  PARAMETER_DRIFT: "有字段在转交时变了",
+  PARAMETER_DRIFT: "参数或执行绑定不一致，具体位置见证据",
   NOT_AUTHORIZED: "你没有授权这个动作",
   UNDECLARED_UPSTREAM: "使用了契约没有声明的上游",
   LIMIT_EXCEEDED: "超出你授权的上限",

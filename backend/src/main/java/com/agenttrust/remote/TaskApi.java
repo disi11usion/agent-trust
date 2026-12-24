@@ -105,7 +105,7 @@ record TaskApi(
                     404,
                     "FIELD");
         }
-        return new TraceReportBuilder(h).report(id);
+        return new TraceReportBuilder(h).report(id, fieldEvent, field);
     }
 
     @GetMapping("/tasks/{id}/checkpoint")

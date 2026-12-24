@@ -207,8 +207,11 @@ def burst(s):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    assert mode in ("all", "core", "cases", "burst", "crashes", "late-browser")
+    assert mode in ("all", "core", "cases", "burst", "crashes", "late-browser", "reconfirm")
     with running() as stack:
+        if mode=="reconfirm":
+            from authorization_history import renewed_confirmation
+            renewed_confirmation(User(stack))
         if mode == "late-browser":
             from field_graph import fixture_browser
             payment = Payment(stack)

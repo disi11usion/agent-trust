@@ -21,7 +21,9 @@
 
 **同一任务改过多次要求，付款依据哪一版？** 在任务证据页切换「查看授权版本」，旧版只读。从收款回执进入反向追溯，核对当时的请求原文、声明、授权、再次确认和签名结论。展开「授权历史」查看后来发生的撤销、补充要求与新授权。点时间线中的证据只切换详情，原追溯起点保持不变。
 
-[多轮授权演示](docs/learning/43-historical-authorization-context.md) · [递归字段图演示](docs/learning/42-recursive-field-dependencies.md) · [字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
+**金额最早在哪里变了？** 在工作台选择「调高付款金额」并运行，从付款申请进入反向追溯，展开「首次可观察偏移」。并排核对原始依据、转交值和结果值，点击「定位首次偏移」或「调用登记」查看签名主体。进入「查看字段依赖」，再切到币种，比较不同字段的分析范围。切换到「错选高价」可看到，演示判断和字段偏移互相独立。
+
+[偏移定位与下游影响](docs/learning/44-drift-analysis.md) · [多轮授权演示](docs/learning/43-historical-authorization-context.md) · [递归字段图演示](docs/learning/42-recursive-field-dependencies.md) · [字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
 
 ## 一份可信申请能说明什么
 

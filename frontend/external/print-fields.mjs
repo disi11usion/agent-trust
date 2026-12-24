@@ -42,6 +42,30 @@ try {
   await page.locator(".field-canvas .FAILURE").click();
   await expect(info).toContainText("签名失败结果");
   await expect(info).toContainText("NO_DATA");
+  const merged = report.events.find((e) => e.content?.totalValue === "10");
+  await page.goto(
+    "/workbench/" + task + "?event=" + merged.id + "&field=totalValue",
+  );
+  const drift = page.locator(".drift-panel");
+  await expect(drift.locator("> summary")).toContainText("首次可观察偏移 2 处");
+  await drift.locator("> summary").click();
+  await expect(drift.getByText("切换到此申请追溯")).toHaveCount(2);
+  await expect(page.locator(".field-canvas .first-drift")).toHaveCount(2);
+  const hidden = report.events.find((e) =>
+    e.lineage?.some((f) => f.field === "privateCopy"),
+  );
+  await page.goto(
+    "/workbench/" + task + "?event=" + hidden.id + "&field=privateCopy",
+  );
+  await drift.locator("> summary").click();
+  await expect(drift.locator(".drift-values").first()).toContainText("已隐藏");
+  await page.getByText("显示原始字段").click();
+  await expect(page.locator("body")).not.toContainText(
+    /private-old|private-sent|private-new/,
+  );
+  console.log(
+    "Two first drifts, shared proposals and redacted values verified in Chrome",
+  );
   console.log(
     "Read-only Chrome print graph: sensitive aliases, missing inputs and diamond passed",
   );

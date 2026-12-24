@@ -40,6 +40,9 @@ def earlier_verdict(payment, rotate=False):
     def ask(data):
         return post("conclusion-request", "conclusions", data | dict(nonce=str(uuid4())))
 
+    if not rotate:
+        from drift_analysis import mismatched_execution
+        mismatched_execution(payment, ask)
     query, other = register(), register()
     first, second, unrelated = ask(query), ask(query), ask(other)
     c = verified(s.platform, "conclusion", first)

@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { caption, CopyTraceLink, traceUrl } from "./ExecutionPoints";
+import { DriftPanel } from "./DriftPanel";
 import { FieldCanvas } from "./FieldCanvas";
 import { FieldInfo } from "./FieldInfo";
 import { fieldUrl, indexFields, issueText } from "./fieldGraph";
@@ -103,6 +104,7 @@ export function FieldExplorer({
           )}
         </div>
       </div>
+      <DriftPanel view={v} inspect={inspect} choose={choose} />
       {!!issues.length && (
         <div className="notice" data-tone="bad">
           {issues.map((i, k) => (
@@ -126,7 +128,12 @@ export function FieldExplorer({
           <p className="muted">
             箭头从依据指向结果。粗线标记选中，点线表示计算声明，虚线表示候选或中断。
           </p>
-          <FieldCanvas graph={graph} picked={item.id} select={choose} />
+          <FieldCanvas
+            graph={graph}
+            picked={item.id}
+            select={choose}
+            analysis={v.driftAnalysis}
+          />
         </section>
         <FieldInfo
           view={v}

@@ -194,3 +194,56 @@
 **字段图兼容修复。** FAILURE 节点以真实失败事件、error 和签名主体定位错误码。复制得到的来源可为 SIGNED_FAILURE，计算引用仍为声明。重复 from 在图上只产生一条相同依赖，缺少对应输入时仍报告 MISSING。旧 VERDICT 和旧信封不改写，修复后现场重新评估时不再因输入声明重复而单独判缺口。
 
 [ADR 0057](../adr/0057-historical-authorization-context.md) · [阅读实例](../learning/43-historical-authorization-context.md)
+
+## 首次偏移和下游影响（EVID-73）
+
+`GET /api/events/{id}/trace-report` 新增 driftAnalysis。任务级 graph 和 intent-view 不附带这项计算。传 `?fieldEvent={uuid}&field={name}` 时只反查该字段，原焦点仍由路径中的 id 确定。省略 fieldEvent 时使用焦点事件。字段必须属于当前任务的已复验结果。服务端在同一份历史内复用 backwardTrace、authorizationContext、fieldGraph 和 executionBinding，不请求新证据。
+
+一次调高付款金额的真实模拟返回节选。为方便对照，以下将 UUID 缩写成对应事件序号，省略无关字段。金额使用最小单位字符串。
+
+```json
+{
+  "driftAnalysis": {
+    "focusEventId": "e39",
+    "executionRequestEventId": "e39",
+    "authorizationVersion": 1,
+    "firstDrifts": ["RESULT:e39:OUTPUT:amountMinor"],
+    "observations": [{
+      "id": "RESULT:e39:OUTPUT:amountMinor",
+      "stage": "RESULT",
+      "eventId": "e39",
+      "signer": "PaymentAgent",
+      "callEventId": "e38",
+      "caller": "Orchestrator",
+      "callee": "PaymentAgent",
+      "sourceEventId": "e36",
+      "sourceField": "amountMinor",
+      "resultEventId": "e39",
+      "resultField": "amountMinor",
+      "original": "48600",
+      "forwarded": "48600",
+      "actual": "48900",
+      "sensitive": false,
+      "outcome": "CHANGED"
+    }],
+    "affectedFields": [{"nodeId":"e39:OUTPUT:amountMinor","mode":"CHANGED"}],
+    "affectedCalls": ["e38"],
+    "affectedExecutions": ["e39"]
+  }
+}
+```
+
+|字段|含义|
+|---|---|
+|roots、pathNodeIds|根字段键与当前图中的偏移路径定位键。原始图关系仍取 fieldGraph|
+|firstDrifts|各支路最早可观察差异的唯一标识。一次转交可对应多个结果字段说明，按转交事件和来源字段合并计数|
+|observations|直接依据、签名主体、登记、尝试、接收方、上报主体和三值。TRANSFER 指登记，RESULT 指结果。敏感三值全为空，缺少转交记录时 forwarded 为空|
+|affectedFields|每个可达字段与影响类型的组合。CHANGED 是结果差异，VALUE 是可确认的值传递，DECLARED 是声明依赖，INTERRUPTED 是中断边界。多种路径可以到达同一节点|
+|affectedCalls、affectedExecutions|关联的登记和执行申请事件 ID。查申请的 application 获取全部执行登记、结论、冲突和回执，实际依据取回执 executionBinding。未收到回执不能推断一定未执行|
+|callDifferences|可在相关调用中观察到、但未确定进入当前字段路径的转交差异。按事件和字段定位已有 differences|
+|boundaries|当前路径涉及的字段问题，含缺失、歧义和偏移。只有明确差异产生 observation|
+|unlocalizedVerdict|已有结论指出参数不匹配，但该分析范围没有可确定的字段偏移。不能凭原因码指认主体或字段|
+
+outcome 区分结果单独改变 CHANGED、转交改变后沿用 REPEATED、恢复原值 RESTORED、结果又一次改变 CHANGED_AGAIN、仅有计算声明 COMPUTED 和只观察到执行登记 REGISTRATION_ONLY。三值只是原件的可披露投影，敏感比较在脱敏前完成。
+
+R8 修正了 RECONFIRM 焦点的直接执行引用。若回执的实际执行票据来自另一张凭证，当前确认的 callEventId、verdictEventId 和 receiptEventId 为空。同一申请的全部 confirmationEventIds 及其执行记录不变。

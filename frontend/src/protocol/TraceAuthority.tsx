@@ -96,6 +96,16 @@ export function TraceAuthority({
             .map((id) => jump(id, "该申请的再次确认"))}
           {verdict && jump(verdict.id, "签名结论 " + verdict.output.value)}
           {receipt && jump(receipt.id, "执行回执")}
+          {focus.eventType === "RECONFIRM" && !receipt && (
+            <span>
+              未见使用此凭证的直接执行回执。
+              {proposal.application.receiptEventId &&
+                jump(
+                  proposal.application.receiptEventId,
+                  "同一申请通过其他凭证提交的回执",
+                )}
+            </span>
+          )}
           {!proposal.application.verdictEventIds.length && (
             <span>未找到已签发的执行结论</span>
           )}

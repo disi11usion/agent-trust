@@ -13,6 +13,7 @@ import {
   CopyTraceLink,
 } from "./ExecutionPoints";
 import { TraceCanvas } from "./TraceCanvas";
+import { DriftPanel } from "./DriftPanel";
 import { TraceAuthority } from "./TraceAuthority";
 import { TraceDetail } from "./TraceDetail";
 import { callState } from "./words";
@@ -24,8 +25,13 @@ export function TracePage({
   taskId?: string;
   eventId: string;
 }) {
-  const query = useTrace(eventId, taskId);
   const [params] = useSearchParams();
+  const query = useTrace(
+    eventId,
+    taskId,
+    params.get("fieldEvent"),
+    params.get("field"),
+  );
   const inspect = params.get("inspect");
   // Do not render an earlier owner's snapshot while rechecking a deep link.
   const view =
@@ -103,6 +109,17 @@ function Trace({
       .querySelector<HTMLElement>(".reading h1")
       ?.focus({ preventScroll: true });
   }, [focus.id]);
+  function locate(id: string) {
+    pick(id);
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>("#trace-detail h2")
+        ?.focus({ preventScroll: true });
+      document
+        .getElementById("trace-detail")
+        ?.scrollIntoView({ block: "start" });
+    });
+  }
   function inspect(id: string) {
     pick(id);
     if (window.matchMedia("(max-width: 1100px)").matches)
@@ -146,20 +163,8 @@ function Trace({
           </small>
         </div>
       </div>
-      <TraceAuthority
-        view={v}
-        inspect={(id) => {
-          pick(id);
-          requestAnimationFrame(() => {
-            document
-              .querySelector<HTMLElement>("#trace-detail h2")
-              ?.focus({ preventScroll: true });
-            document
-              .getElementById("trace-detail")
-              ?.scrollIntoView({ block: "start" });
-          });
-        }}
-      />
+      <DriftPanel view={v} inspect={locate} />
+      <TraceAuthority view={v} inspect={locate} />
       <div className="button-row">
         <b>上游 {t.ancestorEventIds.length} 条</b>
         <button

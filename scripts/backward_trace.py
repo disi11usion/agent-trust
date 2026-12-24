@@ -8,6 +8,8 @@ def trace(stack, browser, view, focus):
     assert b"withheld-material" not in raw
     report = json.loads(raw)
     graph = report.pop("backwardTrace")
+    analysis=report.pop("driftAnalysis")
+    assert analysis["focusEventId"] == focus
     context = report.pop("authorizationContext")
     assert context["focusEventId"] == focus
     assert view["currentEventId"] is None and report == view | {"currentEventId": focus}
@@ -27,6 +29,17 @@ def trace(stack, browser, view, focus):
         if row["eventType"] == "EXEC_REQ" and rows[context["mandateEventId"]]["eventType"] == "RECONFIRM":
             assert context["directConfirmationEventId"] is None
             assert rows[context["mandateEventId"]]["mandate"]["confirmedRequestEventId"] != focus
+    if row["eventType"] in ("EXEC_REQ","VERDICT","EXEC_RESULT"):
+        assert analysis["authorizationVersion"] == context["authorizationVersion"]
+        assert analysis["executionRequestEventId"] == context["executionRequestEventId"]
+        if row["eventType"] == "EXEC_RESULT":
+            assert not analysis["firstDrifts"]
+        if row["eventType"] == "EXEC_REQ" and any(f["state"] == "PARAMETER_DRIFT" for f in row["lineage"]):
+            drift, = analysis["observations"]
+            assert drift["stage"]=="RESULT" and drift["eventId"]==focus and drift["signer"]==row["messageSigner"]
+            assert analysis["firstDrifts"]==[drift["id"]] and analysis["affectedExecutions"]==[focus]
+            assert not row["application"]["receiptEventId"]
+            print("First drift",row["eventNo"],drift["resultField"],drift["original"],drift["forwarded"],drift["actual"],flush=True)
     partition = [focus]
     for group in ("ancestorEventIds", "supportingEventIds", "sideBranchEventIds"):
         ids = graph[group]

@@ -120,7 +120,7 @@ test("drift only shows expected dependency, invalid or unverified fields clear t
   await expect(page.locator(".field-canvas")).toHaveCount(0);
   await page.goto(url);
   await expect(page.locator(".field-canvas")).toBeVisible();
-  await page.route("**/trace-report", (r) =>
+  await page.route("**/trace-report*", (r) =>
     r.fulfill({ status: 422, json: { integrity: { trusted: false } } }),
   );
   await page.getByText("重新核验").click();

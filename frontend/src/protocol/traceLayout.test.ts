@@ -21,6 +21,21 @@ function report(
 ) {
   return {
     taskId: "test",
+    driftAnalysis: {
+      focusEventId: events.at(-1)!.id,
+      authorizationVersion: 1,
+      executionRequestEventId: null,
+      observations: [],
+      roots: [],
+      firstDrifts: [],
+      affectedFields: [],
+      affectedCalls: [],
+      affectedExecutions: [],
+      pathNodeIds: [],
+      boundaries: [],
+      callDifferences: [],
+      unlocalizedVerdict: false,
+    },
     fieldGraph: { nodes: [], edges: [], issues: [] },
     originalRequest: "",
     entryAgent: "Intake",

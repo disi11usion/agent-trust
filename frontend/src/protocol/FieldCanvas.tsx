@@ -7,6 +7,7 @@ import {
 } from "react";
 import { type FieldItem, type Subgraph, type FieldEdge } from "./fieldGraph";
 import { EvidenceCanvas } from "./TraceCanvas";
+import { firstChanges, type DriftAnalysis } from "./drift";
 import { Raw } from "./Raw";
 import { agentName, fieldName, origins } from "./words";
 
@@ -41,7 +42,9 @@ export function FieldCanvas({
   graph,
   picked,
   select,
+  analysis,
 }: {
+  analysis: DriftAnalysis;
   graph: Subgraph;
   picked: string;
   select: (id: string) => void;
@@ -61,19 +64,28 @@ export function FieldCanvas({
   const nodes: Node[] = [],
     edges: Edge[] = [];
   const { levels, items } = graph;
+  const first = new Set(firstChanges(analysis).map((o) => o.targetNodeId));
+  const path = new Set(analysis.pathNodeIds);
   const last = Math.max(...levels.values());
   for (const item of items.values()) {
     const root = item === graph.root;
     const rank = last - levels.get(item.id)!;
     const title = raw ? item.field : fieldName(item.field);
     const name = raw ? item.agentId : agentName(item.agentId);
-    const label = (root ? "起点 · " : "") + positionText(item);
+    const label =
+      (root ? "起点 · " : "") +
+      (first.has(item.id) ? "首次偏移" : positionText(item));
     const node: Node = {
       id: item.id,
       ariaRole: "button",
       ariaLabel: [title, "#" + item.event.eventNo, name, label].join(" "),
       position: { x: 0, y: rank * 108 },
       className: [
+        first.has(item.id)
+          ? "first-drift"
+          : path.has(item.id)
+            ? "drift-path"
+            : "",
         item.position,
         item.line?.origin,
         item.issues.length ? "risk-node" : "",
@@ -109,6 +121,7 @@ export function FieldCanvas({
         },
         focusable: false,
         className: [
+          path.has(edge.source) && path.has(edge.target) ? "drift-path" : "",
           edge.kind,
           edge.meaning,
           edge.transfer === "DRIFT" || edge.transfer === "MISSING"

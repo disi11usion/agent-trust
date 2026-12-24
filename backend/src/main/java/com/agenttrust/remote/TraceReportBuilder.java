@@ -26,7 +26,12 @@ final class TraceReportBuilder {
     }
 
     JsonNode report(UUID focus) {
+        return report(focus, null, null);
+    }
+
+    JsonNode report(UUID focus, UUID fieldEvent, String field) {
         for (var s : h.all) events.add(event(s));
+        var graph = fields.graph();
         var versions = history.snapshot(System.currentTimeMillis());
         var current = versions.isEmpty() ? null : versions.getLast();
         var pendingPlan =
@@ -47,7 +52,7 @@ final class TraceReportBuilder {
                                 && (current.hasNonNull("revocationEventId")
                                         || current.get("expired").asBoolean())),
                 kv("events", events),
-                kv("fieldGraph", fields.graph()),
+                kv("fieldGraph", graph),
                 kv("edges", edges),
                 kv("proposals", proposals),
                 kv("gaps", current == null ? List.of() : current.get("gaps")),
@@ -57,7 +62,11 @@ final class TraceReportBuilder {
                 kv("unused", current == null ? List.of() : current.get("unused")));
         if (focus != null) {
             var trace = new BackwardTraceBuilder(h).build(focus, events);
-            report.set("authorizationContext", history.context(focus));
+            var context = history.context(focus);
+            report.set("authorizationContext", context);
+            report.set(
+                    "driftAnalysis",
+                    JSON.valueToTree(new DriftAnalyzer(h, graph, events).analyze(trace, context, fieldEvent, field)));
             report.set("backwardTrace", JSON.valueToTree(trace));
         }
         return report;
