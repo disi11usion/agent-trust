@@ -15,6 +15,7 @@ record EvidenceAudit(TaskHistory h) {
         grants();
         for (var s : h.all)
             if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT")) CallResults.verify(h, s);
+        h.bindings.verify(h);
     }
 
     private void contracts() {

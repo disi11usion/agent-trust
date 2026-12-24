@@ -4,6 +4,9 @@ import { Raw } from "./Raw";
 import { actionName, agentName } from "./words";
 
 const types: Record<string, string> = {
+  REQUEST: "补充或重发原文",
+  RETRY: "重试",
+  CONFLICT: "回执冲突",
   ROOT: "保存原话",
   DECLARE: "入口声明",
   AUTHORIZE: "授权",
@@ -23,8 +26,6 @@ const types: Record<string, string> = {
 };
 export const typeText = (type: string) => types[type] ?? type;
 
-const platform = ["ROOT", "AUTHORIZE", "RECONFIRM", "REVOKE", "DELEGATE"];
-
 /** Who left this evidence, who signed it and what it follows. */
 export function EvidenceRecord({
   view,
@@ -43,11 +44,11 @@ export function EvidenceRecord({
     ["执行者", agentName(event.agentId)],
     [
       "谁签的",
-      platform.includes(event.eventType)
+      !event.messageSigner
         ? "证据链平台记录并签名"
         : event.eventType === "VERDICT"
-          ? `${agentName(event.agentId)}签名查询，证据链平台签发结论`
-          : `${agentName(event.agentId)}先签，证据链平台入链时再签`,
+          ? `${agentName(event.messageSigner)}签名查询，证据链平台签发结论`
+          : `${agentName(event.messageSigner)}先签，证据链平台入链时再签`,
     ],
     ["上游", [...new Set(upstream)].join("、") || "无，这是第一个事件"],
     ["摘要", event.eventHash],

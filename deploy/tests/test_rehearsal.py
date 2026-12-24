@@ -36,9 +36,14 @@ class RehearsalTest(TestCase):
     @patch("rehearsal.probes.request")
     def test_external_review_requires_signed_execution(self, request):
         review = {"currentEventId":"pay", "integrity":{"trusted":True},
+                  "backwardTrace":{"focusEventId":"pay","ancestorEventIds":["grant"]},
                   "proposals":[{"id":"pay","assessment":{"value":"TRUSTED"},"executed":True}]}
         request.return_value = review
         self.assertEqual(probes.review("pay", "cookie"), review)
+        review["backwardTrace"]["focusEventId"] = "other"
+        with self.assertRaises(AssertionError):
+            probes.review("pay", "cookie")
+        review["backwardTrace"]["focusEventId"] = "pay"
         review["proposals"][0]["executed"] = False
         with self.assertRaises(AssertionError):
             probes.review("pay", "cookie")

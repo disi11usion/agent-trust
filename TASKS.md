@@ -1,5 +1,17 @@
 # 可信采集与重建任务
 
+## EVID-69 / A2 · 执行回执与实际签名结论的精确绑定
+
+已实现并通过本地验收。ExecutionBindings 通过签名回执引用的完整信封摘要核对执行依据，写入和复验共用历史绑定规则。A1 追溯图逐层显示 EXECUTION_BASIS，工作台可在申请、结论和回执间跳转。区分本次回执和同申请其他尝试的回执，保留曾经可信但尚未收到回执的缺口，展开旁支不替换授权主路径。
+
+Java 64、前端 19、Chrome 34 项通过。19 场景、独立打印、原件及绑定负例、仅公钥离线重建和完整结算专项通过。未修改协议、迁移和授权策略，未实施 A3，未部署。[ADR 0054](docs/adr/0054-execution-verdict-binding.md) · [实测](docs/testing/TEST_STRATEGY.md) · [学习资料 40](docs/learning/40-execution-verdict-binding.md)
+
+## EVID-68 / A1 · 以关键执行点为中心的调用链反向追溯
+
+已实现并通过本地验收。事件接口在完整历史复验后产生 backwardTrace，区分本次执行的真实引用、辅助核验和其他旁支。工作台支持从执行点、节点、完整事件或 UUID 进入，按同次调用折叠，保留原始证据定位。完整任务和案例继续可用。协议 60、数据库和授权规则不变。
+
+19 场景、未知任务、五类篡改、只读重启、结算全专项、33 项 Chrome 验收通过。没有做 A2 精确结论展示、字段递归或多版评估改造，未远程部署。[ADR 0053](docs/adr/0053-backward-trace-reconstruction.md) · [实测与复现](docs/testing/TEST_STRATEGY.md) · [学习资料](docs/learning/39-backward-trace.md)
+
 ## EVID-67 · 按职责命名与清理旧测试
 
 14 个 Java 类型去掉版本后缀，保留协议 60 的报文、签名域、契约与存储格式。移除两份旧查询计划脚本，合并结算样例、凭证测试与临时 schema 工具。日常检查和完整结算专项在开发机通过。[职责分工](docs/architecture/SYSTEM_ARCHITECTURE.md#边界) · [ADR 0052](docs/adr/0052-responsibility-names.md) · [实测](docs/testing/TEST_STRATEGY.md)

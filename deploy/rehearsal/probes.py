@@ -168,6 +168,7 @@ def wait_run(task, token):
 def review(event, token, denied=False):
     value = request(f"/api/events/{event}/trace-report", cookie=token)
     assert value["currentEventId"] == event and value["integrity"]["trusted"]
+    assert value["backwardTrace"]["focusEventId"] == event and value["backwardTrace"]["ancestorEventIds"]
     proposal, = [p for p in value["proposals"] if p["id"] == event]
     assert proposal["assessment"]["value"] == ("DEVIATION" if denied else "TRUSTED")
     assert proposal["executed"] == (not denied)

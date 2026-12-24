@@ -1,0 +1,58 @@
+package com.agenttrust.remote;
+
+import java.util.*;
+
+/** A projection over report event IDs. Relations point downstream, including contextual links. */
+record BackwardTrace(
+        UUID focusEventId,
+        String focusEventType,
+        List<UUID> ancestorEventIds,
+        List<UUID> supportingEventIds,
+        List<UUID> sideBranchEventIds,
+        List<Relation> relations,
+        List<Gap> gaps) {
+    record Gap(UUID eventId, String reason) {}
+
+    record Relation(UUID source, UUID target, Kind kind) {}
+
+    enum Kind {
+        REQUEST_CONTEXT,
+        AUTHORIZATION,
+        RUN,
+        CONFIRMS,
+        INVOCATION,
+        RETRY_OF,
+        PROVIDED,
+        UNUSED,
+        DATA,
+        DECISION,
+        SELECTED,
+        EXECUTION,
+        EXECUTION_BASIS,
+        QUERY,
+        ACKNOWLEDGEMENT,
+        CONFLICT
+    }
+
+    /** Follow dependencies once. A credential for later work does not import the confirmed proposal. */
+    static Set<UUID> upstream(UUID focus, Collection<Relation> relations) {
+        var incoming = new HashMap<UUID, List<UUID>>();
+        for (var edge : relations) {
+            boolean follow = switch (edge.kind) {
+                case PROVIDED, UNUSED -> false;
+                case CONFIRMS -> edge.target.equals(focus);
+                default -> true;
+            };
+            if (follow)
+                incoming.computeIfAbsent(edge.target, _ -> new ArrayList<>()).add(edge.source);
+        }
+        var reached = new HashSet<UUID>();
+        var queue = new ArrayDeque<UUID>();
+        queue.add(focus);
+        while (!queue.isEmpty()) {
+            var id = queue.remove();
+            if (reached.add(id)) queue.addAll(incoming.getOrDefault(id, List.of()));
+        }
+        return reached;
+    }
+}

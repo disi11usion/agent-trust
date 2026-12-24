@@ -5,6 +5,8 @@ import sys
 import time
 from wire60 import exchange, client, PURCHASE, OPEN, QUERY
 from manifest_test import running
+from backward_trace import scenario_traces, trace
+from verdict_binding import replay_purchase
 
 PURCHASES = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -110,6 +112,7 @@ def scenario(stack, name, meeting=False, text=None):
                 u.launch(permit)
                 view = u.wait()
                 assert all(p["executed"] and p["assessment"]["value"] == "TRUSTED" for p in view["proposals"]), view["proposals"]
+    scenario_traces(u, view, name, meeting)
     entries = u.api("/reconciliation")["entries"]
     assert all(e["status"] == "MATCH" for e in entries), entries
     assert len(entries) == sum(e["eventType"] == "EXEC_RESULT" or
@@ -149,6 +152,11 @@ def revisions(s):
     u.launch(u.api("/confirm", dict(version=4, declarationDigest=latest["digest"])))
     view = u.wait()
     assert view["version"] == 3 and not view["revoked"] and view["proposals"][0]["executed"]
+    for receipt in [e for e in view["events"] if e["eventType"] == "EXEC_RESULT"]:
+        graph = trace(s, u.browser, view, receipt["id"])
+        upstream = [e for e in view["events"] if e["id"] in graph["ancestorEventIds"]]
+        assert [e["eventType"] for e in upstream[:4]] == ["ROOT", "REQUEST", "DECLARE", "AUTHORIZE"]
+        assert all(e["authorizationVersion"] == receipt["authorizationVersion"] for e in upstream[3:])
     print("Request preservation, narrowing, stale consent, expansion and revocation passed", flush=True)
 
 
@@ -156,10 +164,13 @@ if __name__ == "__main__":
     with running() as s:
         try:
             for case in sys.argv[1:] or PURCHASES:
-                scenario(s, case)
+                user = scenario(s, case)
+                if case == "STANDARD":
+                    purchase = user
             if len(sys.argv) == 1:
                 revisions(s)
                 for case in MEETINGS:
                     scenario(s, case, True)
+                replay_purchase(purchase)
         finally:
             print(s.sql("select kind, reason from evidence_rejections order by id desc limit 5"))

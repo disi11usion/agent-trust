@@ -5,6 +5,7 @@ import { Audit, Calls, Gaps, Notices } from "./Completeness";
 import { Conclusions, Pending } from "./Conclusions";
 import { Limits } from "./Consent";
 import { EvidenceRecord, typeText } from "./Evidence";
+import { ExecutionPoints, TraceLink } from "./ExecutionPoints";
 import { FieldTable } from "./Fields";
 import { Graph } from "./Graph";
 import type { Agent, View } from "./model";
@@ -50,6 +51,7 @@ export function Report({
       <p className="say">{v.originalRequest}</p>
       <Pending view={v} busy={task.busy} again={task.again} />
       <Conclusions view={v} />
+      <ExecutionPoints view={v} />
       <div className="halves reading-pair">
         <section className="panel">
           <h2>调用图</h2>
@@ -88,6 +90,7 @@ export function Report({
               </select>
             </label>
             {step && <p>{step.text}</p>}
+            <TraceLink view={v} event={row} />
             <EvidenceRecord view={v} event={row} />
             <h3>字段来源</h3>
             <FieldTable view={v} event={row} />
@@ -119,6 +122,7 @@ export function Report({
                 {raw ? e.eventType : typeText(e.eventType)}{" "}
                 {raw ? e.action : actionName(e.action)}
               </summary>
+              <TraceLink view={v} event={e} />
               <pre>{JSON.stringify(e, null, 2)}</pre>
             </details>
           ))}

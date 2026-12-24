@@ -16,6 +16,7 @@ import tools.jackson.databind.node.ObjectNode;
 final class TaskHistory {
     final EvidenceJournal store;
     final UUID task;
+    final ExecutionBindings bindings = new ExecutionBindings();
     final String owner;
     final List<Stored> all = new ArrayList<>();
     final Map<UUID, Stored> byId = new HashMap<>();

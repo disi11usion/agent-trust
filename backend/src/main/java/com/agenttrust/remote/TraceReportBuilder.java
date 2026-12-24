@@ -29,7 +29,7 @@ final class TraceReportBuilder {
         var plan = h.declaration == null
                 ? List.<String>of()
                 : strings(h.declaration.body().get("plan"), ".+");
-        return obj(
+        var report = obj(
                 kv("taskId", h.task),
                 kv("currentEventId", focus),
                 kv("integrity", obj(kv("trusted", true), kv("historyHash", h.head()))),
@@ -47,6 +47,11 @@ final class TraceReportBuilder {
                 kv("missingAgents", Review.diff(plan, called)),
                 kv("extraAgents", Review.diff(called, plan)),
                 kv("unused", Review.diff(results, used)));
+        if (focus != null) {
+            var trace = new BackwardTraceBuilder(h).build(focus, events);
+            report.set("backwardTrace", JSON.valueToTree(trace));
+        }
+        return report;
     }
 
     private String state() {
@@ -63,6 +68,7 @@ final class TraceReportBuilder {
                 kv("eventType", s.type()),
                 kv("action", s.action()),
                 kv("agentId", s.agent()),
+                kv("messageSigner", s.raw() == null ? null : s.agent()),
                 kv("attemptId", s.attempt()),
                 kv("authorizationVersion", e.authorizationVersion()),
                 kv("eventHash", s.eventHash()),
@@ -74,14 +80,19 @@ final class TraceReportBuilder {
             edge(e.parentEventId(), s, s.type().equals("AUTHORIZE") ? "AUTHORIZATION" : "INVOCATION");
         switch (s.type()) {
             case "ROOT", "REQUEST" -> row.put("originalRequest", str(s.meta(), "originalRequest"));
-            case "DECLARE" ->
+            case "DECLARE" -> {
+                var digest = sha256(s.raw());
+                row.put("declarationDigest", digest);
                 declarations.add(obj(
-                        kv("digest", sha256(s.raw())),
+                        kv("digest", digest),
                         kv("declaration", s.body()),
                         kv("expands", s.meta().get("expands"))));
+            }
             case "AUTHORIZE" -> row.set("authorization", s.meta());
             case "ACCEPT" -> call(row, s);
+            case "VERDICT" -> row.set("conclusion", JSON.valueToTree(h.bindings.conclusion(s.id())));
             case "EXEC_RESULT" -> {
+                row.set("executionBinding", JSON.valueToTree(h.bindings.receipt(s.id())));
                 row.put("executedAt", num(s.body(), "executedAt"));
                 row.put("afterRevocation", afterRevocation(s));
                 content(row, s);
@@ -91,6 +102,7 @@ final class TraceReportBuilder {
                 content(row, s);
             }
             case "EXEC_REQ" -> {
+                row.set("latestVerdictEventId", JSON.valueToTree(h.bindings.latest(s.id())));
                 var visible = content(row, s);
                 if (s.version(h.version)) proposals.add(proposal(s, visible));
             }
@@ -112,6 +124,7 @@ final class TraceReportBuilder {
     private void call(ObjectNode row, Stored s) {
         String callee = str(s.body(), "callee"), state = Evaluation.status(h, s);
         row.put("callee", callee);
+        row.put("actionKind", h.action(s).kind());
         row.put("state", state);
         row.set("differences", JSON.valueToTree(differences(s)));
         for (var key : List.of("drift", "undeclared", "provided"))
@@ -119,7 +132,7 @@ final class TraceReportBuilder {
         row.set("inScope", s.reply().get("inScope"));
         if (s.version(h.version)) {
             called.add(callee);
-            if (!state.matches("MATCHED|EXECUTED|REVIEWED")) gaps.add(s.id());
+            if (Evaluation.unresolved(state)) gaps.add(s.id());
         }
         if (s.body().hasNonNull("retryOf")) edge(str(s.body(), "retryOf"), s, "RETRY_OF");
     }
@@ -188,18 +201,15 @@ final class TraceReportBuilder {
     private JsonNode proposal(Stored s, ObjectNode visible) {
         boolean executed = h.execution(s.id()) != null;
         var assessment = Evaluation.assess(h, s, null);
-        var verdict = h.current().reversed().stream()
-                .filter(x ->
-                        x.type().equals("VERDICT") && s.id().equals(x.event().parentEventId()))
-                .findFirst();
-        boolean decided = verdict.isPresent() && h.find("CONFLICT", s.id()) == null;
+        var verdict = h.byId.get(h.bindings.latest(s.id()));
+        boolean decided = verdict != null && h.find("CONFLICT", s.id()) == null;
         return obj(
                 kv("id", s.id()),
                 kv("requestHash", s.eventHash()),
                 kv("action", s.action()),
                 kv("content", visible),
                 kv("executed", executed),
-                kv("assessment", decided ? verdict.get().event().output() : assessment),
+                kv("assessment", decided ? verdict.event().output() : assessment),
                 kv("canConfirm", !executed && assessment.value().equals("NEEDS_APPROVAL")));
     }
 }

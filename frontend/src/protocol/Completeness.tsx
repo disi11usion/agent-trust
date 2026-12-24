@@ -84,7 +84,7 @@ export function Gaps({ view }: { view: View }) {
     );
   return (
     <p>
-      <b>没有缺口。</b>每次登记的调用都有结果，也都对得上。
+      <b>没有缺口。</b>当前授权下没有待核对的调用。
       {failed.length > 0 &&
         `${[...new Set(failed.map((e) => agentName(e.agentId)))].join("、")}失败了，但自己签名承认了，所以不算缺口。`}
     </p>

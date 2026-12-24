@@ -15,6 +15,48 @@ python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
 
+## EVID-69 / A2 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19，使用下方 A1 的测试专用环境和命令，数据库实际端口 55432，浏览器端口 31842。只使用 agent_trust_test、脚本临时 schema 和 local_stack。验收后已关闭本轮启动的服务。
+
+- 先用 A1 构建在独立进程中复现 R1 和 R2。异票尝试错误共享 EXECUTED，可信答复后撤销再查询使等待回执的状态消失。前端新增的三项测试在旧实现失败，覆盖同次尝试折叠，以及 PROVIDED 和 UNUSED 遮蔽授权边。修复后通过。开发中还修正了否定结论测试夹具的事件输出和前端测试样例缺少的报告字段。
+- `./mvnw spotless:apply` 与 `./mvnw verify` 通过，64 项、跳过 0。ExecutionBindingsTest 的 24 项直接调用绑定逻辑，覆盖缺失、重复、顺序、非可信答复、任务、主体、票据、申请、尝试、参数、授权、动作、时间边界及签发前历史摘要等。它们与外层原件损坏测试分开。
+- `bun install --frozen-lockfile`、`bun run build`、`bun run test` 均通过，前端 19 项。Vite 仍提示主包超过 500 kB。完整 `./scripts/check.sh` 通过，含 Rust 11、启动器 8、部署静态 51 项。
+- `python3 -B scripts/scenarios60.py` 通过 14 个采购和 5 个排期场景。一次标准任务的接单结论 #35 → 回执 #36、收款结论 #45 → 回执 #46，原始信封摘要前 12 位分别为 0aa1c4b85ec1、4b8a1c208df3。每次新建任务会不同。核对数据库 signed_reply 原字节及前一事件 history_hash。执行后撤销授权，再停止所有智能体，用仅含公钥的目录和只读连接重启 JVM。完整报告与撤销后快照相同，事件数、签名和商户台账不变。
+- `python3 -B scripts/unknown_task.py` 通过。独立打印三份查询依次为 #9 INCOMPLETE、#11 VERIFIED、#14 EXECUTION_CONFLICT。只有 #11 进入回执上游，其他两条及冲突为辅助事实。过期后只读重启仍精确匹配，原五类篡改均返回 422，敏感参数未公开。
+- `python3 -B scripts/settlement-scenarios.py all` 通过。新增 verdict_binding.py 使用独立测试身份签署协议消息，验证同次两份可信答复后撤销再查询、11 份不一致声明被拒、较早答复在窗口内的迟到回执仍可接收。该用例是协议测试，不产生真实付款。另核对真实模拟商户 32 路订单、同票和异票各 32 路付款、三轮 32 用户、平台两处和商户四处强退。32 张异票只有回执所属的尝试为 EXECUTED，其他 31 张为 REQUEST_RECEIPTED，不增加缺口。
+- `STACK_UI_PORT=31842 bun run test:e2e` 真实栈 Chrome 34 项通过。追溯专项 5 项覆盖两级执行依据、摘要与双向跳转、未获授权的无回执查询、旁支、辅助证据、键盘、刷新、重开、错误清屏、浅色和 390px 石墨主题。多份可信答复和三次查询的绑定由后端真实协议专项验证，未在浏览器单独构造这两类任务。
+
+未执行远端部署、真实支付、开发库迁移或性能基准。
+
+## EVID-68 / A1 本地验收
+
+2026-12-25，macOS，Java 25，PostgreSQL 19。仅使用当前项目现有的 agent_trust_test、临时 isolated_* 以及浏览器专用 local_stack。已有集群用以下命令。首次按文档指定 55433 时，本地启动脚本读入项目配置后实际监听 55432，Maven 因拒绝连接失败。核对项目进程监听端口和测试库名后统一为 55432，未改本机配置。
+
+```sh
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test)
+./scripts/check.sh
+python3 -B scripts/settlement-scenarios.py all
+# 单独复跑时仍需已构建的 JAR 和 Rust release
+python3 -B scripts/scenarios60.py
+python3 -B scripts/unknown_task.py
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/local-stack.py start --no-build
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
+python3 -B scripts/local-stack.py stop
+```
+
+- 完整日常检查通过。Java 40 项，跳过 0，Rust 11 项，前端 16 项，启动器 8 项，部署静态 51 项。首次演练测试的旧响应缺少 backwardTrace，补齐样本并加错焦点反例后全量复跑通过。Vite 仍有主包大于 500 kB 的提示。
+- scripts/backward_trace.py 由 14 个采购、5 个排期场景共用，复核公共字段、互斥分组、方向、共享输入、选择、失败、重试和版本。标准采购另遍历全部事件，重复查询付款回执并比较完整追溯。首次断言误把 VERDICT 当作有 used 的结果，并遗漏越权付款的 MISSING 字段，按实际协议增加专门断言后通过。该申请仍按原顺序给出 NOT_AUTHORIZED。
+- 独立打印任务另测到期沉默、合法重试、转交后未使用、同一尝试三次查询、脱敏、404。以 verify-only、公钥、只读连接、关闭迁移和采集监听的模式重启，事件查询结果一致。分别篡改原文、声明原件、授权、事件输出和契约清单，任务及事件接口均拒绝并返回 422。
+- 额外独立实验在临时 schema 完成标准付款，停止所有模拟智能体，只读重启 JVM。对同一个回执比较重启前后完整 backwardTrace，以及数据库事件数与按序签名聚合，均一致。47 条中起点 1、祖先 35、辅助 9、旁支 2，路径缺口 0。
+- 完整结算专项通过。32 路订单，同票、异票各 32 路付款，三轮各 32 用户，平台两处与商户四处 SIGKILL 恢复，沿用原副作用断言。
+- 真实栈 Chrome 33 项通过。新增 external/backward.spec.ts 的 4 项覆盖申请、查询、回执、切换和折叠证据、直链与剪贴板、刷新、前进后退、错误任务、其他所有者、无效 ID、乱序响应、键盘、390px 石墨与桌面浅色。模拟 422 验证清屏，真实篡改由上述跨进程测试覆盖。首轮修正两个定位器，并根据截图调整移动端字号、连线和起点定位。
+- 未运行容器部署、真实执行、原开发库升级和性能基准。结论查询只按已知关系展示，未验收 A2。
+
 ## EVID-67 开发机复验（合入 UI-67 前）
 
 - macOS、Java 25、PostgreSQL 19。使用已有的 `agent_trust_test`，`./mvnw clean verify` 将测试库 public 从 V18 升到 V23。Java 38 项全部通过，无跳过。检查构建后的 JAR，14 个新类型齐全，无旧类残留。
