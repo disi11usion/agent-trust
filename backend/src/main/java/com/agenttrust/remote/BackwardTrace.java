@@ -28,6 +28,7 @@ record BackwardTrace(
         DECISION,
         SELECTED,
         EXECUTION,
+        EXECUTION_BASIS,
         QUERY,
         ACKNOWLEDGEMENT,
         CONFLICT

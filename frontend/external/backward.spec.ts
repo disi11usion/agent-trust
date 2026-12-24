@@ -38,7 +38,25 @@ test("follow a signed receipt through the workbench and reopen its link", async 
     1,
   );
   await expect(page.locator(".demo-note")).toHaveCount(0);
+  const basis = page.locator(".backward .react-flow__node.basis");
+  await expect(basis).toHaveCount(2);
+  await expect(page.locator(".react-flow__edge.basis")).toHaveCount(2);
+  const panel = page.locator(".binding");
+  await expect(panel).toContainText("执行依据已核验");
+  const payment = basis.filter({ hasText: "收款" });
+  await panel.getByText("结论摘要与标识").click();
+  await expect(panel.locator(".digest")).toHaveText(/^[a-f0-9]{64}$/);
+  const digest = await panel.locator(".digest").textContent();
   await shot(page, "trace-light");
+  await payment.press("Enter");
+  await expect(panel.getByText(/查看引用回执/)).toBeVisible();
+  await expect(panel.locator(".digest")).toHaveText(digest!);
+  await panel.getByText(/查看引用回执/).click();
+  await expect(panel.getByText(/查看签名结论/)).toBeVisible();
+  await basis.filter({ hasText: "接单" }).click();
+  await expect(panel.locator(".digest")).not.toHaveText(digest!);
+  await panel.getByText(/查看引用回执/).click();
+  await expect(page.locator("#trace-detail > b")).toContainText("接单");
   await page
     .locator(".backward .react-flow__node")
     .filter({ hasText: "比价" })
@@ -53,7 +71,10 @@ test("follow a signed receipt through the workbench and reopen its link", async 
     .click();
   await expect(detail).toContainText("已转交");
   await page.getByRole("button", { name: /辅助证据/ }).click();
-  await page.getByRole("button", { name: /查询追溯结论.*收款/ }).click();
+  await expect(
+    page.getByRole("button", { name: /查询追溯结论.*收款/ }),
+  ).toHaveCount(0);
+  await page.locator(".choice").filter({ hasText: "确认收到" }).first().click();
   await expect(detail).toContainText("证据详情 · 辅助");
   await start.selectOption(first);
   await expect(page.locator(".origin")).toContainText("下单申请");
@@ -103,7 +124,16 @@ test("mobile graphite separates the unused branch from the order", async ({
     graph.locator(".branch.receipt").filter({ hasText: "收款" }),
   ).toBeVisible();
   await expect(graph.locator(".origin")).toContainText("接单");
+  await expect(
+    graph.locator(".react-flow__node.basis:not(.branch)"),
+  ).toHaveCount(1);
   await shot(page, "trace-mobile");
+  await graph.locator(".react-flow__node.basis:not(.branch)").press("Enter");
+  await page
+    .locator(".binding")
+    .getByText(/查看引用回执/)
+    .click();
+  await expect(page.locator(".binding")).toContainText("执行依据已核验");
   await graph.locator(".branch").filter({ hasText: "询价 B" }).click();
   await expect(page.locator("#trace-detail")).toContainText("证据详情 · 旁支");
   await fits(page);
@@ -117,7 +147,9 @@ test("reject a mismatched task, invalid event and another owner", async ({
 }) => {
   await purchase(page);
   await page.locator('[data-kind="VERDICT"] a').last().click();
-  await expect(page.locator(".origin")).toContainText("查询追溯结论");
+  await expect(page.locator(".origin")).toContainText("执行依据");
+  await expect(page.locator(".backward .receipt")).toHaveCount(1);
+  await expect(page.locator(".binding")).toContainText("查看引用回执");
   const url = page.url();
   const bad = "00000000-0000-4000-8000-000000000001";
   await page.goto(url.replace(/workbench\/[^?]+/, "workbench/" + bad));
@@ -176,5 +208,23 @@ test("a late response cannot displace a newly verified focus", async ({
   await page.getByRole("button", { name: "适配画布" }).click();
   await expect(page.getByRole("combobox", { name: "追溯起点" })).toHaveValue(
     payment,
+  );
+});
+
+test("a denied verdict has no receipt link or execution basis", async ({
+  page,
+}) => {
+  await page.goto("/workbench");
+  await page.getByLabel("演示条件").selectOption({ label: "越权下单" });
+  await page.getByText("查看入口声明").click();
+  await page.getByText("确认授权并运行").click();
+  await page.locator('[data-kind="VERDICT"] a').click();
+  await expect(page.locator(".binding")).toContainText(
+    "目前未收到引用该结论的执行回执",
+  );
+  await expect(page.locator(".binding")).not.toContainText("执行依据已核验");
+  await expect(page.locator(".backward .basis")).toHaveCount(0);
+  await expect(page.locator("#trace-detail")).toContainText(
+    "已查询，未收到回执",
   );
 });

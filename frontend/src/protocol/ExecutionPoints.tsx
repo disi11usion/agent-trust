@@ -22,7 +22,12 @@ export const caption = (e: Evidence) =>
 
 export function summary(v: View, e: Evidence) {
   if (e.eventType === "VERDICT")
-    return reasons[e.output.reasonCode] ?? e.output.value;
+    return (
+      (reasons[e.output.reasonCode] ?? e.output.value) +
+      (v.events.some((r) => r.executionBinding?.verdictEventId === e.id)
+        ? " · 回执已引用"
+        : " · 未见回执引用")
+    );
   const proposal = v.proposals.find((p) => p.id === e.id);
   const status = proposal
     ? conclusion(proposal).label +

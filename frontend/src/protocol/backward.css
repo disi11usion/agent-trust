@@ -126,3 +126,34 @@
     padding: 14px;
   }
 }
+.backward .react-flow__node.basis:not(.origin) {
+  border: 2px solid var(--edge-grant);
+  background: var(--trace-fill);
+}
+.backward .basis .react-flow__edge-path {
+  stroke: var(--success);
+  stroke-width: 3;
+}
+.binding {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+  border-left: 3px solid var(--edge-grant);
+}
+.binding .jump {
+  text-align: left;
+}
+.binding .record {
+  font-size: 13px;
+}
+.binding time {
+  font-variant-numeric: tabular-nums;
+}
+.binding .record div {
+  grid-template-columns: 5em minmax(0, 1fr);
+}
+.binding .digest {
+  display: block;
+  font-size: 12px;
+  line-height: 1.55;
+}

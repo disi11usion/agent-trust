@@ -21,6 +21,24 @@ def trace(stack, browser, view, focus):
     assert len(edges) == len(graph["relations"])
     assert all(rows[a]["eventNo"] < rows[b]["eventNo"] for a, b, _ in edges)
     assert all(rows[a]["eventNo"] < rows[focus]["eventNo"] for a in graph["ancestorEventIds"])
+    basis = {(a,b) for a,b,k in edges if k == "EXECUTION_BASIS"}
+    receipts = [e for e in rows.values() if e["eventType"] == "EXEC_RESULT"]
+    assert len(basis) == len(receipts)
+    path = set(graph["ancestorEventIds"]) | {focus}
+    for e in receipts:
+        binding = e["executionBinding"]
+        source, = [a for a,b in basis if b == e["id"]]
+        v = rows[source]
+        assert source == binding["verdictEventId"] and v["eventType"] == "VERDICT"
+        assert v["attemptId"] == e["attemptId"] and v["agentId"] == e["agentId"]
+        assert v["authorizationVersion"] == e["authorizationVersion"] and v["action"] == e["action"]
+        assert v["output"]["value"] == "TRUSTED" and v["parentEventId"] == binding["requestEventId"] == e["used"][0]
+        assert v["conclusion"]["conclusionDigest"] == binding["conclusionDigest"]
+        assert v["conclusion"]["issuedAt"] <= e["executedAt"] < v["conclusion"]["expiresAt"]
+        if e["id"] in path:
+            assert source in graph["ancestorEventIds"]
+            assert not any(other["eventType"] == "VERDICT" and other["attemptId"] == e["attemptId"]
+                           and other["id"] != source and other["id"] in path for other in rows.values())
     return graph
 
 
@@ -49,9 +67,13 @@ def scenario_traces(user, view, name, meeting):
         if focus["eventType"] in ("VERDICT", "EXEC_RESULT"):
             assert "EXEC_REQ" in types
         if focus["eventType"] == "EXEC_RESULT":
-            assert "VERDICT" not in types
-            assert any(rows[key]["eventType"] == "VERDICT" and rows[key]["attemptId"] == focus["attemptId"]
-                       for key in g["supportingEventIds"])
+            assert "VERDICT" in types
+            if name == "STANDARD" and not meeting and focus["action"] == "EXEC_PAY":
+                assert sum(rows[k]["eventType"] == "VERDICT" for k in path) == 2
+                for receipt in (rows[k] for k in path if rows[k]["eventType"] == "EXEC_RESULT"):
+                    b = receipt["executionBinding"]
+                    print(receipt["action"], rows[b["verdictEventId"]]["eventNo"], "->", receipt["eventNo"],
+                          b["conclusionDigest"][:12], flush=True)
         if name == "STANDARD" and not meeting:
             if focus["action"] == "EXEC_PAY":
                 assert {"RECONFIRM", "DECISION", "INGEST"} <= types

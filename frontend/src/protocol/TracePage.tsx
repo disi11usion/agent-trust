@@ -154,7 +154,7 @@ function Trace({ v, reload }: { v: EventReport; reload: () => void }) {
         <section className="panel">
           <h2>辅助核验证据</h2>
           <p className="muted">
-            按同次登记或申请关联。查询记录不代表执行所用的具体结论。
+            列出相关确认、其他查询和冲突记录。点击查询可查看是否有回执引用。
           </p>
           <div className="button-row">
             {visible
