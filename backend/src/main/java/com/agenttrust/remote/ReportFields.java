@@ -11,15 +11,22 @@ import tools.jackson.databind.node.ObjectNode;
 /** Redact values at the report boundary. Do not mutate the authenticated event or its output. */
 final class ReportFields {
     private final TaskHistory h;
+    private final FieldGraph.Index graph;
     private final FieldProvenance origins = new FieldProvenance();
 
     ReportFields(TaskHistory h) {
         this.h = h;
+        graph = new FieldGraph.Index(h);
+    }
+
+    FieldGraph graph() {
+        return graph.snapshot();
     }
 
     ObjectNode project(ObjectNode row, Stored result) {
         var inspection = Objects.requireNonNull(h.inspections.get(result.id()));
-        origins.index(result, inspection);
+        var forwarded = origins.index(result, inspection);
+        graph.add(result, inspection, origins, forwarded);
         var visible = obj();
         var lineage = new ArrayList<JsonNode>();
         var output = (ObjectNode) result.event().output().deepCopy();
@@ -58,6 +65,8 @@ final class ReportFields {
 
     private boolean hiddenSource(Stored s, String ref) {
         String[] parts = ref.split("\\.", 2);
+        if (parts[0].equals("input"))
+            return graph.hiddenParameter(h.inspections.get(s.id()).call(), parts[1]);
         if (parts[0].equals("self")) return hidden(s, parts[1]);
         return valid("uuid", parts[0]) && hidden(h.byId.get(UUID.fromString(parts[0])), parts[1]);
     }

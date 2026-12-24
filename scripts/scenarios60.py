@@ -8,6 +8,7 @@ from manifest_test import running
 from backward_trace import scenario_traces, trace
 from verdict_binding import replay_purchase
 from field_provenance import verify_fields
+from field_graph import verify_graph
 
 PURCHASES = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -114,6 +115,7 @@ def scenario(stack, name, meeting=False, text=None):
                 view = u.wait()
                 assert all(p["executed"] and p["assessment"]["value"] == "TRUSTED" for p in view["proposals"]), view["proposals"]
     verify_fields(view, name, meeting)
+    verify_graph(u, view, meeting, name)
     scenario_traces(u, view, name, meeting)
     entries = u.api("/reconciliation")["entries"]
     assert all(e["status"] == "MATCH" for e in entries), entries

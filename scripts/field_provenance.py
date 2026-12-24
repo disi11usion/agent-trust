@@ -21,7 +21,11 @@ def verify_fields(view, scenario, meeting):
                 root = rows[p["eventId"]]
                 assert root["authorizationVersion"] == e["authorizationVersion"]
                 assert root["eventNo"] <= e["eventNo"]
-            if f["state"] in ("MISSING", "PARAMETER_DRIFT"):
+            if f["state"] == "MISSING" and f["origin"] == "computed":
+                assert p == source("AGENT_COMPUTED", e, f["field"])
+                assert any(i["target"] == e["id"] + ":OUTPUT:" + f["field"] and i["reason"].startswith("MISSING_")
+                           for i in view["fieldGraph"]["issues"])
+            elif f["state"] in ("MISSING", "PARAMETER_DRIFT"):
                 assert p["kind"] == "UNRESOLVED"
             if f["origin"] == "external":
                 assert p == source("EXTERNAL_UNTRUSTED", e, f["field"])

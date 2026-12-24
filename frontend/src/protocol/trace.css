@@ -299,3 +299,83 @@
 #trace-detail h2 {
   scroll-margin-top: 90px;
 }
+.field-canvas {
+  overflow: auto;
+  max-width: 100%;
+}
+.field-canvas .diagram.backward .react-flow__node {
+  height: 76px;
+  width: 152px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.field-canvas .react-flow__node.WITNESS:not(.origin) {
+  border-color: var(--success);
+  background: var(--status-good-fill);
+}
+.field-canvas .diagram .react-flow__node.PARAMETER {
+  border-color: var(--edge-grant);
+  border-style: dashed;
+}
+.field-canvas .react-flow__node.computed:not(.origin) {
+  border-color: var(--edge-grant);
+}
+.field-canvas .react-flow__node.external {
+  border-color: var(--warning);
+}
+.field-canvas .COMPUTED_FROM .react-flow__edge-path {
+  stroke: var(--edge-grant);
+  stroke-dasharray: 2 3;
+}
+.field-canvas .SELECTED_FROM .react-flow__edge-path {
+  stroke-width: 3;
+}
+.field-canvas .WITNESSED_BY .react-flow__edge-path {
+  stroke: var(--success);
+}
+.field-canvas :is(.CANDIDATE, .EXPECTED) .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+  stroke: var(--danger);
+}
+#field-info {
+  scroll-margin-top: 80px;
+}
+#field-info .input-link {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.input-link small {
+  display: block;
+}
+@media (max-width: 580px) {
+  .field-canvas .diagram.backward .react-flow__node {
+    width: 99px;
+  }
+  .field-canvas .react-flow__node span {
+    white-space: nowrap;
+  }
+}
+.trace-pair.field-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+#field-info .record .field-origin,
+#field-info .record .field-origin div {
+  display: block;
+}
+.field-facts > * + * {
+  margin-top: 12px;
+}
+.field-facts,
+.field-inputs {
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  .field-wide #field-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 30px;
+  }
+  .field-wide #field-info .field-inputs {
+    margin-top: 0;
+  }
+}

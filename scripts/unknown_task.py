@@ -1,13 +1,15 @@
 """An independent entry, proposer and executor unknown to platform code."""
 from base64 import b64decode, b64encode
 import json
+import sys
 import subprocess
 import time
 from uuid import uuid4
 
 from backward_trace import trace
 from verdict_binding import restart_read_only
-from field_provenance import verify_print, verify_relay
+from field_provenance import verify_print, verify_relay, verify_fields
+from field_graph import probe_output, verify_branches, print_browser
 from local_stack import generate
 from manifest_test import running
 from wire60 import client, digest, exchange, sign, test_psql, verified
@@ -20,9 +22,7 @@ def uid():
 def setup(stack):
     actions = {
         "Intake": dict(name="DESCRIBE", kind="declare"),
-        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output={
-            name: dict(type="text", origin="copied", optional=True, **{"from": [ref]})
-            for name, ref in [("restored", "PRINT.copies"), ("again", "CHECK.restored"), ("alias", "PRINT.note")]}),
+        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output=probe_output()),
         "Designer": dict(name="PRINT", kind="propose", output={
             "copies": dict(type="integer", origin="generated"), "note": dict(type="text", sensitive=True,
                                                                               origin="generated")}),
@@ -130,7 +130,9 @@ def test(s):
                                                  ticketDigest=digest(ticket), resultDigest=digest(raw)))
     key = verified(s.platform, "result-receipt", reply)["eventId"]
     verify_relay(s, post, snapshot, check, result, request, content)
+    merged = verify_branches(s, post, snapshot, check, result)
     before = snapshot()
+    verify_fields(before, "PRINT", False)
     check_graph = trace(s, browser, before, key)
     assert original in check_graph["ancestorEventIds"] and not check_graph["gaps"]
     assert request in check_graph["sideBranchEventIds"]
@@ -144,6 +146,7 @@ def test(s):
     assert b"withheld-material" not in view
     report = json.loads(view)
     assert report["missingAgents"] == ["Extra"] and report["proposals"][0]["executed"]
+    assert "sealed-" not in json.dumps(report)
     assert report == before and trace(s, browser, report, execution) == saved
     assert request in saved["ancestorEventIds"] and key in saved["sideBranchEventIds"]
     v1, v2, v3 = [e for e in report["events"] if e["eventType"] == "VERDICT"]
@@ -163,8 +166,11 @@ def test(s):
     assert snapshot() == before
     exchange(s.api, f"/api/events/{uid()}/trace-report", browser=browser, expected=404)
     exchange(s.api, path + "/intent-view", browser=client(), expected=400)
-    assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "2"
+    assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}' and event_id in ('{request}','{execution}')") == "2"
+    assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "4"
     print("Independent entry, unknown task, sensitive data and cross-process verification passed", flush=True)
+    if "--browser" in sys.argv:
+        print_browser(s, browser, task, merged)
     tamper(s, task, browser, execution)
 
 

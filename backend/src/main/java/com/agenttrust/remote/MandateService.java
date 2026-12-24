@@ -160,14 +160,16 @@ record MandateService(
                     409,
                     "STALE");
             guard(h.execution(request) == null, 409, "EXECUTED");
+            var parameters = FieldProvenance.visibleParameters(h, s);
             if (h.run.type().equals("RECONFIRM")
                     && request.equals(h.run.event().parentEventId())
-                    && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()) return permit(h, h.run);
+                    && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()) {
+                // A historical envelope cannot be redacted or re-signed for replay.
+                guard(fields(h.run.reply().path("target").path("parameters")).equals(parameters), 409, "STALE");
+                return permit(h, h.run);
+            }
             guard(Evaluation.assess(h, s, null).value().equals("NEEDS_APPROVAL"), 409, "NOT_ELIGIBLE");
             var permit = h.authorization.reply();
-            var parameters = s.content();
-            var definition = h.action(h.call(s));
-            parameters.keySet().removeIf(k -> definition.output().get(k).sensitive());
             var target = obj(
                     kv("requestId", request),
                     kv("requestHash", s.eventHash()),

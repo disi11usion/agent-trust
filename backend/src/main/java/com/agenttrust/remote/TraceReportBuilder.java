@@ -42,6 +42,7 @@ final class TraceReportBuilder {
                 kv("version", h.version),
                 kv("revoked", h.authorization != null && h.revoked()),
                 kv("events", events),
+                kv("fieldGraph", fields.graph()),
                 kv("edges", edges),
                 kv("proposals", proposals),
                 kv("gaps", gaps),

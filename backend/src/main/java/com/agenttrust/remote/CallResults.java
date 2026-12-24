@@ -36,7 +36,12 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
                                     .anyMatch(x -> x.asString().equals(k.toString())),
                             400,
                             "REFERENCE");
-                    return h.byId.get(k).source();
+                    var parent = h.byId.get(k);
+                    require(parent != null
+                            && parent.version(call.event().authorizationVersion())
+                            && parent.event().eventNo() < call.event().eventNo()
+                            && parent.type().matches("RETURN|FAILURE|EXEC_RESULT|EXEC_REQ"));
+                    return parent.source();
                 })
                 .toList();
         var witness = new TreeMap<String, String>();

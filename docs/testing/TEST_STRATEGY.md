@@ -15,6 +15,34 @@ python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
 
+## EVID-71 / A4 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。使用现有测试专用集群和临时 schema，浏览器常规栈使用 local_stack。先执行独立打印浏览器专项，结束后再启动常规栈，避免同时占用 Vite 项目锁。
+
+```sh
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/local-db.sh start
+(cd backend && ./mvnw spotless:apply && ./mvnw verify)
+(cd frontend && bun install --frozen-lockfile && bun run build && bun run test)
+./scripts/check.sh
+python3 -B scripts/scenarios60.py
+python3 -B scripts/unknown_task.py
+python3 -B scripts/unknown_task.py --browser
+python3 -B scripts/settlement-scenarios.py all
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/local-stack.py start --no-build
+(cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
+python3 -B scripts/local-stack.py stop
+```
+
+- A3 基线新增 5 项测试中 3 项先失败，分别复现双敏感、混合候选的泄露以及缺失的动作引用不可定位。两项显式选择用例原本就正确。旧 Python 断言另复现了 MISSING 计算字段被要求为 UNRESOLVED。修复后保留 AGENT_COMPUTED 和缺口。新增两份敏感结果后，原盐计数测试失败，改为同时检查最初两份独立盐及全任务四份独立盐。
+- 最终 Java 77 项、跳过 0，前端 25 项，完整 check.sh 通过，含 Rust 11 项、启动器 8 项、部署静态 51 项。FieldGraphTest 验证敏感性、确认参数过滤、计算缺失、未声明和环拒绝，前端单测验证菱形、多字段共享、乱序、缺失目标和环。构建仍有 Vite 主包大于 500 kB 的提示。
+- 14 个采购和 5 个排期场景全部通过。一次标准采购的付款金额图有 12 个节点、11 条边，#46、#39、#36、#31、#27、#16 构成逐跳金额链。#16 的三个 self 输入分别关联 Merchant 工具回执字段。正常日历 #31 的 start 反查 #26、#22，再连到 #11、#13、#15 的 busy 和 #20 的三个参数，共 9 个节点、8 条边。并行序号只用于描述这次观测。
+- 独立打印 CHECK 契约覆盖多候选、self 改名、菱形共享及下游继续复制的缺口。完整报告等值比较包含字段图。采购撤销后停止智能体，仅平台公钥和只读 JVM 重启，历史摘要、事件数、原始签名、授权报告、商户台账一致。未知任务五类篡改仍被拒绝。A1–A3、R1–R3、同次多结论、11 项绑定拒绝、迟到回执、32 路订单、同票异票付款、三轮各 32 用户、六处强退恢复均通过。
+- 常规 Chrome 41 项通过。新增 4 项覆盖收款金额、实际见证、跨事件选字段、原执行点、执行依据、链接与刷新、错误清屏、日历六路汇合、偏移、键盘、浅色和 390px 石墨主题。独立打印 --browser 另跑真实只读栈的敏感别名、原始字段、四类缺口和菱形图。首次与常规栈同时启动触发 Vite 锁，改串行后通过。该脚本通过本地管道传递临时测试会话。测试后已关闭本轮启动的服务。
+
+未执行远端部署、生产迁移、性能压测或历史旧凭证泄露样本重放。未引入新的业务判定。
+
 ## EVID-70 / A3 本地验收
 
 2026-12-25，macOS、Java 25、PostgreSQL 19。已有集群沿用下方 A1 测试专用命令，设置 AGENT_TRUST_TEST_ONLY=1 和实际端口 55432，数据库仅 agent_trust_test。专项使用临时 schema，浏览器使用 local_stack。只关闭了本轮启动的服务。

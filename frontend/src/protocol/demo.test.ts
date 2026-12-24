@@ -109,11 +109,42 @@ test("a field is followed back through every hand-over", () => {
   });
   const v = view({
     events: [
+      { id: "call" },
       { id: "s", ...field("VERIFIED", { "input.payee": "A" }, "A") },
       { id: "p", ...field("PARAMETER_DRIFT", { "s.payee": "A" }, "B") },
     ],
   });
-  const hops = trace(v, v.events[1], "payee");
+  v.fieldGraph = {
+    nodes: ["call", "s", "p"].map((id) => ({
+      id,
+      eventId: id,
+      field: "payee",
+      position: id === "call" ? "PARAMETER" : "OUTPUT",
+      agentId: "A",
+      sensitive: false,
+      value: "A",
+    })),
+    edges: [
+      {
+        source: "call",
+        target: "s",
+        kind: "CALL_PARAMETER",
+        meaning: "MATCHED",
+        reference: "input.payee",
+        transfer: null,
+      },
+      {
+        source: "s",
+        target: "p",
+        kind: "COPIED_FROM",
+        meaning: "EXPECTED",
+        reference: "SEARCH.payee",
+        transfer: "MATCHED",
+      },
+    ],
+    issues: [],
+  };
+  const hops = trace(v, v.events[2], "payee");
   expect(hops.map((h) => h.event.id)).toEqual(["s", "p"]);
   expect(hops[0].outside).toEqual([["input", "payee", "A"]]);
   expect(hops[1].lineage.actual).toBe("B");

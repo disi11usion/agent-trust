@@ -184,7 +184,12 @@ export function TraceDetail({
       )}
       {e.lineage?.length ? (
         <div className="scroll">
-          <FieldTable view={v} event={e} pick={locate} />
+          <FieldTable
+            view={v}
+            event={e}
+            pick={locate}
+            focus={v.currentEventId}
+          />
         </div>
       ) : null}
       <details>

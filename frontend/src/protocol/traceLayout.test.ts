@@ -21,6 +21,7 @@ function report(
 ) {
   return {
     taskId: "test",
+    fieldGraph: { nodes: [], edges: [], issues: [] },
     originalRequest: "",
     entryAgent: "Intake",
     version: 1,

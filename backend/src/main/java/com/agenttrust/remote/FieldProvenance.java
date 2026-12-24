@@ -38,9 +38,36 @@ final class FieldProvenance {
     }
 
     private final Map<Key, Resolution> resolved = new HashMap<>();
+    private final Set<Key> sensitive = new HashSet<>();
+    private final Set<Key> visiting = new HashSet<>();
+
+    /** Apply the same disclosure rule before issuing or replaying a confirmation mandate. */
+    static Map<String, String> visibleParameters(TaskHistory h, Stored request) {
+        var index = new FieldProvenance();
+        for (var s : h.all) {
+            var inspection = h.inspections.get(s.id());
+            if (inspection != null) index.index(s, inspection);
+            if (s == request) break;
+        }
+        var parameters = request.content();
+        parameters.keySet().removeIf(key -> index.get(request, key).hidden());
+        return parameters;
+    }
 
     /** Result events arrive in verified journal order. Self references are acyclic by contract. */
-    void index(Stored result, Inspection inspection) {
+    Map<String, String> index(Stored result, Inspection inspection) {
+        inspection.action().output().forEach((name, field) -> {
+            if (field.sensitive()) sensitive.add(new Key(result, result.id(), name));
+        });
+        var protectedInputs = new HashSet<String>();
+        for (var f : inspection.findings()) {
+            var definition = inspection.action().output().get(f.field());
+            if (definition.sensitive() && definition.origin().matches("copied|selected|witnessed")) {
+                for (var ref : f.sources().keySet()) {
+                    if (definition.origin().equals("witnessed") || ref.startsWith("input.")) protectedInputs.add(ref);
+                }
+            }
+        }
         var fields = new HashMap<String, Finding>();
         for (var f : inspection.findings()) fields.put(f.field(), f);
         var forwarded = new HashMap<String, String>();
@@ -48,15 +75,25 @@ final class FieldProvenance {
             var id = id(input, "event");
             fields(input.get("fields")).forEach((key, value) -> forwarded.put(id + "." + key, value));
         }
-        var step = new Step(result, inspection, fields, forwarded);
+        var step = new Step(result, inspection, fields, forwarded, protectedInputs);
         for (var f : inspection.findings()) resolve(step, f);
+        return forwarded;
     }
 
     private record Step(
-            Stored result, Inspection inspection, Map<String, Finding> findings, Map<String, String> forwarded) {}
+            Stored result,
+            Inspection inspection,
+            Map<String, Finding> findings,
+            Map<String, String> forwarded,
+            Set<String> protectedInputs) {}
 
     Resolution get(Stored result, String field) {
         return resolved.get(new Key(result, result.id(), field));
+    }
+
+    static Transfer transfer(Map<String, String> forwarded, String ref, String expected) {
+        var sent = forwarded.get(ref);
+        return sent == null ? Transfer.MISSING : sent.equals(expected) ? Transfer.MATCHED : Transfer.DRIFT;
     }
 
     private Resolution resolve(Step step, Finding f) {
@@ -64,9 +101,25 @@ final class FieldProvenance {
         var key = new Key(s, s.id(), f.field());
         var known = resolved.get(key);
         if (known != null) return known;
+        if (!visiting.add(key)) throw new Registry.Denied(422, "UNTRUSTED_EVIDENCE");
         var inspection = step.inspection();
         var field = inspection.action().output().get(f.field());
+        // Disclosure follows every explicit copy candidate, independently of source uniqueness.
         boolean hidden = field.sensitive();
+        if (field.origin().equals("witnessed")
+                && !Collections.disjoint(f.sources().keySet(), step.protectedInputs())) hidden = true;
+        if (field.origin().matches("copied|selected")) {
+            for (String ref : f.sources().keySet()) {
+                hidden |= step.protectedInputs().contains(ref);
+                var parts = ref.split("\\.", 2);
+                if (parts[0].equals("self") && step.findings().containsKey(parts[1]))
+                    resolve(step, step.findings().get(parts[1]));
+                if (parts[0].equals("self") || valid("uuid", parts[0])) {
+                    var event = parts[0].equals("self") ? s.id() : UUID.fromString(parts[0]);
+                    hidden |= sensitive.contains(new Key(s, event, parts[1]));
+                }
+            }
+        }
         var origin = field.origin();
         var value = switch (origin) {
             case "generated" -> new Source(Kind.AGENT_GENERATED, s.agent(), s.id(), f.field());
@@ -98,24 +151,21 @@ final class FieldProvenance {
             } else if (owner.equals("input")) {
                 prior = new Source(Kind.CALLER_SUPPLIED, call.agent(), call.id(), name);
             } else if (owner.equals("self") && step.findings().containsKey(name)) {
-                var local = resolve(step, step.findings().get(name));
-                prior = local.provenance();
-                hidden |= local.hidden();
+                prior = resolve(step, step.findings().get(name)).provenance();
             } else if (valid("uuid", owner)) {
                 // Review produced this reference from used, not the list of merely offered inputs.
                 var upstream = resolved.get(new Key(s, UUID.fromString(owner), name));
                 if (upstream != null) {
                     prior = upstream.provenance();
-                    hidden |= upstream.hidden();
                 }
-                var sent = step.forwarded().get(ref);
-                transfer =
-                        sent == null ? Transfer.MISSING : sent.equals(f.expected()) ? Transfer.MATCHED : Transfer.DRIFT;
+                transfer = transfer(step.forwarded(), ref, f.expected());
             }
             if (f.state().equals("VERIFIED") && (transfer == null || transfer == Transfer.MATCHED)) value = prior;
             else if (prior.kind() != Kind.UNRESOLVED) expected = prior;
         }
         var resolution = new Resolution(value, expected, transfer, hidden);
+        visiting.remove(key);
+        if (hidden) sensitive.add(key);
         resolved.put(key, resolution);
         return resolution;
     }

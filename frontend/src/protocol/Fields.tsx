@@ -1,4 +1,5 @@
 import { useContext, useState } from "react";
+import { fieldUrl } from "./fieldGraph";
 import { FieldOrigin, sourceText } from "./FieldOrigin";
 import type { Evidence, View } from "./model";
 import { Raw, State, Term } from "./Raw";
@@ -30,10 +31,12 @@ export function FieldTable({
   view,
   event,
   pick,
+  focus,
 }: {
   view: View;
   event: Evidence;
   pick?: (id: string) => void;
+  focus?: string;
 }) {
   const raw = useContext(Raw);
   if (!event.lineage?.length) return <p>这一步没有可核对的字段。</p>;
@@ -59,6 +62,12 @@ export function FieldTable({
                     ? (l.actual ?? "已隐藏")
                     : valueText(l.field, l.actual)}
               </div>
+              <a
+                className="trace-link"
+                href={fieldUrl(view, focus ?? event.id, event.id, l.field)}
+              >
+                追溯字段
+              </a>
             </td>
             <td>
               <div className="field-check">
@@ -130,9 +139,9 @@ export function Trail({ view }: { view: View }) {
       .map((p) => view.events.find((e) => e.id === p.id)!)
       .toSorted((a, b) => drift(b) - drift(a))
       .at(0) ?? view.events.findLast((e) => e.lineage?.length);
-  const options = byImportance(start?.lineage ?? [], (l) => l.field)
-    .toSorted((a, b) => Number(isDrift(b.state)) - Number(isDrift(a.state)))
-    .slice(0, 4);
+  const options = byImportance(start?.lineage ?? [], (l) => l.field).toSorted(
+    (a, b) => Number(isDrift(b.state)) - Number(isDrift(a.state)),
+  );
   const [picked, pick] = useState("");
   const field = picked || options[0]?.field;
   if (!start || !field) return null;
@@ -153,14 +162,20 @@ export function Trail({ view }: { view: View }) {
           </button>
         ))}
       </div>
+      <a
+        className="trace-link"
+        href={fieldUrl(view, start.id, start.id, field)}
+      >
+        查看完整字段依赖
+      </a>
       <ol className="trail">
         {hops.map((hop) => (
           <li
-            key={hop.event.id}
+            key={hop.event.id + "." + hop.lineage.field}
             className={isDrift(hop.lineage.state) ? "bad" : ""}
           >
             <b>
-              {agentName(hop.event.agentId)}：
+              {agentName(hop.event.agentId)} · {fieldName(hop.lineage.field)}：
               {valueText(
                 hop.lineage.field,
                 hop.lineage.sensitive ? null : hop.lineage.actual,

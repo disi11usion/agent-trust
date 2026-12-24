@@ -1,0 +1,38 @@
+// Standalone Chrome probe for the temporary, read-only printing stack.
+import { chromium, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+const { port, task, event, cookie } = JSON.parse(readFileSync(0, "utf8"));
+const baseURL = "http://127.0.0.1:" + port;
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+  });
+  await context.addCookies([{ ...cookie, url: baseURL, httpOnly: true }]);
+  const page = await context.newPage();
+  await page.goto("/workbench/" + task + "?event=" + event);
+  const detail = page.locator("#trace-detail");
+  await detail.getByText("原始事件与摘要").click();
+  await expect(detail.locator("pre").first()).toContainText("ambiguous");
+  await expect(page.locator("body")).not.toContainText("sealed-");
+  await detail.locator('[data-field="mirror"]').getByText("追溯字段").click();
+  const info = page.locator("#field-info");
+  await expect(info).toContainText("已隐藏");
+  await expect(page.locator(".field-canvas .CANDIDATE")).toHaveCount(2);
+  await page.getByText("显示原始字段").click();
+  await expect(page.locator("body")).not.toContainText("sealed-");
+  await expect(page.getByText(/复制来源不唯一/).first()).toBeVisible();
+  await page.getByLabel("追溯字段", { exact: true }).selectOption("gap");
+  await expect(info).toContainText("ABSENT.value");
+  await expect(info).toContainText("调用参数缺失");
+  await expect(info).toContainText("智能体计算声明");
+  await page.getByLabel("追溯字段", { exact: true }).selectOption("total");
+  await expect(page.locator(".field-canvas .react-flow__node")).toHaveCount(6);
+  await expect(page.locator(".field-canvas .react-flow__edge")).toHaveCount(6);
+  console.log(
+    "Read-only Chrome print graph: sensitive aliases, missing inputs and diamond passed",
+  );
+} finally {
+  await browser.close();
+}

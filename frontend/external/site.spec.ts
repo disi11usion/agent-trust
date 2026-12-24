@@ -140,9 +140,9 @@ for (const [width, dark] of [
       await expect(page.locator(".demo-note")).toContainText(
         "漏用了更低的报价",
       );
-      await expect(page.locator(".trail li").first()).toContainText(
-        "不重新计算",
-      );
+      await expect(
+        page.locator(".trail li").filter({ hasText: "智能体计算声明" }).first(),
+      ).toContainText("不重新计算");
       await shot(page, "conclusion-" + suffix);
     });
   });

@@ -1,3 +1,4 @@
+import type { FieldGraph } from "./fieldGraph";
 export type Data = Record<string, string>;
 export type Action = {
   kind: string;
@@ -135,6 +136,7 @@ export type EventReport = View & {
   backwardTrace: BackwardTrace;
 };
 export type View = {
+  fieldGraph: FieldGraph;
   taskId: string;
   originalRequest: string;
   entryAgent: string;

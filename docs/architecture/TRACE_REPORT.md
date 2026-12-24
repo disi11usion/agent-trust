@@ -115,3 +115,42 @@
 |UNRESOLVED|来源不唯一、没有声明、缺少转交或发生偏移等情况，不指定原始主体|
 
 来源元数据不含值、原件和凭证。敏感字段 actual 为空，直接引用值掩码为 `***`，即使通过明确的复制关系改名也继续隐藏。事件的签名主体仍看 messageSigner，例如询价智能体签名的结果里可以包含另一主体签名的工具回执。原件复验失败仍拒绝整份报告。[ADR 0055](../adr/0055-field-provenance.md)
+
+## 递归字段依赖（EVID-71）
+
+任务和事件报告都带有一个 fieldGraph。复用报告的 taskId、integrity.historyHash 和授权版本，没有单独的图数据库或第二次查询。字段图按全任务建立直接引用，选择任一结果字段后仅显示反向可达部分。API 仍可只传事件编号。需要校验字段存在时，可请求 `GET /api/events/{id}/trace-report?fieldEvent={uuid}&field={name}`。省略 fieldEvent 时默认在起点事件查找。不存在或不属于本任务的结果字段返回 404，已有所有者检查和不可信证据拒绝规则不变。
+
+以下片段用短名代替 UUID，仅说明格式。示例中的计算声明有一个实际输入，另一个输入缺失。
+
+```json
+{
+  "fieldGraph": {
+    "nodes": [
+      {"id":"E:OUTPUT:start","eventId":"E","position":"OUTPUT","field":"start","agentId":"SchedulerAgent","sensitive":false,"value":null},
+      {"id":"A:PARAMETER:windowStart","eventId":"A","position":"PARAMETER","field":"windowStart","agentId":"Orchestrator","sensitive":false,"value":"09:00"}
+    ],
+    "edges": [
+      {"source":"A:PARAMETER:windowStart","target":"E:OUTPUT:start","kind":"COMPUTED_FROM","meaning":"DECLARED","reference":"input.windowStart","transfer":null}
+    ],
+    "issues": [
+      {"target":"E:OUTPUT:start","reference":"LOOKUP.busy","sourceEventId":null,"reason":"MISSING_RESULT"}
+    ]
+  }
+}
+```
+
+**节点。** id 是本快照内的图键，eventId 才是实际事件 UUID。OUTPUT 的公开值、origin、state、provenance、expectedProvenance 和 transfer 按 eventId 与 field 从原 lineage 取得，不重复序列化。PARAMETER 指向 ACCEPT，WITNESS 指向携带嵌套工具回执的结果事件。后两者的 agentId 为实际签名方，value 只含已可披露的引用值。敏感节点不提供明文。
+
+**边。** 方向从依据指向结果。kind 为 COPIED_FROM、SELECTED_FROM、COMPUTED_FROM、CALL_PARAMETER 或 WITNESSED_BY。计算引用参数时用 COMPUTED_FROM，源位置为 PARAMETER。self 连接同一事件的两个不同字段。meaning 区分 MATCHED 本跳一致、DECLARED 声明输入、CANDIDATE 候选未定、EXPECTED 已中断的预期关系。reference 保留契约写法，跨事件另列转交核对。MATCHED 不消除更早的缺口。
+
+**问题。** 每项关联目标图键、契约引用、可定位时的来源事件和原因。没有真实来源的地方不创建节点或事件。
+
+|原因|说明|
+|---|---|
+|MISSING_RESULT / MISSING_FIELD|没有匹配的已用结果 / 匹配到的结果缺少该字段|
+|MISSING_PARAMETER / MISSING_SELF|本次签名调用缺少参数 / 本结果未提供引用的字段|
+|AMBIGUOUS_COPY|复制匹配多个候选，未确认唯一来源|
+|MISSING_TRANSFER / TRANSFER_DRIFT|未转交字段 / 转交值偏移|
+|RESULT_DRIFT|结果与直接预期不符|
+
+在工作台 `/workbench/{taskId}?event=…&fieldEvent=…&field=…&node=…` 中，event 保留关键执行点，fieldEvent 与 field 选择结果根字段，node 是当前查看的可达节点。字段缺失、无效引用、环或复验失败不会沿用旧图。案例和工作台均使用后端的关系，界面只筛选、分层和定位。图的可达 issues 为空只表示没有发现所列缺口，不能证明计算、业务或未上报的过程。

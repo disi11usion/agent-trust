@@ -89,9 +89,23 @@ record TaskApi(
     }
 
     @GetMapping("/events/{id}/trace-report")
-    JsonNode trace(@CookieValue(NAME) String token, @PathVariable UUID id) {
+    JsonNode trace(
+            @CookieValue(NAME) String token,
+            @PathVariable UUID id,
+            @RequestParam(required = false) UUID fieldEvent,
+            @RequestParam(required = false) String field) {
         var task = commands.journal().taskForEvent(id);
-        return new TraceReportBuilder(read(task, token)).report(id);
+        var h = read(task, token);
+        if (field != null || fieldEvent != null) {
+            var inspection = h.inspections.get(fieldEvent == null ? id : fieldEvent);
+            guard(
+                    inspection != null
+                            && inspection.findings().stream()
+                                    .anyMatch(f -> f.field().equals(field)),
+                    404,
+                    "FIELD");
+        }
+        return new TraceReportBuilder(h).report(id);
     }
 
     @GetMapping("/tasks/{id}/checkpoint")

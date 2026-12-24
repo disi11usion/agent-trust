@@ -17,7 +17,9 @@
 
 **字段逐字一致，最初是谁给的？** 从收款回执查看「收款方」，点「签名调用」可定位编排方第一次提供这个参数的登记。再从「金额」跳到询价结果，比较商品原价的商户签名见证和到手价的计算声明。「返回起点」回到同一张回执。逐字复制只能证明本跳一致，不能替调用方证明最初填写的收款方正确。
 
-[字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
+**一项计算用了哪些输入？** 在付款回执的「金额」旁点「追溯字段」，选择询价结果里的计算声明，展开原价、运费、优惠及各自的工具见证。换到正常排期的「开始」字段，可查看多份忙碌时段和本次调用参数。点击字段节点查看依据，复制链接可以恢复原执行点、根字段和当前节点。平台列出签名声明与证据缺口，不复算公式。
+
+[递归字段图演示](docs/learning/42-recursive-field-dependencies.md) · [字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
 
 ## 一份可信申请能说明什么
 

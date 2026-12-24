@@ -1,7 +1,8 @@
 import { Button } from "@heroui/react";
 import { useTrace } from "./useTrace";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { FieldExplorer } from "./FieldExplorer";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { History } from "../app/History";
 import { type EventReport } from "./model";
 import {
@@ -23,6 +24,8 @@ export function TracePage({
   eventId: string;
 }) {
   const query = useTrace(eventId, taskId);
+  const [params] = useSearchParams();
+  const inspect = params.get("inspect");
   // Do not render an earlier owner's snapshot while rechecking a deep link.
   const view =
     query.isFetchedAfterMount && !query.isError ? query.data : undefined;
@@ -39,7 +42,24 @@ export function TracePage({
             <Button onPress={reload}>重新核验</Button>
           </>
         ) : view ? (
-          <Trace key={view.integrity.historyHash} v={view} reload={reload} />
+          params.has("field") || params.has("fieldEvent") ? (
+            <FieldExplorer
+              view={view}
+              key={
+                view.integrity.historyHash +
+                params.get("fieldEvent") +
+                params.get("field")
+              }
+              reload={reload}
+            />
+          ) : (
+            <Trace
+              key={view.integrity.historyHash + inspect}
+              v={view}
+              reload={reload}
+              initial={inspect}
+            />
+          )
         ) : (
           <p role="status">正在复验任务证据…</p>
         )}
@@ -48,11 +68,21 @@ export function TracePage({
   );
 }
 
-function Trace({ v, reload }: { v: EventReport; reload: () => void }) {
+function Trace({
+  v,
+  reload,
+  initial,
+}: {
+  v: EventReport;
+  reload: () => void;
+  initial: string | null;
+}) {
   const navigate = useNavigate();
   const t = v.backwardTrace;
   const focus = v.events.find((e) => e.id === t.focusEventId)!;
-  const [picked, pick] = useState(focus.id);
+  const [picked, pick] = useState(
+    initial && v.events.some((e) => e.id === initial) ? initial : focus.id,
+  );
   const [side, showSide] = useState(false);
   const [extra, showExtra] = useState(false);
 

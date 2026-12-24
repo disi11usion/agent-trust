@@ -1,5 +1,11 @@
 # 可信采集与重建任务
 
+## EVID-71 / A4 · 完整递归字段级依赖追溯
+
+已实现并通过本地验收。任务及事件报告共享 fieldGraph，工作台可从任意有来源记录的结果字段展开多分支、同结果 self、参数与工具见证，保留原执行点和节点链接。案例页复用同一份索引。R4 将多候选敏感传播与唯一性判断分开，再次确认使用相同脱敏规则。R5 保留计算声明主体并列出缺失的契约引用。
+
+Java 77 项、前端单测 25 项、常规 Chrome 41 项及独立打印只读 Chrome 专项通过。19 场景、完整结算、跨进程复验及五类篡改回归通过。未修改协议 60、存储、签名或授权判定，未进入 A5。[ADR 0056](docs/adr/0056-recursive-field-dependencies.md) · [验收记录](docs/testing/TEST_STRATEGY.md) · [学习资料 42](docs/learning/42-recursive-field-dependencies.md)
+
 ## EVID-70 / A3 · 字段原始来源与传递一致性分离
 
 已实现并通过本地验收。保留本跳 state，在 lineage 中补充 origin、provenance、expectedProvenance 和 transfer。历史复验保留已核验的字段依据，报告仅沿明确一致的复制与选择继承来源。转交偏移、缺失或值改变时不将预期证明赋给实际值。工作台支持从回执字段定位签名调用、工具回执所在结果及计算声明，保留追溯起点与执行依据入口。
