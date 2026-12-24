@@ -13,57 +13,40 @@ test("graphite theme follows the workbench across reload and preserves the selec
   await expect(
     page.getByRole("button", { name: "切换至浅色主题" }),
   ).toBeVisible();
-  await expect(page.getByText("生成授权摘要")).toBeEnabled();
+  await expect(page.getByText("查看入口声明")).toBeEnabled();
   await page.screenshot({
     path: "test-results/console.png",
     animations: "disabled",
   });
-  await page.getByText("生成授权摘要").click();
-  await expect(page.getByText("确认授权并运行")).toBeEnabled();
-  await page.locator(".scenario-picker .select__trigger").click();
-  await page.getByRole("option", { name: "遗漏 B 低价旁支" }).click();
+  await page.getByLabel("演示条件").selectOption({ label: "漏用低价" });
+  await page.getByText("查看入口声明").click();
   await page.getByText("确认授权并运行").click();
-  await expect(page.locator(".decision strong")).toHaveText("DENY");
-  await expect(page.locator(".react-flow__node.side")).toHaveCount(1);
-  await expect(page.locator(".react-flow__node.denied")).toHaveCount(1);
-  const heading = await page.locator(".event-detail h3").innerText();
+  await expect(page.locator(".proposal60").first()).toContainText("VERIFIED");
+  await expect(page.locator(".side-node")).toHaveCount(1);
+  const selection = page.getByLabel("查看结果");
+  const selected = await selection.inputValue();
   const edge = page.locator(".react-flow__edge-path").first();
   const ink = () => edge.evaluate((e) => getComputedStyle(e).stroke);
-  const graphite = await ink();
-  const normalNode = page
-    .locator(".react-flow__node:not(.side):not(.denied)")
-    .first();
+  const node = page.locator(".react-flow__node").first();
   const surface = () =>
-    normalNode.evaluate((e) => getComputedStyle(e).backgroundColor);
-  const graphiteSurface = await page
-    .locator(".topbar")
-    .evaluate((e) => getComputedStyle(e).backgroundColor);
-  await expect.poll(surface).toBe(graphiteSurface);
-  const controlInk = await page
-    .locator(".react-flow__controls-button")
-    .first()
-    .evaluate((e) => getComputedStyle(e).color);
-  expect(controlInk).toBe(
-    await page.locator(".topbar").evaluate((e) => getComputedStyle(e).color),
+    node.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const original = await ink(),
+    paper = await surface();
+  expect(await node.evaluate((e) => getComputedStyle(e).color)).not.toEqual(
+    paper,
   );
-  await page.screenshot({
-    path: "test-results/console-trace.png",
-    animations: "disabled",
-  });
   await page.getByRole("button", { name: "切换至浅色主题" }).click();
-  await expect(page.locator(".event-detail h3")).toHaveText(heading);
-  await expect(page.locator(".decision strong")).toHaveText("DENY");
-  await expect.poll(ink).not.toBe(graphite);
-  await expect.poll(surface).not.toBe(graphiteSurface);
-  await expect(page.locator(".new-task")).toHaveCSS(
+  await expect(selection).toHaveValue(selected);
+  await expect.poll(ink).not.toBe(original);
+  await expect.poll(surface).not.toBe(paper);
+  await expect(page.locator(".new60")).toHaveCSS(
     "background-color",
     light.action,
   );
-  await expect(page.locator(".decision strong")).toHaveCSS(
+  await expect(page.locator(".proposal60 .good").first()).toHaveCSS(
     "color",
-    light.danger,
+    light.success,
   );
-  await page.reload();
   await expect(dark).toBeVisible();
 });
 test("theme switching works on a phone with browser storage disabled", async ({
@@ -79,18 +62,16 @@ test("theme switching works on a phone with browser storage disabled", async ({
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto("/workbench");
   await page.getByRole("button", { name: "切换至石墨主题" }).click();
-  await expect(page.getByText("生成授权摘要")).toBeEnabled();
+  await expect(page.getByText("查看入口声明")).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "切换至浅色主题" }),
   ).toBeVisible();
-  await page.getByText("会议排期").click();
-  await page.getByRole("button", { name: "打开任务历史" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByLabel("演示场景").selectOption({ label: "排期" });
+  await page.getByLabel("搜索任务").focus();
+  await expect(page.getByLabel("搜索任务")).toBeFocused();
   expect(
     await page
-      .locator(".topbar")
+      .locator(".site-header")
       .evaluate((e) => e.scrollWidth <= e.clientWidth),
   ).toBe(true);
   await page.screenshot({

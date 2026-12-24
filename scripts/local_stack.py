@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from hashlib import sha256
 import os
+import json
 from pathlib import Path
 import secrets
 import subprocess
@@ -93,6 +94,22 @@ def prepare_keys(stack):
             raise RuntimeError(f"{name} 对账凭证缺失，请恢复原文件")
 
 
+    (keys / "executors.json").write_text(json.dumps([
+        dict(agentId=name, host="127.0.0.1", port=stack.base + OFFSETS[name],
+             tokenFile=str(keys / name / "reader")) for name in EXECUTORS]))
+    contracts = Path(__file__).resolve().parents[1] / "mock-agents/contracts"
+    for name in OFFSETS:
+        dest = keys / "agents" / name
+        for kind, raw, suffix in [
+            ("keys", (keys / name / "platform.pub").read_bytes(), ".pub"),
+            ("contracts", (contracts / f"{name}.json").read_bytes(), ".json"),
+        ]:
+            target = dest / kind / (sha256(raw).hexdigest() + suffix)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                target.write_bytes(raw)
+
+
 @dataclass
 class Process:
     name: str
@@ -106,27 +123,26 @@ class Process:
 def processes(stack, ui):
     root, keys, base = stack.root, stack.identities, stack.base
     evidence = base + 9
-    runtime = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "JAVA_HOME") if k in os.environ}
+    runtime = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "JAVA_HOME", "AGENT_TRUST_DB_PORT") if k in os.environ}
     db = "agent_trust_test?currentSchema=local_stack" if stack.test else "agent_trust"
     java = [
         "java", "-jar", "target/agent-trust-0.1.0-SNAPSHOT.jar",
         "--server.address=127.0.0.1", f"--server.port={stack.api}",
         "--agenttrust.evidence.enabled=true",
         f"--agenttrust.evidence.port={evidence}", f"--agenttrust.keys={stack.platform}",
-        f"--agenttrust.search.keys={keys / 'pins'}", f"--agenttrust.search.base-port={base}",
+        f"--agenttrust.executors.file={keys / 'executors.json'}",
+        f"--agenttrust.agents.dir={keys / 'agents'}",
         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/" + db,
     ]
     if stack.test:
         java.append("--spring.flyway.schemas=local_stack")
-    for name in EXECUTORS:
-        prefix = "--agenttrust." + name.lower()
-        java.extend([f"{prefix}.port={base + OFFSETS[name]}", f"{prefix}.reader={keys / name / 'reader'}"])
     yield Process("Platform", stack.api, java, root / "backend", runtime, "/actuator/health")
 
     for name, offset in OFFSETS.items():
         port = base + offset
         folder = keys / name
-        env = dict(PLATFORM_PUBLIC=str(stack.platform / "platform.pub"), EVIDENCE_PORT=str(evidence),
+        env = dict(AGENT_CONTRACT=str(root / "mock-agents/contracts" / f"{name}.json"),
+                   PLATFORM_PUBLIC=str(stack.platform / "platform.pub"), EVIDENCE_PORT=str(evidence),
                    MERCHANT_PORT=str(base + OFFSETS["Merchant"]), CALENDAR_PORT=str(base + OFFSETS["Calendar"]))
         if name in EXECUTORS:
             binary = "merchant"
@@ -143,6 +159,6 @@ def processes(stack, ui):
         yield Process(name, port, [root / "mock-agents/target/release" / binary], stack.state, env)
 
     if ui:
-        env = dict(runtime, E57_API_PORT=str(stack.api), E57_RUN_PORT=str(base + OFFSETS["Orchestrator"]))
+        env = dict(runtime, STACK_API_PORT=str(stack.api), STACK_RUN_PORT=str(base + OFFSETS["Orchestrator"]))
         yield Process("Vite", stack.ui, ["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
                       "--port", str(stack.ui), "--strictPort"], root / "frontend", env, "/")

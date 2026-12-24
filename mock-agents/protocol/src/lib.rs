@@ -79,7 +79,7 @@ mod tests {
             env.open(TICKET, &public).unwrap(),
             "{\"商品\": \"机械键盘\", \"编号\": 42}\n".as_bytes()
         );
-        for kind in [RESULT, "merchant-receipt", "merchant-calls"] {
+        for kind in [RESULT, "tool-receipt", "executor-calls"] {
             assert!(env.open(kind, &public).is_none());
         }
         let other = read("otherKey");
@@ -90,8 +90,10 @@ mod tests {
         assert!(env.open(TICKET, &public).is_none());
     }
 }
+pub mod binding;
 pub mod external;
 pub mod intake;
+pub mod manifest;
 pub mod meeting;
 pub mod settlement;
 pub mod transport;

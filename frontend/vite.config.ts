@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
       name: "local-orchestrator",
       configureServer(server) {
         server.middlewares.use(
-          runProxy(Number(process.env.E57_RUN_PORT ?? 19101)),
+          runProxy(Number(process.env.STACK_RUN_PORT ?? 19101)),
         );
       },
     },
@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       "/api":
         "http://127.0.0.1:" +
-        Number(process.env.E57_API_PORT ?? (mode === "e2e" ? 18081 : 8080)),
+        Number(process.env.STACK_API_PORT ?? (mode === "e2e" ? 18081 : 8080)),
     },
   },
 }));

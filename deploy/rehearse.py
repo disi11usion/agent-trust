@@ -25,19 +25,16 @@ def https():
     request(f"/api/tasks/{task}/graph", cookie=visitor, status=404)
     purchase = complete(task, owner, visitor=visitor)
     payment = purchase[2][1]
-    request(f"/api/events/{payment}/analysis", {}, owner)
     booking = complete(*submit(True), meeting=True)
     meeting, attendee, (book,) = booking
     before = history(*purchase), history(*booking)
-    journal = ledgers()
     dispatch(confirm(other, visitor, "WRONG_CHOICE"))
-    denied = wait_run(other, visitor)["run"]
-    assert denied["outcome"] == "COMPLETED" and not denied.get("paymentRequestId")
-    keep = denied["requestId"]
-    refusal = review(keep, visitor, denied=True)
-    verify_rows(other, 0)
-    assert ledgers() == journal
-    print("PASS HTTPS origin, size, private routes, secure sessions, isolation, payment replay, denial and booking")
+    observed = wait_run(other, visitor)
+    keep = observed["proposals"][0]["id"]
+    outcome = review(keep, visitor)
+    verify_rows(other, 1)
+    journal = ledgers()
+    print("PASS HTTPS, isolated owners, confirmed payment, booking and observed non-minimal selection")
     restart()
     assert (history(*purchase), history(*booking)) == before
 
@@ -68,7 +65,7 @@ def https():
         raise RuntimeError("Expiry failed")
     request(f"/api/events/{payment}/trace-report", cookie=owner, status=404)
     request(f"/api/events/{book}/trace-report", cookie=attendee, status=404)
-    assert review(keep, visitor, denied=True) == refusal
+    assert review(keep, visitor) == outcome
     assert ledgers() == journal
     print("PASS spoof-resistant quota, full expiry of two domains, retained signed task")
 

@@ -1,5 +1,5 @@
 # 18 · 为什么同一条请求的重建会变慢？
 
-读 HistoryCostTest 与 TraceService.snapshot。先找全历史验签的位置，再找 prefix 切片的位置。目标只有 20 个事件时，库里已有 320 个事件，依然要核验后续历史才能可靠地对账。对照[实测表](../testing/TEST_STRATEGY.md#perf-22)，验签从约 9 ms 增至约 121 ms，报告阶段不足 1 ms。
+读 HistoryCostTest 与 TraceService.snapshot。先找全历史验签的位置，再找 prefix 切片的位置。目标只有 20 个事件时，库里已有 320 个事件，依然要核验后续历史才能可靠地对账。对照[实测表](../testing/TEST_STRATEGY.md)，验签从约 9 ms 增至约 121 ms，报告阶段不足 1 ms。
 
 再读 LockCostTest。十六个调用在屏障处已有各自连接，随后竞争同一任务。后到的调用需要等待前面持锁者逐一完成。不要拿取锁往返直接当成数据库内部等待，也不能据此估算不同任务的吞吐量。先保留完整性检查，再评估可验证的增量证明。

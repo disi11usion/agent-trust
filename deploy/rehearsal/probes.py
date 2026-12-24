@@ -49,6 +49,8 @@ def topology():
                 assert Path(files["/secrets/reader"]["Source"]).name == ("reader" if name == "merchant" else "calendar-reader")
             elif name == "orchestrator":
                 expected = {"/app/orchestrator", "/keys/platform.pub", "/secrets/own.pk8", "/pins", "/spent"}
+            expected.add("/contract.json")
+            assert Path(files["/contract.json"]["Source"]).name == role+".json"
             assert set(files) == expected, name
             assert Path(files["/secrets/own.pk8"]["Source"]).name == role + ".pk8"
             assert all(m["RW"] == (path in ("/journal", "/spent")) for path, m in files.items())
@@ -117,6 +119,9 @@ def request(path, data=None, cookie="", origin="https://localhost:8443", status=
             assert json.loads(raw) == {"accepted": True}
         if status != 200:
             return
+        if path == "/run/v1/runs":
+            assert json.loads(raw) == {"declared": True}
+            return
         if not path.startswith("/api/"):
             assert response.getheader("Content-Security-Policy")
             return raw
@@ -131,28 +136,29 @@ def request(path, data=None, cookie="", origin="https://localhost:8443", status=
 
 
 def submit(meeting=False):
-    body = ({"domain": "scheduling-v1", "originalRequest": "为ann,bob预约一个30分钟会议"}
-            if meeting else {"originalRequest": "比较两家商户，购买最低价的同款机械键盘，预算500元"})
+    body = {"originalRequest": "为ann,bob预约一个30分钟会议" if meeting else "比较两家商户，购买最低价的同款机械键盘，预算500元"}
     proposal, token = request("/api/tasks", body)
-    return str(uuid.UUID(proposal["task"]["id"])), token
+    dispatch(proposal, 200)
+    return str(uuid.UUID(proposal["taskId"])), token
 
 
 def confirm(task, token, scenario="STANDARD"):
-    return request(f"/api/tasks/{task}/confirm", {"version": 1, "inputs": scenario}, token)
+    view = request(f"/api/tasks/{task}/intent-view", cookie=token)
+    return request(f"/api/tasks/{task}/confirm", {"version": 1, "fixture": scenario,
+                   "declarationDigest": view["declarations"][-1]["digest"]}, token)
 
 
 def dispatch(permit, status=202):
     request("/run/v1/runs", b64decode(permit["mandate"], validate=True), status=status)
 
 
-def wait_run(task, token, purpose="START"):
+def wait_run(task, token):
     # Keep graph reads bounded under the demo's per-client quota.
     for delay in (0.4, 0.6, 1, 2, 3, 4, 5, 5):
         time.sleep(delay)
         graph = request(f"/api/tasks/{task}/graph", cookie=token)
         assert graph["integrity"]["trusted"]
-        run = graph["run"]
-        assert run["purpose"] == purpose
+        run = graph
         if run["state"] == "ENDED":
             return graph
         assert run["state"] == "RUNNING", run["state"]
@@ -161,13 +167,10 @@ def wait_run(task, token, purpose="START"):
 
 def review(event, token, denied=False):
     value = request(f"/api/events/{event}/trace-report", cookie=token)
-    report, execution = value["report"], value["execution"]
-    assert report["currentEventId"] == event
-    assert all(report["integrity"][field] for field in
-               ("signatureValid", "historyValid", "hashDagValid", "structuralIntegrity"))
-    assert value["historicalAssessment"]["decision"] == ("DENY" if denied else "ALLOW")
-    assert execution["fullHistoryVerified"] and execution["status"] == ("BLOCKED" if denied else "COMMITTED")
-    assert bool(execution.get("resource")) != denied
+    assert value["currentEventId"] == event and value["integrity"]["trusted"]
+    proposal, = [p for p in value["proposals"] if p["id"] == event]
+    assert proposal["assessment"]["value"] == ("DEVIATION" if denied else "TRUSTED")
+    assert proposal["executed"] == (not denied)
     return value
 
 
@@ -178,10 +181,7 @@ def ledgers():
 
 def verify_rows(task, expected):
     task = str(uuid.UUID(task))
-    assert sql(f"SELECT (SELECT count(*) FROM settlement_executions WHERE task_id='{task}'), "
-               f"(SELECT count(*) FROM orders WHERE task_id='{task}'), "
-               f"(SELECT count(*) FROM mock_payments WHERE task_id='{task}'), "
-               f"(SELECT count(*) FROM meeting_bookings WHERE task_id='{task}')") == f"{expected}|0|0|0"
+    assert sql(f"SELECT count(*) FROM execution_events WHERE task_id='{task}' AND event_type='EXEC_RESULT'") == str(expected)
 
 
 def restart():
@@ -197,40 +197,41 @@ def connect():
     assert output("port", container("edge"), "443/tcp") == "127.0.0.1:8443"
     ca = output("exec", container("edge"), "cat", "/data/caddy/pki/authorities/local/root.crt")
     context = ssl.create_default_context(cadata=ca)
+    for _ in range(32):
+        if len(request("/api/agents")) == len(AGENTS)+3:
+            return
+        time.sleep(1)
+    raise TimeoutError("Missing approved manifests")
 
 
 def complete(task, token, meeting=False, visitor=None):
     permit = confirm(task, token)
     dispatch(permit)
     graph = wait_run(task, token)
-    run = graph["run"]
-    assert graph["events"][0]["output"]["intakeVersion"] == ("59" if meeting else "58")
-    assert run["outcome"] == "COMPLETED" and not run["gaps"]
-    events = [run["requestId"]]
+    assert not graph["gaps"] and graph["events"][-1]["output"]["status"] == "COMPLETED"
+    events = [graph["proposals"][0]["id"]]
     if not meeting:
-        payment = run["paymentRequestId"]
-        assert run["paymentAssessment"]["decision"] == "ALLOW"
-        path = f"/api/events/{payment}/execute"
+        payment = graph["proposals"][1]
+        assert payment["assessment"]["value"] == "NEEDS_APPROVAL"
+        path = "/api/events/" + payment["id"] + "/confirm"
+        body = {"requestHash": payment["requestHash"]}
         if visitor:
-            request(path, {}, visitor, status=404)
-        payment_permit = request(path, {}, token)
-        assert request(path, {}, token) == payment_permit
-        dispatch(payment_permit)
-        dispatch(payment_permit)
-        paid = wait_run(task, token, "PAYMENT")
-        assert paid["run"]["outcome"] == "COMPLETED" and not paid["run"]["gaps"]
-        assert sum(e["eventType"] == "PAYMENT_CONFIRM" for e in paid["events"]) == 1
-        events.append(payment)
+            request(path, body, visitor, status=404)
+        permit = request(path, body, token)
+        assert request(path, body, token) == permit
+        dispatch(permit)
+        dispatch(permit)
+        paid = wait_run(task, token)
+        assert not paid["gaps"] and all(p["executed"] for p in paid["proposals"])
+        assert sum(e["eventType"] == "RECONFIRM" for e in paid["events"]) == 1
+        events.append(payment["id"])
     return task, token, events
 
 
 def history(task, token, events):
     reports = [review(event, token) for event in events]
     verify_rows(task, len(events))
-    agents = ["Calendar"] if len(events) == 1 else ["Merchant", "Merchant", "SearchAgent-A", "SearchAgent-B"]
+    agents = ["Calendar"] if len(events) == 1 else ["Merchant"] * 4
     entries = request(f"/api/tasks/{task}/reconciliation", cookie=token)["entries"]
     assert sorted(e["agentId"] for e in entries) == agents and all(e["status"] == "MATCH" for e in entries)
-    if len(events) == 2:
-        paid = request(f"/api/events/{events[1]}/execute", {}, token)
-        assert paid == {"completed": True, "executionId": reports[1]["execution"]["resource"]}
     return reports

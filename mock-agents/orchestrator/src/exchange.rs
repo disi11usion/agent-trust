@@ -65,7 +65,7 @@ impl Run {
     pub async fn run(&self) {
         let result = if self.mandate.meeting() {
             self.schedule().await
-        } else if self.mandate.purpose == "PAYMENT" {
+        } else if self.mandate.purpose == "RECONFIRM" {
             self.pay().await
         } else {
             self.purchase().await
@@ -107,8 +107,9 @@ impl Run {
             return Err("EXPIRED");
         }
         let attempt = fresh_id().map_err(|_| "ATTEMPT_ID")?;
+        let binding = protocol::binding::request(action, upstream, parameters);
         let intent = json!({"taskId":mandate.task_id,"attemptId":attempt,"callee":role,"action":action,
-                "upstream":upstream,"parameters":parameters,"retryOf":retry_of,"mandate":self.original});
+                "inputs":binding["inputs"],"parameters":binding["parameters"],"retryOf":retry_of,"mandate":self.original});
         let raw = self
             .submit("/v1/evidence/calls", "call-intent", &intent)
             .await?;

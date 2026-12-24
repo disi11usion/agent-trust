@@ -22,6 +22,7 @@ spec:
         limits: {memory: 48Mi}
       command: ["/app/agent"]
       env:
+        - {name: AGENT_CONTRACT, value: "/contract.json"}
         - {name: AGENT_NETWORK, value: "compose"}
         - {name: EVIDENCE_PORT, value: "19100"}
         - {name: PLATFORM_PUBLIC, value: "/keys/platform.pub"}
@@ -36,10 +37,13 @@ spec:
         timeoutSeconds: 4
         failureThreshold: 12
       volumeMounts:
+        - {name: contract, mountPath: /contract.json, readOnly: true}
         - {name: binary, mountPath: /app/agent, readOnly: true}
         - {name: platform, mountPath: /keys/platform.pub, readOnly: true}
         - {name: signer, mountPath: /secrets/own.pk8, readOnly: true}
   volumes:
+    - name: contract
+      hostPath: {path: "${ROOT}/private/${PROFILE}/contracts/${ROLE}.json"}
     - name: binary
       hostPath: {path: "${ROOT}/release/bin/agent"}
     - name: platform

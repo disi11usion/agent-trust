@@ -31,4 +31,4 @@
 
 - 事务内先用单调时钟设置本轮本机等待上限，随后用数据库时钟写截止时间和租约。提交耗时计入本地等待预算，数据库时钟单独决定租约是否有效。接管时按签名尝试决定是否为重试，RETRY_A 的新尝试使用正常目录。同步日历和补充确认保留逐次调用截止和有序记录。
 - 授权已经过期或派工与已签事实不符时拒绝继续，不补签、不自动续权。无后台扫描器。未收到后续请求时，悬空任务会保持 AUTHORIZED，持有者仍可撤销。
-- 本机独立测试 schema 从改动前 JAR 的 V11 升至 V12。旧规则 RETRY_A 订单重放与原图相同，公钥验证可信，旧待确认与旧付款都返回 409 RULES_CHANGED，新 ROOT 记录 procurement-rules-2。详见[测试记录](../testing/TEST_STRATEGY.md#dist-42)。
+- 本机独立测试 schema 从改动前 JAR 的 V11 升至 V12。旧规则 RETRY_A 订单重放与原图相同，公钥验证可信，旧待确认与旧付款都返回 409 RULES_CHANGED，新 ROOT 记录 procurement-rules-2。详见[测试记录](../testing/TEST_STRATEGY.md)。

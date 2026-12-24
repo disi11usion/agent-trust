@@ -1,0 +1,301 @@
+.site:has(.desk60) {
+  background: var(--background);
+}
+.site-header:has(+ main .desk60) .site-wrap {
+  max-width: 1480px;
+}
+.desk60 {
+  display: grid;
+  grid-template-columns: minmax(200px, 256px) minmax(0, 1fr);
+  gap: clamp(25px, 5vw, 80px);
+  max-width: 1480px;
+  margin: auto;
+  padding: 32px max(16px, 3vw);
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.desk60 h1 {
+  font-size: 30px;
+  line-height: 1.35;
+  margin: 0 0 8px;
+  outline: none;
+}
+.desk60 h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.desk60 h2:not(:first-child) {
+  margin-top: 24px;
+}
+.desk60 small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.desk60 p {
+  margin-block: 6px;
+}
+.desk60 .reading {
+  max-width: 1000px;
+  width: 100%;
+  min-width: 0;
+}
+.desk60 section,
+.demo-note,
+.desk60 .reading > .registry {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: clamp(16px, 2vw, 28px);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+  margin: 18px 0;
+  min-width: 0;
+}
+.desk60 .reading > .registry {
+  padding-block: 12px;
+}
+.desk60 .duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.desk60 label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 18px;
+}
+.desk60 input,
+.desk60 textarea,
+.desk60 select {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--field-border);
+  background: var(--field-background);
+  padding: 10px 12px;
+  border-radius: var(--field-radius);
+  margin-top: 6px;
+  font-size: 16px;
+  color: var(--field-foreground);
+  font-weight: 400;
+}
+.desk60 textarea {
+  resize: vertical;
+}
+.desk60 :is(textarea, input, select):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.desk60 .original {
+  white-space: pre-wrap;
+  font-size: 17px;
+}
+.desk60 .permission {
+  background: var(--surface-secondary);
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.desk60 .permission strong,
+.desk60 .warning {
+  color: var(--warning);
+}
+.desk60 .head60,
+.desk60 .proposal60,
+.desk60 .buttons {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.desk60 .proposal60 > div {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.desk60 .buttons {
+  margin-top: 22px;
+  justify-content: flex-start;
+}
+.desk60 .proposal60 {
+  border-top: 1px solid var(--border);
+  padding: 16px 0 4px;
+  margin-top: 10px;
+}
+.desk60 summary {
+  padding: 7px 0;
+  font-weight: 540;
+  color: var(--trace);
+}
+.desk60 details details {
+  margin-left: 12px;
+  border-top: 1px solid var(--border);
+}
+.desk60 code,
+.desk60 pre {
+  font: 13px/1.65 var(--font-measure);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.desk60 .library {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 82px;
+  align-self: start;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  padding: 6px;
+}
+.desk60 .library a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  border: 1px solid transparent;
+}
+.desk60 .library span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.desk60 .library a:hover {
+  background: var(--surface);
+}
+.desk60 .library a[aria-current] {
+  border-color: var(--nav-current-border);
+  background: var(--nav-current);
+}
+.desk60 .library .new60 {
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--nav-accent);
+  color: var(--nav-accent-ink);
+  font-weight: 600;
+}
+.desk60 .library h2 {
+  margin: 10px 0 0;
+}
+.desk60 .library input {
+  margin: 0 0 8px;
+}
+.desk60 .demo-note {
+  background: var(--trace-tint);
+  border-left: 4px solid var(--trace);
+}
+.desk60 .diagram {
+  height: 330px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--trace-stage);
+  margin: 16px 0;
+  --xy-node-background-color: var(--surface);
+  --xy-node-color: var(--foreground);
+  --xy-node-border: 1px solid var(--trace-node);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-color: var(--foreground);
+}
+.desk60 .react-flow__node-default {
+  font-size: 14px;
+  width: 176px;
+  padding: 6px;
+  line-height: 1.45;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--foreground);
+}
+.desk60 .react-flow__node.side-node {
+  background: var(--trace-side);
+  border-color: var(--warning);
+}
+.desk60 .react-flow__node.risk-node {
+  background: var(--trace-bad);
+  border-color: var(--danger);
+}
+.desk60 .source-line {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 5px 14px;
+  border-top: 1px solid var(--border);
+  padding: 9px 0;
+}
+.source-line small {
+  grid-column: 1/-1;
+}
+@media (max-width: 950px) {
+  .desk60 .duo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+@media (max-width: 760px) {
+  .desk60 {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 20px;
+  }
+  .desk60 .library {
+    position: static;
+    max-height: 320px;
+    grid-row: 2;
+  }
+  .desk60 .reading {
+    grid-row: 1;
+  }
+  .desk60 .source-line {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .desk60 .diagram {
+    height: 245px;
+  }
+  .site-header .site-wrap {
+    flex-wrap: wrap;
+  }
+  .site .site-nav a {
+    font-size: 14px;
+    padding-inline: 5px;
+  }
+  .desk60 h1 {
+    font-size: 25px;
+  }
+  .desk60 .head60 .button {
+    min-height: 44px;
+  }
+}
+:root[data-theme="dark"] .desk60 .react-flow {
+  --surface: var(--diagram-paper);
+  --foreground: var(--diagram-text);
+  --xy-controls-button-color: var(--diagram-text);
+  --xy-controls-button-background-color: var(--diagram-paper);
+}
+.desk60 .react-flow__node-default {
+  overflow-wrap: anywhere;
+}
+.desk60 .react-flow__node:focus-visible,
+.desk60 .react-flow__node.selected {
+  outline: 3px solid var(--focus);
+}
+@media (max-width: 760px) {
+  .desk60 .diagram {
+    height: 365px;
+  }
+  .desk60 .react-flow__controls {
+    bottom: 0;
+    left: auto;
+    right: 0;
+  }
+}
+.desk60 .react-flow__controls button {
+  background: var(--diagram-paper);
+  color: var(--diagram-text);
+  fill: currentColor;
+}

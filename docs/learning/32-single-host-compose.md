@@ -8,7 +8,7 @@
 4. 运行 `python3 -B deploy/rehearse.py rollback`。候选版本来自实际运行包，测试将候选首页替换成失败标记。看两次切换前后十三个应用容器的 ID 和数据库 ID。比对原报告、商户对账和台账，确认没有重复购买。自动回退不包含数据库降级。
 5. 用 `python3 -B deploy/rehearse.py backup` 核对加密还原，再执行 `python3 -B deploy/local.py stop`。卷和签名材料会保留。单机演练没有覆盖整机丢失，不能据此推断可跨机接管。
 
-[运行前提](../deployment/DEMO.md) · [决策](../adr/0035-podman-rehearsal.md) · [测试记录](../testing/TEST_STRATEGY.md#podman)
+[运行前提](../deployment/DEMO.md) · [决策](../adr/0035-podman-rehearsal.md) · [测试记录](../testing/TEST_STRATEGY.md)
 
 ### 为什么部署演练要重新打包
 

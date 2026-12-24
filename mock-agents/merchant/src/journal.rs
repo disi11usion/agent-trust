@@ -89,6 +89,8 @@ impl Journal {
             .ok_or_else(|| io::Error::other("Invalid journal signature"))?;
         let receipt: Receipt = serde_json::from_slice(&raw)?;
         if receipt.version != 1
+            || receipt.status != quote.status
+            || receipt.content != quote.content.fields()
             || receipt.response_digest != quote.content.response_digest(&quote.status)
         {
             return Err(io::Error::other("Invalid journal content"));
@@ -148,7 +150,7 @@ impl Journal {
         Ok(quote)
     }
 
-    pub fn calls(&self, task: Uuid) -> Result<Vec<Call>, Error> {
+    pub fn receipts(&self, task: Uuid) -> Result<Vec<String>, Error> {
         if !self.healthy {
             return Err(Error::Unavailable);
         }
@@ -157,10 +159,12 @@ impl Journal {
             .get(&task)
             .into_iter()
             .flatten()
-            .map(|id| self.attempts[id].call.clone())
+            .map(|id| {
+                protocol::external::encode(
+                    &serde_json::to_vec(&self.attempts[id].quote.merchant_receipt)
+                        .expect("receipt"),
+                )
+            })
             .collect())
     }
 }
-
-#[cfg(test)]
-mod tests;

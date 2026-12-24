@@ -57,7 +57,7 @@ async fn calls(
         .ok_or(StatusCode::BAD_REQUEST)?;
     let (permit, log) = service.admission.worker(&service.journal, u64::MAX).await?;
     let rows = log
-        .calls(task)
+        .receipts(task)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     drop(log);
     let executions = match &service.engine {
@@ -66,7 +66,8 @@ async fn calls(
     };
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let mut payload = serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"calls":rows});
+        let mut payload =
+            serde_json::json!({"version":1,"taskId":task,"nonce":nonce,"receipts":rows});
         if let Some(executions) = executions {
             payload["executions"] = executions.into();
         }
@@ -118,6 +119,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let journal_path = env::var("MERCHANT_JOURNAL")?;
     let (role, port) = Executor::configured()?;
+    protocol::manifest::announce(role.name(), &signer)?;
     let engine = settlement::Engine::configured(&signer, platform, &journal_path, role)?;
     let journal = Journal::open(std::path::Path::new(&journal_path), &signer)?;
     let state = Arc::new(Merchant {

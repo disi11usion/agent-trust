@@ -1,13 +1,10 @@
-# 独立编排、模拟商户和模拟日历
+# 协议 60 模拟进程
 
-在仓库根目录执行 `python3 -B scripts/local-stack.py start`。用 `status` 检查，`stop` 停止。端口和身份见 [local_stack.py](../scripts/local_stack.py)。需要本地 PostgreSQL 19、Java 25、Rustup、OpenSSL、Python 3.11+、Bun 和 Node.js。仅使用模拟数据。
+按照[本机运行](../README.md#本地运行)使用隔离库。演示包括独立编排、十个角色、商户和日历。每个进程使用自己的签名身份、AGENT_CONTRACT 和 EVIDENCE_PORT，先签原始契约，再在有效期过半时续报。平台离线时按 1、2、4、8、16、30 秒退避。任何契约字节变化都要求管理员重新批准。
 
-编排方在 /v1/runs 只接收带 intakeVersion 和 parameters 的采购 58 或排期 59 凭证。角色通过 /v1/calls 接收带 mandateId 的登记凭证。商户只在 /v1/catalog 接收查价，保留旧签名报价日志的读取。旧的 /v1/dispatch 与 /v1/attempts 已从角色进程移除。每个角色必须配置 EVIDENCE_PORT。CalendarAgent 按参会人接收 LOOKUP，SchedulerAgent 处理 SCHEDULE，BookingAgent 提出 BOOK_MEETING。商户程序的独立日历实例使用 EXECUTOR_ROLE=Calendar、专用密钥和文件，拒绝报价与采购操作。默认开发数据在 .local/stack。不要在不同身份间共用台账、清单令牌或密钥。
+- /v1/runs 接收平台签名的声明、运行或再次确认凭证。入口在 declaration.rs 解析固定句式，向内部端口提交 task-declaration。任务原文不进入后续登记凭证。
+- /v1/calls 接收调用凭证和输入。binding.rs 将演示侧的行转换为 parameters 及按事件区分的 inputs。搜索角色根据签名见证结果自行计算金额，比价方提交选中事件和完整字段。查询日程只使用 CalendarAgent，姓名进入参数。
+- /v1/execute 只允许对应执行方自行查询结论并核对有效期与参数。台账持久化后上报，PENDING 期间不能假设未执行。不要复用不同身份或旧格式执行方的日志、令牌或密钥。
+- protocol/v60.json 为双方验签样例，protocol/request.json 覆盖跨语言摘要。contracts 目录共 13 个独立 JSON 原件。签名不能证明最低价、最早时段或计算式正确。
 
-[测试命令](../docs/testing/TEST_STRATEGY.md#evid-59) · [版本和权限](../docs/adr/0042-external-scheduling.md)
-
-## 模拟商户执行
-
-增加有独立密钥和公钥固定目录的 PaymentAgent。编排方设置 PAYMENT_AGENT_PORT、MERCHANT_PORT，商户同时设置 EVIDENCE_PORT 和绝对路径 MERCHANT_LEDGER。该文件单进程独占，必须与 MERCHANT_JOURNAL 及其压缩临时文件分开。只使用本地模拟数据。启动会验证旧记录并向平台重发签名回执，不能随意删除、替换文件或换掉验签公钥。
-
-商户 POST /v1/execute 收到登记凭证后自行查结论，落盘后上报。PENDING 表示已执行、待补报，不得据此重复付款。START 或 APPROVE 运行可完成订单并提出付款申请，用户另行确认的 PAYMENT 凭证仍通过 POST /v1/runs 提交。见[复现命令](../docs/testing/TEST_STRATEGY.md#evid-58)。强退测试专用的 fault-injection 构建输出到 target/faults，正常构建不启用。
+[协议](../docs/SELF_DESCRIPTION.md) · [测试与强退复现](../docs/testing/TEST_STRATEGY.md)

@@ -34,4 +34,4 @@ GET /api/tasks/{id}/reconciliation 复用持有者 Cookie。平台在可重复�
 
 平台证据本身损坏时先按原验签规则拒绝，不把不可验证的快照当成漏记。两个快照之间可能仍有调用在途，缺失不能直接归责。对账不写历史、不补发派工、不修改授权或裁决。无法发现智能体与商户串通，也无法发现商户自己隐瞒的调用。日志没有独立的防删除或回退见证。回环与读取凭据不能抵抗已控制同机用户的进程。
 
-[运行指南](../../mock-agents/README.md) · [验收记录](../testing/TEST_STRATEGY.md#dist-44) · [实验](../learning/30-merchant-reconciliation.md)
+[运行指南](../../mock-agents/README.md) · [验收记录](../testing/TEST_STRATEGY.md) · [实验](../learning/30-merchant-reconciliation.md)

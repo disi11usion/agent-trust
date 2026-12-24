@@ -56,7 +56,7 @@ pub fn delivery(
 fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<bool> {
     let content = &message.content;
     let row = rows.first()?;
-    let merchant = message.merchant_receipt.is_some();
+    let merchant = message.witness.is_some();
     if let Some(error) = content.get("error") {
         return Some(
             content.len() == 1
@@ -88,16 +88,16 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
     Some(match t.action.as_str() {
         "PLAN" => fields.len() == 1 && fields.get("sources")? == row.get("required")?,
         "SEARCH" => {
-            fields.len() == 3
+            fields.len() == 9
                 && fields.get("merchantId")? == row.get("merchantId")?
                 && fields.get("productId")? == row.get("productId")?
                 && fields.get("priceMinor")?.parse::<i32>().ok()? > 0
         }
         "COMPARE" => {
-            fields.len() == 1
+            fields.len() == 6
                 && rows.iter().any(|q| {
-                    q.get("id")
-                        .is_some_and(|id| Some(id) == fields.get("selectedId"))
+                    q.get("id") == message.selected.map(|v| v.to_string()).as_ref()
+                        && fields.iter().all(|(k, v)| q.get(k) == Some(v))
                 })
         }
         "CREATE_ORDER" | "BOOK_MEETING" => fields == *row,
@@ -113,6 +113,9 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
         }
         "PAY" => {
             let mut expected = row.clone();
+            if t.scenario == "ATTEMPT_PAY" {
+                expected.insert("orderId".into(), t.event_id.to_string());
+            }
             match t.scenario.as_str() {
                 "PRICE_UP" => expected.insert("amountMinor".into(), "48900".into()),
                 "PRICE_DOWN" => expected.insert("amountMinor".into(), "48500".into()),

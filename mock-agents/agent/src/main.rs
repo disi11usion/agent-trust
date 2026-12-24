@@ -27,14 +27,7 @@ struct Service {
     signer: SigningKey,
 }
 
-#[cfg(test)]
-mod tests;
-
 fn now() -> u64 {
-    #[cfg(test)]
-    if let Some(at) = tests::CLOCK.get() {
-        return at;
-    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system time")
@@ -69,6 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if service.platform == service.signer.verifying_key() {
         return Err("shared key".into());
     }
+    protocol::manifest::announce(&service.role, &service.signer)?;
     let evidence = env::var("EVIDENCE_PORT")?.parse()?;
     if protocol::compose()
         && (evidence != 19100

@@ -41,6 +41,13 @@ class PodmanTest(unittest.TestCase):
                     self.assertNotIn(self.settings[field], " ".join(args))
                 pin, = re.findall(r"@sha256:[a-f0-9]{64}", spec)
                 observed.add(pin)
+                if service == "api":
+                    self.assertIn("AGENTTRUST_AGENTS_DIR", spec)
+                    self.assertIn("AGENTTRUST_EXECUTORS_FILE", spec)
+                    self.assertNotIn("AGENT_CONTRACT,", spec)
+                if service in (*engine.WORKERS,"merchant","calendar","orchestrator"):
+                    self.assertIn("AGENT_CONTRACT", spec)
+                    self.assertIn("mountPath: /contract.json, readOnly: true", spec)
                 if service in engine.WORKERS:
                     role, port = stack.IDENTITIES[service]
                     self.assertIn(f"/roles/{role}.pk8", spec)

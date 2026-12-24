@@ -1,5 +1,7 @@
 # 通用事件协议与采集边界
 
+> 历史记录。版本 60 已取代本文中的旧协议、业务裁决、历史兼容和启动要求。请按[当前说明](../SELF_DESCRIPTION.md)操作。旧命令与旧实测仅供对照。
+
 事件以一次可观察事实为粒度。id 是事件实例，eventNo 是任务内持久化序号，attemptId 区分尝试，delegationId 标识同一份委托，rootEventId 锚定原始请求。一次调用可有多条事实。agentId 在 DELEGATE 表示接收角色，output.issuer 为 Runtime。用户主体在 ROOT 和 AUTHORIZE 里保存不透明的 Cookie 摘要。不开启隐藏推理采集。
 
 |事件|当前写入边界与语义|

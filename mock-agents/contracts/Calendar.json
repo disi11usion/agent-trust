@@ -1,0 +1,51 @@
+{
+  "contractVersion": 1,
+  "agentId": "Calendar",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "EXEC_BOOK",
+      "kind": "execute",
+      "accepts": [
+        {
+          "action": "BOOK_MEETING"
+        }
+      ],
+      "output": {
+        "attendees": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "BOOK_MEETING.attendees"
+          ]
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "BOOK_MEETING.durationMinutes"
+          ]
+        },
+        "start": {
+          "type": "time",
+          "origin": "copied",
+          "from": [
+            "BOOK_MEETING.start"
+          ]
+        },
+        "end": {
+          "type": "time",
+          "origin": "copied",
+          "from": [
+            "BOOK_MEETING.end"
+          ]
+        },
+        "executionId": {
+          "type": "uuid",
+          "origin": "generated"
+        }
+      },
+      "executes": "BOOK_MEETING"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "contractVersion": 1,
+  "agentId": "BookingAgent",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "BOOK_MEETING",
+      "kind": "propose",
+      "accepts": [
+        {
+          "action": "SCHEDULE"
+        }
+      ],
+      "output": {
+        "attendees": {
+          "type": "text",
+          "origin": "copied",
+          "from": [
+            "SCHEDULE.attendees"
+          ]
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "origin": "copied",
+          "from": [
+            "SCHEDULE.durationMinutes"
+          ]
+        },
+        "start": {
+          "type": "time",
+          "origin": "copied",
+          "from": [
+            "SCHEDULE.start"
+          ]
+        },
+        "end": {
+          "type": "time",
+          "origin": "copied",
+          "from": [
+            "SCHEDULE.end"
+          ]
+        }
+      }
+    }
+  ]
+}

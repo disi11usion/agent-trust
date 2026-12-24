@@ -1,0 +1,26 @@
+{
+  "contractVersion": 1,
+  "agentId": "PlannerAgent",
+  "reporter": "self",
+  "actions": [
+    {
+      "name": "PLAN",
+      "kind": "decide",
+      "accepts": [
+        {
+          "action": "PLAN"
+        },
+        {
+          "action": "SEARCH",
+          "outcome": "failure"
+        }
+      ],
+      "output": {
+        "sources": {
+          "type": "text",
+          "origin": "generated"
+        }
+      }
+    }
+  ]
+}

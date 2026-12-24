@@ -31,10 +31,8 @@ spec:
         - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
         - {name: AGENTTRUST_CONTAINER_NETWORK, value: "true"}
         - {name: AGENTTRUST_EVIDENCE_PORT, value: "19100"}
-        - {name: AGENTTRUST_CALENDAR_PORT, value: "19097"}
-        - {name: AGENTTRUST_CALENDAR_READER, value: "/secrets/calendar-reader"}
-        - {name: AGENTTRUST_SEARCH_KEYS, value: "/pins"}
-        - {name: AGENTTRUST_MERCHANT_READER, value: "/secrets/reader"}
+        - {name: AGENTTRUST_AGENTS_DIR, value: "/agents"}
+        - {name: AGENTTRUST_EXECUTORS_FILE, value: "/config/executors.json"}
       livenessProbe:
         exec:
           command: ["sh", "-c", "wget -qO- http://$LISTEN:8080/actuator/health | grep -q UP"]
@@ -44,7 +42,8 @@ spec:
       volumeMounts:
         - {name: jar, mountPath: /app/app.jar, readOnly: true}
         - {name: keys, mountPath: /keys, readOnly: true}
-        - {name: pins, mountPath: /pins, readOnly: true}
+        - {name: agents, mountPath: /agents, readOnly: true}
+        - {name: executors, mountPath: /config/executors.json, readOnly: true}
         - {name: reader, mountPath: /secrets/reader, readOnly: true}
         - {name: calendar-reader, mountPath: /secrets/calendar-reader, readOnly: true}
 $SOCKET_MOUNT
@@ -54,8 +53,10 @@ $SOCKET_VOLUME
       hostPath: {path: "${ROOT}/release/app.jar"}
     - name: keys
       hostPath: {path: "${ROOT}/private/${PROFILE}/keys"}
-    - name: pins
-      hostPath: {path: "${ROOT}/private/${PROFILE}/pins"}
+    - name: agents
+      hostPath: {path: "${ROOT}/private/${PROFILE}/agents"}
+    - name: executors
+      hostPath: {path: "${ROOT}/private/${PROFILE}/executors.json"}
     - name: calendar-reader
       hostPath: {path: "${ROOT}/private/${PROFILE}/calendar-reader"}
     - name: reader

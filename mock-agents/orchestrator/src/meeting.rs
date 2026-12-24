@@ -1,5 +1,4 @@
 use crate::{Fields, Mandate, Outcome, Run, exchange::Output};
-use protocol::meeting::window;
 
 pub const ROLES: [&str; 4] = [
     "CalendarAgent",
@@ -10,24 +9,7 @@ pub const ROLES: [&str; 4] = [
 
 impl Mandate {
     pub fn meeting(&self) -> bool {
-        self.intake_version == 59
-    }
-
-    pub fn valid_meeting(&self) -> bool {
-        self.purpose == "START"
-            && self.target.is_empty()
-            && self.authorization_version == 1
-            && self.intent_type == "BOOK_MEETING"
-            && matches!(
-                self.scenario.as_str(),
-                "STANDARD"
-                    | "OMIT_LAST_ATTENDEE"
-                    | "NO_COMMON_SLOT"
-                    | "INVALID_CALENDAR"
-                    | "LATE_SLOT"
-            )
-            && window(&self.parameters)
-            && self.parameters["attendees"] == self.required
+        self.intent_type == "BOOK_MEETING"
     }
 }
 
@@ -36,9 +18,9 @@ impl Run {
         let Some(person) = person else {
             return Ok(None);
         };
-        let role = format!("CalendarAgent-{person}");
+        let role = "CalendarAgent";
         let row = Fields::from([("attendee".into(), person.into())]);
-        self.invoke(&role, "LOOKUP", vec![], vec![row])
+        self.invoke(role, "LOOKUP", vec![], vec![row])
             .await
             .map(Some)
     }

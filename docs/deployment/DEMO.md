@@ -1,3 +1,17 @@
+# 版本 60 升级条件
+
+**必须人工批准，V22 不可逆。** 不要把新版本直接接到原开发库或线上库。先清点旧任务，另行决定是否迁移。先用旧版本完成全量备份和隔离恢复验证，按整套数据库、旧程序、控制文件、密钥、独立日志与锚点回退。禁止仅回退 JAR。旧格式执行方日志离线存档，使用新格式的独立文件。
+
+容器演练首次启动前，先在 deploy/private/evid60 中复制 prepare.sh 并执行 sh prepare.sh rehearsal，按下列相同规则手工配置 private/rehearsal。CI 的临时测试夹具独立造数，部署程序不写入批准件。
+
+在 private/demo 下，prepare.sh 创建身份和空的批准目录，管理员需独立核验每个身份。将审核后的原始字节复制为 contracts/<身份>.json 供角色读取，再以相同字节的 SHA-256 小写十六进制命名，显式复制为 agents/<身份>/contracts/<摘要>.json。公钥放 agents/<身份>/keys/<公钥摘要>.pub。改一个字节也需要重新审核。编排方保留独立 pins，平台只挂载 agents。旧契约和验证公钥必须保留到引用任务过期。核对 executors.json 内每个 agentId、host、port、tokenFile，令牌在平台容器内只读挂载。重启平台后核对 /api/agents 和每个摘要。
+
+signing.cms 新增 agents、contracts、executors.json，恢复时按整组解密，逐项比较文件和摘要，并检查回执、数据库及运行标记。演练见 deploy/rehearsal/backup.py。本次仅更新脚本、模板和静态测试，未对外部署。
+
+## 既有宿主环境记录
+
+下文旧迁移步骤只作背景资料。当前批准与清理条件按上文执行。
+
 # AgentTrust 单机演练与上线
 
 ## DIST-47、48 · 运行环境

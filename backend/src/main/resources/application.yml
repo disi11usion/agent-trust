@@ -27,3 +27,6 @@ management:
   endpoint:
     health:
       show-details: never
+agenttrust:
+  entry-agent: Orchestrator
+  orchestrator-agent: Orchestrator
