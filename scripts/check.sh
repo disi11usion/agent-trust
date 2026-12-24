@@ -44,6 +44,7 @@ case "$suite" in
     python3 -B scripts/settlement-scenarios.py core
     ;;
   frontend)
+    (cd apps && bun install --frozen-lockfile && bun run check)
     cd frontend
     bun install --frozen-lockfile
     bun run prettier --check src e2e external

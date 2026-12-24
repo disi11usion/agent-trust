@@ -1,0 +1,5 @@
+{
+  "name": "@agenttrust/shared",
+  "private": true,
+  "type": "module"
+}

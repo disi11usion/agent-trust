@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   frontend:
-    name: Workbench build and unit tests
+    name: Bun apps and workbench build and unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -51,6 +51,10 @@ jobs:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
       - *checkout
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.5'
+      - run: cd apps && bun install --frozen-lockfile
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin

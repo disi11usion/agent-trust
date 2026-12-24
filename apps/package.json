@@ -1,0 +1,21 @@
+{
+  "name": "agent-trust-apps",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "business",
+    "shared"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit && bun test business/sign.test.ts"
+  },
+  "dependencies": {
+    "hono": "5.0.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2"
+  }
+}
