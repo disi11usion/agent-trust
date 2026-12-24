@@ -141,3 +141,23 @@ fn meeting_roles_bind_person_references_and_executor() {
     t.mandate_id = Uuid::nil();
     assert!(!valid(&mut t, "Calendar", slot));
 }
+
+#[test]
+fn order_ticket_binds_merchant() {
+    use protocol::external::Fields;
+    let (mut t, _) = ticket();
+    let params = vec![Fields::from([
+        ("productId".into(), "KB-1".into()),
+        ("merchantId".into(), "A".into()),
+        ("quantity".into(), "1".into()),
+        ("amountMinor".into(), "48600".into()),
+        ("currency".into(), "CNY".into()),
+        ("payee".into(), "A".into()),
+    ])];
+    t.callee = "Merchant".into();
+    t.action = "EXEC_ORDER".into();
+    t.in_scope = false;
+    t.request_digest = protocol::binding::hash(&t.action, &t.upstream, &params);
+    assert!(t.valid("Merchant", &params, 100));
+    assert!(!t.valid("OrderAgent", &params, 100));
+}

@@ -1,7 +1,6 @@
 """Real independent payment calls, including concurrent TCP clients and crash barriers."""
 from base64 import b64decode, b64encode
 from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
 from http.client import HTTPConnection, RemoteDisconnected
 import json
 import signal
@@ -11,7 +10,7 @@ from threading import Barrier
 import time
 from uuid import uuid4
 
-from wire60 import OPEN, exchange, sign, verified
+from wire60 import OPEN, digest, exchange, sign, verified
 from manifest_test import running
 from scenarios60 import User, scenario, PURCHASES, MEETINGS
 
@@ -87,7 +86,7 @@ def duplicates(s, different):
     raw = payment.committed()
     assert b64decode(answer["execution"]) == raw
     ack = verified(s.platform, "execution-ack", b64decode(answer["receipt"]))
-    assert ack["receiptDigest"] == sha256(raw).hexdigest() and ack["requestId"] == payment.target["id"]
+    assert ack["receiptDigest"] == digest(raw) and ack["requestId"] == payment.target["id"]
     assert sum(e["eventType"] == "VERDICT" and e["action"] == "EXEC_PAY"
                for e in payment.user.api()["events"]) == 1
     print("8 identical registrations, 32 payments, distinct tickets", different, "one order and payment", flush=True)
@@ -125,7 +124,7 @@ def platform_crash(s):
     ticket = b64decode(body["ticket"])
     t = verified(s.platform, "call-ticket", ticket)
     query = dict(taskId=p.user.id, attemptId=t["attemptId"], requestId=p.target["id"],
-                 ticketDigest=sha256(ticket).hexdigest(), requestDigest=t["requestDigest"], nonce=str(uuid4()))
+                 ticketDigest=digest(ticket), requestDigest=t["requestDigest"], nonce=str(uuid4()))
     raw = sign(s.identities / "Merchant", query, "conclusion-request")
     def replay(path, message):
         original = exchange(s.evidence, "/v1/evidence/" + path, message)

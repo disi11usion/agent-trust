@@ -22,12 +22,8 @@ class EnvelopeTest {
     @ParameterizedTest
     @ValueSource(strings = {"48600", "486.00", "true"})
     void signedFieldsCannotChangeJsonType(String value) {
-        var payload = """
-            {"version":3,"ticketDigest":"digest","attemptId":"00000000-0000-0000-0000-000000000001",
-             "agentId":"OrderAgent","content":{"amountMinor":%s},"completedAt":123}
-            """.formatted(value);
-        assertThatThrownBy(() -> Wire.fields(Envelope.JSON.readTree(payload).get("content")))
-                .isInstanceOf(IllegalArgumentException.class);
+        var content = Envelope.JSON.readTree("{\"amountMinor\":" + value + "}");
+        assertThatThrownBy(() -> Wire.fields(content)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

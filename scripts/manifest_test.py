@@ -9,14 +9,13 @@ import tempfile
 import time
 
 from local_stack import Stack, generate, prepare_keys, processes
-from restart_fixture import migration_schema
-from wire60 import backend, digest, exchange, ports, read_sql, ready, sign, stop
+from wire60 import backend, digest, exchange, isolated_schema, ports, read_sql, ready, sign, stop
 
 
 @contextmanager
 def running(before=False, setup=None):
     os.chdir(backend)
-    with tempfile.TemporaryDirectory() as folder, migration_schema() as schema, ExitStack() as resources:
+    with tempfile.TemporaryDirectory() as folder, isolated_schema() as schema, ExitStack() as resources:
         s = Stack(backend.parent, True)
         s.state = Path(folder)
         s.identities = s.state / "identities"
@@ -27,7 +26,7 @@ def running(before=False, setup=None):
         s.runner = s.base + 8
         s.sql = lambda query: read_sql(schema, query)
         prepare_keys(s)
-        s.schema = schema.split("=")[1]
+        s.schema = schema
         if setup:
             setup(s)
         log = resources.enter_context(open("target/manifest.log", "w"))
@@ -37,7 +36,7 @@ def running(before=False, setup=None):
 
         def start(app):
             if app.name == "Platform":
-                app.command = [arg.replace("local_stack", schema.split("=")[1]) for arg in app.command]
+                app.command = [arg.replace("local_stack", schema) for arg in app.command]
                 if "AGENT_TRUST_DB_PASSWORD" in os.environ:
                     app.env["AGENT_TRUST_DB_PASSWORD"] = os.environ["AGENT_TRUST_DB_PASSWORD"]
             proc = subprocess.Popen(app.command, env=app.env, cwd=app.cwd, stdout=log, stderr=log)

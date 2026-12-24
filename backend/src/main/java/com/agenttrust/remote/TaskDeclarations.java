@@ -11,13 +11,13 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 @Component
-record Declarations60(Mandates60 mandates) {
+record TaskDeclarations(MandateService mandates) {
     public JsonNode request(UUID task, String owner, JsonNode input, boolean renew) {
         return mandates.tx().execute(_ -> {
             mandates.journal().keys().requireSigner();
             keys(input, task == null ? "originalRequest entryAgent" : renew ? "" : "originalRequest");
             var h = task == null
-                    ? new History60(mandates.journal(), UUID.randomUUID(), owner)
+                    ? new TaskHistory(mandates.journal(), UUID.randomUUID(), owner)
                     : mandates.journal().load(task, owner, true);
             if (renew)
                 guard(
@@ -78,7 +78,7 @@ record Declarations60(Mandates60 mandates) {
         });
     }
 
-    byte[] declare(History60 h, Signed signed) {
+    byte[] declare(TaskHistory h, Signed signed) {
         var n = signed.data();
         keys(n, "taskId mandateId version supersedes reason requestDigest goal plan facts keyFields requestedGrant");
         var p = h.request.reply();

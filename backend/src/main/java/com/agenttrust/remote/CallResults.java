@@ -7,14 +7,14 @@ import static com.agenttrust.remote.Wire.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.agenttrust.contract.*;
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.security.*;
 import java.util.*;
 import java.util.function.*;
 import tools.jackson.databind.JsonNode;
 
-record Results60(History60 h, Stored call, Signed signed) {
-    static List<Review.Finding> inspect(History60 h, Stored call, JsonNode body, Map<String, String> content) {
+record CallResults(TaskHistory h, Stored call, Signed signed) {
+    static List<Review.Finding> inspect(TaskHistory h, Stored call, JsonNode body, Map<String, String> content) {
         var action = h.action(call);
         boolean execution = action.kind().equals("execute");
         var used = execution
@@ -55,7 +55,7 @@ record Results60(History60 h, Stored call, Signed signed) {
                 action, fields(call.body().get("parameters")), sources, maybe(body, "selected"), content, witness);
     }
 
-    static void verify(History60 h, Stored s) {
+    static void verify(TaskHistory h, Stored s) {
         var call = h.find("ACCEPT", s.attempt());
         require(s.agent().equals(str(call.body(), "callee"))
                 && sha256(call.response()).equals(str(s.body(), "ticketDigest")));
@@ -77,7 +77,7 @@ record Results60(History60 h, Stored call, Signed signed) {
         return sha256(buffer);
     }
 
-    Stored recordResult(boolean execution, Function<Event60, byte[]> answer) {
+    Stored recordResult(boolean execution, Function<EvidenceEvent, byte[]> answer) {
         var n = signed.data();
         var a = h.action(call);
         guard(
@@ -97,7 +97,7 @@ record Results60(History60 h, Stored call, Signed signed) {
         String type = execution
                 ? "EXEC_RESULT"
                 : content.containsKey("error") ? "FAILURE" : a.kind().equals("propose") ? "EXEC_REQ" : "RETURN";
-        var meta = Calls60.message(execution ? "execution-receipt" : "agent-result", call.attempt());
+        var meta = AgentCalls.message(execution ? "execution-receipt" : "agent-result", call.attempt());
         meta.put("contentDigest", digest(JSON.valueToTree(content)));
         meta.set("used", execution ? JSON.valueToTree(List.of(id(n, "requestId"))) : n.get("used"));
         if (n.hasNonNull("selected")) meta.put("selected", str(n, "selected"));

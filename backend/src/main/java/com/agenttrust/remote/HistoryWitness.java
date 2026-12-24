@@ -8,9 +8,9 @@ import org.springframework.transaction.annotation.*;
 
 @Service
 class HistoryWitness implements SmartInitializingSingleton {
-    private final Journal60 journal;
+    private final EvidenceJournal journal;
 
-    HistoryWitness(Journal60 journal) {
+    HistoryWitness(EvidenceJournal journal) {
         this.journal = journal;
     }
 

@@ -6,7 +6,7 @@ import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -14,13 +14,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @Component
-record Mandates60(
-        Journal60 journal,
+record MandateService(
+        EvidenceJournal journal,
         Manifests manifests,
         TransactionTemplate tx,
         @Value("${agenttrust.entry-agent}") String entry,
         @Value("${agenttrust.orchestrator-agent}") String orchestrator) {
-    JsonNode permit(History60 h, Stored s) {
+    JsonNode permit(TaskHistory h, Stored s) {
         return obj(kv("taskId", h.task), kv("mandate", encode(s.response())), kv("purpose", str(s.reply(), "purpose")));
     }
 
@@ -32,7 +32,7 @@ record Mandates60(
     }
 
     byte[] issue(
-            History60 h,
+            TaskHistory h,
             String purpose,
             String agent,
             String text,
@@ -97,7 +97,7 @@ record Mandates60(
             h.version++;
             var auth = UUID.randomUUID();
             var expires = System.currentTimeMillis() + 3600000;
-            new Grants60(journal.db()).save(h, catalog, scope, auth, expires);
+            new AuthorizationRepository(journal.db()).save(h, catalog, scope, auth, expires);
             var meta = obj(
                     kv("authorizationId", auth),
                     kv("expiresAt", expires),
@@ -129,7 +129,7 @@ record Mandates60(
         });
     }
 
-    void revoke(History60 h) {
+    void revoke(TaskHistory h) {
         journal.keys().requireSigner();
         journal.db()
                 .sql("update authorizations set revoked_at=clock_timestamp() where task_id=:t and version=:v")
@@ -150,7 +150,7 @@ record Mandates60(
     public JsonNode again(UUID request, String owner, JsonNode input) {
         return tx.execute(_ -> {
             keys(input, "requestHash");
-            var h = journal.load(new Grants60(journal.db()).task(request), owner, true);
+            var h = journal.load(journal.taskForEvent(request), owner, true);
             var s = h.byId.get(request);
             guard(
                     s.type().equals("EXEC_REQ")

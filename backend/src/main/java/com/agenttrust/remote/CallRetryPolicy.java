@@ -4,10 +4,10 @@ import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.Contract.Action;
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import tools.jackson.databind.JsonNode;
 
-record Retry60(History60 h, JsonNode n) {
+record CallRetryPolicy(TaskHistory h, JsonNode n) {
     /** One retry of the same request, after a signed timeout or after the ticket expired in silence. */
     void check(Action action, String digest) {
         var prior = h.byId.get(id(n, "retryOf"));

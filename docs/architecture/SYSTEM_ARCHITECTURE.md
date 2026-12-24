@@ -21,10 +21,11 @@ flowchart LR
 ## 边界
 
 - TaskApi 是所有者接口，浏览器持有 HttpOnly 会话。EvidenceListener 是独立端口，只认已登记公钥的签名信封。平台不抓取自描述，不向入口发请求。
-- Registry 读取公钥与批准件。Manifests 串行更新同一身份。Declarations60 存原文和声明。Mandates60 冻结授权、签发运行凭证与再次确认凭证。入口、编排分别由配置指定。
-- Protocol60 在一个短事务中锁任务。Journal60 从数据库重建，History60 校验任务、签名链、原件、清单和授权。验签缓存只复用同一公钥、同一消息类型、同一原始信封的成功核验。事件链与外部锚点每次重查。
-- Calls60 记录转交和重试。Results60 校验结果、见证、来源和敏感字段。Evaluation 同时用于历史评估和执行方查询。Settlement60 保留签名查询、答复和执行回执。签发可信结论后为回执留位置。执行由独立进程在本地模拟，崩溃后按原字节补报。
-- Views60 从一致快照生成报告。ExecutorReconciliation 在读事务结束后才向配置文件中的执行方查清单，每份回执独立验签。不能根据台账读取失败倒推操作未发生。
+- Registry 读取公钥与批准件。Manifests 串行更新同一身份。TaskDeclarations 保存原文和声明。MandateService 管理授权、撤销和凭证签发，AuthorizationRepository 保存授权及其契约快照。
+- AgentProtocol 先验签，再在短事务中锁定任务并分派消息。EvidenceJournal 从 PostgreSQL 读取 EvidenceEvent，逐条核验签名链和原件，重建 TaskHistory。EvidenceAudit 对照已签事件复核契约、盐、授权和结果。验签缓存只复用同一公钥、同一消息类型、同一原始信封的成功核验。事件链与外部锚点每次重查。
+- AgentCalls 处理调用登记、确认和运行结束。CallRetryPolicy 检查重试资格。CallResults 校验并记录结果、见证、来源和敏感字段。
+- Evaluation 同时用于历史评估和执行方查询。ExecutionSettlement 留存签名查询、答复和执行回执。证据受损时，UntrustedEvidenceResponse 只对仍可核实绑定关系的调用凭证签发否定答复。执行由独立进程在本地模拟，崩溃后按原字节补报。
+- TraceReportBuilder 从一致快照生成报告。ExecutorReconciliation 在读事务结束后才向配置文件中的执行方查清单，每份回执独立验签。不能根据台账读取失败倒推操作未发生。
 
 ## 接入与局限
 

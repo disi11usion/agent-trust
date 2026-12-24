@@ -5,10 +5,10 @@ import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 
-record Settlement60(History60 h, Stored call, Signed signed) {
+record ExecutionSettlement(TaskHistory h, Stored call, Signed signed) {
     byte[] process(boolean execute) {
         var n = signed.data();
         var request = h.byId.get(id(n, "requestId"));
@@ -58,7 +58,7 @@ record Settlement60(History60 h, Stored call, Signed signed) {
                         call.action(),
                         request.id(),
                         call.attempt(),
-                        Calls60.message("conclusion-request", nonce),
+                        AgentCalls.message("conclusion-request", nonce),
                         JSON.valueToTree(decision),
                         signed,
                         e -> sign(h.store.keys(), "conclusion", answer))
@@ -102,7 +102,7 @@ record Settlement60(History60 h, Stored call, Signed signed) {
                         null);
             return null;
         }
-        return new Results60(h, call, signed)
+        return new CallResults(h, call, signed)
                 .recordResult(
                         true,
                         e -> sign(

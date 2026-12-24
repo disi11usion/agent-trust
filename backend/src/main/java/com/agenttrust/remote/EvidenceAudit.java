@@ -8,13 +8,13 @@ import com.agenttrust.contract.*;
 import java.util.*;
 
 /** Checks the tables beside the event chain against the signed events that produced them. */
-record Audit60(History60 h) {
+record EvidenceAudit(TaskHistory h) {
     void verify() {
         contracts();
         salts();
         grants();
         for (var s : h.all)
-            if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT")) Results60.verify(h, s);
+            if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT")) CallResults.verify(h, s);
     }
 
     private void contracts() {

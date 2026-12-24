@@ -1,23 +1,14 @@
 package com.agenttrust.remote;
 
 import static com.agenttrust.evidence.Canonical.sha256;
-import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-record Grants60(JdbcClient db) {
-    UUID task(UUID event) {
-        return db.sql("select task_id from execution_events where id=:id")
-                .param("id", event)
-                .query(UUID.class)
-                .optional()
-                .orElseThrow(() -> new Denied(404, "EVENT"));
-    }
-
-    void save(History60 h, Map<String, String> catalog, Scope scope, UUID auth, long expires) {
+record AuthorizationRepository(JdbcClient db) {
+    void save(TaskHistory h, Map<String, String> catalog, Scope scope, UUID auth, long expires) {
         int revision = Math.toIntExact(num(h.declaration.body(), "version"));
         db.sql("""
  insert into user_intents(task_id,version,intent_type,domain_id,limits)

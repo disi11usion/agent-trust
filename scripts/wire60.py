@@ -1,6 +1,6 @@
 """Loopback protocol tests with per-suite temporary identities."""
 from base64 import b64encode, b64decode
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from hashlib import sha256
 from http.cookiejar import CookieJar
@@ -14,6 +14,7 @@ import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPCookieProcessor, Request, ProxyHandler
+from uuid import uuid4
 
 backend = Path(__file__).resolve().parents[1] / "backend"
 PURCHASE = "比较三家商户，购买最低价的同款机械键盘，预算500元"
@@ -53,10 +54,10 @@ def exchange(port, path, body=None, browser=None, expected=200):
         return raw
 
 
-def ready(proc, port, path="/healthz"):
+def ready(proc, port, path):
     for _ in range(250):
         if proc.poll() is not None:
-            raise RuntimeError(f"Process {proc.pid} failed. Check target/external.log")
+            raise RuntimeError(f"Process {proc.pid} failed. Check backend/target/manifest.log")
         try:
             raw = exchange(port, path)
             if path=="/actuator/health":
@@ -67,15 +68,28 @@ def ready(proc, port, path="/healthz"):
     raise TimeoutError(path)
 
 
-def read_sql(query, statement):
-    schema = query.removeprefix("?currentSchema=")
+def test_psql():
+    return ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-h", str(backend.parent / ".local"),
+            "-p", os.getenv("AGENT_TRUST_DB_PORT", "55432"), "-U", "agent_trust", "-d", "agent_trust_test"]
+
+
+@contextmanager
+def isolated_schema():
+    schema = "isolated_" + uuid4().hex
+    subprocess.run(test_psql() + ["-c", f"CREATE SCHEMA {schema}"], check=True)
+    try:
+        yield schema
+    finally:
+        subprocess.run(test_psql() + ["-c", f"DROP SCHEMA {schema} CASCADE"], check=True)
+
+
+def read_sql(schema, statement):
     assert schema.startswith("isolated_") and schema[9:].isalnum()
-    return subprocess.check_output(["psql","-XAtq","-v","ON_ERROR_STOP=1","-h",str(backend.parent/".local"),
-        "-p",os.getenv("AGENT_TRUST_DB_PORT","55432"),"-U","agent_trust","-d","agent_trust_test",
-        "-v","schema="+schema], input='BEGIN READ ONLY; SET search_path TO :"schema";\n'+statement+';ROLLBACK;',text=True).strip()
+    sql = 'BEGIN READ ONLY; SET search_path TO :"schema";\n' + statement + ';ROLLBACK;'
+    return subprocess.check_output(test_psql() + ["-v", "schema=" + schema], input=sql, text=True).strip()
 
 
-def sign(folder, value, kind="ticket"):
+def sign(folder, value, kind):
     raw = json.dumps(value, ensure_ascii=False).encode()
     with tempfile.NamedTemporaryFile() as data:
         data.write(f"AgentTrust/{kind}/v1\n".encode() + raw)
@@ -83,7 +97,7 @@ def sign(folder, value, kind="ticket"):
         signature = subprocess.check_output(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey",
                                              folder / "platform.pk8", "-in", data.name])
     return json.dumps(dict(payload=b64encode(raw).decode(), signature=b64encode(signature).decode(),
-                           keyId=sha256((folder / "platform.pub").read_bytes()).hexdigest())).encode()
+                           keyId=digest((folder / "platform.pub").read_bytes()))).encode()
 
 
 def stop(process):

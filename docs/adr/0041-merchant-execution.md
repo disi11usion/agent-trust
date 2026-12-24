@@ -14,7 +14,7 @@
 
 ## 实现与设计的衔接
 
-- 沿用原始 Ed25519 信封，新增四个独立签名域 conclusion-request、conclusion、execution-receipt、execution-ack。Java 和 Rust 用同一份 [settlement.json](../../mock-agents/protocol/settlement.json) 验证原字节及类型隔离。ticketDigest、conclusionDigest、receiptDigest 取原信封摘要。参数沿用 RoleWire 对单行字段的规范摘要。历史摘要绑定 VERDICT 之前的链尾。executionId 在下单时就是订单号，付款时是付款号，付款参数另有 orderId。
+- 沿用原始 Ed25519 信封，新增四个独立签名域 conclusion-request、conclusion、execution-receipt、execution-ack。Java 和 Rust 用同一份 `settlement.json`（现已并入 [v60.json](../../mock-agents/protocol/v60.json)） 验证原字节及类型隔离。ticketDigest、conclusionDigest、receiptDigest 取原信封摘要。参数沿用 RoleWire 对单行字段的规范摘要。历史摘要绑定 VERDICT 之前的链尾。executionId 在下单时就是订单号，付款时是付款号，付款参数另有 orderId。
 - 即使图不可信，临时状态和到期时间也按当前凭证推导，无法推导时省略运行，不展示允许或已执行。V17 管凭证，V18 单独保存查询、答复、执行原文、收据和首次冲突。后一组随 DemoRetention 清理，商户执行文件独立保留。受损证据能定位到商户登记和申请时返回独立签名拒绝，不能定位的输入直接拒收。原样重试复验原结论，不能从损坏的缓存取得权限。每个登记最多三个随机数，不延长原结论。不同申请不能共用执行编号。
 - 历史评估按申请时的输入重建，同时核对相应的收到确认。签发时 RunHealth 另查当前缺口。商户按申请合并并发，因此同一申请的其他商户登记也不能自阻塞。它们在图上仍有调用状态，无法掩盖其他申请的缺口。每个已获 TRUSTED 而未见结果的申请各保留一个位置，结论深度必须小于 64。超限回滚并留拒绝记录。撤销、结束和过期不参与已发生事实的重新授权。
 - 商户台账持有进程级文件独占权以防双写。进程内的台账互斥锁、并发合并表锁都在网络等待前释放。每次同步同时持久化原凭证、查询、结论和回执，平台收据只在内存缓存，避免再引入一套可变交付状态。代价是每次启动都要重验、重报全部存量。并发补报有界，带抖动退避最长不到 30 秒。永久性拒绝会告警并停止当前重试，下次启动会再次核对。残缺尾部仅在可确认属于中途写入时留副本并处理，存疑则拒绝启动。
