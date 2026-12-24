@@ -20,7 +20,7 @@
 
 ## 事件级反向追溯
 
-`GET /api/events/{eventId}/trace-report` 接受事件 UUID，沿用所有者 Cookie。不存在或其他所有者的事件返回 404，缺少 Cookie 时 MVC 返回 400。读取与任务接口共用一次只读、可重复读的历史复验。必须先通过事件链、签名原件、契约、授权和已配置锚点检查。接口不对账、不补签、不执行。
+`GET /api/events/{eventId}/trace-report` 接受事件 UUID，沿用所有者 Cookie。不存在或其他所有者的事件返回 404，缺少 Cookie 时 MVC 返回 400。读取与任务接口共用一次只读、可重复读的历史复验。TaskQueryService 在事务内调用 EvidenceJournal.load。任务头、事件及原件、契约、盐、授权分五次查询。事件定位另计一次。报告生成和字段切换对应的单次请求都不逐节点查询数据库。必须先通过事件链、签名原件、契约、授权和已配置锚点检查。接口不对账、不补签、不执行。
 
 - `backwardTrace.focusEventId` 等于 `currentEventId`，类型见 `focusEventType`。每个 ID 都能在同份 `events` 中找到。
 - `ancestorEventIds` 只含经语义边反向可达的上游，不含起点。`supportingEventIds` 是同次登记的其他确认、查询、结果、采集记录或相关冲突，可晚于起点。`sideBranchEventIds` 是其余事件，包含未采用的输入、其他授权下的调用、后续操作和运行结束等。三组按事件序排列，与起点互斥且覆盖全历史。

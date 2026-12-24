@@ -1,19 +1,34 @@
 # 版本 60 验收
 
-在全新的 worktree 独立初始化 PostgreSQL，遵循 [README](../../README.md)。仅测试库可运行专项脚本。Maven 写同一 target，串行运行。
+已有项目集群使用测试模式启动，按本机集群设置端口。新 worktree 的首次独立初始化见 [README](../../README.md)。仅测试库可运行专项脚本。Maven、跨进程专项和浏览器栈共用构建产物，串行运行。
 
 ```sh
-export AGENT_TRUST_DB_PORT=55433
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
 ./scripts/local-db.sh start
-(cd backend && ./mvnw spotless:apply)
+(cd backend && ./mvnw spotless:apply && ./mvnw clean verify)
 ./scripts/check.sh
 python3 -B scripts/settlement-scenarios.py all
-export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
+python3 -B scripts/settlement-scenarios.py reconfirm
+python3 -B scripts/unknown_task.py --browser
+python3 -B scripts/settlement-scenarios.py late-browser
+export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
 python3 -B scripts/local-stack.py start --no-build
 (cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
 python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
+
+## EVID-74 · 数据库访问重构
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。仅连接项目既有测试集群中的 agent_trust_test。数据库集成测试使用测试库与事务回滚，独立 JVM 测试使用临时 schema，常规浏览器使用 local_stack。复现顺序见上方命令。
+
+- `./mvnw spotless:apply` 和 `./mvnw clean verify` 通过。日常检查时有 100 项 Java 测试，随后只补充了双连接锁和批量授权两项测试。最终 Java 102 项全部通过，零跳过。生产源码与浏览器及独立进程验收时一致。
+- 真实 JdbcClient 计数结果为 17 个锚点任务分两批执行 10 次读取，任一任务原文被修改即拒绝。13 个参与方一次读取，写一版含 13 份契约的授权共 4 次写入。两个字段的盐一次写入，事务回滚后查不到任务。独立连接在登记事务内无法获得同名咨询锁，事务回滚后可获得。
+- `./scripts/check.sh` 通过。前端构建、格式检查和 30 项单测，Rust 11 项、启动脚本 8 项、部署静态检查 51 项通过。13 个独立身份、8 种登记拒绝、19 个采购与排期场景、仅公钥跨进程复验、未知打印和五类篡改拒绝通过。
+- `settlement-scenarios.py all` 通过。32 路订单、同票与异票各 32 路付款、三轮各 32 用户并发、平台两处和执行方四处强退均通过。并发数、时限和断言未改。另跑双确认自然到期，#42 和 #43 中只有后者关联到 #47。
+- 常规真实测试栈 Chrome 46 项全部通过（2.2 分钟），另跑独立打印和迟到回执 Chrome 专项通过，覆盖敏感字段、下游申请共享、旧授权、冲突和后续拒绝。
+- 分包期间修复了导入和可见性错误，重新 clean 构建消除了增量编译残留。首次独立 JAR 验收发现监听线程无法从默认上下文加载 SQL。改为使用应用类加载器，增加 SqlTest 后重跑独立进程验收通过。
+- [数据库执行计划](../database/DATABASE_DESIGN.md#本机实测)采用 local_stack 的只读实测。未连接开发或生产数据库，未部署，未变更迁移。
 
 ## EVID-73 / A6 与 R8 本地验收
 

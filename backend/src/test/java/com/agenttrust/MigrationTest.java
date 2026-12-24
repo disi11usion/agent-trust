@@ -8,14 +8,8 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest(
-        properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
-            "agenttrust.keys=ephemeral-test",
-            "agenttrust.evidence.port=0"
-        })
+@PostgresTest
 class MigrationTest {
     @Autowired
     DataSource source;

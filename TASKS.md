@@ -1,5 +1,11 @@
 # 可信采集与重建任务
 
+## EVID-74 · 后端分包与 PostgreSQL 访问规范化
+
+已将原 remote 中的采集、协议、身份、自描述与追溯职责分开，统一由 Service 管理事务。五个 Repository 封装 JdbcClient，18 条独立 SQL 按模块组织。批量处理契约快照、字段盐、调用参与方与锚点巡检。保留协议 60、所有者校验、签名与原件核验、行锁、重放、拒收和对账边界，未修改 Flyway 或 API。
+
+合并重复测试配置，抽出字段图样本构造，保留升级和原始字节样例。Java 102 项、前端单测 30 项、Chrome 46 项、真实 PostgreSQL 日常检查、19 场景、完整结算及恢复、双确认、独立打印和迟到回执专项均通过。[ADR 0059](docs/adr/0059-jdbc-boundaries.md) · [执行计划](docs/database/DATABASE_DESIGN.md#本机实测) · [回归记录](docs/testing/TEST_STRATEGY.md) · [学习资料 45](docs/learning/45-postgres-reconstruction.md)
+
 ## EVID-73 / A6 · 首次可观察偏移与下游影响分析
 
 已实现。事件和指定字段追溯使用同一份复验历史。按真实引用找到各支路最早的转交或结果差异，明确区分后续值传递、声明依赖与中断。工作台支持查看三值、定位签名事件、切换字段及查看关联申请。R8 用执行登记实际持有的运行凭证区分同一申请的多次确认。

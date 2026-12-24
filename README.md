@@ -6,6 +6,8 @@
 
 [自描述设计](docs/SELF_DESCRIPTION.md) · [工作台演示](docs/DEMO_GUIDE.md) · [架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [实测](docs/testing/TEST_STRATEGY.md) · [任务](TASKS.md)
 
+后端按证据采集与追溯职责组织。阅读入口见[模块与事务](docs/architecture/SYSTEM_ARCHITECTURE.md#后端模块与事务)，[数据库访问规范和实测计划](docs/database/DATABASE_DESIGN.md#数据库访问与查询计划)与[从一张回执读懂数据库访问层](docs/learning/45-postgres-reconstruction.md)。
+
 ## 从执行回执开始演示
 
 1. 启动下方本地测试栈，打开工作台。选择「正常比价」，查看入口声明，确认授权并运行，收到付款申请后确认付款。
@@ -36,7 +38,7 @@
 
 ## 本地运行
 
-使用 Java 25、PostgreSQL 19、Rust、Bun、Node、OpenSSL 3 和 Python 3.11+。在空的独立工作目录检查端口后运行。以下命令使用独立测试库，前端默认在 http://127.0.0.1:5173/workbench 。
+使用 Java 25、PostgreSQL 19、Rust、Bun、Node、OpenSSL 3 和 Python 3.11+。首次初始化仅在空的独立工作目录中执行，检查端口后使用下方命令。启动器随后使用独立测试库，前端默认在 http://127.0.0.1:5173/workbench 。已有测试集群请直接按[全量回归步骤](docs/testing/TEST_STRATEGY.md)在启动数据库前设置 AGENT_TRUST_TEST_ONLY=1，沿用该集群的实际端口。
 
 ```sh
 export AGENT_TRUST_DB_PORT=55433

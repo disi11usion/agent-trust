@@ -404,7 +404,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 - `execution_events` 允许 `schema_version=4`，新增事件类型 `REQUEST`、`DECLARE`、`RECONFIRM`。`ROOT`、首次授权前的 `REQUEST` 和 `DECLARE` 可以没有授权版本，其他事件仍必须有。
 - `execution_events` 对 `authorizations`、`delegations` 有外键，`authorizations` 又依赖 `user_intents`，这些表继续使用。过渡期新任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定，并放宽 `authorizations` 至少一个动作的限制，以支持仅查询任务。
 - 证据签名的 profile 固定为 `agent-trust-60`。
-- `DemoRetention` 要清理所有新增的任务表。契约表不随任务清理。
+- `DemoRetentionRepository` 要清理所有新增的任务表。契约表不随任务清理。
 
 第五步的删除迁移见第 10 节。
 
