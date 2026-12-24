@@ -62,12 +62,16 @@
 
 练习时选“外部收款方”。先读顶部结论，再点“首次偏移”，然后点检查器里的收款方，追到不可信的外部输入。订单仍然存在，因为偏移发生在下单之后。
 
-## UI-62 · 案例页怎样读证据
+## UI-67 · 案例页怎样读证据
 
-[story](../../frontend/src/features/cases/story.ts) 把事件翻译成句子。没有对应句子的事件直接跳过，不补写推测。比价“用了哪几家的报价”取自比价决策的 DECISION 上游边，不取智能体自己的说法，所以漏用的 B 家会露出来。
+[story](../../frontend/src/protocol/story.ts) 把事件变成一步一步的句子，[telling](../../frontend/src/protocol/telling.ts) 只负责模拟场景的措辞。没有对应句子的事件显示原始动作名，不补写推测。比价“用了哪几家的报价”取自事件的 `used`，漏用的 B 家因此会露出来。
 
-**三方都一致，为什么仍可能不可信？** [calls](../../frontend/src/features/cases/calls.ts) 核对登记、结果和确认，只能说明每次调用都对得上。该用的报价有没有用上，要看平台返回的 gaps。“漏用一份报价”里六次智能体调用全部一致，缺口仍有两项。
+**三方都一致，为什么结果仍可能不理想？** [Completeness](../../frontend/src/protocol/Completeness.tsx) 核对登记、结果和确认，只能说明每次调用都有交代。未引用、已签名的失败和外部文字另外列出，不算缺口，也不改变调用链追溯结论。
 
-**案例的结论文字会不会写死？** [verdict](../../frontend/src/features/cases/verdict.ts) 只在证据可信、运行正常结束、原因码与案例一致时使用案例文字。撤销、等待回执或证据损坏时一律改用通用结论。
+**两种说法分别在哪里算？** 调用链追溯结论来自后端的 `assessment`，[words](../../frontend/src/protocol/words.ts) 只翻译原因码。演示判断由 [demo](../../frontend/src/protocol/demo.ts) 在浏览器里读报价得出。删除 demo.ts 后工作台仍能运行，只是显示原始名称。
 
-练习时运行“有一家没报价”和“漏用一份报价”，对比第二步的缺口：前者是 QUOTE:B，后者是 DECISION_INPUT:B 和 OMITTED_QUOTE。再运行“收款方被调包”，在第三步点收款方，看它从哪条证据进来。
+**字段来源怎么追？** [trace](../../frontend/src/protocol/trace.ts) 沿 `lineage.sources` 往回走。遇到多个来源汇合，例如两份日程算出一个时段，就把它们并列显示，不挑一条冒充唯一路径。
+
+**深色主题里图上的字为什么曾经看不见？** React Flow 给自己的容器加了 `light` 类，HeroUI 会因此在图内重设颜色变量。[trace.css](../../frontend/src/protocol/trace.css) 让这些变量继承页面的值。
+
+练习时运行“漏用一份报价”和“有一家没报价”，对比第三步：前者是未引用，后者是已签名的失败，两者都没有缺口。再运行“收款方被调包”，在第四步看收款方在哪一步第一次改变。最后到“追溯规则”页同时打开两个问题，观察排在前面的那个决定原因。

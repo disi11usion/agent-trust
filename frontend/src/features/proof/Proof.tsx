@@ -8,7 +8,7 @@ function explain(rows: Inspection) {
     return `从记录 ${hash} 起，重算的摘要和存储值不符。签名仍然有效，因为它签的是原来的摘要，所以两项都要查。`;
   const signature = rows.findIndex((r) => !r.signatureValid) + 1;
   if (signature)
-    return `摘要全部对上了，但从记录 ${signature} 起验签失败。攻击者没有平台私钥，签不出新的摘要。`;
+    return `摘要全部对上了，但从记录 ${signature} 起验签失败。攻击者没有证据链平台的私钥，签不出新的摘要。`;
   return "摘要和签名都通过。";
 }
 
@@ -45,7 +45,7 @@ export function Proof() {
         家更便宜的事实。先只改数据，再试试连后面的摘要一起重算。
       </p>
       <pre>{`h[i]   = SHA-256(h[i-1] + 记录[i])
-sig[i] = 平台私钥签名(h[i])`}</pre>
+sig[i] = 证据链平台私钥签名(h[i])`}</pre>
       <div className="button-row">
         <Button onPress={() => tamper(false)}>只改数据</Button>
         <Button variant="outline" onPress={() => tamper(true)}>
@@ -118,14 +118,14 @@ sig[i] = 平台私钥签名(h[i])`}</pre>
         <div>
           <h2>查不出什么</h2>
           <p>
-            签名不能说明选择最优或计算正确。没有登记、也没有出现在商户账本里的操作也无法核对。外部内容是否真的左右了模型的判断，平台只能证明它被接触或引用过。整库回滚到旧版本，需要外部锚点才能发现。
+            签名不能说明选择最优或计算正确。没有登记、也没有出现在商户账本里的操作也无法核对。外部内容是否真的左右了模型的判断，证据链平台只能证明它被接触或引用过。整库回滚到旧版本，需要外部锚点才能发现。
           </p>
         </div>
       </div>
       <p className="callout">
         这是浏览器里的教学演示，数据是示例，密钥在你打开页面时临时生成。
         {original && `本页签名算法是 ${original.algorithm}。`}
-        真实平台用
+        真正的证据链平台用
         Ed25519，每个智能体也会先签自己的结果，摘要还覆盖事件的上游边，网页不能修改真实记录。
       </p>
     </div>

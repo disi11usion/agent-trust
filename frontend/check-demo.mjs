@@ -6,9 +6,9 @@ import { resolve } from "node:path";
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   for (const [width, scenario, decision] of [
-    [1440, "最低报价", "VERIFIED"],
-    [390, "没有选最低价", "VERIFIED"],
-    [320, "漏用更低报价", "VERIFIED"],
+    [1440, "选的就是最低价", "可信"],
+    [390, "没有选最低价", "可信"],
+    [320, "漏用了更低的报价", "可信"],
   ]) {
     const page = await browser.newPage({
       ignoreHTTPSErrors: true,
@@ -48,7 +48,7 @@ try {
     await expect(row).toContainText(decision);
     await expect(page.locator(".demo-note")).toContainText(scenario);
     await page.reload();
-    await expect(row).toContainText("VERIFIED");
+    await expect(row).toContainText("可信");
     expect(sent.filter((s) => s.endsWith("/execute"))).toHaveLength(0);
     expect(errors).toEqual([]);
     await page.close();

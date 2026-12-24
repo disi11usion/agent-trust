@@ -11,6 +11,10 @@ export function Site() {
   useEffect(() => {
     const heading = main.current?.querySelector("h1");
     document.title = `${heading?.textContent} · AgentTrust`;
+    const nav = main.current?.parentElement?.querySelector(".site-nav");
+    const page = nav?.querySelector<HTMLElement>("[aria-current]");
+    // Narrow screens scroll the page links sideways. Keep the open one in view.
+    if (nav && page) nav.scrollLeft = page.offsetLeft - nav.clientWidth / 2;
     if (previous.current === pathname) return;
     previous.current = pathname;
     // Announce the new page to keyboard and screen reader users.
@@ -22,7 +26,7 @@ export function Site() {
       <header className="site-header">
         <div className="site-wrap">
           <Link to="/" className="site-brand">
-            AgentTrust
+            AgentTrust <small>证据链平台</small>
           </Link>
           <SiteNav />
           <ThemeSwitch />
