@@ -130,3 +130,10 @@ test("preserves the HttpOnly session on platform responses", async () => {
   expect(response.headers.get("set-cookie")).toContain("agent_trust_owner=");
   expect(response.headers.get("set-cookie")).toContain("HttpOnly");
 });
+test("invalid mandates preserve the runner's unauthorized status", async () => {
+  const app = createApp(
+    config,
+    async () => new Response(null, { status: 401 }),
+  );
+  expect((await request(app)).status).toBe(401);
+});

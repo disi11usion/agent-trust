@@ -3,7 +3,7 @@ from pathlib import Path
 from sys import argv
 from manifest_test import running
 from scenarios60 import User
-from wire60 import exchange, stop, backend
+from wire60 import exchange
 from verdict_binding import restart_read_only
 import json
 

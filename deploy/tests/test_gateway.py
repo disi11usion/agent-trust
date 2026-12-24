@@ -12,13 +12,13 @@ class GatewayTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.release = Path(tmp.name) / "release"
-        self.page = self.release / "workbench/index.html"
+        self.page = self.release / "trace/dist/index.html"
         self.page.parent.mkdir(parents=True)
         self.page.write_text("old")
         self.root = Path(tmp.name) / "host"
         self.root.mkdir()
         self.root.chmod(0o710)
-        for directory in ("sites", "run", "run-orchestrator"):
+        for directory in ("sites", "run", "run-trace"):
             (self.root / directory).mkdir()
             (self.root / directory).chmod(0o755)
         self.link = self.root / "sites/current"

@@ -12,13 +12,13 @@ def https():
     connect()
     restart()
     assert b"AgentTrust" in request("/")
-    for path in ("/actuator/health", "/v1/evidence/calls", "/run/v1/evidence/calls"):
+    for path in ("/actuator/health", "/v1/evidence/calls", "/run/v1/evidence/calls","/run/v1/runs","/v1/query/tasks","/v1/client/requests"):
         request(path, status=404)
-    for path, limit in (("/api/tasks", 32768), ("/run/v1/runs", 16384)):
+    for path, limit in (("/api/tasks", 32768), ("/api/runs", 16384)):
         request(path, {}, origin="https://wrong.invalid", status=403)
         request(path, {"originalRequest": "a" * limit}, status=413)
-    request("/run/v1/runs", {}, status=415, extra={"Content-Type": "text/plain"})
-    request("/run/v1/runs", {}, status=401)
+    request("/api/runs", {}, status=415, extra={"Content-Type": "text/plain"})
+    request("/api/runs", {}, status=401)
     task, owner = submit()
     other, visitor = submit()
     assert [v["id"] for v in request("/api/tasks", cookie=visitor)] == [other]
@@ -63,8 +63,8 @@ def https():
         time.sleep(1)
     else:
         raise RuntimeError("Expiry failed")
-    request(f"/api/events/{payment}/trace-report", cookie=owner, status=404)
-    request(f"/api/events/{book}/trace-report", cookie=attendee, status=404)
+    request(f"/trace-api/events/{payment}/trace-report", cookie=owner, status=404)
+    request(f"/trace-api/events/{book}/trace-report", cookie=attendee, status=404)
     assert review(keep, visitor) == outcome
     assert ledgers() == journal
     print("PASS spoof-resistant quota, full expiry of two domains, retained signed task")

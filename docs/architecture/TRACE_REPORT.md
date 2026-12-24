@@ -4,7 +4,7 @@
 
 授权历史和反查上下文的 userAction 描述用户操作证据强度，取值为 CLIENT_SIGNED、PLATFORM_RECORDED 或 SUPERSEDED。客户端签名携带 clientId、messageDigest、issuedAt，旧任务三者为空，自动撤销只引用新授权确认摘要。授权历史另有 confirmations 和 revocationAction。原文、授权、执行申请、实际使用的凭证分别关联，不能用当前授权替代当时依据。
 
-任务所有者通过 GET /api/tasks/{id}/graph、GET /api/tasks/{id}/intent-view 或 GET /api/events/{id}/trace-report 读取相同的复验快照。最后一个入口设置 currentEventId 并附加 backwardTrace。任务查询不建反向索引。复验失败返回 422，界面清除旧的可信展示。任务级接口只对当前所有者返回内容。
+任务所有者通过 GET /api/tasks/{id}/graph、GET /api/tasks/{id}/intent-view 或 GET /trace-api/events/{id}/trace-report 读取相同的复验快照。最后一个入口设置 currentEventId 并附加 backwardTrace。任务查询不建反向索引。证据受损返回 422，依赖不可用返回 503，界面清除旧的可信展示。任务级接口只对当前所有者返回内容。
 
 |字段|语义|
 |---|---|
@@ -24,7 +24,7 @@
 
 ## 事件级反向追溯
 
-`GET /api/events/{eventId}/trace-report` 接受事件 UUID，沿用所有者 Cookie。不存在或其他所有者的事件返回 404，缺少 Cookie 时 MVC 返回 400。读取与任务接口共用一次只读、可重复读的历史复验。TaskQueryService 在事务内调用 EvidenceJournal.load。任务头、事件及原件、契约、盐、授权分五次查询。事件定位另计一次。报告生成和字段切换对应的单次请求都不逐节点查询数据库。必须先通过事件链、签名原件、契约、授权和已配置锚点检查。接口不对账、不补签、不执行。
+`GET /trace-api/events/{eventId}/trace-report` 接受事件 UUID，追溯台从查看 Cookie 读取用户摘要。不存在或属于其他浏览器的事件返回 404，缺少查看 Cookie 时追溯台返回 401。读取与任务接口共用一次只读、可重复读的历史复验。TaskQueryService 在事务内调用 EvidenceJournal.load。任务头、事件及原件、契约、盐、授权分五次查询。事件定位另计一次。报告生成和字段切换对应的单次请求都不逐节点查询数据库。必须先通过事件链、签名原件、契约、授权和已配置锚点检查。接口不对账、不补签、不执行。
 
 - `backwardTrace.focusEventId` 等于 `currentEventId`，类型见 `focusEventType`。每个 ID 都能在同份 `events` 中找到。
 - `ancestorEventIds` 只含经语义边反向可达的上游，不含起点。`supportingEventIds` 是同次登记的其他确认、查询、结果、采集记录或相关冲突，可晚于起点。`sideBranchEventIds` 是其余事件，包含未采用的输入、其他授权下的调用、后续操作和运行结束等。三组按事件序排列，与起点互斥且覆盖全历史。
@@ -122,7 +122,7 @@
 
 ## 递归字段依赖（EVID-71）
 
-任务和事件报告都带有一个 fieldGraph。复用报告的 taskId、integrity.historyHash 和授权版本，没有单独的图数据库或第二次查询。字段图按全任务建立直接引用，选择任一结果字段后仅显示反向可达部分。API 仍可只传事件编号。需要校验字段存在时，可请求 `GET /api/events/{id}/trace-report?fieldEvent={uuid}&field={name}`。省略 fieldEvent 时默认在起点事件查找。不存在或不属于本任务的结果字段返回 404，已有所有者检查和不可信证据拒绝规则不变。
+任务和事件报告都带有一个 fieldGraph。复用报告的 taskId、integrity.historyHash 和授权版本，没有单独的图数据库或第二次查询。字段图按全任务建立直接引用，选择任一结果字段后仅显示反向可达部分。API 仍可只传事件编号。需要校验字段存在时，可请求 `GET /trace-api/events/{id}/trace-report?fieldEvent={uuid}&field={name}`。省略 fieldEvent 时默认在起点事件查找。不存在或不属于本任务的结果字段返回 404，已有所有者检查和不可信证据拒绝规则不变。
 
 以下片段用短名代替 UUID，仅说明格式。示例中的计算声明有一个实际输入，另一个输入缺失。
 
@@ -201,7 +201,7 @@
 
 ## 首次偏移和下游影响（EVID-73）
 
-`GET /api/events/{id}/trace-report` 新增 driftAnalysis。任务级 graph 和 intent-view 不附带这项计算。传 `?fieldEvent={uuid}&field={name}` 时只反查该字段，原焦点仍由路径中的 id 确定。省略 fieldEvent 时使用焦点事件。字段必须属于当前任务的已复验结果。服务端在同一份历史内复用 backwardTrace、authorizationContext、fieldGraph 和 executionBinding，不请求新证据。
+`GET /trace-api/events/{id}/trace-report` 新增 driftAnalysis。任务级 graph 和 intent-view 不附带这项计算。传 `?fieldEvent={uuid}&field={name}` 时只反查该字段，原焦点仍由路径中的 id 确定。省略 fieldEvent 时使用焦点事件。字段必须属于当前任务的已复验结果。服务端在同一份历史内复用 backwardTrace、authorizationContext、fieldGraph 和 executionBinding，不请求新证据。
 
 一次调高付款金额的真实模拟返回节选。为方便对照，以下将 UUID 缩写成对应事件序号，省略无关字段。金额使用最小单位字符串。
 

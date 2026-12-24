@@ -8,7 +8,7 @@ import tempfile
 from rehearsal import runtime as engine
 
 ARCHIVES = {
-    "signing": ("keys", "roles", "pins", "contracts", "agents", "executors.json", "reader", "calendar-reader", "runtime.env"),
+    "signing": ("keys", "roles", "pins", "contracts", "agents", "executors.json", "reader", "calendar-reader", "runtime.env", "client", "business.pk8", "query"),
     "merchant": ("journal",),
     "calendar": ("calendar",),
     "spent": ("spent",),
@@ -17,7 +17,7 @@ ARCHIVES = {
 
 def writer_groups():
     # Stop admission first. Bring the evidence endpoint back before executors retry receipts.
-    groups = [("orchestrator",), ("merchant", "calendar"), ("api",)]
+    groups = [("business","trace"), ("orchestrator",), ("merchant", "calendar"), ("api",)]
     if not engine.DEMO:
         groups.insert(0, ("edge",))
     return groups

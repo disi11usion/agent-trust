@@ -15,7 +15,7 @@ class PackagingTest(unittest.TestCase):
         self.assertIn("release/bin/orchestrator", REQUIRED)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            for name in REQUIRED | {"release/workbench/assets/app.js", "private/reader", "release/private.key"}:
+            for name in REQUIRED | {"release/business/dist/assets/app.js","release/trace/dist/assets/app.js", "private/reader", "release/private.key"}:
                 if name in CONTROL:
                     continue
                 path = root / name
@@ -29,7 +29,7 @@ class PackagingTest(unittest.TestCase):
             with patch.multiple(build, BASE=root, RELEASE=root / "release", BUNDLES=root / "bundles"):
                 build.bundle()
                 with tarfile.open(build.BUNDLES / "agent-trust-demo.tar.gz") as runtime:
-                    self.assertCountEqual(runtime.getnames(), REQUIRED | {"release/workbench/assets/app.js"})
+                    self.assertCountEqual(runtime.getnames(), REQUIRED | {"release/business/dist/assets/app.js","release/trace/dist/assets/app.js"})
                     for name in CONTROL:
                         self.assertEqual(runtime.extractfile(name).read(), manifest(build.HOST_FILES.parent))
                 with zipfile.ZipFile(build.BUNDLES / "agent-trust-site.zip") as static:

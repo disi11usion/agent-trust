@@ -21,10 +21,14 @@ for peer in PEERS:
 for index, suffix in enumerate("abc"):
     for peer in ("merchant", "searchagent-" + suffix):
         NETWORKS[peer].append("quote" + str(index))
+NETWORKS["api"].extend(["business-query", "trace-query"])
+NETWORKS["orchestrator"].append("run")
+NETWORKS["business"] = ["business-query", "run"]
+NETWORKS["trace"] = ["trace-query"]
 if not DEMO:
-    NETWORKS["edge"] = ["api", "run", "edge"]
-    NETWORKS["api"].append("api")
-    NETWORKS["orchestrator"].append("run")
+    NETWORKS["edge"] = ["web", "reports", "edge"]
+    NETWORKS["business"].append("web")
+    NETWORKS["trace"].append("reports")
 LINKS = sorted({net for nets in NETWORKS.values() for net in nets})
 
 
@@ -37,16 +41,20 @@ def manifest(service, config):
     # No rendered file or command-line credentials. Only the DB and API templates reference passwords.
     mount = '        - {name: socket, mountPath: /gateway, readOnly: false}'
     # Exercise the same socket on Linux CI. macOS VM file sharing cannot export Unix sockets.
-    socket = DEMO or sys.platform == "linux"
-    socket_dir = "/srv/agent-trust/run" if DEMO else str(HOST / "private/rehearsal/run")
+    socket = service in ("business","trace") and (DEMO or sys.platform == "linux")
+    directory = "run-trace" if service == "trace" else "run"
+    socket_dir = "/srv/agent-trust/" + directory if DEMO else str(HOST / "private/rehearsal" / directory)
     volume = "    - name: socket\n      hostPath: {path: " + json.dumps(socket_dir) + "}"
-    return spec.substitute(config, LISTEN="127.0.0.1" if DEMO else "api-inlet", HOST_CADDY=str(socket).lower(),
+    unix = f"/gateway/{service}.sock"
+    binding = f'        - {{name: APP_SOCKET, value: "{unix}"}}' if socket else ""
+    if socket and not DEMO:
+        binding += '\n        - {name: ALSO_TCP, value: "1"}'
+    probe = "wget -qO- http://127.0.0.1:8080/healthz | grep -qx ok"
+    if DEMO:
+        probe = f"""bun -e 'if (!(await fetch("http://localhost/healthz",{{unix:"{unix}"}})).ok) process.exit(1)'"""
+    return spec.substitute(config, APP_BIND=binding, APP_PROBE=json.dumps(probe),
                            READER="calendar-reader" if service == "calendar" else "reader",
                            LEDGER="calendar" if service == "calendar" else "journal",
-                           RUN_LISTEN="127.0.0.1" if DEMO else "run-inlet",
-                           RUN_SOCKET='        - {name: RUN_SOCKET, value: "/gateway/run.sock"}' if DEMO else "",
-                           RUN_MOUNT=mount if DEMO else "",
-                           RUN_VOLUME=volume.replace(socket_dir, "/srv/agent-trust/run-orchestrator") if DEMO else "",
                            SOCKET_MOUNT=mount if socket else "", SOCKET_VOLUME=volume if socket else "",
                            POD=pod(service), OWNER=CHECKOUT, LABEL=LABEL, PROFILE="demo" if DEMO else "rehearsal",
                            ROOT=json.dumps(str(HOST), ensure_ascii=False)[1:-1], VOLUME=VOLUME,
@@ -58,7 +66,7 @@ def play(service, config):
     if service != "postgres":
         args += ["--userns", f"keep-id:uid={config['DEMO_UID']},gid={config['DEMO_GID']}"]
     for network in NETWORKS[service]:
-        alias = service + (",alias=api-inlet" if service == network == "api" else "")
+        alias = service
         if service == "orchestrator" and network == "run":
             alias += ",alias=run-inlet"
         args += ["--network", f"{PROJECT}_{network}:alias={alias}"]
@@ -67,7 +75,7 @@ def play(service, config):
 
 def launch(services):
     config = settings()
-    for group in (("postgres",), ("api",), PEERS, ("orchestrator",), ("edge",)):
+    for group in (("postgres",), ("api",), PEERS, ("orchestrator",), ("business","trace"), ("edge",)):
         selected = [service for service in group if service in services]
         for service in selected:
             play(service, config)
@@ -77,7 +85,7 @@ def launch(services):
 
 def remove(services):
     existing = set(owned("pod"))
-    for group, timeout in [(("edge", "orchestrator"), 5), (PEERS, 5), (("api",), 45), (("postgres",), 30)]:
+    for group, timeout in [(("edge",), 5), (("business","trace"), 5), (("orchestrator",), 5), (PEERS, 5), (("api",), 45), (("postgres",), 30)]:
         targets = [pod(s) for s in group if s in services and pod(s) in existing]
         if targets:
             with ThreadPoolExecutor(max_workers=5) as workers:

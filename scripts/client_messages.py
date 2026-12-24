@@ -60,6 +60,13 @@ def verify_client(s):
         exchange(s.api,url,browser=browser)
     plan=s.sql(f"explain analyze select e.id,c.raw_body from execution_events e left join client_messages c on c.task_id=e.task_id and c.event_id=e.id where e.task_id='{task}' order by e.event_no")
     print(plan)
+    # A retired key may authenticate history but never a new operation or intake retry.
+    active=s.identities / 'client/BusinessApp/keys'
+    pin,=active.iterdir()
+    pin.rename(active.parent / 'retired' / pin.name)
+    s.restart('Platform')
+    assert json.loads(exchange(s.api,url,browser=browser))['integrity']['trusted']
+    exchange(s.evidence,path,raw,expected=403)
     print('Client identities, exact originals and 8-way retry verified', flush=True)
 
 

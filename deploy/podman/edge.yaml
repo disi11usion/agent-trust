@@ -38,12 +38,9 @@ spec:
         failureThreshold: 12
       volumeMounts:
         - {name: caddy, mountPath: /etc/caddy/Caddyfile, readOnly: true}
-        - {name: workbench, mountPath: /srv, readOnly: true}
         - {name: state, mountPath: /data, readOnly: false}
   volumes:
     - name: caddy
       hostPath: {path: "${ROOT}/Caddyfile"}
-    - name: workbench
-      hostPath: {path: "${ROOT}/release/workbench"}
     - name: state
       hostPath: {path: "${ROOT}/private/${PROFILE}/edge"}

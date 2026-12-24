@@ -1,6 +1,6 @@
 # 证据链平台、业务端与追溯台拆分：实施设计
 
-EVID-76 · 2026-12-25 · 基线 `main@56fd21a`（含 EVID-75）· 开发分支 `dev/split-platform`。状态：设计已定，尚未实现。交给实现者使用，与代码不符时以代码为准，并在 ADR 中说明。
+EVID-76 · 2026-12-25 · 基线 `main@56fd21a`（含 EVID-75）· 开发分支 `dev/split-platform`。本地实施记录见 [ADR 0061](../adr/0061-app-split.md) 和 [验收矩阵](../testing/TEST_STRATEGY.md)。保留设计基线供对照。
 
 已确认的决定：
 
@@ -53,7 +53,7 @@ mock-agents/    不变
 - 现有 `frontend` 按页面拆入两个应用，拆完后删除。
 - 签名格式和用户标识算法要与平台逐字节一致，用同一组样例在 Java 和 TypeScript 中测试。
 - `OwnerCookie`、`DemoGuard`、`HostCaddyConnector` 的职责移出平台。
-- `TaskApi` 和 `AgentApi` 在平台侧改成只读查询接口。
+- `TaskApi` 和 `AgentApi` 的读取改为 QueryApi 和 AgentApi，删除旧 TaskApi。
 - `DemoExpiry` 留在平台，因为它删除证据表。
 - 两个应用原样使用平台的 JSON 响应，不另建一套报告模型。
 
@@ -64,7 +64,7 @@ mock-agents/    不变
 |业务端|HTTP，沿用 `AGENT_TRUST_HTTP_PORT`|业务端私钥、自己的查询令牌|
 |追溯台|HTTP，新端口|自己的查询令牌|
 
-本地平台查询端口取 `base+17`，追溯台取 `base+18`【默认】。`base+0` 至 `base+16` 已占用，因此 `local_stack.py` 中 `base` 的上限要从 65519 改为 65517。`scripts/field_graph.py` 目前把 `base+17` 用作界面端口，`scripts/wire60.py` 分配连续端口时只检查 18 个，两处都要同步调整。现有脚本继续用原来的 API 端口，指向业务端，反查报告改向追溯台或平台查询接口。
+本地平台查询端口取 `base+17`，追溯台取 `base+18`【默认】。`base+0` 至 `base+16` 已占用，因此 `local_stack.py` 中 `base` 的上限要从 65519 改为 65517。`scripts/field_graph.py` 目前把 `base+17` 用作界面端口，`scripts/wire60.py` 分配连续端口时只检查 18 个，两处都要同步调整。浏览器专项移到 base+19，临时端口探测覆盖 20 个端口。现有脚本继续用原来的 API 端口，指向业务端，反查报告改向追溯台或平台查询接口。
 
 ## 3. 业务端身份
 
@@ -203,7 +203,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 |平台连接失败、超时|无|503 `PLATFORM_UNAVAILABLE`|
 |应用令牌或密钥配置错误|401 或 403 `IDENTITY`|502，并记日志|
 
-- `EvidenceJournal.verify` 现在把所有 `RuntimeException` 都变成 422。先单独处理 `DataAccessException` 和 `HistoryAnchors` 抛出的 `UncheckedIOException`，再处理其余异常。
+- `EvidenceJournal.verify` 原先把所有 `RuntimeException` 都变成 422。先单独处理 `DataAccessException` 和 `HistoryAnchors` 抛出的 `UncheckedIOException`，再处理其余异常。
 - 执行方查询遇到 503 得不到结论，因此不会执行。不能为 503 签发否定结论。
 - 两个应用都不缓存报告，也不在失败时显示上一次结论。
 
@@ -223,7 +223,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 - 19 个演示场景放在业务端单独的“演示设置”中，标明是模拟智能体行为，不混入用户表单。
 - 采购与排期的业务解读留在业务端。追溯台只陈述平台报告中的事实，可以显示字段和动作的中文名。
 - 追溯规则、智能体登记、证明页归追溯台。现有案例页会启动任务，因此运行部分移到业务端的“演示设置”，分步讲解部分留在追溯台。
-- 路由【默认】：业务端 `/app`，追溯台 `/trace`，由 Caddy 分到两个进程。首页 `/` 介绍两者。旧的 `/workbench/...` 链接跳转到追溯台。页面先出原型确认，再写代码。
+- 路由【默认】：业务端 `/app`，追溯台 `/trace`，由 Caddy 分到两个进程。首页 `/` 介绍两者。旧的 `/workbench/...` 链接跳转到追溯台。按补充授权，先制作原型并截图自查，随后直接实现。
 
 ### 两个应用如何认出同一位用户
 
@@ -241,7 +241,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 
 追溯台的 `/trace-api` 只有 GET，对应第 6 节的查询接口。
 
-业务端的路径保持不变，便于复用现有脚本：
+业务端的路径延续原有任务路径，便于复用现有脚本：
 
 - `/api/tasks`、`/api/events`、`/api/agents` 下的提交、确认、撤销和任务查看路径不变。反查报告、对账和检查点移到追溯台。
 - 新增 `POST /api/runs`，取代 `/run/v1/runs`。请求体仍是凭证的原始字节，上限 16384，只转发到配置的编排地址，不跟随重定向，超时 5 秒。只透传已知的成功响应与错误状态，规则照搬 `frontend/runProxy.mjs`。
@@ -256,7 +256,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 ## 8. 部署
 
 - 新增两个应用的发布包与 `podman/business.yaml`、`podman/trace.yaml`。`release/app.jar` 继续表示平台，迁移检查逻辑不变。
-- Caddy 的 `/app`、`/api/*` 指向业务端，`/trace`、`/trace-api/*` 指向追溯台，`/run/*` 返回 404，平台不再挂 Caddy socket。
+- Caddy 的 `/app`、`/api/*` 指向业务端，`/trace`、`/trace-api/*` 指向追溯台，`/run/*` 返回 404，平台不再挂 Caddy socket。宿主模式改为 run/business.sock 和 run-trace/trace.sock。
 - 编排不再使用 `RUN_SOCKET`，统一走现有的 `run-inlet` TCP 入口。
 - 网络：新增业务端与平台、业务端与编排、追溯台与平台三条内部网络。追溯台连不到编排、智能体和数据库。同时移除 Caddy 到平台和编排的连接。平台的两个入口都不对外。
 - 启动顺序：数据库、平台、智能体与执行方、编排、业务端、追溯台、Caddy。停止顺序相反。
@@ -264,7 +264,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 - 新增私密文件：业务端私钥、两个查询令牌。纳入备份检查，日志与发布包中不得出现。
 - 内存：现有容器上限合计 3008 MiB，激活检查要求实际占用低于 3072 MiB。两个应用各先设 96 MiB【默认】，在演练环境实测后再定，必要时下调平台上限。
 
-回退到旧版：V24 只增加表，旧版忽略客户端字段，仍可复验新任务，但看不到业务端签名。须在演练中实测。
+V24 只追加表。旧 JAR 禁用 Flyway 且只读时已实测能复验新任务，但看不到业务端签名。涉及迁移的自动切换仍保留人工恢复锁。
 
 ## 9. 实施步骤
 
@@ -302,7 +302,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 
 ### 步骤 6：分出追溯台
 
-- 先给出两个应用的页面原型，**停下等用户确认**，确认后再实现。
+- 先给出两个应用的页面原型并在本机截图自查，再按补充授权直接实现。
 - 建立追溯台进程、查看 Cookie、独立令牌和网络，把追溯页面移过去，删除 `frontend`。
 - 验收：在业务端完成一次采购和一次预约，从结果进入追溯台还原调用链。旧链接仍可打开。
 

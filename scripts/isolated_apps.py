@@ -1,9 +1,10 @@
 """Interrupt the business process while the independent runner is collecting evidence."""
 from base64 import b64decode
-from http.cookiejar import CookieJar
 from urllib.request import HTTPCookieProcessor
 import json
 import time
+import subprocess
+import sys
 from scenarios60 import User
 from manifest_test import running
 from wire60 import exchange, client, stop
@@ -54,10 +55,39 @@ def verify(s):
     report=json.loads(exchange(trace.port,'/trace-api/events/'+event['id']+'/trace-report',browser=user.browser))
     assert report['backwardTrace']['focusEventId']==event['id'] and not report['gaps']
     assert report['authorizationContext']['userAction']['evidence']=='CLIENT_SIGNED'
-    stop(s.peers['Platform'])
+    if '--browser' in sys.argv:
+        outage(s, user.id, event['id'], cookies)
+    else:
+        stop(s.peers['Platform'])
     for port,url in [(s.api,user.path+'/intent-view'),(trace.port,path)]:
         assert json.loads(exchange(port,url,browser=user.browser,expected=503))=={'reason':'PLATFORM_UNAVAILABLE'}
     print('Business interruption, trace-only access, signed payment recovery and outage verified')
+
+
+def outage(stack, task, event, cookies):
+    from local_stack import processes
+    from wire60 import ready
+    from select import select
+    stack.ui = stack.base + 19
+    app = next(a for a in processes(stack, True) if a.name == "Vite")
+    vite = subprocess.Popen(app.command, cwd=app.cwd, env=app.env)
+    try:
+        ready(vite, app.port, app.health)
+        fixture = dict(port=app.port, task=task, event=event,
+                       cookies=[dict(name=c.name,value=c.value,domain=c.domain,path=c.path) for c in cookies])
+        browser = subprocess.Popen(["node","external/outage.mjs"],cwd=app.cwd, text=True,
+                                   stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+        try:
+            browser.stdin.write(json.dumps(fixture))
+            browser.stdin.close()
+            assert select([browser.stdout], [], [], 25)[0] and browser.stdout.readline().strip()=="READY"
+            stop(stack.peers["Platform"])
+            assert browser.wait(40)==0
+            print("Chrome cleared both previously verified pages on a real JVM outage")
+        finally:
+            stop(browser)
+    finally:
+        stop(vite)
 
 
 if __name__=='__main__':

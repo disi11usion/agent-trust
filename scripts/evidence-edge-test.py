@@ -19,7 +19,7 @@ for i in 1 2 3 4 5; do
     sleep 1
 done
 wget -qO- --header='CF-Connecting-IP: 127.0.0.1' "$url/" | grep -q workbench || { cat /tmp/log; exit 1; }
-for path in /v1/evidence /v1/evidence/calls /v1/evidence/results /v1/evidence/acks /v1/evidence/runs/end /v1/evidence/conclusions /v1/evidence/executions /run/v1/evidence/calls /v1/runs; do
+for path in /v1/evidence /v1/evidence/calls /v1/evidence/results /v1/evidence/acks /v1/evidence/runs/end /v1/evidence/conclusions /v1/evidence/executions /run/v1/evidence/calls /v1/runs /run/v1/runs /v1/query/tasks /v1/client/requests; do
     response=$(wget -S -O- --header='CF-Connecting-IP: 127.0.0.1' --post-data='{}' "$url$path" 2>&1 || true)
     echo "$response" | grep -q 'HTTP/1.1 404' || { echo "$response"; exit 1; }
     echo "$path 404"
@@ -30,6 +30,8 @@ for name in ("Caddyfile", "Caddyfile.origin"):
     # Preserve the site's request matchers, handles and fallback. Never request a certificate.
     start = text.index("\t@untrusted" if name.endswith(".origin") else "\tencode zstd gzip")
     site = re.sub(r"root \* /srv[^\n]*", "root * /tmp/site", text[start:])
+    # Substitute only the final SPA upstream. Keep the actual route matchers.
+    site = site[:site.rindex("\thandle {")] + "\thandle {\n root * /tmp/site\n file_server\n }\n}\n"
     config = "{\n admin off\n}\nhttp://127.0.0.1:18080 {\n" + site
     print(name, flush=True)
     subprocess.run(["podman", "run", "--rm", "-i", "--pull=never", "--network=none",

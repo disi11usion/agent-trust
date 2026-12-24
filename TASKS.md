@@ -2,7 +2,19 @@
 
 ## EVID-76 · 三应用拆分
 
-步骤 1 至 6 实现了故障分类、跨语言样例、V24 与客户端签名、业务端、平台只读查询和独立追溯台。协议 60 原件不变。见 [ADR 0061](docs/adr/0061-app-split.md)、[验收矩阵](docs/testing/TEST_STRATEGY.md)和[学习资料 46](docs/learning/46-client-evidence.md)。
+步骤 1 至 7 已在本地实现，14 项验收见[测试策略](docs/testing/TEST_STRATEGY.md)。未发布到远端。
+
+|步骤|内容|本地提交|
+|---|---|---|
+|1|故障分类，数据库和锚点不可读返回 503|00529d8|
+|2|Bun 工作区、跨语言签名和所有者样例|f6dd3ef|
+|3|客户端消息、V24、幂等、复验和授权报告|9792fcd|
+|4|业务端签名和凭证转交，提前开放令牌查询|a284b96|
+|5|移除平台会话和无签名写入，补齐隔离检查|6e98ecc|
+|6|[业务端原型](docs/prototypes/business.html)、[追溯台原型](docs/prototypes/trace.html)、两个独立应用，移除旧前端目录|48d61a4|
+|7|隔离网络与发布包、升级、回退、备份恢复和内存实测|本次提交 EVID-76.7|
+
+Java 53 项、Rust 11 项、Bun 11 项、Vitest 7 项、启动器 5 项、部署 28 项和常规 Chrome 12 项均通过。另跑独立打印、迟到回执、真实 JVM 停机清屏、自然到期、三轮 32 用户与六处强退。真实 JAR 升级再回退只读复验通过。18 个 Pod 演练中坏包回退、断网恢复、加密恢复均通过，复原 563 条签名事件，其中 19 张执行回执。详见 [ADR 0061](docs/adr/0061-app-split.md)、[部署说明](docs/deployment/DEMO.md)和[学习资料 46](docs/learning/46-client-evidence.md)。
 
 ## EVID-75 · 测试精简和日常快速检查
 

@@ -36,7 +36,7 @@ async function run(config: Config, body: Buffer, ip: string, send: Send) {
       return Response.json({ accepted: true }, { status: 202 });
     return new Response(null, {
       status: [
-        400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502, 503, 504,
+        400, 401, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502, 503, 504,
       ].includes(res.status)
         ? res.status
         : 502,

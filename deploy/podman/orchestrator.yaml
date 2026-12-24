@@ -32,12 +32,11 @@ spec:
         - {name: PAYMENT_AGENT_PORT, value: "19089"}
         - {name: AGENT_PINS, value: "/pins"}
         - {name: RUN_DIR, value: "/spent"}
-$RUN_SOCKET
         - {name: AGENT_PRIVATE, value: "/secrets/own.pk8"}
         - {name: MERCHANT_PORT, value: "19084"}
       livenessProbe:
         exec:
-          command: ["sh", "-c", "wget -qO- http://${RUN_LISTEN}:19101/healthz | grep -qx ok"]
+          command: ["sh", "-c", "wget -qO- http://run-inlet:19101/healthz | grep -qx ok"]
         periodSeconds: 5
         timeoutSeconds: 4
         failureThreshold: 12
@@ -48,11 +47,9 @@ $RUN_SOCKET
         - {name: signer, mountPath: /secrets/own.pk8, readOnly: true}
         - {name: pins, mountPath: /pins, readOnly: true}
         - {name: spent, mountPath: /spent, readOnly: false}
-$RUN_MOUNT
   volumes:
     - name: contract
       hostPath: {path: "${ROOT}/private/${PROFILE}/contracts/${ROLE}.json"}
-$RUN_VOLUME
     - name: pins
       hostPath: {path: "${ROOT}/private/${PROFILE}/pins"}
     - name: spent

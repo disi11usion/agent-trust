@@ -33,7 +33,7 @@ runs:
       run: |
         (cd apps && bun run build:demo && bun run prettier --check check-demo.mjs)
         # Disposable CI identities only. Never provision a deployment's trust directory.
-        fixture=deploy/private/evid60
+        fixture=deploy/private/evid76
         mkdir -p "$fixture"
         cp deploy/host/prepare.sh "$fixture/prepare.sh"
         sh "$fixture/prepare.sh" rehearsal
@@ -45,9 +45,9 @@ runs:
           cp "$contract" "$data/agents/$agent/contracts/$digest.json"
         done
         python3 -B deploy/local.py start --built
-        curl -fsS --max-time 10 --unix-socket deploy/private/evid60/private/rehearsal/run/api.sock \
+        curl -fsS --max-time 10 --unix-socket deploy/private/evid76/private/rehearsal/run/business.sock \
           -H 'X-Demo-Client: 192.0.2.1' http://localhost/api/tasks | grep -qx '\[\]'
-        podman exec agent-trust-evid60-edge-app caddy version
+        podman exec agent-trust-evid76-edge-app caddy version
         python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
         (cd deploy/bundles && sha256sum -c SHA256SUMS)
         python3 -B scripts/evidence-edge-test.py

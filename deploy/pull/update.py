@@ -50,12 +50,13 @@ def preflight():
 
 
 def health():
-    for path in ["/", "/api/tasks"]:
+    for path in ["/", "/app", "/trace", "/api/tasks"]:
         body = subprocess.check_output([
             "curl", "--noproxy", "*", "--resolve", HOST + ":443:127.0.0.1", "-H", "CF-Connecting-IP: 192.0.2.1",
             "-fsS", "--retry", "3", "--retry-connrefused", "--max-time", "10", "https://" + HOST + path])
-        page = path == "/"
-        if page and (b"AgentTrust" not in body or body != (ACTIVE / "workbench/index.html").read_bytes()):
+        page = path != "/api/tasks"
+        app = "business" if path=="/app" else "trace"
+        if page and (b"AgentTrust" not in body or body != (ACTIVE / app / "dist/index.html").read_bytes()):
             raise RuntimeError("Origin homepage does not match active release")
         if not page and body.strip() != b"[]":
             raise RuntimeError("Origin verification failed")

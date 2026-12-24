@@ -10,6 +10,27 @@ case "$1" in
   *) exit 2 ;;
 esac
 dir=private/$1
+prepare_apps() {
+  for target in client query business.pk8 business.der; do
+    [ ! -e "$dir/$target" ] && [ ! -L "$dir/$target" ] || { echo "Restore existing app identities" >&2; exit 1; }
+  done
+  mkdir "$dir/client" "$dir/query"
+  mkdir -p "$dir/client/BusinessApp/keys"
+  openssl genpkey -algorithm ED25519 -outform DER -out "$dir/business.pk8"
+  openssl pkey -inform DER -in "$dir/business.pk8" -pubout -outform DER -out "$dir/business.der"
+  digest=$(openssl dgst -sha256 -r "$dir/business.der" | cut -d ' ' -f 1)
+  mv "$dir/business.der" "$dir/client/BusinessApp/keys/$digest.pub"
+  openssl rand -hex 32 > "$dir/query/business"
+  openssl rand -hex 32 > "$dir/query/trace"
+}
+
+if [ "${2:-}" = --apps-only ]; then
+  [ ! -L private ] && [ ! -L "$dir" ] && [ -s "$dir/keys/platform.pub" ] || exit 1
+  grep -qx "DEMO_DATABASE=$db" "$dir/runtime.env"
+  prepare_apps
+  exit 0
+fi
+[ "$#" = 1 ] || exit 2
 mkdir -p private
 mkdir "$dir" || { echo "Already initialized. Restore missing files from backup." >&2; exit 1; }
 mkdir "$dir/keys"
@@ -48,4 +69,5 @@ done
 openssl rand -hex 32 > "$dir/reader"
 openssl rand -hex 32 > "$dir/calendar-reader"
 printf 'DEMO_PRIVATE=./%s\n' "$dir" >> "$dir/runtime.env"
+prepare_apps
 echo "Prepared $dir"

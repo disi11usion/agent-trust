@@ -5,6 +5,8 @@ export function listen(
   unix?: string,
 ) {
   const options = { fetch, maxRequestBodySize: 32768, idleTimeout: 15 };
+  if (unix && process.env.ALSO_TCP === "1")
+    Bun.serve({ ...options, hostname: "0.0.0.0", port });
   if (!unix)
     return Bun.serve({
       ...options,

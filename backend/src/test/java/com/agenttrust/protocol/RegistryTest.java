@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.agenttrust.evidence.*;
 import java.nio.file.*;
 import java.security.*;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,6 +30,13 @@ class RegistryTest {
         assertEquals(
                 "Alpha", new Registry(platform, pins.toString()).pins.get(id).agent());
         assertFalse(platform.trusts(id));
+        var agents = new Registry(platform, pins.toString());
+        for (var key : java.util.List.of(old, own)) {
+            var clients = work.resolve(UUID.randomUUID().toString());
+            var dir = Files.createDirectories(clients.resolve("BusinessApp/keys"));
+            Files.write(dir.resolve(Canonical.sha256(key.getEncoded()) + ".pub"), key.getEncoded());
+            assertThrows(IllegalArgumentException.class, () -> new ClientKeys(platform, agents, clients.toString()));
+        }
         pin(pins, "Beta", old);
         assertThrows(IllegalArgumentException.class, () -> new Registry(platform, pins.toString()));
         var shared = work.resolve("shared");

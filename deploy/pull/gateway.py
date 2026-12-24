@@ -13,7 +13,7 @@ def check_layout():
     # The parent grants traversal to caddy, not to other local accounts.
     if ROOT.lstat().st_gid != grp.getgrnam("caddy").gr_gid:
         raise RuntimeError("Gateway group must be caddy")
-    for path, mode in [(ROOT, 0o710), (ROOT / "run", 0o755), (ROOT / "run-orchestrator", 0o755), (ROOT / "sites", 0o755)]:
+    for path, mode in [(ROOT, 0o710), (ROOT / "run", 0o755), (ROOT / "run-trace", 0o755), (ROOT / "sites", 0o755)]:
         info = path.lstat()
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
                 or stat.S_IMODE(info.st_mode) != mode):
@@ -23,7 +23,7 @@ def check_layout():
 def publish_site(release):
     check_layout()
     root = ROOT / "sites"
-    source = release / "workbench"
+    source = release / "trace/dist"
     if (not (source / "index.html").is_file() or source.is_symlink()
             or any(p.is_symlink() for p in source.rglob("*"))):
         raise RuntimeError("Invalid workbench")

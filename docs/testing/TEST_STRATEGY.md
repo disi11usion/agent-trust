@@ -6,6 +6,43 @@
 
 已有项目集群使用测试模式启动，按本机集群设置端口。新 worktree 的首次独立初始化见 [README](../../README.md)。仅测试库可运行专项脚本。Maven、跨进程专项和浏览器栈共用构建产物，串行运行。
 
+## EVID-76 · 本机验收矩阵
+
+2026-12-25，macOS arm64。数据库和容器内的任务验证均限定为 agent_trust_test。只有专项脚本生成的临时 schema 会被回收。参考 [ADR 0061](../adr/0061-app-split.md)。
+
+|设计项|覆盖和复现方式|
+|---|---|
+|1|boundaries.py 和 client_messages.py 用独立 OpenSSL 公钥核对数据库信封。renew.py 实际等待声明凭证到期，再独立验证第五类原件。|
+|2|client_messages.py 检查双向身份冒用、停用密钥、签名域不符、过期及未知字段与拒收计数。把现用公钥移入 retired 再重启，可查旧历史且拒绝再次写入。RegistryTest 拒绝公钥重合。|
+|3|scenarios60.py 的旧声明返回 409。boundaries.py 替换申请摘要、撤销版本时核对事件数不变。|
+|4|client_messages.py 从 8 个线程提交同一报文，响应逐字节相等，仅有一个事件。换原文或抢占已存在任务号返回 409。|
+|5|临时 schema 内修改、两两互换、删除原件，查询均返回 422，恢复后重读通过。|
+|6|upgrade.py 在 V23 真实建单和付款，升级后原授权标为 PLATFORM_RECORDED，撤销标为 CLIENT_SIGNED。ClientAuditTest 验证禁止反向降级。|
+|7|四声明三版授权的第一条撤销为 SUPERSEDED，指向下一条确认摘要。显式撤销为 CLIENT_SIGNED。|
+|8|在临时 schema 回退 V23 只读查看新任务，再以 V24 仅公钥 JVM 复验新旧链头。独立打印和采购另核对完整报告。|
+|9|两令牌各自可查，POST 查询返回 405，无签名消息被拒。另一浏览器的任务查询返回 404。|
+|10|local_stack_test.py 检查应用环境。Podman topology 核对挂载和网络成员，向本项目数据库容器 IP 的 5432 端口实际连接均失败，追溯台也无法连接编排入口。|
+|11|isolated_apps.py 将运行交给编排后强退业务端。追溯台读到订单已执行、付款等待确认。重启业务端确认后可从收款回执反查。|
+|12|isolated_apps.py --browser 在两个页面都已显示执行回执后停掉真实 JVM，Chrome 验证不可用提示及旧结论清屏。|
+|13|Bun 测试覆盖非 GET 拒绝、只接受查看凭据和不发 Cookie。Chrome 检查 Cookie 路径、跨应用导航、业务端 422 和两端 503。fault_check.py 使历史读取 SQL 失败或原件缺失，商户均不付款，台账逐字节不变。|
+|14|full 保留 19 个场景、未知打印、真实并发、对账、字段图、偏移及授权历史。另跑 stress、reconfirm、打印与迟到回执 Chrome 专项和 12 个真实页面用例。|
+
+在下面完整验收命令基础上补充以下步骤，旧 JAR 取升级前单独保管的本机构建。不得对真实部署使用这些脚本。
+
+```sh
+python3 -B scripts/renew.py
+python3 -B scripts/isolated_apps.py --browser
+python3 -B scripts/upgrade.py .local/e76/baseline.jar
+```
+
+### EVID-76 实测与限制
+
+- 后端 clean verify 和 full 均通过。Java 53 项、Bun 11 项、Vitest 7 项、Rust 11 项、本地启动 5 项和部署 28 项。原 3 个代理单测和原 Java 会话限流、套接字用例迁至 Bun。保留错误状态、请求大小、字节一致、时间窗口及拒绝覆盖普通文件的断言。
+- 首轮撤销把空对象误当凭证，修复后重跑。键盘定位曾偶发失败，增加图选中项同步、可见和焦点断言后专项连过 3 次。迁移后的 12 项 Chrome 全过。真实 JVM 停机、打印和迟到回执 Chrome 专项另跑。stress 的三轮 32 用户与六处强退、reconfirm 的自然到期均通过。
+- 隔离 Podman 中 18 个应用容器上限合计 3008 MiB。24 次读取、8 并发后采样含基础设施 357.71 MiB，业务端 8.84 MiB、追溯台 10.01 MiB。各应用容器不同时刻的峰值之和 388.84 MiB，不能当作同一时刻峰值或生产容量。第一次无效凭证的 401 被转为 502，修正转发后保留原断言。平台恢复时出现过短暂 503，已缩短容器名称缓存并检查当前 JVM 健康状态。
+- `python3 -B deploy/local.py start --built` 后执行发布包解包检查、SHA256SUMS、`python3 -B scripts/evidence-edge-test.py`、`python3 -uB deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。坏包恢复时重建 17 个非数据库服务两次，数据库容器不变。独立恢复计数为 563 个事件、563 个签名、19 张执行回执。站点的 1440、390 和 320 像素 Chrome 演示通过。V23 到 V24 是本机 JVM 与 PostgreSQL 临时 schema 的演练，容器坏包回退使用相同迁移集合。
+- 仅限本机。未跑远程 CI、正式域名和宿主机系统服务。Flyway 对 PostgreSQL 19 有版本提示，Vite 对超过 500 kB 的主包有提示。
+
 ## EVID-75 · 按改动选择测试
 
 |使用时机|命令|覆盖范围|

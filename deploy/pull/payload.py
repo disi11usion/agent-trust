@@ -26,8 +26,11 @@ def manifest(base):
 
 
 STATIC = {"index.html", "theme.js", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt"}
-REQUIRED = CONTROL | BINARIES | {"release/app.jar"} | {"release/workbench/" + p for p in STATIC}
-ASSET = re.compile(r"release/workbench/assets/[a-zA-Z0-9_.-]+\.(js|css|woff2)")
+APPS = ("business", "trace")
+REQUIRED = CONTROL | BINARIES | {"release/app.jar"} | {
+    f"release/{app}/{file}" for app in APPS for file in {"server.js", *("dist/"+p for p in STATIC)}
+}
+ASSET = re.compile(r"release/(business|trace)/dist/assets/[a-zA-Z0-9_.-]+\.(js|css|woff2)")
 
 
 def verify_elf(path):
@@ -66,7 +69,7 @@ def unpack(bundle, stage, host):
                     target.chmod(0o755)
                 else:
                     target.chmod(0o644)
-    if not REQUIRED <= seen or not any(p.endswith(".js") and ASSET.fullmatch(p) for p in seen):
+    if not REQUIRED <= seen or not all(any(p.startswith("release/"+app+"/") and p.endswith(".js") and ASSET.fullmatch(p) for p in seen) for app in APPS):
         raise ValueError("Incomplete deployment bundle")
     release = stage / "release"
     # Container users must be able to traverse the bind mounts even with UMask=0077.

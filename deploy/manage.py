@@ -47,6 +47,10 @@ def main():
             return
         engine.settings()
         check_layout()
+        for name in ("business.pk8", "query/business", "query/trace"):
+            path = engine.ENV.parent / name
+            if not path.is_file() or path.is_symlink() or not path.stat().st_size:
+                raise RuntimeError("Missing application credentials: " + name)
         if update.PENDING.exists():
             raise RuntimeError("Interrupted switch. Inspect release and database before recovery.")
         if action == "bootstrap":
