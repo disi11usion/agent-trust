@@ -33,6 +33,13 @@ export type Evidence = {
   agentId: string;
   action: string;
   attemptId: string;
+  authorizationVersion?: number | null;
+  at: number;
+  messageSigner: string | null;
+  declarationDigest?: string;
+  actionKind?: string;
+  authorization?: { grant: Grant };
+  executedAt?: number;
   eventHash: string;
   sourceType: string;
   content?: Data;
@@ -43,7 +50,11 @@ export type Evidence = {
   callee?: string;
   state?: string;
   originalRequest?: string;
-  differences?: { field: string; expected: string; actual: string }[];
+  differences?: {
+    field: string;
+    expected: string | null;
+    actual: string | null;
+  }[];
   lineage?: Lineage[];
 };
 export type Proposal = {
@@ -60,6 +71,35 @@ export type Grant = {
   maxExecutions: Record<string, number>;
   reconfirm: string[];
   limits: Record<string, Record<string, unknown>>;
+};
+export type RelationKind =
+  | "REQUEST_CONTEXT"
+  | "AUTHORIZATION"
+  | "RUN"
+  | "CONFIRMS"
+  | "INVOCATION"
+  | "RETRY_OF"
+  | "PROVIDED"
+  | "UNUSED"
+  | "DATA"
+  | "DECISION"
+  | "SELECTED"
+  | "EXECUTION"
+  | "QUERY"
+  | "ACKNOWLEDGEMENT"
+  | "CONFLICT";
+export type BackwardTrace = {
+  focusEventId: string;
+  focusEventType: string;
+  ancestorEventIds: string[];
+  supportingEventIds: string[];
+  sideBranchEventIds: string[];
+  relations: { source: string; target: string; kind: RelationKind }[];
+  gaps: { eventId: string; reason: string }[];
+};
+export type EventReport = View & {
+  currentEventId: string;
+  backwardTrace: BackwardTrace;
 };
 export type View = {
   taskId: string;
@@ -110,7 +150,9 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
           409: "声明或申请已变化，请刷新后核对。",
           422: "证据复验失败，请勿执行。",
           403: "身份未登记或凭证已失效。",
-          404: "找不到任务，请检查浏览器会话。",
+          404: path.startsWith("events/")
+            ? "找不到事件，请检查事件编号和所有者会话。"
+            : "找不到任务，请检查浏览器会话。",
         } as Record<number, string>
       )[response.status] ?? "请求未完成，请检查服务。",
     );

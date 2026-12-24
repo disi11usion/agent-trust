@@ -5,6 +5,7 @@ import subprocess
 import time
 from uuid import uuid4
 
+from backward_trace import trace
 from local_stack import generate
 from manifest_test import running
 from wire60 import client, digest, exchange, sign, test_psql, verified
@@ -17,6 +18,7 @@ def uid():
 def setup(stack):
     actions = {
         "Intake": dict(name="DESCRIBE", kind="declare"),
+        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output={}),
         "Designer": dict(name="PRINT", kind="propose", output={
             "copies": dict(type="integer", origin="generated"), "note": dict(type="text", sensitive=True,
                                                                               origin="generated")}),
@@ -105,22 +107,56 @@ def test(s):
     assert verified(s.platform, "conclusion", rejected)["reasonCode"] == "EXECUTION_CONFLICT"
     post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()), 409)
     assert assessment()["reasonCode"] == "EXECUTION_CONFLICT"
+    def snapshot():
+        return json.loads(exchange(s.api, path + "/intent-view", browser=browser))
+
+    # A silent attempt, followed by an answered retry which explicitly used none of its inputs.
+    check = intent | dict(attemptId=uid(), callee="Probe", action="CHECK", inputs=[dict(event=request, fields={})])
+    silent, _ = post("Orchestrator", "call-intent", "calls", check)
+    original = verified(s.platform, "call-ticket", silent)["eventId"]
+    assert trace(s, browser, snapshot(), original)["gaps"] == [dict(eventId=original, reason="PENDING")]
+    time.sleep(1.05)
+    assert trace(s, browser, snapshot(), original)["gaps"] == [dict(eventId=original, reason="UNKNOWN")]
+    retry = check | dict(attemptId=uid(), retryOf=original)
+    ticket, _ = post("Orchestrator", "call-intent", "calls", retry)
+    reply, raw = post("Probe", "agent-result", "results", result | dict(attemptId=retry["attemptId"],
+                      ticketDigest=digest(ticket), content={}, completedAt=int(time.time()*1000)))
+    post("Orchestrator", "call-ack", "acks", dict(taskId=task, attemptId=retry["attemptId"],
+                                                 ticketDigest=digest(ticket), resultDigest=digest(raw)))
+    key = verified(s.platform, "result-receipt", reply)["eventId"]
+    before = snapshot()
+    check_graph = trace(s, browser, before, key)
+    assert original in check_graph["ancestorEventIds"] and not check_graph["gaps"]
+    assert request in check_graph["sideBranchEventIds"]
+    assert dict(source=request, target=key, kind="UNUSED") in check_graph["relations"]
+    execution, = [e["id"] for e in before["events"] if e["eventType"] == "EXEC_RESULT"]
+    saved = trace(s, browser, before, execution)
+    platform = s.apps["Platform"]
+    platform.command.remove("--agenttrust.evidence.enabled=true")
+    platform.command.extend(["--agenttrust.verify-only=true", "--spring.flyway.enabled=false",
+                             "--spring.datasource.hikari.read-only=true"])
     s.restart("Platform")
     view = exchange(s.api, path + "/intent-view", browser=browser)
     assert b"withheld-material" not in view
     report = json.loads(view)
     assert report["missingAgents"] == ["Extra"] and report["proposals"][0]["executed"]
-    # Event lookup must reconstruct the same task and only change the report focus.
-    focused = json.loads(exchange(s.api, f"/api/events/{request}/trace-report", browser=browser))
-    assert report["currentEventId"] is None and focused == report | {"currentEventId": request}
+    assert report == before and trace(s, browser, report, execution) == saved
+    assert request in saved["ancestorEventIds"] and key in saved["sideBranchEventIds"]
+    assert all(e["id"] in saved["supportingEventIds"] for e in report["events"] if e["eventType"] == "VERDICT")
+    assert dict(source=request, target=execution, kind="DATA") in saved["relations"]
+    proposal = trace(s, browser, report, request)
+    assert execution in proposal["sideBranchEventIds"]
+    assert [e["eventType"] for e in report["events"] if e["id"] in proposal["ancestorEventIds"]] == [
+        "ROOT", "DECLARE", "AUTHORIZE", "DELEGATE", "ACCEPT"]
+    assert snapshot() == before
     exchange(s.api, f"/api/events/{uid()}/trace-report", browser=browser, expected=404)
     exchange(s.api, path + "/intent-view", browser=client(), expected=400)
     assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "2"
     print("Independent entry, unknown task, sensitive data and cross-process verification passed", flush=True)
-    tamper(s, task, browser)
+    tamper(s, task, browser, execution)
 
 
-def tamper(s, task, browser):
+def tamper(s, task, browser, execution):
     assert s.schema.startswith("isolated_") and s.schema[9:].isalnum()
     for table, field, bad, key in [
         ("tasks", "original_request", "'modified'", "id"),
@@ -145,6 +181,7 @@ def tamper(s, task, browser):
         path = f"/api/tasks/{task}/graph"
         try:
             exchange(s.api, path, browser=browser, expected=422)
+            exchange(s.api, f"/api/events/{execution}/trace-report", browser=browser, expected=422)
         finally:
             subprocess.run(cmd + ["-c", switch + restore + f"drop table {backup}"], check=True)
         assert json.loads(exchange(s.api, path, browser=browser))["integrity"]["trusted"]

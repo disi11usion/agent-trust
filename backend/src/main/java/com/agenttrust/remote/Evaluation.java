@@ -7,6 +7,10 @@ import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 
 record Evaluation(String value, String reasonCode) {
+    static boolean unresolved(String state) {
+        return !state.matches("MATCHED|EXECUTED|REVIEWED");
+    }
+
     static String status(TaskHistory h, Stored call) {
         var r = h.result(call.attempt());
         var ack = h.find("ACK", call.attempt());

@@ -1,0 +1,81 @@
+import { Button } from "@heroui/react";
+import { useState } from "react";
+import { Link } from "react-router";
+import { typeText } from "./Evidence";
+import type { Evidence, View } from "./model";
+import { actionName, agentName, conclusion, headline, reasons } from "./words";
+
+export const traceUrl = (view: View, id: string) =>
+  "/workbench/" + view.taskId + "?event=" + id;
+export const points = (v: View) =>
+  v.events.filter((e) =>
+    ["EXEC_REQ", "EXEC_RESULT", "VERDICT"].includes(e.eventType),
+  );
+export const caption = (e: Evidence) =>
+  "#" +
+  e.eventNo +
+  " " +
+  typeText(e.eventType) +
+  " · " +
+  agentName(e.agentId) +
+  (e.eventType === e.action ? "" : " · " + actionName(e.action));
+
+export function summary(v: View, e: Evidence) {
+  if (e.eventType === "VERDICT")
+    return reasons[e.output.reasonCode] ?? e.output.value;
+  const proposal = v.proposals.find((p) => p.id === e.id);
+  const status = proposal
+    ? conclusion(proposal).label +
+      " · " +
+      (proposal.executed ? "有回执" : "未收到回执")
+    : e.eventType === "EXEC_RESULT"
+      ? "已收到签名回执"
+      : "";
+  return [headline(e), status].filter(Boolean).join(" · ");
+}
+
+export function TraceLink({ view, event }: { view: View; event: Evidence }) {
+  return (
+    <Link className="trace-link" to={traceUrl(view, event.id)}>
+      反向追溯 #{event.eventNo}
+    </Link>
+  );
+}
+
+export function ExecutionPoints({ view }: { view: View }) {
+  const list = points(view);
+  if (!list.length) return null;
+  return (
+    <section className="panel">
+      <h2>关键执行点</h2>
+      {list.map((e) => (
+        <div key={e.id} className="execution-point" data-kind={e.eventType}>
+          <div>
+            <b>{caption(e)}</b>
+            <small>{summary(view, e)}</small>
+          </div>
+          <TraceLink view={view} event={e} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function CopyTraceLink() {
+  const [copied, copy] = useState("");
+  return (
+    <Button
+      variant="outline"
+      onPress={async () => {
+        try {
+          await navigator.clipboard.writeText(location.href);
+          copy("已复制");
+        } catch {
+          copy("请复制地址栏链接");
+        }
+      }}
+    >
+      {copied || "复制追溯链接"}
+    </Button>
+  );
+}

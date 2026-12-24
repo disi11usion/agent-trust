@@ -1,6 +1,7 @@
 import { Button } from "@heroui/react";
 import { useEffect } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { TracePage } from "../protocol/TracePage";
 import { Consent } from "../protocol/Consent";
 import { Report } from "../protocol/Report";
 import { useAgents, useTask } from "../protocol/useTask";
@@ -9,6 +10,15 @@ import { NewTask } from "./NewTask";
 
 export function Workbench() {
   const { id } = useParams();
+  const event = new URLSearchParams(useLocation().search).get("event");
+  return event === null ? (
+    <TaskPage id={id} />
+  ) : (
+    <TracePage key={JSON.stringify([id, event])} taskId={id} eventId={event} />
+  );
+}
+
+function TaskPage({ id }: { id?: string }) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const agents = useAgents();

@@ -25,7 +25,8 @@ flowchart LR
 - AgentProtocol 先验签，再在短事务中锁定任务并分派消息。EvidenceJournal 从 PostgreSQL 读取 EvidenceEvent，逐条核验签名链和原件，重建 TaskHistory。EvidenceAudit 对照已签事件复核契约、盐、授权和结果。验签缓存只复用同一公钥、同一消息类型、同一原始信封的成功核验。事件链与外部锚点每次重查。
 - AgentCalls 处理调用登记、确认和运行结束。CallRetryPolicy 检查重试资格。CallResults 校验并记录结果、见证、来源和敏感字段。
 - Evaluation 同时用于历史评估和执行方查询。ExecutionSettlement 留存签名查询、答复和执行回执。证据受损时，UntrustedEvidenceResponse 只对仍可核实绑定关系的调用凭证签发否定答复。执行由独立进程在本地模拟，崩溃后按原字节补报。
-- TraceReportBuilder 从一致快照生成报告。ExecutorReconciliation 在读事务结束后才向配置文件中的执行方查清单，每份回执独立验签。不能根据台账读取失败倒推操作未发生。
+- TraceReportBuilder 从一致快照生成报告。只有事件查询会调用 BackwardTraceBuilder，用同一个已复验的 TaskHistory 和已脱敏的事件行派生关系与缺口。BackwardTrace.upstream 沿反向邻接表找上游。工作台只对这一份响应做折叠、分层和选择，详见[事件追溯](TRACE_REPORT.md#事件级反向追溯)。
+- ExecutorReconciliation 在读事务结束后才向配置文件中的执行方查清单，每份回执独立验签。不能根据台账读取失败倒推操作未发生。
 
 ## 接入与局限
 
