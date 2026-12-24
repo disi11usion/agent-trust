@@ -43,6 +43,42 @@ class JournalDatabaseTest {
     private final String request = "Input ' :name ? ; --";
 
     @Test
+    @Transactional
+    void cancelledHistoryQueryIsNotCorruption() {
+        var h = create();
+        doAnswer(call -> jdbc.sql("SELECT pg_sleep(1)").query().singleRow())
+                .when(jdbc)
+                .sql(contains("execution_events"));
+        jdbc.sql("SET LOCAL statement_timeout = '20ms'").update();
+        assertThatThrownBy(() -> journal.load(h.task, owner, false))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasStackTraceContaining("statement timeout");
+    }
+
+    @Test
+    @Transactional
+    void missingMirrorIsUnavailableButAlteredMirrorIsUntrusted(@TempDir Path dir) throws Exception {
+        var h = create();
+        var pin = new HistoryAnchors.Pin(h.task, 1, h.head()).line();
+        var guard = Files.createDirectory(dir.resolve("guard"));
+        Files.writeString(guard.resolve("0.pins"), pin);
+        var mirror = Files.writeString(dir.resolve("mirror"), pin);
+        var checked = new EvidenceJournal(
+                journal.tasks(),
+                journal.events(),
+                journal.grants(),
+                journal.registry(),
+                journal.keys(),
+                new HistoryAnchors(mirror.toString(), guard.toString(), false));
+        Files.writeString(mirror, "altered");
+        assertThatThrownBy(() -> checked.load(h.task, owner, false))
+                .isInstanceOf(Denied.class)
+                .hasMessage("UNTRUSTED_EVIDENCE");
+        Files.delete(mirror);
+        assertThatThrownBy(() -> checked.load(h.task, owner, false)).isInstanceOf(java.io.UncheckedIOException.class);
+    }
+
+    @Test
     void identityLockIsHeldUntilTransactionEnd() {
         var independent = new TransactionTemplate(tx.getTransactionManager());
         independent.setPropagationBehavior(PROPAGATION_REQUIRES_NEW);

@@ -10,9 +10,8 @@ case "${1:-}" in
   *) echo 'Usage: scripts/local-db.sh start|stop|status' >&2; exit 2 ;;
 esac
 
-if [ "${AGENT_TRUST_TEST_ONLY:-0}" = 1 ] && [ ! -f "$data/PG_VERSION" ]; then
-  echo 'Test-only start requires the existing project cluster.' >&2
-  exit 1
+if [ "${AGENT_TRUST_TEST_ONLY:-0}" = 1 ]; then
+  exec ./scripts/test-db.sh
 fi
 mkdir -p "$root"
 chmod 700 "$root"

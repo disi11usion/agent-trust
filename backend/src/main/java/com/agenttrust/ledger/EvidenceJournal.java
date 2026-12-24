@@ -81,6 +81,9 @@ public record EvidenceJournal(
                 anchors.check(h.task, h.all.stream().map(Stored::historyHash).toList());
             }
             return histories;
+        } catch (org.springframework.dao.DataAccessException | java.io.UncheckedIOException unavailable) {
+            // Let the transaction abort. A failed read must never become a signed verdict.
+            throw unavailable;
         } catch (RuntimeException invalid) {
             throw new Denied(422, "UNTRUSTED_EVIDENCE");
         }

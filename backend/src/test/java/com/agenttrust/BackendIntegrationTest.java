@@ -18,6 +18,15 @@ class BackendIntegrationTest {
     int port;
 
     @Test
+    void unavailableIsNotAnIntegrityVerdict() throws Exception {
+        for (var route : java.util.List.of("db", "anchor")) {
+            var response = get("/test/" + route);
+            assertThat(response.statusCode()).isEqualTo(503);
+            assertThat(response.body()).contains("UNAVAILABLE").doesNotContain("secret");
+        }
+    }
+
+    @Test
     void unexpectedFailureReturnsSanitizedProblemDetail() throws Exception {
         var response = get("/test/failure");
         assertThat(response.statusCode()).isEqualTo(500);
@@ -60,6 +69,16 @@ class BackendIntegrationTest {
 
     @RestController
     static class FailureEndpoint {
+        @GetMapping("/test/db")
+        void db() {
+            throw new org.springframework.dao.QueryTimeoutException("secret");
+        }
+
+        @GetMapping("/test/anchor")
+        void anchor() {
+            throw new java.io.UncheckedIOException(new java.io.IOException("secret"));
+        }
+
         @GetMapping("/test/failure")
         void fail() {
             throw new IllegalStateException("internal test detail");
