@@ -30,6 +30,10 @@ def history(user, view):
     grants = view["authorizationHistory"]
     assert [d["declarationVersion"] for d in grants] == [1, 3, 4]
     assert [d["authorizationVersion"] for d in grants] == [1, 2, 3]
+    assert all(g["userAction"]["evidence"] == "CLIENT_SIGNED" for g in grants)
+    assert grants[0]["revocationAction"]["evidence"] == "SUPERSEDED"
+    assert grants[0]["revocationAction"]["messageDigest"] == grants[1]["userAction"]["messageDigest"]
+    assert grants[1]["revocationAction"]["evidence"] == "CLIENT_SIGNED"
     assert len({g["authorizationId"] for g in grants}) == 3
     assert [d["authorizationEventId"] for d in view["declarations"]] == [
         grants[0]["authorizationEventId"], None, grants[1]["authorizationEventId"], grants[2]["authorizationEventId"]]

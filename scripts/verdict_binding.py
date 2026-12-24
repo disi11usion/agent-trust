@@ -114,7 +114,7 @@ def earlier_verdict(payment, rotate=False):
 def restart_read_only(s):
     """Stop every peer. Give the new JVM a directory with only its verification key."""
     for name, process in s.peers.items():
-        if name != "Platform":
+        if name not in ("Platform", "Business"):
             stop(process)
     platform = s.apps["Platform"]
     public = s.state / "verification"

@@ -19,9 +19,15 @@ class LocalStackTest(unittest.TestCase):
     @patch.dict(os.environ, {"AGENT_TRUST_DB_PASSWORD": "sensitive", "EXECUTOR_FAULT": "fault"})
     def test_isolated_services(self):
         apps = {app.name: app for app in processes(self.stack, ui=False)}
-        self.assertEqual(len(apps), 14)
-        self.assertEqual(len({app.port for app in apps.values()}), 14)
+        self.assertEqual(len(apps), 15)
+        self.assertEqual(len({app.port for app in apps.values()}), 15)
         platform = apps.pop("Platform")
+        business = apps.pop("Business")
+        self.assertEqual(business.port, self.stack.api)
+        self.assertEqual(platform.port, self.stack.base + 17)
+        self.assertNotIn("DB_", str(business.env))
+        self.assertNotIn(str(self.stack.platform), str(business))
+        self.assertIn("BUSINESS_KEY", business.env)
         self.assertIn("--agenttrust.evidence.enabled=true", platform.command)
         self.assertTrue(any("/agent_trust_test?currentSchema=local_stack" in a for a in platform.command))
         for app in apps.values():

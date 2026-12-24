@@ -8,7 +8,7 @@ from wire60 import sign, verified, exchange, digest, PURCHASE
 
 
 def provision(s):
-    for name, directory in [('BusinessApp', 'keys'), ('Retired', 'retired')]:
+    for name, directory in [('Retired', 'retired')]:
         generate(s.identities / name)
         raw = (s.identities / name / 'platform.pub').read_bytes()
         dest = s.identities / 'client/BusinessApp' / directory

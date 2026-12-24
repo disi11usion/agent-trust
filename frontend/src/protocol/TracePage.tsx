@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { Button } from "@heroui/react";
 import { useTrace } from "./useTrace";
 import { useEffect, useState } from "react";
@@ -110,15 +111,12 @@ function Trace({
       ?.focus({ preventScroll: true });
   }, [focus.id]);
   function locate(id: string) {
-    pick(id);
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLElement>("#trace-detail h2")
-        ?.focus({ preventScroll: true });
-      document
-        .getElementById("trace-detail")
-        ?.scrollIntoView({ block: "start" });
-    });
+    // Commit the detail before focusing it so a later key press keeps its target.
+    flushSync(() => pick(id));
+    document
+      .querySelector<HTMLElement>("#trace-detail h2")
+      ?.focus({ preventScroll: true });
+    document.getElementById("trace-detail")?.scrollIntoView({ block: "start" });
   }
   function inspect(id: string) {
     pick(id);

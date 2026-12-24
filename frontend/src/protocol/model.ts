@@ -220,6 +220,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     throw Error(
       (
         {
+          503: "证据链平台暂不可用，请稍后重试。",
           409: "声明或申请已变化，请刷新后核对。",
           422: "证据复验失败，请勿执行。",
           403: "身份未登记或凭证已失效。",
@@ -235,7 +236,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   return JSON.parse(raw || "null");
 }
 export async function deliver(p: Permit) {
-  const response = await fetch("/run/v1/runs", {
+  const response = await fetch("/api/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: Uint8Array.from(atob(p.mandate), (c) => c.charCodeAt(0)),

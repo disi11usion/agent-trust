@@ -130,7 +130,7 @@ def fixture_browser(stack, browser, task, event, probe="print-fields"):
     from wire60 import ready, stop
     jar, = [h.cookiejar for h in browser.handlers if isinstance(h, HTTPCookieProcessor)]
     cookie, = list(jar)
-    stack.ui = stack.base + 17
+    stack.ui = stack.base + 19
     app = next(a for a in processes(stack, True) if a.name == "Vite")
     server = subprocess.Popen(app.command, cwd=app.cwd, env=app.env)
     try:

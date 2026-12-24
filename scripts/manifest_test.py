@@ -31,8 +31,6 @@ def running(before=False, setup=None):
             setup(s)
         log = resources.enter_context(open("target/manifest.log", "w"))
         apps = list(processes(s, False))
-        if (s.identities / 'client').exists():
-            apps[0].command.append(f"--agenttrust.client.dir={s.identities / 'client'}")
         s.peers = {}
         s.apps = {app.name: app for app in apps}
 

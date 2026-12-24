@@ -40,7 +40,7 @@ class Stack:
         self.base = int(os.getenv("AGENT_TRUST_BASE_PORT", "19093"))
         self.api = api_port(root)
         self.ui = int(os.getenv("AGENT_TRUST_UI_PORT", "5173"))
-        if not (1024 <= self.base <= 65519 and 1024 <= self.api <= 65535 and 1024 <= self.ui <= 65535):
+        if not (1024 <= self.base <= 65517 and 1024 <= self.api <= 65535 and 1024 <= self.ui <= 65535):
             raise ValueError("端口超出范围")
 
 
@@ -94,6 +94,24 @@ def prepare_keys(stack):
             raise RuntimeError(f"{name} 对账凭证缺失，请恢复原文件")
 
 
+    business = keys / "BusinessApp"
+    if not business.exists() and not (keys / "client").exists():
+        generate(business)
+        public = public_key(business)
+        dest = keys / "client/BusinessApp/keys"
+        dest.mkdir(parents=True)
+        (dest / (sha256(public).hexdigest()+".pub")).write_bytes(public)
+    public = public_key(business)
+    if (business / "platform.pub").read_bytes() != public or (
+            keys / "client/BusinessApp/keys" / (sha256(public).hexdigest()+".pub")).read_bytes() != public:
+        raise RuntimeError("业务端密钥不匹配")
+    tokens = keys / "query"
+    if not tokens.exists():
+        tokens.mkdir(mode=0o700)
+        for name in ("business","trace"):
+            (tokens / name).write_text(secrets.token_hex(32))
+    if (tokens / "business").read_bytes() == (tokens / "trace").read_bytes():
+        raise RuntimeError("查询令牌必须独立")
     (keys / "executors.json").write_text(json.dumps([
         dict(agentId=name, host="127.0.0.1", port=stack.base + OFFSETS[name],
              tokenFile=str(keys / name / "reader")) for name in EXECUTORS]))
@@ -127,7 +145,8 @@ def processes(stack, ui):
     db = "agent_trust_test?currentSchema=local_stack" if stack.test else "agent_trust"
     java = [
         "java", "-jar", "target/agent-trust-0.1.0-SNAPSHOT.jar",
-        "--server.address=127.0.0.1", f"--server.port={stack.api}",
+        "--server.address=127.0.0.1", f"--server.port={base+17}",
+        f"--agenttrust.client.dir={keys / 'client'}", f"--agenttrust.query.dir={keys / 'query'}",
         "--agenttrust.evidence.enabled=true",
         f"--agenttrust.evidence.port={evidence}", f"--agenttrust.keys={stack.platform}",
         f"--agenttrust.executors.file={keys / 'executors.json'}",
@@ -136,7 +155,7 @@ def processes(stack, ui):
     ]
     if stack.test:
         java.append("--spring.flyway.schemas=local_stack")
-    yield Process("Platform", stack.api, java, root / "backend", runtime, "/actuator/health")
+    yield Process("Platform", base+17, java, root / "backend", runtime, "/actuator/health")
 
     for name, offset in OFFSETS.items():
         port = base + offset
@@ -158,7 +177,14 @@ def processes(stack, ui):
                            PAYMENT_AGENT_PORT=str(base + OFFSETS["PaymentAgent"]), RUN_DIR=str(stack.state / "spent"))
         yield Process(name, port, [root / "mock-agents/target/release" / binary], stack.state, env)
 
+    def url(port):
+        return f"http://127.0.0.1:{port}"
+    public = dict(PATH=os.environ["PATH"], APP_ORIGIN=url(stack.ui), QUERY_URL=url(base+17))
+    business = dict(public, APP_PORT=str(stack.api), QUERY_TOKEN=str(keys / "query/business"),
+                    INTAKE_URL=url(evidence), BUSINESS_KEY=str(keys / "BusinessApp/platform.pk8"),
+                    RUN_URL=url(base+8), ENTRY_AGENT="Orchestrator", RUNNER_AGENT="Orchestrator")
+    yield Process("Business",stack.api,["bun","--no-env-file","server.ts"],root / "apps/business",business)
     if ui:
-        env = dict(runtime, STACK_API_PORT=str(stack.api), STACK_RUN_PORT=str(base + OFFSETS["Orchestrator"]))
+        env = dict(PATH=os.environ["PATH"],STACK_API_PORT=str(stack.api))
         yield Process("Vite", stack.ui, ["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
                       "--port", str(stack.ui), "--strictPort"], root / "frontend", env, "/")

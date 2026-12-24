@@ -3,10 +3,13 @@ import { fits, shot } from "./pages";
 import type { View } from "../src/protocol/model";
 
 async function deliver(page: Page, path: string, data: object, status: number) {
-  const response = await page.request.post(path, { data });
+  const response = await page.request.post(path, {
+    data,
+    headers: { Origin: new URL(page.url()).origin },
+  });
   expect(response.ok()).toBeTruthy();
   const { mandate } = await response.json();
-  const result = await page.request.post("/run/v1/runs", {
+  const result = await page.request.post("/api/runs", {
     headers: {
       "Content-Type": "application/json",
       Origin: new URL(page.url()).origin,

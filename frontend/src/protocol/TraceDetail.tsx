@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { ExecutionBasis } from "./ExecutionBasis";
 import { typeText } from "./Evidence";
 import { caption, summary, TraceLink } from "./ExecutionPoints";
@@ -48,12 +49,11 @@ export function TraceDetail({
     (x) => x.id === focus.executionBinding?.verdictEventId,
   );
   const locate = (id: string) => {
-    pick(id);
-    requestAnimationFrame(() => {
-      const heading = document.querySelector<HTMLElement>("#trace-detail h2");
-      heading?.focus({ preventScroll: true });
-      heading?.scrollIntoView({ block: "start" });
-    });
+    // Commit the detail before focusing it so a later key press keeps its target.
+    flushSync(() => pick(id));
+    const heading = document.querySelector<HTMLElement>("#trace-detail h2");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
   };
   const group = isCall(e)
     ? v.events.filter((x) => isCall(x) && x.attemptId === e.attemptId)

@@ -15,6 +15,7 @@ from local_stack_control import check_ports, start, status, stop
 def build(stack, ui):
     subprocess.run(["cargo", "build", "--release", "--locked"], cwd=stack.root / "mock-agents", check=True)
     subprocess.run(["./mvnw", "-DskipTests", "package"], cwd=stack.root / "backend", check=True)
+    subprocess.run(["bun", "install", "--frozen-lockfile"], cwd=stack.root / "apps", check=True)
     if ui:
         subprocess.run(["bun", "install", "--frozen-lockfile"], cwd=stack.root / "frontend", check=True)
 

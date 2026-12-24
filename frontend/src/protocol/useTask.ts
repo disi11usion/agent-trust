@@ -38,7 +38,7 @@ export function useTask(id?: string) {
     fail("");
     try {
       const permit = await operation();
-      if (permit) {
+      if (permit?.mandate) {
         await deliver(permit);
         done?.(permit);
       }

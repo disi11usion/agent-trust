@@ -1,21 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
-import { runProxy } from "./runProxy.mjs";
 
 export default defineConfig(({ mode }) => ({
-  plugins: [
-    react(),
-    tailwind(),
-    {
-      name: "local-orchestrator",
-      configureServer(server) {
-        server.middlewares.use(
-          runProxy(Number(process.env.STACK_RUN_PORT ?? 19101)),
-        );
-      },
-    },
-  ],
+  plugins: [react(), tailwind()],
   server: {
     host: "127.0.0.1",
     proxy: {

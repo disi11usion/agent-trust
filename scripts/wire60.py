@@ -28,7 +28,7 @@ def ports():
         base = 21000 + 20 * secrets.randbelow(450)
         with ExitStack() as sockets:
             try:
-                for port in range(base, base + 18):
+                for port in range(base, base + 20):
                     sockets.enter_context(socket.socket()).bind(("127.0.0.1", port))
                 return base
             except OSError:
@@ -43,7 +43,7 @@ def client():
 def exchange(port, path, body=None, browser=None, expected=200):
     if body is not None and not isinstance(body, bytes):
         body = json.dumps(body, ensure_ascii=False).encode()
-    req = Request(f"http://127.0.0.1:{port}{path}", data=body, headers={"Content-Type": "application/json"})
+    req = Request(f"http://127.0.0.1:{port}{path}", data=body, headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"})
     try:
         response = (browser or client()).open(req, timeout=15)
     except HTTPError as error:
