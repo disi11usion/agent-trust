@@ -30,6 +30,10 @@ final class QueryAccess extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         var path = request.getRequestURI();
+        if (!path.matches("/[a-zA-Z0-9/-]+") || path.contains("//")) {
+            response.setStatus(400);
+            return;
+        }
         if (!path.startsWith("/v1/query")) {
             chain.doFilter(request, response);
             return;

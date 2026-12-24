@@ -1,4 +1,4 @@
-# Only the reverse proxy can reach the demo container.
+# Query listener on the internal application network.
 server:
   address: 127.0.0.1
   forward-headers-strategy: none
@@ -16,4 +16,3 @@ spring:
       minimum-idle: 2
 agenttrust:
   keys: /keys
-  demo-origin: ${DEMO_ORIGIN}

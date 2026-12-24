@@ -1,5 +1,9 @@
 # 协议 60 的 TraceReport
 
+## 业务端签名确认
+
+授权历史和反查上下文的 userAction 描述用户操作证据强度，取值为 CLIENT_SIGNED、PLATFORM_RECORDED 或 SUPERSEDED。客户端签名携带 clientId、messageDigest、issuedAt，旧任务三者为空，自动撤销只引用新授权确认摘要。授权历史另有 confirmations 和 revocationAction。原文、授权、执行申请、实际使用的凭证分别关联，不能用当前授权替代当时依据。
+
 任务所有者通过 GET /api/tasks/{id}/graph、GET /api/tasks/{id}/intent-view 或 GET /api/events/{id}/trace-report 读取相同的复验快照。最后一个入口设置 currentEventId 并附加 backwardTrace。任务查询不建反向索引。复验失败返回 422，界面清除旧的可信展示。任务级接口只对当前所有者返回内容。
 
 |字段|语义|

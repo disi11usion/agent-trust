@@ -1,5 +1,9 @@
 # 可信采集与重建任务
 
+## EVID-76 · 三应用拆分
+
+步骤 1 至 5 实现了故障分类、跨语言样例、V24 与客户端签名、业务端和平台只读查询。协议 60 原件不变。见 [ADR 0061](docs/adr/0061-app-split.md)、[验收矩阵](docs/testing/TEST_STRATEGY.md)和[学习资料 46](docs/learning/46-client-evidence.md)。
+
 ## EVID-75 · 测试精简和日常快速检查
 
 删除重复场景、参数矩阵和页面回放，六组框架用例由 248 项减至 114 项。默认 `./scripts/check.sh` 共用一次真实模拟栈，提交前执行 `./scripts/check.sh full`，保留 19 个协议场景。CI 后端入口继续运行完整后端组。实测默认检查从 81.08 秒降到 14.99 秒，full 用时 68.79 秒。压力恢复与 10 项 Chrome 用例通过。并发与恢复专项可在 full 后单独补跑 stress。[测试策略与取舍](docs/testing/TEST_STRATEGY.md) · [ADR 0060](docs/adr/0060-test-scope.md)

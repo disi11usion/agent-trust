@@ -8,23 +8,10 @@ import static com.agenttrust.protocol.Wire.*;
 import com.agenttrust.contract.*;
 import java.util.*;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @Service
-public record TaskDeclarations(MandateService mandates, TransactionTemplate tx) {
-    public JsonNode request(UUID task, String owner, JsonNode input, boolean renew) {
-        return tx.execute(_ -> {
-            mandates.journal().keys().requireSigner();
-            keys(input, task == null ? "originalRequest entryAgent" : renew ? "" : "originalRequest");
-            var h = task == null
-                    ? new TaskHistory(mandates.journal(), UUID.randomUUID(), owner)
-                    : mandates.journal().load(task, owner, true);
-            require(!input.has("entryAgent") || input.get("entryAgent").isString());
-            return request(h, task == null, input, renew);
-        });
-    }
-
+public record TaskDeclarations(MandateService mandates) {
     JsonNode request(TaskHistory h, boolean create, JsonNode input, boolean renew) {
         mandates.journal().keys().requireSigner();
         var owner = h.owner;
@@ -38,9 +25,7 @@ public record TaskDeclarations(MandateService mandates, TransactionTemplate tx) 
                     "ACTIVE");
         String text = renew ? str(h.request.meta(), "originalRequest") : str(input, "originalRequest");
         require(!text.isBlank() && text.codePointCount(0, text.length()) <= 2000);
-        String actor = create
-                ? input.path("entryAgent").asString(mandates.entry())
-                : str(h.root().meta(), "entryAgent");
+        String actor = create ? str(input, "entryAgent") : str(h.root().meta(), "entryAgent");
         var digest = mandates.manifests().live().get(actor);
         guard(
                 digest != null

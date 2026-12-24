@@ -228,6 +228,9 @@ if __name__ == "__main__":
                 scenario(stack, case)
             for case in MEETINGS:
                 scenario(stack, case, True)
+        if mode in ("core", "all"):
+            from fault_check import unavailable
+            unavailable(Payment(stack))
         if mode in ("core", "all", "burst"):
             earlier_verdict(Payment(stack))
             earlier_verdict(Payment(stack), rotate=True)

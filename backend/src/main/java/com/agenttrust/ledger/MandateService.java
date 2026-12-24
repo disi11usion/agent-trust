@@ -10,18 +10,11 @@ import com.agenttrust.directory.ManifestService;
 import com.agenttrust.persistence.AuthorizationRepository.Grant;
 import com.agenttrust.protocol.EvidenceEvent.Stored;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @Service
-public record MandateService(
-        EvidenceJournal journal,
-        ManifestService manifests,
-        TransactionTemplate tx,
-        @Value("${agenttrust.entry-agent}") String entry,
-        @Value("${agenttrust.orchestrator-agent}") String orchestrator) {
+public record MandateService(EvidenceJournal journal, ManifestService manifests) {
     JsonNode permit(TaskHistory h, Stored s) {
         return obj(kv("taskId", h.task), kv("mandate", encode(s.response())), kv("purpose", str(s.reply(), "purpose")));
     }
@@ -53,14 +46,6 @@ public record MandateService(
                         kv("target", target),
                         kv("fixture", fixture),
                         kv("expiresAt", System.currentTimeMillis() + 60000)));
-    }
-
-    public JsonNode confirm(UUID task, String owner, JsonNode input) {
-        return tx.execute(_ -> {
-            var h = journal.load(task, owner, true);
-            keys(input, "version declarationDigest fixture");
-            return confirm(h, input, orchestrator);
-        });
     }
 
     JsonNode confirm(TaskHistory h, JsonNode input, String orchestrator) {
@@ -149,24 +134,9 @@ public record MandateService(
         h.append("REVOKE", "USER", "REVOKE", h.authorization.id(), UUID.randomUUID(), obj(), obj(), null, null);
     }
 
-    public void cancel(UUID task, String owner, int version) {
-        tx.executeWithoutResult(_ -> {
-            var h = journal.load(task, owner, true);
-            cancel(h, version);
-        });
-    }
-
     void cancel(TaskHistory h, int version) {
         guard(!h.revoked() && version == h.version, 409, "REVOKED");
         revoke(h);
-    }
-
-    public JsonNode again(UUID request, String owner, JsonNode input) {
-        return tx.execute(_ -> {
-            keys(input, "requestHash");
-            var h = journal.load(journal.taskForEvent(request), owner, true);
-            return again(h, request, input);
-        });
     }
 
     JsonNode again(TaskHistory h, UUID request, JsonNode input) {

@@ -13,7 +13,7 @@ from wire60 import backend, digest, exchange, isolated_schema, ports, read_sql, 
 
 
 @contextmanager
-def running(before=False, setup=None):
+def running(before=False, setup=None, configure=None):
     os.chdir(backend)
     with tempfile.TemporaryDirectory() as folder, isolated_schema() as schema, ExitStack() as resources:
         s = Stack(backend.parent, True)
@@ -31,6 +31,8 @@ def running(before=False, setup=None):
             setup(s)
         log = resources.enter_context(open("target/manifest.log", "w"))
         apps = list(processes(s, False))
+        if configure:
+            configure(s, apps)
         s.peers = {}
         s.apps = {app.name: app for app in apps}
 

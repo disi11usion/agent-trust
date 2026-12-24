@@ -5,14 +5,14 @@
 ## 工作顺序
 
 - 以 TASKS.md 中可验证的小任务为单位，不为未来模块预建空目录。
-- 优先保证确定性 Mock 采购链、真实 PostgreSQL、执行网关、交互展示和自动化测试。按需引入 Spring AI、追踪和虚拟线程。平台保持模块化单体。目标是独立证据平台，核心是收集、签名、串链、重建、溯源和对账。授权与签名结论是辅助能力。独立编排智能体负责顺序、并行和重试，模拟商户与日历查询结论后自行决定是否执行、记账与补报。只有平台接库和签发平台证据。按 docs/SELF_DESCRIPTION.md 维护协议 60，入口解析原文、声明事实及计划。平台只核验证据和授权，新增身份依靠公钥和契约接入，禁止在主代码引入场景分支，不引入消息队列或跨机器部署。
+- 优先保证确定性 Mock 采购链、真实 PostgreSQL、执行网关、交互展示和自动化测试。按需引入 Spring AI、追踪和虚拟线程。Java 平台保持模块化单体，独占数据库和平台密钥。业务端和追溯台分别使用 Bun、Hono、TypeScript、Zod 和独立查询令牌。只有业务端持有客户端签名密钥，追溯台只读。平台不接触浏览器会话。遵守 docs/architecture/APP_SPLIT.md 和 ADR 0061。目标是独立证据平台，核心是收集、签名、串链、重建、溯源和对账。授权与签名结论是辅助能力。独立编排智能体负责顺序、并行和重试，模拟商户与日历查询结论后自行决定是否执行、记账与补报。只有平台接库和签发平台证据。按 docs/SELF_DESCRIPTION.md 维护协议 60，入口解析原文、声明事实及计划。平台只核验证据和授权，新增身份依靠公钥和契约接入，禁止在主代码引入场景分支，不引入消息队列或跨机器部署。
 - 保留用户文件和未提交改动。不得读取其他项目的凭据、操作其他数据库、修改无关全局配置或提交密钥。每次 push 需有针对该次操作的明确授权，禁止强推。
 
 ## 工程边界
 
 - Java 25、Spring Boot 4.2、Maven Wrapper、MVC、Validation、Actuator、PostgreSQL 19。按功能包组织模块化单体。Controller 只转换协议，Service 管事务，Repository 用 JdbcClient 命名参数、文本块和 Record 或 RowMapper。禁止拼接输入、JPA、Hibernate ORM、MyBatis 和 Spring Data JDBC Repository。
 - 生产 SQL 与 JDBC 映射只放在 `com.agenttrust.persistence` 下的 `@Repository`。复杂语句放 `backend/src/main/resources/sql/<模块>/<名称>.sql`，通过 `Sql.load` 以代码常量加载。只缓存 SQL 文本，按名称绑定全部外部值。单值可直接映射，复合行使用 Record 或 RowMapper，显式选择列，保留可空类型。数据库行进入报告前必须经过 Service 复验。
-- Service 管理事务。写入先锁任务，同一事务完成事件、附表和链头更新。只读历史使用 REPEATABLE_READ，离开事务再生成报告和发起对账请求。批量读取按任务分组并保持事件顺序，避免按代理、字段和任务循环查库。新增复杂 SQL 需用 agent_trust_test 验证映射、回滚、查询次数与执行计划。调整包或类名后串行运行 `./mvnw clean verify` 和使用该 JAR 的跨进程测试。
+- Service 管理事务。客户端先取消息事务咨询锁，再锁任务。智能体任务写入先锁任务，同一事务完成事件、附表和链头更新。只读历史使用 REPEATABLE_READ，离开事务再生成报告和发起对账请求。批量读取按任务分组并保持事件顺序，避免按代理、字段和任务循环查库。新增复杂 SQL 需用 agent_trust_test 验证映射、回滚、查询次数与执行计划。调整包或类名后串行运行 `./mvnw clean verify` 和使用该 JAR 的跨进程测试。
 - Flyway 版本迁移只追加，禁止修改已应用脚本。主键、组合外键、唯一约束和 CHECK 保护数据。金额以最小单位存 BIGINT，时间用 timestamptz。复杂查询给出索引理由和真实执行计划。
 - 前端开始前核对 HeroUI v3 官方文档，使用 React 19、TypeScript、Vite、Bun、Tailwind v4、@xyflow/react、TanStack Query、React Router 和 Lucide。中文桌面控制台必须展示后端真实结果。
 - 所有智能体（包括编排方）、LLM、工具和外部文本均不可信。先验原始载荷字节的签名再解析，等待网络时不得持有数据库事务、行锁或连接。默认本地 Mock。真实模型用结构化 DTO、超时、业务校验与降级，独立存储分析，不能授予权限或覆盖硬拒绝。严禁在数据库事务内等待模型。
@@ -24,12 +24,12 @@
 
 - 工作台布局、交互与视觉评审使用 `design-taste-frontend` 的 dashboard 工作流，配合 `heroui-react`。优先中文可读性、键盘操作、移动端复验和已有业务流程。
 - 调用链、架构图和数据流使用 `diagram-design` 的分层、汇合与连线规则。交互图保留 React Flow，运行前示意须明确标识，实际证据以 TraceReport 为准。文档已有 Mermaid 保持可编辑。
-- `hallmark` 用于新界面主题参考或用户点名的视觉评审。现有工作台保留浅色默认和 Console 石墨主题，颜色与字体统一维护在 frontend/src/tokens.css。改动后检查两套主题下的授权状态、异常和旁支辨识度。
+- `hallmark` 用于新界面主题参考或用户点名的视觉评审。现有工作台保留浅色默认和 Console 石墨主题，颜色与字体统一维护在 apps/shared/src/tokens.css。改动后检查两套主题下的授权状态、异常和旁支辨识度。
 - 技能仅在本项目使用。图片、字体和工具默认本地处理。禁止把真实证据、Cookie、密钥或内部数据发送到外部服务。
 
 ## 验收与交接
 
-已有项目测试集群在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，运行 `./scripts/local-db.sh start`，确认返回 agent_trust_test 后再在 backend 执行 `./mvnw verify`。verify 包含 Spotless 格式检查，提交前在 backend 执行 `./mvnw spotless:apply`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。前端建立后执行 bun install、bun run build 和 bun run test。记录失败、阻塞和未覆盖项，禁止虚构指标。
+已有项目测试集群在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，运行 `./scripts/local-db.sh start`，确认返回 agent_trust_test 后再在 backend 执行 `./mvnw verify`。verify 包含 Spotless 格式检查，提交前在 backend 执行 `./mvnw spotless:apply`。测试只连 agent_trust_test，不能静默跳过。付款并发测试用真实 PostgreSQL、至少 8 条独立连接，检查所有返回和实际副作用。应用在 apps 下使用冻结锁文件，执行服务端与页面测试，提交前执行 ./scripts/check.sh full。记录失败、阻塞和未覆盖项，禁止虚构指标。
 
 主要任务完成后同步 TASKS、相关设计、ADR 和 docs/learning 中文资料，区分设计、实现、实测。汇报编号、文件、设计、命令与结果、复现方法、风险、学习点与路径、英文提交建议和下一步。
 

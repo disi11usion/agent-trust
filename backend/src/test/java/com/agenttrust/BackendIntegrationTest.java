@@ -37,12 +37,11 @@ class BackendIntegrationTest {
     }
 
     @Test
-    void rejectsClientDomainsAndMissingEntries() throws Exception {
-        assertThat(post("/api/tasks", "{\"originalRequest\":\"anything\",\"domain\":\"unknown\"}")
-                        .statusCode())
-                .isEqualTo(400);
-        assertThat(post("/api/tasks", "{\"originalRequest\":\"anything\"}").statusCode())
-                .isEqualTo(403);
+    void oldBrowserRoutesAndUnsignedWritesAreClosed() throws Exception {
+        assertThat(post("/api/tasks", "{}").statusCode()).isEqualTo(404);
+        assertThat(get("/api/tasks").statusCode()).isEqualTo(404);
+        assertThat(get("/v1/query/agents").statusCode()).isEqualTo(401);
+        assertThat(post("/v1/query/tasks", "{}").statusCode()).isEqualTo(405);
         assertThat(post("/v1/evidence/manifests", "{}").statusCode()).isEqualTo(404);
     }
 
