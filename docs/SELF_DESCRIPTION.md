@@ -163,13 +163,19 @@ sequenceDiagram
 |`copied`|原样传递|恰好一个引用|与来源值逐字比较，不同则为偏移|
 |`selected`|从多个上游中选一个|恰好一个引用|与 `selected` 指明的那个上游事件比较，不同则为偏移|
 |`computed`|由其他字段计算|一个或多个引用|列出用到的字段和值，**不复算**|
-|`witnessed`|来自签名回执|`Merchant.priceMinor` 这类引用|与回执摘要核对，不符则拒绝结果|
+|`witnessed`|来自签名回执|`Merchant.priceMinor` 这类引用|验签并核对调用绑定和回执字段值，不符则拒绝结果|
 |`external`|来自不可信的外部文本|不写|按现有规则写成 `EXTERNAL_UNTRUSTED` 来源，供风险分析使用|
 |`generated`|智能体自己产生|不写|只记录|
 
 引用的写法：`SEARCH.amountMinor` 指上游动作的输出，`input.merchantId` 指本次调用参数，`self.priceMinor` 指本次结果中的另一个字段。`self` 引用不得成环。
 
 `computed`、`generated` 和“未声明”的字段不能算“已核验”，但也不阻止签发可信结论。血缘结果新增状态 `DECLARED` 表示这种情况。
+
+### 字段来源的只读恢复（EVID-70）
+
+报告原样保留本跳 state，另列 origin、provenance 和适用时的 transfer。input 指本次签名调用 parameters，来源指向 ACCEPT 的签名方。转交 inputs[].fields 只携带已有事件的字段，不构成新的原始来源。工具见证来自已核验的嵌套回执，事件编号取承载它的结果。
+
+只有明确使用且引用唯一、结果一致、对应转交字段也一致的复制或选择才继承来源。计算、自行生成和外部声明在当前结果停止。偏移的实际值不继承预期值证明，来源中断后再次复制也不能恢复。上述信息在历史复验后派生，不参与执行评估。详见[报告字段](architecture/TRACE_REPORT.md#字段产生方式本跳核对和原始来源evid-70)。
 
 ### 4.4 批准
 

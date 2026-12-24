@@ -76,3 +76,42 @@
 |PENDING|申请尚无回执，本次也没有查询|是|
 
 详见 [ADR 0054](../adr/0054-execution-verdict-binding.md)。申请幂等、可信承诺占位、执行次数和拒绝顺序沿用原规则。
+
+## 字段产生方式、本跳核对和原始来源（EVID-70）
+
+三个报告入口共用 `events[].lineage[]`。示意中的事件短名在真实响应中是 UUID。
+
+```json
+{
+  "field": "payee",
+  "origin": "copied",
+  "state": "VERIFIED",
+  "actual": "A",
+  "sensitive": false,
+  "sources": {"payment-request.payee": "A"},
+  "transfer": "MATCHED",
+  "provenance": {
+    "kind": "CALLER_SUPPLIED",
+    "agentId": "Orchestrator",
+    "eventId": "search-registration",
+    "field": "payee"
+  },
+  "expectedProvenance": null
+}
+```
+
+- origin 来自该次授权冻结的动作契约，保留 copied、selected、witnessed、generated、computed 和 external。可省略来源的查询或决策字段用 undeclared。
+- state 沿用 Review.Finding。VERIFIED 仅说明本跳与直接依据一致，其他结果仍是 DECLARED、PARAMETER_DRIFT、EXTERNAL_UNTRUSTED 或 MISSING。sources 保留直接引用，不能用它替代原始来源。
+- transfer 只用于有唯一跨事件字段依据的复制或选择。MATCHED 表示签名调用中实际转交的对应字段等于上游原值，DRIFT 表示不同，MISSING 表示未转交该字段。不适用时为空。该项不改变原有登记 drift、differences 或执行判定。
+- provenance 指实际值的来源。无法确认时 kind 为 UNRESOLVED，主体、事件和字段均为空。因偏移或转交缺失中断且已知预期来源时，另用 expectedProvenance 表示。后续逐字复制仍不能为来源中断的值恢复证明。
+
+|kind|agentId 与 eventId 的含义|
+|---|---|
+|CALLER_SUPPLIED|签名调用的主体和 ACCEPT 事件，field 为 parameters 中的参数名|
+|SIGNED_WITNESS|工具签名主体与承载嵌套签名回执的真实结果事件，field 为工具原字段|
+|AGENT_COMPUTED|声明计算的主体及其结果事件，直接输入保留在该字段的 sources 中|
+|AGENT_GENERATED|自行生成字段的报告主体及结果事件，包括执行方报告的执行编号|
+|EXTERNAL_UNTRUSTED|声明外部信息的报告主体及结果事件，无法据此确认外部作者|
+|UNRESOLVED|来源不唯一、没有声明、缺少转交或发生偏移等情况，不指定原始主体|
+
+来源元数据不含值、原件和凭证。敏感字段 actual 为空，直接引用值掩码为 `***`，即使通过明确的复制关系改名也继续隐藏。事件的签名主体仍看 messageSigner，例如询价智能体签名的结果里可以包含另一主体签名的工具回执。原件复验失败仍拒绝整份报告。[ADR 0055](../adr/0055-field-provenance.md)

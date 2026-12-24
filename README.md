@@ -15,7 +15,9 @@
 
 **同一次调用查询过多次，执行方引用了哪一份？** 在收款回执详情点「查看签名结论」，展开「结论摘要与标识」。平台对保存的完整签名结论信封计算 SHA-256，与回执里的 conclusionDigest 精确匹配。图中的两个「执行依据」分别指向接单和收款回执。可以从结论跳回引用它的回执，也能查看同一申请的其他查询。可信结论本身不能证明执行已经发生。
 
-[追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
+**字段逐字一致，最初是谁给的？** 从收款回执查看「收款方」，点「签名调用」可定位编排方第一次提供这个参数的登记。再从「金额」跳到询价结果，比较商品原价的商户签名见证和到手价的计算声明。「返回起点」回到同一张回执。逐字复制只能证明本跳一致，不能替调用方证明最初填写的收款方正确。
+
+[字段来源与转交核对](docs/learning/41-field-provenance.md) · [追踪一份签名结论](docs/learning/40-execution-verdict-binding.md) · [报告字段与边界](docs/architecture/TRACE_REPORT.md) · [从回执读源码](docs/learning/39-backward-trace.md)
 
 ## 一份可信申请能说明什么
 

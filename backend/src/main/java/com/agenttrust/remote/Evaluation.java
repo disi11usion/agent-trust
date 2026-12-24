@@ -75,7 +75,7 @@ record Evaluation(String value, String reasonCode) {
             var call = h.call(result);
             undeclared |= undeclared(call);
             drift |= !call.meta().get("drift").isEmpty();
-            for (var field : CallResults.inspect(h, call, result.body(), result.content())) {
+            for (var field : h.inspections.get(result.id()).findings()) {
                 drift |= field.state().equals("PARAMETER_DRIFT");
                 missing |= field.state().equals("MISSING");
             }

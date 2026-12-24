@@ -13,6 +13,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Builds one read-only report from a verified history. Create a new instance for each report. */
 final class TraceReportBuilder {
     private final TaskHistory h;
+    private final ReportFields fields;
     private final List<JsonNode> declarations = new ArrayList<>(),
             events = new ArrayList<>(),
             edges = new ArrayList<>(),
@@ -22,6 +23,7 @@ final class TraceReportBuilder {
 
     TraceReportBuilder(TaskHistory h) {
         this.h = h;
+        this.fields = new ReportFields(h);
     }
 
     JsonNode report(UUID focus) {
@@ -126,7 +128,7 @@ final class TraceReportBuilder {
         row.put("callee", callee);
         row.put("actionKind", h.action(s).kind());
         row.put("state", state);
-        row.set("differences", JSON.valueToTree(differences(s)));
+        row.set("differences", JSON.valueToTree(fields.differences(s)));
         for (var key : List.of("drift", "undeclared", "provided"))
             row.set(key, s.meta().get(key));
         row.set("inScope", s.reply().get("inScope"));
@@ -137,51 +139,9 @@ final class TraceReportBuilder {
         if (s.body().hasNonNull("retryOf")) edge(str(s.body(), "retryOf"), s, "RETRY_OF");
     }
 
-    /** Inputs that no longer equal the signed upstream result. */
-    private List<JsonNode> differences(Stored call) {
-        var differences = new ArrayList<JsonNode>();
-        for (var input : call.body().get("inputs")) {
-            var source = h.byId.get(id(input, "event"));
-            fields(input.get("fields")).forEach((key, value) -> {
-                var expected = source.content().get(key);
-                if (value.equals(expected)) return;
-                boolean hidden = hidden(source, key);
-                differences.add(obj(
-                        kv("caller", call.agent()),
-                        kv("field", key),
-                        kv("event", source.id()),
-                        kv("expected", hidden ? null : expected),
-                        kv("actual", hidden ? null : value)));
-            });
-        }
-        return differences;
-    }
-
-    private boolean hidden(Stored result, String key) {
-        var field = h.action(h.call(result)).output().get(key);
-        return field == null || field.sensitive();
-    }
-
     private ObjectNode content(ObjectNode row, Stored s) {
-        var call = h.call(s);
-        var content = s.content();
-        var visible = obj();
-        var lineage = new ArrayList<JsonNode>();
-        for (var f : CallResults.inspect(h, call, s.body(), content)) {
-            boolean hidden = hidden(s, f.field());
-            if (!hidden) visible.put(f.field(), f.actual());
-            var sources = new TreeMap<>(f.sources());
-            sources.replaceAll((ref, value) -> hidden || hiddenSource(s, ref) ? "***" : value);
-            lineage.add(obj(
-                    kv("field", f.field()),
-                    kv("state", f.state()),
-                    kv("sensitive", hidden),
-                    kv("sources", sources),
-                    kv("actual", hidden ? null : f.actual())));
-        }
-        if (content.containsKey("error")) visible.put("error", content.get("error"));
-        row.set("content", visible);
-        row.set("lineage", JSON.valueToTree(lineage));
+        var visible = fields.project(row, s);
+        var call = h.inspections.get(s.id()).call();
         row.set("used", s.meta().get("used"));
         row.set("selected", s.meta().get("selected"));
         boolean decision = h.action(call).kind().equals("decide");
@@ -190,12 +150,6 @@ final class TraceReportBuilder {
             edge(ref, s, decision ? "DECISION" : "DATA");
         }
         return visible;
-    }
-
-    private boolean hiddenSource(Stored s, String ref) {
-        String[] parts = ref.split("\\.", 2);
-        if (parts[0].equals("self")) return hidden(s, parts[1]);
-        return valid("uuid", parts[0]) && hidden(h.byId.get(UUID.fromString(parts[0])), parts[1]);
     }
 
     private JsonNode proposal(Stored s, ObjectNode visible) {

@@ -32,7 +32,9 @@ test("a missing quote and changed payee remain distinct", async ({ page }) => {
   const pay = page.locator(".proposal60").nth(1);
   await expect(pay).toContainText("不可信");
   await expect(pay).toContainText("收款方在付款这一步从 A 变成了 B");
-  await expect(page.locator(".trail li.bad")).toContainText("第一次变化在这里");
+  const drift = page.locator(".trail li.bad");
+  await expect(drift).toContainText("本跳与直接依据不一致");
+  await expect(drift).toContainText("来源无法确定");
 });
 test("another domain uses the same pages", async ({ page }) => {
   await run(page, "meeting");

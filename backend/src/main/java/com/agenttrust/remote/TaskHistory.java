@@ -19,6 +19,7 @@ final class TaskHistory {
     final ExecutionBindings bindings = new ExecutionBindings();
     final String owner;
     final List<Stored> all = new ArrayList<>();
+    final Map<UUID, CallResults.Inspection> inspections = new HashMap<>();
     final Map<UUID, Stored> byId = new HashMap<>();
     final Map<Integer, Map<String, String>> catalogs = new TreeMap<>();
     final Map<UUID, Map<String, byte[]>> salts = new HashMap<>();

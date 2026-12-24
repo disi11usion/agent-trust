@@ -15,6 +15,20 @@ python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
 
+## EVID-70 / A3 本地验收
+
+2026-12-25，macOS、Java 25、PostgreSQL 19。已有集群沿用下方 A1 测试专用命令，设置 AGENT_TRUST_TEST_ONLY=1 和实际端口 55432，数据库仅 agent_trust_test。专项使用临时 schema，浏览器使用 local_stack。只关闭了本轮启动的服务。
+
+- 先在 A2 构建运行新增标准采购断言，实际失败于缺少 provenance。旧前端新增 4 个渲染用例全部失败。实现过程中修复了 Jackson 输出副本的节点类型、TypeScript 类型导入问题。
+- 后端 `./mvnw spotless:apply`、`./mvnw verify` 通过，68 项、跳过 0。FieldProvenanceTest 覆盖相同值多候选、未用输入、见证与字段改名、转交和结果分别偏移、偏移后复制、外部来源、缺失、歧义与版本隔离。
+- 前端 `bun install --frozen-lockfile`、`bun run build`、`bun run test` 通过，23 项。Vite 仍提示主包超过 500 kB。根目录 `./scripts/check.sh` 通过，含 Rust 11 项、启动器 8 项、部署静态测试 51 项。
+- `python3 -B scripts/scenarios60.py` 与 `python3 -B scripts/unknown_task.py` 通过。14 个采购和 5 个排期场景继续核对原结论及 A1、A2 关系。scripts/field_provenance.py 额外核对来源。一次日常检查中，付款 #46 的 payee 来自编排方登记 #10，amountMinor 是询价 A 在 #16 的计算声明，priceMinor 在 #16 内由 Merchant 见证。另一次为登记 #14、询价结果 #20，断言使用真实引用而非固定序号。
+- 打印任务新加两次签名转交。首次将 copies 从 2 改为 3，结果返回 2，第二次继续复制 2。两跳核对都为 VERIFIED，转交分别为 DRIFT、MATCHED，实际来源持续为 UNRESOLVED。note、公开别名及后续差异的两侧未泄露原值。五类原件篡改均拒绝。停掉所有智能体，公钥只读 JVM 重启，采购和打印报告含字段来源逐项相同，标准采购另比对事件数、原签名和商户台账。
+- `python3 -B scripts/settlement-scenarios.py all` 通过，保留多结论绑定、迟到回执、32 路订单、同票与异票各 32 路付款、三轮各 32 用户、平台两次与商户四次强退恢复。R1、R2 的尝试状态与等待回执断言、R3 的展开旁支布局单测通过。
+- `STACK_UI_PORT=31842 bun run test:e2e` 真实栈 Chrome 37 项通过。新增 3 项验证键盘定位调用和询价结果、保持起点和返回签名结论、中文与原字段偏移、桌面浅色和 390px 石墨主题。敏感值通过真实打印 API 和两种显示模式的组件渲染测试核对，未在 Chrome 注入测试打印会话。
+
+未做多来源字段图、隐式信息流分析、性能基准或部署。
+
 ## EVID-69 / A2 本地验收
 
 2026-12-25，macOS、Java 25、PostgreSQL 19，使用下方 A1 的测试专用环境和命令，数据库实际端口 55432，浏览器端口 31842。只使用 agent_trust_test、脚本临时 schema 和 local_stack。验收后已关闭本轮启动的服务。

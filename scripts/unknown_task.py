@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from backward_trace import trace
 from verdict_binding import restart_read_only
+from field_provenance import verify_print, verify_relay
 from local_stack import generate
 from manifest_test import running
 from wire60 import client, digest, exchange, sign, test_psql, verified
@@ -19,7 +20,9 @@ def uid():
 def setup(stack):
     actions = {
         "Intake": dict(name="DESCRIBE", kind="declare"),
-        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output={}),
+        "Probe": dict(name="CHECK", kind="query", timeoutMs=1000, retry=1, output={
+            name: dict(type="text", origin="copied", optional=True, **{"from": [ref]})
+            for name, ref in [("restored", "PRINT.copies"), ("again", "CHECK.restored"), ("alias", "PRINT.note")]}),
         "Designer": dict(name="PRINT", kind="propose", output={
             "copies": dict(type="integer", origin="generated"), "note": dict(type="text", sensitive=True,
                                                                               origin="generated")}),
@@ -126,12 +129,15 @@ def test(s):
     post("Orchestrator", "call-ack", "acks", dict(taskId=task, attemptId=retry["attemptId"],
                                                  ticketDigest=digest(ticket), resultDigest=digest(raw)))
     key = verified(s.platform, "result-receipt", reply)["eventId"]
+    verify_relay(s, post, snapshot, check, result, request, content)
     before = snapshot()
     check_graph = trace(s, browser, before, key)
     assert original in check_graph["ancestorEventIds"] and not check_graph["gaps"]
     assert request in check_graph["sideBranchEventIds"]
     assert dict(source=request, target=key, kind="UNUSED") in check_graph["relations"]
     execution, = [e["id"] for e in before["events"] if e["eventType"] == "EXEC_RESULT"]
+    rows = {e["id"]: e for e in before["events"]}
+    verify_print(before, rows[request], rows[execution])
     saved = trace(s, browser, before, execution)
     restart_read_only(s)
     view = exchange(s.api, path + "/intent-view", browser=browser)

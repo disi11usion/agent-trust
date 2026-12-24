@@ -14,7 +14,10 @@ import java.util.function.*;
 import tools.jackson.databind.JsonNode;
 
 record CallResults(TaskHistory h, Stored call, Signed signed) {
-    static List<Review.Finding> inspect(TaskHistory h, Stored call, JsonNode body, Map<String, String> content) {
+    /** Keep the verified witness identity with the findings, never a new copy of its envelope. */
+    record Inspection(Stored call, Contract.Action action, List<Review.Finding> findings, String witnessAgent) {}
+
+    private static Inspection inspect(TaskHistory h, Stored call, JsonNode body, Map<String, String> content) {
         var action = h.action(call);
         boolean execution = action.kind().equals("execute");
         var used = execution
@@ -37,6 +40,7 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
                 })
                 .toList();
         var witness = new TreeMap<String, String>();
+        String witnessAgent = null;
         if (action.witness() != null) {
             if (!body.path("witness").isNull() && body.has("witness")) {
                 var proof = h.store.registry().open("tool-receipt", decode(str(body, "witness")));
@@ -48,26 +52,30 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
                         && str(w, "ticketDigest").equals(sha256(call.response()))
                         && str(w, "requestDigest").equals(requestDigest(call.body()))
                         && str(w, "status").equals(content.getOrDefault("error", "OK")));
+                witnessAgent = proof.actor();
                 witness.putAll(fields(w.path("content")));
             } else require("RESULT_UNKNOWN".equals(content.get("error")));
         } else require(!body.hasNonNull("witness"));
-        return Review.check(
+        var findings = Review.check(
                 action, fields(call.body().get("parameters")), sources, maybe(body, "selected"), content, witness);
+        return new Inspection(call, action, List.copyOf(findings), witnessAgent);
     }
 
-    static void verify(TaskHistory h, Stored s) {
+    static Inspection verify(TaskHistory h, Stored s) {
         var call = h.find("ACCEPT", s.attempt());
-        require(s.agent().equals(str(call.body(), "callee"))
+        require(s.version(call.event().authorizationVersion())
+                && s.agent().equals(str(call.body(), "callee"))
                 && sha256(call.response()).equals(str(s.body(), "ticketDigest")));
         var content = s.content();
         require(digest(JSON.valueToTree(content)).equals(str(s.meta(), "contentDigest")));
-        inspect(h, call, s.body(), content);
+        var inspected = inspect(h, call, s.body(), content);
         var sensitive = new TreeSet<String>();
         for (String k : content.keySet())
             if (!k.equals("error") && h.action(call).output().get(k).sensitive()) sensitive.add(k);
         require(sensitive.equals(h.salts.getOrDefault(s.id(), Map.of()).keySet()));
         for (var salt : h.salts.getOrDefault(s.id(), Map.of()).entrySet())
             require(str(s.event().output(), salt.getKey()).equals(mask(salt.getValue(), content.get(salt.getKey()))));
+        return inspected;
     }
 
     static String mask(byte[] salt, String value) {
@@ -93,7 +101,7 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
         }
         var content = fields(n.path(execution ? "parameters" : "content"));
         if (execution) content.put("executionId", str(n, "executionId"));
-        var findings = inspect(h, call, n, content);
+        var findings = inspect(h, call, n, content).findings();
         String type = execution
                 ? "EXEC_RESULT"
                 : content.containsKey("error") ? "FAILURE" : a.kind().equals("propose") ? "EXEC_REQ" : "RETURN";

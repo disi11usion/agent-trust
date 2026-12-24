@@ -14,7 +14,8 @@ record EvidenceAudit(TaskHistory h) {
         salts();
         grants();
         for (var s : h.all)
-            if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT")) CallResults.verify(h, s);
+            if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT"))
+                h.inspections.put(s.id(), CallResults.verify(h, s));
         h.bindings.verify(h);
     }
 

@@ -1,4 +1,5 @@
 import { useContext, useState } from "react";
+import { FieldOrigin, sourceText } from "./FieldOrigin";
 import type { Evidence, View } from "./model";
 import { Raw, State, Term } from "./Raw";
 import { trace, type Hop } from "./trace";
@@ -8,6 +9,7 @@ import {
   byImportance,
   fieldName,
   fieldState,
+  origins,
   valueText,
 } from "./words";
 
@@ -23,47 +25,71 @@ function source(view: View, id: string) {
     : (places[id] ?? `${agentName(id)}签名回执里的`);
 }
 
-/** All fields of one result with their recorded sources. */
-export function FieldTable({ view, event }: { view: View; event: Evidence }) {
+/** The origin of the current value is independent of its immediate comparison. */
+export function FieldTable({
+  view,
+  event,
+  pick,
+}: {
+  view: View;
+  event: Evidence;
+  pick?: (id: string) => void;
+}) {
   const raw = useContext(Raw);
   if (!event.lineage?.length) return <p>这一步没有可核对的字段。</p>;
   return (
     <table className="fields">
       <thead>
         <tr>
-          <th>字段</th>
-          <th>值</th>
-          <th>来自</th>
-          <th>核对</th>
+          <th>字段与当前值</th>
+          <th>本跳核对与原始来源</th>
         </tr>
       </thead>
       <tbody>
         {byImportance(event.lineage, (l) => l.field).map((l) => (
-          <tr key={l.field}>
+          <tr key={l.field} data-field={l.field}>
             <td>
               <b>
                 <Term text={fieldName(l.field)} raw={l.field} />
               </b>
+              <div>
+                {l.sensitive
+                  ? "已隐藏"
+                  : raw
+                    ? (l.actual ?? "已隐藏")
+                    : valueText(l.field, l.actual)}
+              </div>
             </td>
             <td>
-              {raw ? (l.actual ?? "已隐藏") : valueText(l.field, l.actual)}
-            </td>
-            <td>
-              {Object.entries(l.sources).map(([ref, value]) => {
-                const dot = ref.indexOf(".");
-                const field = ref.slice(dot + 1);
-                return (
-                  <small key={ref}>
-                    {source(view, ref.slice(0, dot))}
-                    <Term text={fieldName(field)} raw={field} />{" "}
-                    {raw ? value : valueText(field, value)}
-                  </small>
-                );
-              })}
-              {!Object.keys(l.sources).length && <small>自己产生</small>}
-            </td>
-            <td>
-              <State code={l.state} state={fieldState(l.state)} />
+              <div className="field-check">
+                <Term
+                  text={origins[l.origin]?.[0] ?? "未声明"}
+                  raw={l.origin}
+                />
+                <State code={l.state} state={fieldState(l)} />
+              </div>
+              <FieldOrigin view={view} lineage={l} pick={pick} />
+              <details>
+                <summary>证据说明与直接依据</summary>
+                <small>{sourceText[l.provenance.kind][1]}</small>
+                {Object.entries(l.sources).map(([ref, value]) => {
+                  const dot = ref.indexOf(".");
+                  const field = ref.slice(dot + 1);
+                  return (
+                    <small key={ref}>
+                      {source(view, ref.slice(0, dot))}
+                      <Term text={fieldName(field)} raw={field} /> ·{" "}
+                      {l.sensitive || value === "***"
+                        ? "已隐藏"
+                        : value == null
+                          ? "缺失"
+                          : raw
+                            ? value
+                            : valueText(field, value)}
+                    </small>
+                  );
+                })}
+              </details>
             </td>
           </tr>
         ))}
@@ -73,19 +99,23 @@ export function FieldTable({ view, event }: { view: View; event: Evidence }) {
 }
 
 function explain(view: View, { lineage, outside, follows }: Hop) {
+  if (lineage.sensitive) return "该字段的值已隐藏";
+  if (lineage.transfer === "DRIFT") return "转交偏移，不能沿用原始来源证明";
+  if (lineage.transfer === "MISSING") return "未见该字段的转交记录";
+  if (lineage.state === "MISSING") return "直接依据缺失或不唯一";
   if (lineage.state === "PARAMETER_DRIFT")
-    return `上一步是 ${valueText(lineage.field, Object.values(lineage.sources)[0])}，这里变成了 ${valueText(lineage.field, lineage.actual)}。第一次变化在这里`;
+    return `上一步是 ${valueText(lineage.field, Object.values(lineage.sources)[0])}，这里变成了 ${valueText(lineage.field, lineage.actual)}。本跳与直接依据不一致`;
   const listed = outside.map(
     ([id, field, value]) =>
       `${source(view, id)}${fieldName(field)} ${valueText(field, value)}`,
   );
-  if (lineage.state === "DECLARED" && follows)
+  if (lineage.origin === "computed" && follows)
     return "由前面的内容算出，证据链平台只列出来源，不重新计算";
   if (listed.length)
     return (
       "来自" +
       listed.join("、") +
-      (lineage.state === "DECLARED" ? "。只列出算式，不重新计算" : "")
+      (lineage.origin === "computed" ? "。只列出算式，不重新计算" : "")
     );
   if (follows) return "和上一步逐字相同";
   return lineage.state === "EXTERNAL_UNTRUSTED"
@@ -118,7 +148,8 @@ export function Trail({ view }: { view: View }) {
             aria-pressed={l.field === field}
             onClick={() => pick(l.field)}
           >
-            {fieldName(l.field)} {valueText(l.field, l.actual)}
+            {fieldName(l.field)}{" "}
+            {valueText(l.field, l.sensitive ? null : l.actual)}
           </button>
         ))}
       </div>
@@ -130,16 +161,21 @@ export function Trail({ view }: { view: View }) {
           >
             <b>
               {agentName(hop.event.agentId)}：
-              {valueText(hop.lineage.field, hop.lineage.actual)}
+              {valueText(
+                hop.lineage.field,
+                hop.lineage.sensitive ? null : hop.lineage.actual,
+              )}
             </b>
             <small>
               #{hop.event.eventNo} {actionName(hop.event.action)}
             </small>
-            <span>{explain(view, hop)}</span>
-            <State
-              code={hop.lineage.state}
-              state={fieldState(hop.lineage.state)}
-            />
+            <span>
+              {explain(view, hop)}
+              <br />
+              {origins[hop.lineage.origin]?.[0] ?? "未声明"} ·{" "}
+              {sourceText[hop.lineage.provenance.kind][0]}
+            </span>
+            <State code={hop.lineage.state} state={fieldState(hop.lineage)} />
           </li>
         ))}
       </ol>

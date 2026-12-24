@@ -19,7 +19,25 @@ export type Agent = {
   reporter: string;
   actions: Record<string, Action>;
 };
+export type Provenance =
+  | { kind: "UNRESOLVED"; agentId?: null; eventId?: null; field?: null }
+  | {
+      kind:
+        | "CALLER_SUPPLIED"
+        | "SIGNED_WITNESS"
+        | "AGENT_COMPUTED"
+        | "AGENT_GENERATED"
+        | "EXTERNAL_UNTRUSTED";
+      agentId: string;
+      eventId: string;
+      field: string;
+    };
 export type Lineage = {
+  origin: string;
+  sensitive: boolean;
+  provenance: Provenance;
+  expectedProvenance?: Provenance | null;
+  transfer?: "MATCHED" | "DRIFT" | "MISSING" | null;
   field: string;
   state: string;
   sources: Record<string, string | null>;

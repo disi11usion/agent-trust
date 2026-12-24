@@ -264,3 +264,38 @@
     font-size: 14px;
   }
 }
+/* Keep the comparison and origin together, even in the narrow inspector. */
+.fields {
+  table-layout: fixed;
+}
+.fields th:first-child {
+  width: 32%;
+}
+.fields td:last-child,
+.fields th:last-child {
+  padding-right: 0;
+}
+.field-check {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+.field-origin {
+  margin-top: 6px;
+  line-height: 1.6;
+}
+.fields .field-origin .jump {
+  text-align: left;
+  padding: 0;
+}
+.fields .field-origin .bad {
+  color: var(--danger);
+}
+.desk60 .fields summary {
+  font-size: 14px;
+  padding-block: 4px;
+}
+#trace-detail h2 {
+  scroll-margin-top: 90px;
+}
