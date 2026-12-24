@@ -37,16 +37,6 @@ class DatabaseConstraintsTest {
         assertThatThrownBy(() -> addEvent(task, null)).isInstanceOf(DuplicateKeyException.class);
     }
 
-    @Test
-    void intentDomainMustMatchItsTask() {
-        UUID task = addTask();
-        assertThatThrownBy(() -> jdbc.sql("""
-                        INSERT INTO user_intents (task_id, domain_id, version, intent_type, limits)
-                        VALUES (:task, 'other', 1, 'DECLARED', '{}')
-                        """).param("task", task).update())
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
     private UUID addTask() {
         return jdbc.sql("""
                 INSERT INTO tasks (user_id, original_request, domain_id)

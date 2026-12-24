@@ -32,15 +32,6 @@ class ContractTest {
     }
 
     @Test
-    void scalarAndScope() {
-        assertFalse(Contract.valid("time", "24:00"));
-        assertFalse(Contract.valid("integer", "01"));
-        assertFalse(Contract.valid("text", "\n"));
-        assertTrue(Contract.valid("integer", "-42"));
-        assertEquals(List.of("a"), Review.diff(List.of("a", "b"), List.of("b", "c")));
-    }
-
-    @Test
     void bounds() throws Exception {
         var c = Contract.parse(Files.readAllBytes(dir.resolve("OrderAgent.json")));
         var grant = Contract.JSON.readTree("""

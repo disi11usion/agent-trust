@@ -2,12 +2,24 @@
 
 已有项目集群使用测试模式启动，按本机集群设置端口。新 worktree 的首次独立初始化见 [README](../../README.md)。仅测试库可运行专项脚本。Maven、跨进程专项和浏览器栈共用构建产物，串行运行。
 
+## EVID-75 · 按改动选择测试
+
+|使用时机|命令|覆盖范围|
+|---|---|---|
+|日常开发|`./scripts/check.sh`|Java、Rust、前端、启动脚本、部署静态检查，单个隔离栈跑标准采购、调高金额、正常会议和 32 路同票付款|
+|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、19 场景、旧版授权、独立重建、未知打印、五类篡改、结算绑定、32 路订单和同票及异票付款|
+|并发、补报与进程恢复|`python3 -B scripts/settlement-scenarios.py stress`|接在 full 后，只跑三轮各 32 用户及六处强退，避免重复场景与基础结算|
+|凭证到期与续确认|`python3 -B scripts/settlement-scenarios.py reconfirm`|等待首张凭证自然到期，约一分钟|
+|工作台|在真实栈执行下方 Chrome 命令|保留主路径、旁支、结论绑定、来源、字段图、历史授权、偏移、访问控制和过期响应隔离|
+
+`check.sh backend` 仍跑完整后端组，`check.sh all` 兼容 full。旧的 `settlement-scenarios.py all` 仍可单独使用。命令之间共用 backend/target，请勿同时执行。日常与 full 都包含 Maven verify、前端构建与单测，不必额外重复执行。包名变更后可先清理 target。
+
+### 依次运行完整验收
+
 ```sh
 export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
-./scripts/local-db.sh start
-(cd backend && ./mvnw spotless:apply && ./mvnw clean verify)
-./scripts/check.sh
-python3 -B scripts/settlement-scenarios.py all
+./scripts/check.sh full
+python3 -B scripts/settlement-scenarios.py stress
 python3 -B scripts/settlement-scenarios.py reconfirm
 python3 -B scripts/unknown_task.py --browser
 python3 -B scripts/settlement-scenarios.py late-browser
@@ -17,6 +29,30 @@ python3 -B scripts/local-stack.py start --no-build
 python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
+
+### 数量、取舍与实测
+
+按各框架展开后的用例数统计，参数化变体按实际运行次数计。19 个协议场景、独立脚本、压力轮次与强退点另列，不重复计入。
+
+|测试框架|精简前|精简后|
+|---|---:|---:|
+|Java / JUnit|102|51|
+|前端 / Vitest|30|10|
+|Chrome / Playwright|46|10|
+|Rust / Cargo|11|11|
+|部署 / unittest|51|27|
+|本地启动 / unittest|8|5|
+|合计|248|114|
+
+删除 134 项，约 54%。减少同一签名字段的逐项变体、重复的手写报告、案例和教学页的多尺寸重复回放、部署命令细节与健康检查样例。保留真实签名回执的 11 项拒绝探针、数据库事务及锁检查、原始字节向量、脱敏、任务隔离和回执恢复。标准采购保留六个关键执行点，其他普通事件每种取一个代表。其余场景验证末次申请、回执或失败。部署预检分支、界面组合和单字段变异覆盖相应减少。下方旧任务中的命令、路径和计数仅代表当时版本。
+
+2026-12-25，本机 PostgreSQL 19 的 agent_trust_test 实测。相同工作区、同一集群，逐次运行并记录墙钟时间。
+
+- 修改前 `time ./scripts/check.sh` 通过，81.08 秒。修改后默认检查通过，14.99 秒，缩短约 82%。日常版减少了启动次数和集成路径，不能把差值当作平台运行性能的提升。
+- `./mvnw spotless:apply` 和 `./mvnw clean verify` 通过，Java 51 项、零跳过。精简时修复了两处 Python 测试导入及断言缩进问题。
+- `time ./scripts/check.sh full` 通过，68.79 秒。19 场景、未知任务、仅公钥跨进程复验、五类篡改拒绝、32 路订单和两类 32 路并发付款通过。CI 的 backend 参数仍对应这一组后端测试。
+- `time python3 -B scripts/settlement-scenarios.py stress` 通过，24.81 秒。三轮各 32 用户和六处强退恢复通过。本轮未重跑独立双确认自然到期、打印及迟到回执浏览器专项。
+- 真实栈 `STACK_UI_PORT=31842 bun run test:e2e` 10 项全过，耗时 37.2 秒。上一轮 46 项的记录为 2.2 分钟。
 
 ## EVID-74 · 数据库访问重构
 

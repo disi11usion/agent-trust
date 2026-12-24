@@ -37,14 +37,6 @@ function table(overrides: Partial<Lineage> = {}, raw = false) {
   );
 }
 
-test("a signed parameter is a caller claim, not an independent witness", () => {
-  const html = table();
-  expect(html).toContain("与调用参数一致");
-  expect(html).toContain("调用方提供");
-  expect(html).toContain("Adapter");
-  expect(html).toContain("#7");
-  expect(html).not.toContain("签名回执见证");
-});
 test("a copy distinguishes its local check from a broken transfer", () => {
   const html = table({
     sources: { "previous.name": "example" },

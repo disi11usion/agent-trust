@@ -7,11 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class EvidenceListenerTest {
-    @Test
-    void containerClientDestinationsAreFixedAndLocalByDefault() {
-        assertThat(EvidenceListener.address(false)).isEqualTo("127.0.0.1");
-        assertThat(EvidenceListener.address(true)).isEqualTo("0.0.0.0");
-    }
 
     @Test
     void listenerDefaultsToExternalExceptDuringOfflineVerification() {

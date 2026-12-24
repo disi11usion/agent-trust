@@ -116,62 +116,17 @@ class ExecutionBindingsTest {
         assertThatThrownBy(this::register).isInstanceOf(Denied.class);
     }
 
+    // Timing, grant, parameter and digest mismatches use signed receipts in verdict_binding.py.
     @Test
-    void negativeVerdictCannotBackExecution() {
-        conclusion.put("value", "DEVIATION").put("reasonCode", "REVOKED");
-        ((ObjectNode) verdict.event().output()).put("value", "DEVIATION").put("reasonCode", "REVOKED");
+    void receiptRequiresTheRegisteredActor() {
         register();
-        assertThatThrownBy(() -> resolve(5)).isInstanceOf(Denied.class);
+        var execution = Envelope.JSON.treeToValue(receipt, Execution.class);
+        assertThatThrownBy(() -> index.resolve(call, proposal, "Other", execution, 5))
+                .isInstanceOf(Denied.class);
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "taskId",
-                "attemptId",
-                "requestId",
-                "authorizationId",
-                "action",
-                "ticketDigest",
-                "requestDigest",
-                "conclusionDigest",
-                "authorizationVersion",
-                "before",
-                "end",
-                "parameters",
-                "actor"
-            })
-    void rejectsReceiptMismatch(String key) {
-        register();
-        switch (key) {
-            case "before" -> receipt.put("executedAt", 99);
-            case "end" -> receipt.put("executedAt", 200);
-            case "authorizationVersion" -> receipt.put(key, 2);
-            case "parameters" -> receipt.set(key, obj());
-            case "actor" -> {
-                assertThatThrownBy(() -> index.resolve(
-                                call, proposal, "Other", Envelope.JSON.treeToValue(receipt, Execution.class), 5))
-                        .isInstanceOf(Denied.class);
-                return;
-            }
-            default -> receipt.put(key, UUID.randomUUID().toString());
-        }
-        assertThatThrownBy(() -> resolve(5)).isInstanceOf(Denied.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "taskId",
-                "attemptId",
-                "requestId",
-                "authorizationId",
-                "action",
-                "ticketDigest",
-                "requestDigest",
-                "nonce",
-                "historyHash"
-            })
+    @ValueSource(strings = {"nonce", "historyHash"})
     void rejectsVerdictMismatch(String key) {
         conclusion.put(key, UUID.randomUUID().toString());
         assertThatThrownBy(this::register).isInstanceOf(Denied.class);

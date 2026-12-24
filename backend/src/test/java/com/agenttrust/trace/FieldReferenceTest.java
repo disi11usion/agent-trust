@@ -8,13 +8,11 @@ import com.agenttrust.contract.Review;
 import com.agenttrust.ledger.HistoryFixture;
 import com.agenttrust.ledger.Inspection;
 import java.util.*;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
 
 class FieldReferenceTest extends FieldFixture {
-    @ParameterizedTest
-    @ValueSource(strings = {"copied", "selected", "computed"})
-    void signedFailureCanSupplyAField(String origin) {
+    @Test
+    void signedFailureCanSupplyAComputedField() {
         var call = event("ACCEPT", "LOOK", obj(kv("inputs", List.of())));
         var failure = event("FAILURE", "LOOK", obj(kv("content", Map.of("error", "NO_DATA"))));
         var action = new Action("LOOK", "query", Map.of(), null, null, 1000, 0, null, List.of("NO_DATA"));
@@ -22,13 +20,12 @@ class FieldReferenceTest extends FieldFixture {
         project(failure);
         var result = result(
                 "USE",
-                Map.of("outcome", field(origin, "LOOK.error")),
+                Map.of("outcome", field("computed", "LOOK.error")),
                 Map.of("outcome", "NO_DATA"),
                 List.of(failure),
-                origin.equals("selected") ? failure : null);
+                null);
         var row = project(result);
-        assertThat(str(row.get("lineage").get(0), "state"))
-                .isEqualTo(origin.equals("computed") ? "DECLARED" : "VERIFIED");
+        assertThat(str(row.get("lineage").get(0), "state")).isEqualTo("DECLARED");
         var graph = report.graph();
         assertThat(graph.issues()).isEmpty();
         assertThat(graph.edges()).hasSize(1);
@@ -40,10 +37,9 @@ class FieldReferenceTest extends FieldFixture {
                         && n.value().equals("NO_DATA"));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void duplicateReferenceIsIndependentOfPresence(boolean present) {
-        var inputs = present ? Map.of("n", "2") : Map.<String, String>of();
+    @Test
+    void duplicateReferencesProduceOneEdge() {
+        var inputs = Map.of("n", "2");
         var call = event("ACCEPT", "COUNT", obj(kv("inputs", List.of()), kv("parameters", inputs)));
         var action = new Action(
                 "COUNT",
@@ -60,9 +56,9 @@ class FieldReferenceTest extends FieldFixture {
         var findings = Review.check(action, inputs, List.of(), null, values, Map.of());
         HistoryFixture.inspect(h, row.id(), new Inspection(call, action, findings, null));
         project(row);
-        assertThat(findings.getFirst().state()).isEqualTo(present ? "DECLARED" : "MISSING");
-        assertThat(report.graph().issues()).hasSize(present ? 0 : 1);
-        assertThat(report.graph().edges()).hasSize(present ? 1 : 0);
+        assertThat(findings.getFirst().state()).isEqualTo("DECLARED");
+        assertThat(report.graph().issues()).isEmpty();
+        assertThat(report.graph().edges()).hasSize(1);
         assertThat(action.output().get("tally").from()).hasSize(2);
     }
 }

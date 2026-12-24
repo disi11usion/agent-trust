@@ -64,7 +64,7 @@ AUTHORIZE 使一份授权生效并签发运行凭证。RECONFIRM 绑定某个申
 
 ```sh
 cd frontend
-STACK_UI_PORT=31842 bun run test:e2e external/authorization.spec.ts --headed -g desktop
+STACK_UI_PORT=31842 bun run test:e2e external/authorization.spec.ts --headed
 ```
 
 ## R6 与 R7 对历史解释的影响

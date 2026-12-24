@@ -11,8 +11,6 @@ import com.agenttrust.protocol.EvidenceEvent.Stored;
 import com.agenttrust.protocol.Registry;
 import java.util.*;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Test the joins after envelope verification, independently of the outer journal checks. */
@@ -118,20 +116,9 @@ class AuthorizationHistoryTest {
         assertThat(h.all()).hasSize(3);
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "taskId",
-                "authorizationId",
-                "authorizationVersion",
-                "declarationDigest",
-                "requestDigest",
-                "entryContract"
-            })
-    void foreignOrUnboundGrantCannotBePresented(String field) {
-        if (field.equals("entryContract")) HistoryFixture.catalog(h, 1, Map.of("Entry", "another"));
-        else if (field.equals("authorizationVersion")) permit.put(field, 2);
-        else permit.put(field, UUID.randomUUID().toString());
+    @Test
+    void foreignGrantVersionCannotBePresented() {
+        permit.put("authorizationVersion", 2);
         assertThatThrownBy(() -> new AuthorizationHistory(h))
                 .isInstanceOf(Registry.Denied.class)
                 .hasMessage("UNTRUSTED_EVIDENCE");

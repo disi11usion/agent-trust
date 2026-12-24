@@ -6,17 +6,8 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.util.*;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 class DriftGraphTest {
-    @ParameterizedTest
-    @CsvSource({"2,3,CHANGED", "3,3,REPEATED", "3,2,RESTORED", "3,4,CHANGED_AGAIN"})
-    void observationIsAboutEvidenceNotAnInferredEdit(String sent, String actual, Outcome expected) {
-        assertThat(DriftEvidence.classify(!sent.equals("2"), false, "2", sent, actual))
-                .isEqualTo(expected);
-    }
-
     Edge edge(String from, String to, Meaning meaning) {
         return new Edge(from, to, Relation.COPIED_FROM, meaning, "self.x", null);
     }

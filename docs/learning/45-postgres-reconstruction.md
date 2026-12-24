@@ -34,4 +34,6 @@
 
 [JournalDatabaseTest](../../backend/src/test/java/com/agenttrust/ledger/JournalDatabaseTest.java) 用真实 PostgreSQL 写入 17 个带签名根事件的任务。监视器统计 JdbcClient.sql 调用，底层语句仍实际执行。按 16 个任务一批，17 个任务共执行 10 条读取。改写一个任务的原文后，整批巡检必须失败。测试使用事务回滚，不保留测试任务。
 
+日常修改仓库类时，运行 `./scripts/check.sh` 即可验证上述数据库约束、锁和查询次数。修改可重复读快照或原件映射时，运行 `./scripts/check.sh full`，再看独立 JVM 能否恢复相同历史。
+
 向面试官解释性能时，把数据库往返、单条查询执行计划和 Java 验签成本分开。减少往返后，逐事件验签和跨表对照仍然保留。对照[数据库计划](../database/DATABASE_DESIGN.md#本机实测)和[回归记录](../testing/TEST_STRATEGY.md)阅读。

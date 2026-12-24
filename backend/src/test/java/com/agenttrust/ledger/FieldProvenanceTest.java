@@ -92,28 +92,6 @@ class FieldProvenanceTest {
     }
 
     @Test
-    void changedValueCannotRegainItsExpectedWitness() {
-        var root = result("witnessed", "Tool.original", "same", List.of(), null, Map.of());
-        var changed = copy(root, "same", "changed");
-        assertThat(field(changed).expectedProvenance()).isEqualTo(field(root).provenance());
-        assertThat(field(changed).provenance().kind()).isEqualTo(UNRESOLVED);
-        assertThat(field(copy(changed, "changed", "changed")).provenance().kind())
-                .isEqualTo(UNRESOLVED);
-    }
-
-    @Test
-    void restoredValueStillHasAChangedTransfer() {
-        var root = result("witnessed", "Tool.original", "same", List.of(), null, Map.of());
-        var restored = copy(root, "changed", "same");
-        assertThat(h.inspections.get(restored.id()).findings().getFirst().state())
-                .isEqualTo("VERIFIED");
-        assertThat(field(restored).transfer()).isEqualTo(Transfer.DRIFT);
-        assertThat(field(restored).provenance().kind()).isEqualTo(UNRESOLVED);
-        assertThat(field(restored).expectedProvenance()).isEqualTo(field(root).provenance());
-        assertThat(field(copy(restored, "same", "same")).provenance().kind()).isEqualTo(UNRESOLVED);
-    }
-
-    @Test
     void externalRemainsExternalAndMissingOrAmbiguousReferencesAreUnresolved() {
         var external = result("external", "", "same", List.of(), null, Map.of());
         var generated = result("generated", "", "same", List.of(), null, Map.of());

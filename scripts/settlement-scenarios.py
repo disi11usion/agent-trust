@@ -207,9 +207,15 @@ def burst(s):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    assert mode in ("all", "core", "cases", "burst", "crashes", "late-browser", "reconfirm")
+    if mode not in ("all", "core", "cases", "burst", "crashes", "late-browser", "reconfirm", "smoke", "stress"):
+        raise SystemExit("Unknown settlement suite: " + mode)
     with running() as stack:
-        if mode=="reconfirm":
+        if mode == "smoke":
+            scenario(stack, "STANDARD")
+            scenario(stack, "PRICE_UP")
+            scenario(stack, "STANDARD", meeting=True)
+            duplicates(stack, different=False)
+        if mode == "reconfirm":
             from authorization_history import renewed_confirmation
             renewed_confirmation(User(stack))
         if mode == "late-browser":
@@ -228,8 +234,8 @@ if __name__ == "__main__":
             order_race(stack)
             for distinct in [False, True]:
                 duplicates(stack, distinct)
-        if mode in ("burst", "all"):
+        if mode in ("burst", "stress", "all"):
             burst(stack)
-        if mode in ("crashes", "all"):
+        if mode in ("crashes", "stress", "all"):
             platform_crash(stack)
             crashes(stack)

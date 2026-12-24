@@ -1,14 +1,20 @@
 #!/bin/sh
-# Keep local checks and pull requests on the same commands.
+# Daily checks share the CI builds. Full runs use the same integration suite as CI.
 set -eu
 cd "$(dirname "$0")/.."
 if [ "$#" -gt 1 ]; then
-  echo 'Usage: scripts/check.sh [backend|frontend|rust|deploy]' >&2
+  echo 'Usage: scripts/check.sh [quick|full|backend|frontend|rust|deploy]' >&2
   exit 2
 fi
 
-case "${1:-all}" in
-  all)
+suite=${1:-quick}
+case "$suite" in
+  quick|full|all)
+    backend=backend
+    if [ "$suite" = quick ]; then
+      backend=smoke
+      echo 'Quick: purchase, drift, calendar and 32 concurrent payments. Run ./scripts/check.sh full for CI coverage.'
+    fi
     # Only the backend group owns the test DB and backend/target.
     (
       ./scripts/check.sh rust
@@ -17,11 +23,11 @@ case "${1:-all}" in
     ) &
     checks=$!
     status=0
-    ./scripts/check.sh backend || status=$?
+    ./scripts/check.sh "$backend" || status=$?
     wait "$checks" || status=$?
     exit "$status"
     ;;
-  backend)
+  backend|smoke)
     if [ "${GITHUB_ACTIONS:-}" != true ]; then
       AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
     fi
@@ -29,6 +35,9 @@ case "${1:-all}" in
     (cd backend && ./mvnw --batch-mode --no-transfer-progress verify)
     (cd mock-agents && cargo build --release --locked)
     python3 -B scripts/local_stack_test.py
+    if [ "$suite" = smoke ]; then
+      exec python3 -B scripts/settlement-scenarios.py smoke
+    fi
     python3 -B scripts/manifest_test.py
     python3 -B scripts/scenarios60.py
     python3 -B scripts/unknown_task.py
@@ -51,7 +60,7 @@ case "${1:-all}" in
     PYTHONPATH=deploy:deploy/pull python3 -B -m unittest discover -s deploy/tests -v
     ;;
   *)
-    echo 'Usage: scripts/check.sh [backend|frontend|rust|deploy]' >&2
+    echo 'Usage: scripts/check.sh [quick|full|backend|frontend|rust|deploy]' >&2
     exit 2
     ;;
 esac

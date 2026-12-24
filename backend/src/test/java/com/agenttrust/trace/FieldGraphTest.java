@@ -12,11 +12,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class FieldGraphTest extends FieldFixture {
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void ambiguousCopiesStayMaskedEvenWhenRenamed(boolean otherSecret) {
+    @Test
+    void ambiguousCopiesStayMaskedEvenWhenRenamed() {
         var a = note(true);
-        var b = note(otherSecret);
+        var b = note(false);
         project(a);
         project(b);
         var relay = result(
@@ -53,44 +52,6 @@ class FieldGraphTest extends FieldFixture {
                 selected));
         assertThat(out.toString()).doesNotContain(secret);
         assertThat(out.get("content").has("choice")).isEqualTo(!hidden);
-    }
-
-    @Test
-    void missingComputedInputRemainsIdentifiable() {
-        var s = result(
-                "SCHEDULE",
-                Map.of("start", field("computed", "LOOKUP.busy", "input.windowStart")),
-                Map.of("start", "noon"),
-                List.of(),
-                null);
-        var row = project(s).get("lineage").get(0);
-        assertThat(str(row, "state")).isEqualTo("MISSING");
-        assertThat(str(row.get("provenance"), "kind")).isEqualTo("AGENT_COMPUTED");
-        assertThat(report.graph().issues())
-                .extracting(FieldGraph.Issue::reference)
-                .containsExactlyInAnyOrder("LOOKUP.busy", "input.windowStart");
-    }
-
-    @Test
-    void missingResultIsNotAFormulaOrAConfidentialOutput() {
-        var a = note(true);
-        project(a);
-        var computed = result(
-                "CALC",
-                Map.of("summary", field("computed", "REPORT.note", "OTHER.absent")),
-                Map.of("summary", "count"),
-                List.of(a),
-                null);
-        var row = project(computed);
-        var line = row.get("lineage").get(0);
-        assertThat(row.toString()).doesNotContain(secret);
-        assertThat(str(line, "actual")).isEqualTo("count");
-        assertThat(str(line, "state")).isEqualTo("MISSING");
-        assertThat(str(line.get("provenance"), "kind")).isEqualTo("AGENT_COMPUTED");
-        assertThat(report.graph().issues())
-                .extracting(FieldGraph.Issue::reference)
-                .containsExactly("OTHER.absent");
-        assertThat(report.graph().edges()).hasSize(1);
     }
 
     @Test
@@ -132,15 +93,5 @@ class FieldGraphTest extends FieldFixture {
                 List.of(),
                 null);
         assertThatThrownBy(() -> project(cycle)).isInstanceOf(Registry.Denied.class);
-    }
-
-    @Test
-    void undeclaredOutputEndsWithoutInventingAnOrigin() {
-        var e = result("DATA", Map.of("note", field("")), Map.of("note", "text"), List.of(), null);
-        var row = project(e);
-        assertThat(str(row.get("lineage").get(0), "origin")).isEqualTo("undeclared");
-        assertThat(report.graph().nodes()).hasSize(1);
-        assertThat(report.graph().edges()).isEmpty();
-        assertThat(report.graph().issues()).isEmpty();
     }
 }

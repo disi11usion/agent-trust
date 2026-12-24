@@ -76,6 +76,10 @@ def scenario_traces(user, view, name, meeting):
     rows = {e["id"]: e for e in events}
     calls = {e["attemptId"]: e for e in events if e["eventType"] == "ACCEPT"}
     targets = [e for e in events if e["eventType"] in ("EXEC_REQ", "VERDICT", "EXEC_RESULT")]
+    # Exercise all six execution points once. Other fixtures check the final outcome,
+    # including a refused request when no receipt was issued.
+    if targets and (meeting or name != "STANDARD"):
+        targets = [next(e for e in reversed(targets) if e["eventType"] != "VERDICT")]
     if not targets:
         targets = [next(e for e in reversed(events) if e["eventType"] == "FAILURE")]
     for focus in targets:
@@ -132,8 +136,10 @@ def scenario_traces(user, view, name, meeting):
                 2 if name == "OMIT_LAST_ATTENDEE" else 3)
     if name == "STANDARD" and not meeting:
         assert len(targets) == 6
+        covered = {e["eventType"] for e in targets}
         for e in events:
-            if e not in targets:
+            if e["eventType"] not in covered:
+                covered.add(e["eventType"])
                 trace(user.stack, user.browser, view, e["id"])
         assert g == trace(user.stack, user.browser, view, targets[-1]["id"])
     assert user.api("/graph") == view

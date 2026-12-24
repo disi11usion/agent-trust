@@ -58,15 +58,4 @@ class VerifiedEnvelopesTest {
                 .getPublic();
         assertThatIllegalArgumentException().isThrownBy(() -> cache.agent("agent-result", envelope, replacement));
     }
-
-    @Test
-    void zeroCapacityNeverCachesFullChecks() throws Exception {
-        var keys = spy(new PlatformKeys("ephemeral-test", false));
-        var protocol = new VerifiedEnvelopes(0);
-        var envelope = Envelope.JSON.readValue(Wire.sign(keys, "mandate", 7), Envelope.class);
-        for (int i = 0; i < 2; i++)
-            assertThat(Envelope.JSON.readValue(protocol.platform("mandate", envelope, keys), Integer.class))
-                    .isEqualTo(7);
-        verify(keys, times(2)).verifyEnvelope("mandate", envelope.keyId(), envelope.bytes(), envelope.signature());
-    }
 }

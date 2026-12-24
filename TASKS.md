@@ -1,5 +1,9 @@
 # 可信采集与重建任务
 
+## EVID-75 · 测试精简和日常快速检查
+
+删除重复场景、参数矩阵和页面回放，六组框架用例由 248 项减至 114 项。默认 `./scripts/check.sh` 共用一次真实模拟栈，提交前执行 `./scripts/check.sh full`，保留 19 个协议场景。CI 后端入口继续运行完整后端组。实测默认检查从 81.08 秒降到 14.99 秒，full 用时 68.79 秒。压力恢复与 10 项 Chrome 用例通过。并发与恢复专项可在 full 后单独补跑 stress。[测试策略与取舍](docs/testing/TEST_STRATEGY.md) · [ADR 0060](docs/adr/0060-test-scope.md)
+
 ## EVID-74 · 后端分包与 PostgreSQL 访问规范化
 
 已将原 remote 中的采集、协议、身份、自描述与追溯职责分开，统一由 Service 管理事务。五个 Repository 封装 JdbcClient，18 条独立 SQL 按模块组织。批量处理契约快照、字段盐、调用参与方与锚点巡检。保留协议 60、所有者校验、签名与原件核验、行锁、重放、拒收和对账边界，未修改 Flyway 或 API。
