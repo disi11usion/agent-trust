@@ -7,14 +7,14 @@ import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.evidence.HistoryAnchors;
 import com.agenttrust.evidence.PlatformKeys;
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 @Component
-record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnchors anchors) {
+record EvidenceJournal(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnchors anchors) {
     private static final String EVENTS = """
  select e.*,p.envelope,p.mandate_id as permit_id,p.request_id as permit_target, m.kind,m.raw_body,m.response,m.attempt_id as message_key,d.raw_body as declaration,d.digest as declared,d.version as revision,
  (extract(epoch from e.occurred_at)*1000)::bigint as millis
@@ -25,7 +25,15 @@ record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnc
  where e.task_id=:task order by e.event_no
  """;
 
-    History60 load(UUID task, String owner, boolean write) {
+    UUID taskForEvent(UUID event) {
+        return db.sql("select task_id from execution_events where id=:id")
+                .param("id", event)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(() -> new Denied(404, "EVENT"));
+    }
+
+    TaskHistory load(UUID task, String owner, boolean write) {
         var taskRow = db.sql(write ? "select * from tasks where id=:id for update" : "select * from tasks where id=:id")
                 .param("id", task)
                 .query((rs, i) -> new String[] {
@@ -37,12 +45,12 @@ record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnc
                 .optional()
                 .orElseThrow(() -> new Denied(404, "TASK"));
         guard(PROFILE.equals(taskRow[2]) && (owner == null || owner.equals(taskRow[0])), 404, "TASK");
-        var h = new History60(this, task, taskRow[0]);
+        var h = new TaskHistory(this, task, taskRow[0]);
         try {
             db.sql(EVENTS)
                     .param("task", task)
                     .query((rs, i) -> {
-                        var e = new Event60(
+                        var e = new EvidenceEvent(
                                 rs.getObject("id", UUID.class),
                                 task,
                                 rs.getLong("event_no"),
@@ -58,7 +66,7 @@ record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnc
                                 rs.getLong("millis"));
                         var hash = e.hash();
                         byte[] response = rs.getBytes("signed_reply");
-                        var head = Event60.head(h.head(), hash, response);
+                        var head = EvidenceEvent.head(h.head(), hash, response);
                         require(e.eventNo() == i + 1
                                 && rs.getInt("schema_version") == 4
                                 && rs.getString("status").equals("RECORDED")
@@ -101,7 +109,7 @@ record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnc
             require(h.head().equals(taskRow[3])
                     && taskRow[1].equals(str(h.root().meta(), "originalRequest"))
                     && h.owner.equals(str(h.root().meta(), "owner")));
-            new Audit60(h).verify();
+            new EvidenceAudit(h).verify();
             anchors.check(task, h.all.stream().map(Stored::historyHash).toList());
         } catch (RuntimeException invalid) {
             throw new Denied(422, "UNTRUSTED_EVIDENCE");
@@ -109,7 +117,7 @@ record Journal60(JdbcClient db, Registry registry, PlatformKeys keys, HistoryAnc
         return h;
     }
 
-    void persist(History60 h, Stored s) {
+    void persist(TaskHistory h, Stored s) {
         var e = s.event();
         db.sql("""
  insert into execution_events(id,task_id,event_no,root_event_id,parent_event_id,attempt_id,authorization_version,agent_id,event_type,action,

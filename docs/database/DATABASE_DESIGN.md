@@ -25,4 +25,4 @@ WHERE t.domain_id <> 'agent-trust-60'
 
 ## 一次本机执行计划
 
-对隔离库 V22 的 local_stack，在只读事务执行 Journal60.EVENTS 的 EXPLAIN (ANALYZE, BUFFERS)。某任务返回 47 行。规划器以 task_id 经 Bitmap Index Scan 读取 47 个事件、2 个凭证和 29 份消息，再左连接 1 份声明，最后按事件号排序。两次 Hash Left Join 与一次 Nested Loop Left Join。规划耗时 0.763 ms，SQL 执行耗时 0.216 ms。此单次数据不含验签、网络与序列化，不代表吞吐量。V23 只改约束名。
+对隔离库 V22 的 local_stack，在只读事务执行 EvidenceJournal.EVENTS 的 EXPLAIN (ANALYZE, BUFFERS)。某任务返回 47 行。规划器以 task_id 经 Bitmap Index Scan 读取 47 个事件、2 个凭证和 29 份消息，再左连接 1 份声明，最后按事件号排序。两次 Hash Left Join 与一次 Nested Loop Left Join。规划耗时 0.763 ms，SQL 执行耗时 0.216 ms。此单次数据不含验签、网络与序列化，不代表吞吐量。V23 只改约束名。

@@ -54,10 +54,10 @@ final class EvidenceListener {
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
     private final Manifests manifests;
-    private final Protocol60 protocol;
+    private final AgentProtocol protocol;
 
     EvidenceListener(
-            Protocol60 protocol,
+            AgentProtocol protocol,
             Manifests manifests,
             @Value("${agenttrust.evidence.port:19100}") int port,
             @Value("${agenttrust.container.network:false}") boolean container)

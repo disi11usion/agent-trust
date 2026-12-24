@@ -5,14 +5,14 @@ import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Builds one read-only report from a verified history. Create a new instance for each report. */
-final class Views60 {
-    private final History60 h;
+final class TraceReportBuilder {
+    private final TaskHistory h;
     private final List<JsonNode> declarations = new ArrayList<>(),
             events = new ArrayList<>(),
             edges = new ArrayList<>(),
@@ -20,7 +20,7 @@ final class Views60 {
     private final Set<String> called = new LinkedHashSet<>(), results = new LinkedHashSet<>(), used = new HashSet<>();
     private final List<UUID> gaps = new ArrayList<>();
 
-    Views60(History60 h) {
+    TraceReportBuilder(TaskHistory h) {
         this.h = h;
     }
 
@@ -154,7 +154,7 @@ final class Views60 {
         var content = s.content();
         var visible = obj();
         var lineage = new ArrayList<JsonNode>();
-        for (var f : Results60.inspect(h, call, s.body(), content)) {
+        for (var f : CallResults.inspect(h, call, s.body(), content)) {
             boolean hidden = hidden(s, f.field());
             if (!hidden) visible.put(f.field(), f.actual());
             var sources = new TreeMap<>(f.sources());

@@ -1,23 +1,17 @@
 """An independent entry, proposer and executor unknown to platform code."""
 from base64 import b64decode, b64encode
-from hashlib import sha256
 import json
-import os
 import subprocess
 import time
 from uuid import uuid4
 
 from local_stack import generate
 from manifest_test import running
-from wire60 import client, exchange, sign, verified
+from wire60 import client, digest, exchange, sign, test_psql, verified
 
 
 def uid():
     return str(uuid4())
-
-
-def digest(raw):
-    return sha256(raw).hexdigest()
 
 
 def setup(stack):
@@ -114,7 +108,12 @@ def test(s):
     s.restart("Platform")
     view = exchange(s.api, path + "/intent-view", browser=browser)
     assert b"withheld-material" not in view
-    assert json.loads(view)["missingAgents"] == ["Extra"] and json.loads(view)["proposals"][0]["executed"]
+    report = json.loads(view)
+    assert report["missingAgents"] == ["Extra"] and report["proposals"][0]["executed"]
+    # Event lookup must reconstruct the same task and only change the report focus.
+    focused = json.loads(exchange(s.api, f"/api/events/{request}/trace-report", browser=browser))
+    assert report["currentEventId"] is None and focused == report | {"currentEventId": request}
+    exchange(s.api, f"/api/events/{uid()}/trace-report", browser=browser, expected=404)
     exchange(s.api, path + "/intent-view", browser=client(), expected=400)
     assert s.sql(f"select count(distinct salt) from evidence_salts where task_id='{task}'") == "2"
     print("Independent entry, unknown task, sensitive data and cross-process verification passed", flush=True)
@@ -134,8 +133,7 @@ def tamper(s, task, browser):
             where = f"id='{task}'"
         if table == "execution_events":
             where += " AND event_type='EXEC_REQ'"
-        cmd = ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-h", str(s.root / ".local"), "-p",
-               os.getenv("AGENT_TRUST_DB_PORT", "55432"), "-U", "agent_trust", "-d", "agent_trust_test"]
+        cmd = test_psql()
         backup = "backup_" + uuid4().hex
         switch = f"set search_path to {s.schema};"
         save = f"create table {backup} as select * from {table} where {where};"

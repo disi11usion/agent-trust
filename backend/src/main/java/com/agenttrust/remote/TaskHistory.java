@@ -7,14 +7,14 @@ import static com.agenttrust.remote.Wire.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.agenttrust.contract.*;
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 import java.util.function.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-final class History60 {
-    final Journal60 store;
+final class TaskHistory {
+    final EvidenceJournal store;
     final UUID task;
     final String owner;
     final List<Stored> all = new ArrayList<>();
@@ -25,7 +25,7 @@ final class History60 {
     int version;
     Scope scope;
 
-    History60(Journal60 store, UUID task, String owner) {
+    TaskHistory(EvidenceJournal store, UUID task, String owner) {
         this.store = store;
         this.task = task;
         this.owner = owner;
@@ -122,7 +122,7 @@ final class History60 {
             ObjectNode meta,
             JsonNode out,
             Signed signed,
-            Function<Event60, byte[]> answer) {
+            Function<EvidenceEvent, byte[]> answer) {
         // Keep a position for each late receipt and for revocation, even across a change of grant.
         long pending = promised(all).stream()
                 .filter(request -> execution(request) == null)
@@ -136,7 +136,7 @@ final class History60 {
         int bound = type.matches("EXEC_RESULT|VERDICT")
                 ? find("ACCEPT", attempt).event().authorizationVersion()
                 : version;
-        var event = new Event60(
+        var event = new EvidenceEvent(
                 UUID.randomUUID(),
                 task,
                 all.size() + 1,
@@ -154,7 +154,7 @@ final class History60 {
         var e = new Stored(
                 event,
                 event.hash(),
-                Event60.head(head(), event.hash(), response),
+                EvidenceEvent.head(head(), event.hash(), response),
                 signed == null ? null : signed.raw(),
                 response,
                 signed == null ? null : signed.data(),

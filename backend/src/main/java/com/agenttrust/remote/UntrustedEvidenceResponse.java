@@ -7,7 +7,7 @@ import static com.agenttrust.remote.Wire.*;
 import java.util.*;
 
 /** A damaged history may yield a signed negative answer only for a recoverable ticket. */
-record Denial60(Journal60 journal) {
+record UntrustedEvidenceResponse(EvidenceJournal journal) {
     byte[] respond(Signed signed) {
         var query = signed.data();
         var task = id(query, "taskId");

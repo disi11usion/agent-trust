@@ -7,7 +7,7 @@ import com.agenttrust.contract.*;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
 
-record Event60(
+record EvidenceEvent(
         UUID id,
         UUID taskId,
         long eventNo,
@@ -22,7 +22,7 @@ record Event60(
         JsonNode output,
         long at) {
     record Stored(
-            Event60 event,
+            EvidenceEvent event,
             String eventHash,
             String historyHash,
             byte[] raw,

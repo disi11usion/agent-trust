@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping("/api")
 record TaskApi(
-        Mandates60 commands, Declarations60 declarations, Environment environment, ExecutorReconciliation audit) {
+        MandateService commands, TaskDeclarations declarations, Environment environment, ExecutorReconciliation audit) {
     @ExceptionHandler(Denied.class)
     ResponseEntity<?> error(Denied denied) {
         return ResponseEntity.status(denied.status)
@@ -76,7 +76,7 @@ record TaskApi(
         commands.cancel(id, owner(token), Math.toIntExact(num(input, "version")));
     }
 
-    History60 read(UUID id, String token) {
+    TaskHistory read(UUID id, String token) {
         var tx = new TransactionTemplate(commands.tx().getTransactionManager());
         tx.setReadOnly(true);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -85,13 +85,13 @@ record TaskApi(
 
     @GetMapping({"/tasks/{id}/graph", "/tasks/{id}/intent-view"})
     JsonNode view(@CookieValue(NAME) String token, @PathVariable UUID id) {
-        return new Views60(read(id, token)).report(null);
+        return new TraceReportBuilder(read(id, token)).report(null);
     }
 
     @GetMapping("/events/{id}/trace-report")
     JsonNode trace(@CookieValue(NAME) String token, @PathVariable UUID id) {
-        var task = new Grants60(commands.journal().db()).task(id);
-        return new Views60(read(task, token)).report(id);
+        var task = commands.journal().taskForEvent(id);
+        return new TraceReportBuilder(read(task, token)).report(id);
     }
 
     @GetMapping("/tasks/{id}/checkpoint")

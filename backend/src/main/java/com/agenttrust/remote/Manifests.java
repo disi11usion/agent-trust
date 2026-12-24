@@ -61,20 +61,20 @@ record Manifests(Registry registry, JdbcClient db, TransactionTemplate tx) {
                 c.actions());
     }
 
-    Protocol60.Response reject(String kind, byte[] raw, int status, String reason) {
+    AgentProtocol.Response reject(String kind, byte[] raw, int status, String reason) {
         db.sql("insert into evidence_rejections(kind,raw_body,reason) values (:k,:raw,:r)")
                 .param("k", kind)
                 .param("raw", Arrays.copyOf(raw, Math.min(32768, raw.length)))
                 .param("r", reason)
                 .update();
-        return new Protocol60.Response(status, JSON.writeValueAsBytes(Map.of("reason", reason)));
+        return new AgentProtocol.Response(status, JSON.writeValueAsBytes(Map.of("reason", reason)));
     }
 
-    Protocol60.Response receive(byte[] raw) {
+    AgentProtocol.Response receive(byte[] raw) {
         try {
             var agent = decode(raw);
             tx.executeWithoutResult(_ -> save(agent, raw));
-            return new Protocol60.Response(200, JSON.writeValueAsBytes(Map.of("digest", agent.digest)));
+            return new AgentProtocol.Response(200, JSON.writeValueAsBytes(Map.of("digest", agent.digest)));
         } catch (Denied d) {
             return reject("agent-manifest", raw, d.status, d.getMessage());
         } catch (IllegalArgumentException | NullPointerException | JacksonException bad) {

@@ -3,11 +3,11 @@ package com.agenttrust.remote;
 import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
 
 record Evaluation(String value, String reasonCode) {
-    static String status(History60 h, Stored call) {
+    static String status(TaskHistory h, Stored call) {
         var r = h.result(call.attempt());
         var ack = h.find("ACK", call.attempt());
         if (h.action(call).kind().equals("execute")) {
@@ -27,7 +27,7 @@ record Evaluation(String value, String reasonCode) {
         return str(ack.body(), "resultDigest").equals(sha256(r.raw())) ? "MATCHED" : "CONFLICT";
     }
 
-    static List<Stored> path(History60 h, Stored target) {
+    static List<Stored> path(TaskHistory h, Stored target) {
         var seen = new LinkedHashSet<Stored>();
         var queue = new ArrayDeque<Stored>();
         queue.add(target);
@@ -39,7 +39,7 @@ record Evaluation(String value, String reasonCode) {
         return List.copyOf(seen);
     }
 
-    static Evaluation assess(History60 h, Stored request, Stored executor) {
+    static Evaluation assess(TaskHistory h, Stored request, Stored executor) {
         String code = reason(h, request, executor);
         return new Evaluation(
                 switch (code) {
@@ -52,7 +52,7 @@ record Evaluation(String value, String reasonCode) {
     }
 
     /** Checks run in a fixed order of precedence. A null executor means that nobody has asked to execute yet. */
-    private static String reason(History60 h, Stored request, Stored executor) {
+    private static String reason(TaskHistory h, Stored request, Stored executor) {
         if (h.revoked() || !request.version(h.version)) return "REVOKED";
         if (executor != null
                 && (h.ended() || !id(executor.reply(), "mandateId").equals(id(h.run.reply(), "mandateId"))))
@@ -67,7 +67,7 @@ record Evaluation(String value, String reasonCode) {
             var call = h.call(result);
             undeclared |= undeclared(call);
             drift |= !call.meta().get("drift").isEmpty();
-            for (var field : Results60.inspect(h, call, result.body(), result.content())) {
+            for (var field : CallResults.inspect(h, call, result.body(), result.content())) {
                 drift |= field.state().equals("PARAMETER_DRIFT");
                 missing |= field.state().equals("MISSING");
             }
@@ -94,7 +94,7 @@ record Evaluation(String value, String reasonCode) {
         return call.meta().get("undeclared").asBoolean();
     }
 
-    private static boolean mismatched(History60 h, Stored request, Stored executor) {
+    private static boolean mismatched(TaskHistory h, Stored request, Stored executor) {
         // A reconfirmation covers its own request and later ones, never an older one.
         boolean stale = h.run.type().equals("RECONFIRM")
                 && !request.id().equals(h.run.event().parentEventId())
@@ -106,7 +106,7 @@ record Evaluation(String value, String reasonCode) {
                 || !body.get("parameters").isEmpty();
     }
 
-    private static boolean unsettled(History60 h, Stored call, List<Stored> path) {
+    private static boolean unsettled(TaskHistory h, Stored call, List<Stored> path) {
         if (!call.type().equals("ACCEPT") || h.action(call).kind().equals("execute")) return false;
         String status = status(h, call);
         if (status.equals("MATCHED")) return false;
@@ -119,7 +119,7 @@ record Evaluation(String value, String reasonCode) {
                                         h.call(result).body().path("retryOf").asString("")));
     }
 
-    private static boolean reconfirmed(History60 h, Stored request) {
+    private static boolean reconfirmed(TaskHistory h, Stored request) {
         return h.run.type().equals("RECONFIRM")
                 && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()
                 && request.id().equals(h.run.event().parentEventId())

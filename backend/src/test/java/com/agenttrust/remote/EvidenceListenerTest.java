@@ -16,7 +16,7 @@ class EvidenceListenerTest {
     void listenerDefaultsToExternalExceptDuringOfflineVerification() {
         var contexts = new ApplicationContextRunner()
                 .withUserConfiguration(EvidenceListener.class)
-                .withBean(Protocol60.class, () -> org.mockito.Mockito.mock(Protocol60.class))
+                .withBean(AgentProtocol.class, () -> org.mockito.Mockito.mock(AgentProtocol.class))
                 .withBean(Manifests.class, () -> org.mockito.Mockito.mock(Manifests.class))
                 .withPropertyValues("agenttrust.evidence.port=0");
         contexts.run(c -> assertThat(c).hasSingleBean(EvidenceListener.class));

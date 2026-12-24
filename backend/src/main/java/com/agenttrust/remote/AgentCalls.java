@@ -4,16 +4,11 @@ import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.remote.Event60.Stored;
+import com.agenttrust.remote.EvidenceEvent.Stored;
 import java.util.*;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-record Calls60(Mandates60 mandates, History60 h, Signed signed) {
-    JsonNode n() {
-        return signed.data();
-    }
-
+record AgentCalls(MandateService mandates, TaskHistory h, Signed signed) {
     static ObjectNode message(String kind, UUID key) {
         return obj(kv("kind", kind), kv("messageKey", key));
     }
@@ -33,7 +28,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
     }
 
     byte[] register(UUID attempt) {
-        var n = n();
+        var n = signed.data();
         keys(n, "taskId attemptId mandate callee action parameters inputs retryOf");
         var mandate = h.run.reply();
         guard(
@@ -92,7 +87,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                 409,
                 "CONFLICT");
         var digest = requestDigest(n);
-        if (retry != null) new Retry60(h, n).check(a, digest);
+        if (retry != null) new CallRetryPolicy(h, n).check(a, digest);
         var auth = id(mandate, "authorizationId");
         var start = h.append(
                 retry == null ? "DELEGATE" : "RETRY",
@@ -144,7 +139,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
     }
 
     byte[] acknowledge(Stored call) {
-        var n = n();
+        var n = signed.data();
         keys(n, "taskId attemptId ticketDigest resultDigest");
         guard(signed.actor().equals(call.agent()) && !h.action(call).kind().equals("execute"), 403, "IDENTITY");
         require(str(n, "resultDigest").matches("[a-f0-9]{64}"));
@@ -162,7 +157,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
     }
 
     byte[] end() {
-        var n = n();
+        var n = signed.data();
         keys(n, "taskId mandateId authorizationId status reason");
         var p = h.run.reply();
         var id = id(n, "mandateId");

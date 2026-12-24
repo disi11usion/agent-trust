@@ -9,16 +9,16 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 
 @Component
-record Protocol60(Mandates60 service, Declarations60 declarations) {
+record AgentProtocol(MandateService service, TaskDeclarations declarations) {
     record Response(int status, byte[] body) {}
 
-    Protocol60.Response receive(String kind, byte[] raw) {
+    AgentProtocol.Response receive(String kind, byte[] raw) {
         var manifests = service.manifests();
         try {
             var signed = service.journal().registry().open(kind, raw);
             var response = service.tx().execute(_ -> process(kind, signed));
             if (response == null) return manifests.reject(kind, raw, 409, "EXECUTION_CONFLICT");
-            return new Protocol60.Response(200, response);
+            return new AgentProtocol.Response(200, response);
         } catch (Denied d) {
             return manifests.reject(kind, raw, d.status, d.getMessage());
         } catch (IllegalArgumentException | NullPointerException | JacksonException | ArithmeticException ex) {
@@ -28,12 +28,12 @@ record Protocol60(Mandates60 service, Declarations60 declarations) {
 
     byte[] process(String kind, Signed signed) {
         var n = signed.data();
-        History60 h;
+        TaskHistory h;
         try {
             h = service.journal().load(id(n, "taskId"), null, true);
         } catch (Denied d) {
             if (d.status == 422 && kind.equals("conclusion-request"))
-                return new Denial60(service.journal()).respond(signed);
+                return new UntrustedEvidenceResponse(service.journal()).respond(signed);
             throw d;
         }
         var key = id(
@@ -52,15 +52,15 @@ record Protocol60(Mandates60 service, Declarations60 declarations) {
             }
         if (kind.equals("task-declaration")) return declarations.declare(h, signed);
         guard(h.authorization != null, 403, "MANDATE");
-        var calls = new Calls60(service, h, signed);
+        var calls = new AgentCalls(service, h, signed);
         boolean settlement = kind.equals("conclusion-request") || kind.equals("execution-receipt");
         if (!settlement) guard(!h.revoked(), 410, "REVOKED");
         if (kind.equals("call-intent")) return calls.register(key);
         if (kind.equals("run-end")) return calls.end();
         var call = h.find("ACCEPT", id(n, "attemptId"));
         guard(call != null && sha256(call.response()).equals(str(n, "ticketDigest")), 403, "TICKET");
-        if (settlement) return new Settlement60(h, call, signed).process(kind.equals("execution-receipt"));
+        if (settlement) return new ExecutionSettlement(h, call, signed).process(kind.equals("execution-receipt"));
         guard(call.version(h.version) && System.currentTimeMillis() < num(call.reply(), "expiresAt"), 410, "EXPIRED");
-        return kind.equals("call-ack") ? calls.acknowledge(call) : new Results60(h, call, signed).result();
+        return kind.equals("call-ack") ? calls.acknowledge(call) : new CallResults(h, call, signed).result();
     }
 }

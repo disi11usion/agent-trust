@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 record ExecutorReconciliation(ExecutorClient client, Registry registry) {
-    JsonNode compare(History60 h) {
+    JsonNode compare(TaskHistory h) {
         var entries = new ArrayList<JsonNode>();
         for (var endpoint : client.endpoints) {
             var name = endpoint.agentId();

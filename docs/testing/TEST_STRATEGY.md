@@ -15,6 +15,14 @@ python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```
 
+## EVID-67 开发机复验（合入 UI-67 前）
+
+- macOS、Java 25、PostgreSQL 19。使用已有的 `agent_trust_test`，`./mvnw clean verify` 将测试库 public 从 V18 升到 V23。Java 38 项全部通过，无跳过。检查构建后的 JAR，14 个新类型齐全，无旧类残留。
+- `AGENT_TRUST_TEST_ONLY=1 ./scripts/check.sh` 通过。含 Java 38 项、Rust 11 项、前端构建和 6 项单测、启动器 8 项、部署脚本 51 项。两种启动顺序、19 个场景、独立打印和五类篡改通过。跨进程回归使用临时 schema。
+- `python3 -B scripts/settlement-scenarios.py all` 通过。核对 32 路订单、同票和异票各 32 路付款、三轮各 32 用户以及平台两处和商户四处强退恢复。开发机通过不能确定 EVID-66 的容器失败原因。
+- 在临时 schema 上运行本地栈和 `bun run test:e2e`，Chrome 22 项通过。单独复跑 `python3 -B scripts/unknown_task.py`，确认重启后从事件编号查到的报告与任务报告仅焦点不同，不存在的事件返回 404。
+- 未连接开发库，未运行远端 CI、容器部署或真实模型。
+
 ## 本机独立验证
 
 - 基线 18a4929 日常检查通过。过渡版本旧前端 60 项单测通过，不能代表接口兼容。删除旧场景模块后按新协议和真实浏览器回归。
