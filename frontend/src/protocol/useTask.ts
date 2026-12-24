@@ -26,7 +26,8 @@ export function useTask(id?: string) {
           : false,
   });
   // Evidence that fails verification must not leave an earlier conclusion on screen.
-  const view = query.isError ? undefined : query.data;
+  const view =
+    query.isError || !query.isFetchedAfterMount ? undefined : query.data;
   useEffect(() => fail(""), [id, view?.version]);
 
   async function submit(

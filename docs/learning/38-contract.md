@@ -8,7 +8,7 @@
 
 源码路线从 mock-agents/contracts 开始，经过 contract/Contract、Scope 和 Review，再到 remote/Registry、TaskDeclarations、EvidenceJournal、Evaluation 和 TraceReportBuilder。演示判断只在 frontend/src/protocol/demo.ts。
 
-从事件编号查报告时，沿着 `TaskApi.trace` → `EvidenceJournal.taskForEvent` → `TaskApi.read` 读代码。事件编号只能定位任务，读取仍须核对所有者并重建整条历史。比较该任务的 `intent-view` 与该事件的 `trace-report`，在同一任务状态下只有 `currentEventId` 不同。
+从事件编号查报告时，沿着 `TaskApi.trace` → `EvidenceJournal.taskForEvent` → `TaskApi.read` 读代码。事件编号只能定位任务，读取仍须核对所有者并重建整条历史。比较该任务的 `intent-view` 与该事件的 `trace-report`，同一快照下公共证据一致，事件报告还会设置 `currentEventId` 并附加 `backwardTrace`。按[第 39 篇](39-backward-trace.md)核对起点、祖先、辅助证据与旁支。
 
 独立实验可以运行 python3 -B scripts/unknown_task.py。它在专用测试库临时建立打印流程。入口与编排分开，批量字段由入口声明，执行方只在收到可信结论后回报。检查两个独立盐、待确认缺口、冲突、重放与重启复验。用其他字段激发通用逻辑时不修改平台。
 

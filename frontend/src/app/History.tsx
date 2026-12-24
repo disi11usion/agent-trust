@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileClock, Plus } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../protocol/model";
 
 /** Tasks created by this browser. Other browsers keep their own list. */
 export function History({ id }: { id?: string }) {
+  const navigate = useNavigate();
   const [search, filter] = useState("");
   const tasks = useQuery({
     queryKey: ["tasks"],
@@ -17,6 +18,22 @@ export function History({ id }: { id?: string }) {
         <Plus size={17} />
         新建任务
       </Link>
+      <form
+        className="lookup"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const id = String(new FormData(e.currentTarget).get("event")).trim();
+          navigate("/workbench?event=" + encodeURIComponent(id));
+        }}
+      >
+        <input
+          name="event"
+          aria-label="事件编号"
+          placeholder="输入事件 UUID"
+          required
+        />
+        <button className="choice">按事件追溯</button>
+      </form>
       <h2>
         <FileClock size={17} />
         任务历史

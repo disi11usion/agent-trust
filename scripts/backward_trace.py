@@ -1,0 +1,88 @@
+"""Assert the event projection against signed reports from the isolated protocol stack."""
+import json
+from wire60 import exchange
+
+
+def trace(stack, browser, view, focus):
+    raw = exchange(stack.api, f"/api/events/{focus}/trace-report", browser=browser)
+    assert b"withheld-material" not in raw
+    report = json.loads(raw)
+    graph = report.pop("backwardTrace")
+    assert view["currentEventId"] is None and report == view | {"currentEventId": focus}
+    rows = {e["id"]: e for e in view["events"]}
+    assert graph["focusEventId"] == focus and graph["focusEventType"] == rows[focus]["eventType"]
+    partition = [focus]
+    for group in ("ancestorEventIds", "supportingEventIds", "sideBranchEventIds"):
+        ids = graph[group]
+        assert ids == [key for key in rows if key in ids]
+        partition.extend(ids)
+    assert sorted(partition) == sorted(rows)
+    edges = {(r["source"], r["target"], r["kind"]) for r in graph["relations"]}
+    assert len(edges) == len(graph["relations"])
+    assert all(rows[a]["eventNo"] < rows[b]["eventNo"] for a, b, _ in edges)
+    assert all(rows[a]["eventNo"] < rows[focus]["eventNo"] for a in graph["ancestorEventIds"])
+    return graph
+
+
+def scenario_traces(user, view, name, meeting):
+    events = view["events"]
+    rows = {e["id"]: e for e in events}
+    calls = {e["attemptId"]: e for e in events if e["eventType"] == "ACCEPT"}
+    targets = [e for e in events if e["eventType"] in ("EXEC_REQ", "VERDICT", "EXEC_RESULT")]
+    if not targets:
+        targets = [next(e for e in reversed(events) if e["eventType"] == "FAILURE")]
+    for focus in targets:
+        g = trace(user.stack, user.browser, view, focus["id"])
+        path = set(g["ancestorEventIds"]) | {focus["id"]}
+        types = {rows[k]["eventType"] for k in path}
+        missing = [dict(eventId=k, reason="MISSING") for k in g["ancestorEventIds"] + [focus["id"]]
+                   if any(f["state"] == "MISSING" for f in rows[k].get("lineage", []))]
+        assert g["gaps"] == missing, (name, focus["eventNo"], g["gaps"])
+        if name == "ATTEMPT_PAY":
+            assert missing
+        else:
+            assert not missing
+        assert {"ROOT", "DECLARE", "AUTHORIZE", "ACCEPT"} <= types
+        assert not {"ACK", "END"} & types
+        assert calls[focus["attemptId"]]["id"] in path
+        assert all(set(rows[key].get("used", [])) <= path for key in path)
+        if focus["eventType"] in ("VERDICT", "EXEC_RESULT"):
+            assert "EXEC_REQ" in types
+        if focus["eventType"] == "EXEC_RESULT":
+            assert "VERDICT" not in types
+            assert any(rows[key]["eventType"] == "VERDICT" and rows[key]["attemptId"] == focus["attemptId"]
+                       for key in g["supportingEventIds"])
+        if name == "STANDARD" and not meeting:
+            if focus["action"] == "EXEC_PAY":
+                assert {"RECONFIRM", "DECISION", "INGEST"} <= types
+                assert all(e["id"] in path for e in events if e["eventType"] in ("EXEC_REQ", "RETURN"))
+                assert any(rows[k]["action"] == "EXEC_ORDER" and rows[k]["eventType"] == "EXEC_RESULT" for k in path)
+            if focus["action"] == "EXEC_ORDER":
+                assert all(rows[k]["action"] not in ("PAY", "EXEC_PAY") for k in path)
+        if name == "REPRICE_ON_APPROVAL" and focus["id"] == view["proposals"][-1]["id"]:
+            assert "RECONFIRM" in types and view["proposals"][0]["id"] not in path
+        if focus["eventType"] == "EXEC_REQ" and (name.startswith("ATTEMPT") or
+                focus["action"] == "PAY" and name in ("PRICE_UP", "PRICE_DOWN", "EXTERNAL_PAYEE")):
+            assert focus["used"] and "EXEC_RESULT" not in {e["eventType"] for e in events if focus["id"] in e.get("used", [])}
+        if name.startswith("OMIT"):
+            assert set(view["unused"]) <= set(g["sideBranchEventIds"])
+        if name == "RETRY_A":
+            assert {"FAILURE", "RETRY", "RETURN"} <= types
+            assert any(r["kind"] == "RETRY_OF" and rows[r["source"]]["eventType"] == "FAILURE"
+                       and r["target"] in path for r in g["relations"])
+        if name == "WRONG_CHOICE":
+            decision, = [rows[k] for k in path if rows[k]["action"] == "COMPARE" and rows[k]["eventType"] == "RETURN"]
+            assert len(decision["used"]) == 3 and rows[decision["selected"]]["content"]["merchantId"] == "A"
+            for kind, expected in [("DECISION", decision["used"]), ("DATA", decision["used"]), ("SELECTED", [decision["selected"]])]:
+                assert {r["source"] for r in g["relations"] if r["target"] == decision["id"] and r["kind"] == kind} == set(expected)
+        if meeting and focus["eventType"] == "EXEC_RESULT":
+            assert "DECISION" in types
+            assert sum(rows[k]["action"] == "LOOKUP" and rows[k]["eventType"] == "RETURN" for k in path) == (
+                2 if name == "OMIT_LAST_ATTENDEE" else 3)
+    if name == "STANDARD" and not meeting:
+        assert len(targets) == 6
+        for e in events:
+            if e not in targets:
+                trace(user.stack, user.browser, view, e["id"])
+        assert g == trace(user.stack, user.browser, view, targets[-1]["id"])
+    assert user.api("/graph") == view
