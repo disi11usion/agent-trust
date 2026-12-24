@@ -8,7 +8,7 @@ import java.util.*;
 
 record Evaluation(String value, String reasonCode) {
     static boolean unresolved(String state) {
-        return !state.matches("MATCHED|EXECUTED|REVIEWED");
+        return !state.matches("MATCHED|EXECUTED|REQUEST_RECEIPTED|REVIEWED");
     }
 
     static String status(TaskHistory h, Stored call) {
@@ -16,12 +16,16 @@ record Evaluation(String value, String reasonCode) {
         var ack = h.find("ACK", call.attempt());
         if (h.action(call).kind().equals("execute")) {
             var request = id(call.body().get("inputs").get(0), "event");
-            if (h.execution(request) != null) return "EXECUTED";
-            var verdict = h.all.reversed().stream()
-                    .filter(x -> x.type().equals("VERDICT") && x.attempt().equals(call.attempt()))
-                    .findFirst();
-            if (verdict.isEmpty()) return "PENDING";
-            return str(verdict.get().reply(), "value").equals("TRUSTED") ? "AWAITING_RECEIPT" : "REVIEWED";
+            var receipt = h.execution(request);
+            if (receipt != null) return receipt.attempt().equals(call.attempt()) ? "EXECUTED" : "REQUEST_RECEIPTED";
+            // A later refusal cannot account for a receipt still owed on an earlier trusted reply.
+            boolean queried = false;
+            for (var v : h.all) {
+                if (!v.type().equals("VERDICT") || !v.attempt().equals(call.attempt())) continue;
+                if (str(v.reply(), "value").equals("TRUSTED")) return "AWAITING_RECEIPT";
+                queried = true;
+            }
+            return queried ? "REVIEWED" : "PENDING";
         }
         if (r == null)
             return ack != null

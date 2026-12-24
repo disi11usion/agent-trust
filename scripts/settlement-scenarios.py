@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from wire60 import OPEN, digest, exchange, sign, verified
 from manifest_test import running
+from verdict_binding import attempts, earlier_verdict
 from scenarios60 import User, scenario, PURCHASES, MEETINGS
 
 
@@ -89,6 +90,7 @@ def duplicates(s, different):
     assert ack["receiptDigest"] == digest(raw) and ack["requestId"] == payment.target["id"]
     assert sum(e["eventType"] == "VERDICT" and e["action"] == "EXEC_PAY"
                for e in payment.user.api()["events"]) == 1
+    attempts(payment, different)
     print("8 identical registrations, 32 payments, distinct tickets", different, "one order and payment", flush=True)
 
 
@@ -213,6 +215,7 @@ if __name__ == "__main__":
             for case in MEETINGS:
                 scenario(stack, case, True)
         if mode in ("core", "all", "burst"):
+            earlier_verdict(Payment(stack))
             order_race(stack)
             for distinct in [False, True]:
                 duplicates(stack, distinct)

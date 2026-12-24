@@ -90,7 +90,9 @@ final class TraceReportBuilder {
             }
             case "AUTHORIZE" -> row.set("authorization", s.meta());
             case "ACCEPT" -> call(row, s);
+            case "VERDICT" -> row.set("conclusion", JSON.valueToTree(h.bindings.conclusion(s.id())));
             case "EXEC_RESULT" -> {
+                row.set("executionBinding", JSON.valueToTree(h.bindings.receipt(s.id())));
                 row.put("executedAt", num(s.body(), "executedAt"));
                 row.put("afterRevocation", afterRevocation(s));
                 content(row, s);
@@ -100,6 +102,7 @@ final class TraceReportBuilder {
                 content(row, s);
             }
             case "EXEC_REQ" -> {
+                row.set("latestVerdictEventId", JSON.valueToTree(h.bindings.latest(s.id())));
                 var visible = content(row, s);
                 if (s.version(h.version)) proposals.add(proposal(s, visible));
             }
@@ -198,18 +201,15 @@ final class TraceReportBuilder {
     private JsonNode proposal(Stored s, ObjectNode visible) {
         boolean executed = h.execution(s.id()) != null;
         var assessment = Evaluation.assess(h, s, null);
-        var verdict = h.current().reversed().stream()
-                .filter(x ->
-                        x.type().equals("VERDICT") && s.id().equals(x.event().parentEventId()))
-                .findFirst();
-        boolean decided = verdict.isPresent() && h.find("CONFLICT", s.id()) == null;
+        var verdict = h.byId.get(h.bindings.latest(s.id()));
+        boolean decided = verdict != null && h.find("CONFLICT", s.id()) == null;
         return obj(
                 kv("id", s.id()),
                 kv("requestHash", s.eventHash()),
                 kv("action", s.action()),
                 kv("content", visible),
                 kv("executed", executed),
-                kv("assessment", decided ? verdict.get().event().output() : assessment),
+                kv("assessment", decided ? verdict.event().output() : assessment),
                 kv("canConfirm", !executed && assessment.value().equals("NEEDS_APPROVAL")));
     }
 }

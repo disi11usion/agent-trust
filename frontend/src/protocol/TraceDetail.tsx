@@ -1,3 +1,4 @@
+import { ExecutionBasis } from "./ExecutionBasis";
 import { typeText } from "./Evidence";
 import { caption, summary, TraceLink } from "./ExecutionPoints";
 import { FieldTable } from "./Fields";
@@ -8,7 +9,6 @@ import {
   agentName,
   callState,
   fieldName,
-  reasons,
   valueText,
 } from "./words";
 
@@ -25,6 +25,7 @@ const labels: Record<RelationKind, string> = {
   DECISION: "决策输入",
   SELECTED: "已选中",
   EXECUTION: "执行申请",
+  EXECUTION_BASIS: "执行依据",
   QUERY: "查询的申请",
   ACKNOWLEDGEMENT: "确认登记",
   CONFLICT: "涉及申请",
@@ -49,7 +50,7 @@ export function TraceDetail({
   const declaration = v.declarations.find(
     (d) => d.digest === e.declarationDigest,
   );
-  const proposal = v.proposals.find((p) => p.id === e.id);
+
   const links = new Map<string, string[]>();
   for (const edge of t.relations) {
     if (edge.target !== e.id) continue;
@@ -80,13 +81,7 @@ export function TraceDetail({
       </label>
       <b>{caption(e)}</b>
       <p>{summary(v, e)}</p>
-      {proposal && (
-        <p>
-          申请评估 ·{" "}
-          {reasons[proposal.assessment.reasonCode] ??
-            proposal.assessment.reasonCode}
-        </p>
-      )}
+      <ExecutionBasis view={v} event={e} pick={pick} />
       {e.id !== v.currentEventId && <TraceLink view={v} event={e} />}
       {e.originalRequest && <p>{e.originalRequest}</p>}
       {declaration && <p>声明目标 · {declaration.declaration.goal}</p>}
@@ -101,12 +96,6 @@ export function TraceDetail({
           <dt>记录时间</dt>
           <dd>{new Date(e.at).toLocaleString("zh-CN")}</dd>
         </div>
-        {e.executedAt && (
-          <div>
-            <dt>执行时间</dt>
-            <dd>{new Date(e.executedAt).toLocaleString("zh-CN")}</dd>
-          </div>
-        )}
         <div>
           <dt>消息签名</dt>
           <dd>
@@ -128,13 +117,7 @@ export function TraceDetail({
             </div>
             <div>
               <dt>调用核对</dt>
-              <dd>
-                {call.state === "REVIEWED"
-                  ? "已查询，未收到回执"
-                  : call.state === "EXECUTED"
-                    ? "该申请已有回执"
-                    : callState(call.state).label}
-              </dd>
+              <dd>{callState(call.state).label}</dd>
             </div>
           </>
         )}
@@ -173,9 +156,6 @@ export function TraceDetail({
         <details open>
           <summary>同次调用的证据（{group.length}）</summary>
           <div className="button-row">{group.map(jump)}</div>
-          {group.some((x) => x.eventType === "VERDICT") && (
-            <small>查询仅按同次调用列出，不指定哪份结论用于执行。</small>
-          )}
         </details>
       )}
       {e.lineage?.length ? (

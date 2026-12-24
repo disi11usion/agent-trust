@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 from backward_trace import trace
+from verdict_binding import restart_read_only
 from local_stack import generate
 from manifest_test import running
 from wire60 import client, digest, exchange, sign, test_psql, verified
@@ -107,6 +108,7 @@ def test(s):
     assert verified(s.platform, "conclusion", rejected)["reasonCode"] == "EXECUTION_CONFLICT"
     post("Press", "conclusion-request", "conclusions", query | dict(nonce=uid()), 409)
     assert assessment()["reasonCode"] == "EXECUTION_CONFLICT"
+
     def snapshot():
         return json.loads(exchange(s.api, path + "/intent-view", browser=browser))
 
@@ -131,18 +133,22 @@ def test(s):
     assert dict(source=request, target=key, kind="UNUSED") in check_graph["relations"]
     execution, = [e["id"] for e in before["events"] if e["eventType"] == "EXEC_RESULT"]
     saved = trace(s, browser, before, execution)
-    platform = s.apps["Platform"]
-    platform.command.remove("--agenttrust.evidence.enabled=true")
-    platform.command.extend(["--agenttrust.verify-only=true", "--spring.flyway.enabled=false",
-                             "--spring.datasource.hikari.read-only=true"])
-    s.restart("Platform")
+    restart_read_only(s)
     view = exchange(s.api, path + "/intent-view", browser=browser)
     assert b"withheld-material" not in view
     report = json.loads(view)
     assert report["missingAgents"] == ["Extra"] and report["proposals"][0]["executed"]
     assert report == before and trace(s, browser, report, execution) == saved
     assert request in saved["ancestorEventIds"] and key in saved["sideBranchEventIds"]
-    assert all(e["id"] in saved["supportingEventIds"] for e in report["events"] if e["eventType"] == "VERDICT")
+    v1, v2, v3 = [e for e in report["events"] if e["eventType"] == "VERDICT"]
+    assert [v["conclusion"]["conclusionDigest"] for v in (v1, v2, v3)] == list(map(digest, (pending, answer, rejected)))
+    assert v2["id"] in saved["ancestorEventIds"] and {v1["id"],v3["id"]} <= set(saved["supportingEventIds"])
+    assert v2["conclusion"]["conclusionId"] == conclusion["conclusionId"]
+    assert v2["conclusion"]["nonce"] == conclusion["nonce"]
+    assert v2["conclusion"]["expiresAt"] < int(time.time()*1000)
+    assert report["proposals"][0]["assessment"]["reasonCode"] == "EXECUTION_CONFLICT"
+    assert any(e["eventType"] == "CONFLICT" and e["id"] in saved["supportingEventIds"] for e in report["events"])
+    print("Print verdicts", [(e["eventNo"], e["output"]["reasonCode"]) for e in (v1,v2,v3)], "bound",v2["eventNo"])
     assert dict(source=request, target=execution, kind="DATA") in saved["relations"]
     proposal = trace(s, browser, report, request)
     assert execution in proposal["sideBranchEventIds"]

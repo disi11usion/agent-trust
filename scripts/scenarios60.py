@@ -6,6 +6,7 @@ import time
 from wire60 import exchange, client, PURCHASE, OPEN, QUERY
 from manifest_test import running
 from backward_trace import scenario_traces, trace
+from verdict_binding import replay_purchase
 
 PURCHASES = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()
@@ -163,10 +164,13 @@ if __name__ == "__main__":
     with running() as s:
         try:
             for case in sys.argv[1:] or PURCHASES:
-                scenario(s, case)
+                user = scenario(s, case)
+                if case == "STANDARD":
+                    purchase = user
             if len(sys.argv) == 1:
                 revisions(s)
                 for case in MEETINGS:
                     scenario(s, case, True)
+                replay_purchase(purchase)
         finally:
             print(s.sql("select kind, reason from evidence_rejections order by id desc limit 5"))

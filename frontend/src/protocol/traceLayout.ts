@@ -1,6 +1,7 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { typeText } from "./Evidence";
-import type { Evidence, EventReport, RelationKind } from "./model";
+import { traceEdges } from "./traceEdges";
+import type { Evidence, EventReport } from "./model";
 import { drifted } from "./story";
 import { agentName, actionName, headline } from "./words";
 
@@ -30,12 +31,22 @@ export const isCall = (e: Evidence) =>
 
 // Collapse only protocol records belonging to one attempt. Keep every ID in the inspector.
 function groups(v: EventReport, visible: Evidence[]) {
+  const bases = new Set(
+    v.backwardTrace.relations
+      .filter((r) => r.kind === "EXECUTION_BASIS")
+      .map((r) => r.source),
+  );
   const buckets = new Map<string, Evidence[]>();
   for (const e of visible) {
     if (role(v, e.id) === "辅助") continue;
-    const key = isCall(e)
-      ? "call:" + e.attemptId + (role(v, e.id) === "旁支" ? "-side" : "")
-      : e.id;
+    // Keep the signed basis and the receipt in separate, addressable nodes.
+    const separate =
+      e.eventType === "EXEC_RESULT" ||
+      (e.eventType === "VERDICT" && !bases.has(e.id));
+    const key =
+      isCall(e) && !separate
+        ? "call:" + e.attemptId + (role(v, e.id) === "旁支" ? "-side" : "")
+        : e.id;
     const group = buckets.get(key) ?? [];
     group.push(e);
     buckets.set(key, group);
@@ -45,13 +56,14 @@ function groups(v: EventReport, visible: Evidence[]) {
   for (const group of buckets.values()) {
     const primary =
       group.find((e) => e.id === v.currentEventId) ??
+      group.find((e) => bases.has(e.id)) ??
       group.find((e) => e.content) ??
       group.find((e) => e.eventType === "ACCEPT") ??
       group[0];
     nodes.set(primary.id, group);
     for (const e of group) owner.set(e.id, primary.id);
   }
-  return { nodes, owner };
+  return { nodes, owner, bases };
 }
 
 export function traceLayout(
@@ -60,19 +72,9 @@ export function traceLayout(
   picked: string,
   column = 166,
 ) {
-  const { nodes: groupsById, owner } = groups(v, visible);
+  const { nodes: groupsById, owner, bases } = groups(v, visible);
   const t = v.backwardTrace;
-  const incoming = new Map<string, Map<string, Set<RelationKind>>>();
-  for (const edge of t.relations) {
-    const source = owner.get(edge.source),
-      target = owner.get(edge.target);
-    if (!source || !target || source === target) continue;
-    const links = incoming.get(target) ?? new Map<string, Set<RelationKind>>();
-    const kinds = links.get(source) ?? new Set<RelationKind>();
-    kinds.add(edge.kind);
-    links.set(source, kinds);
-    incoming.set(target, links);
-  }
+  const incoming = traceEdges(v, owner);
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   const depths = new Map<string, number>();
@@ -81,40 +83,15 @@ export function traceLayout(
     const group = groupsById.get(e.id);
     if (!group) continue;
     const side = role(v, e.id) === "旁支";
-    const links = incoming.get(e.id);
     let level = 0;
-    for (const [source, kinds] of links ?? []) {
-      if (!depths.has(source)) continue;
-      // Keep long credential fan-out in the inspector when nearer inputs already show the path.
-      if (
-        (links?.size ?? 0) > 1 &&
-        (kinds.has("RUN") || kinds.has("AUTHORIZATION")) &&
-        v.events.find((x) => x.id === source)?.eventType === "AUTHORIZE"
-      )
-        continue;
-      const context =
-        side ||
-        role(v, source) === "旁支" ||
-        kinds.has("UNUSED") ||
-        (kinds.has("PROVIDED") && kinds.size === 1);
-      const style = kinds.has("SELECTED")
-        ? "chosen"
-        : kinds.has("RETRY_OF")
-          ? "retry"
-          : kinds.has("DECISION")
-            ? "decision"
-            : kinds.has("RUN") ||
-                kinds.has("AUTHORIZATION") ||
-                kinds.has("CONFIRMS")
-              ? "grant"
-              : "";
+    for (const { source, className } of incoming(e.id)) {
       level = Math.max(level, depths.get(source)! + 1);
       edges.push({
         id: source + e.id,
         source,
         target: e.id,
         type: "dependency",
-        className: style + (context ? " offered" : ""),
+        className,
         focusable: false,
         markerEnd: { type: MarkerType.ArrowClosed },
       });
@@ -132,8 +109,11 @@ export function traceLayout(
     const name =
       e.content || e.eventType === "ACCEPT"
         ? agentName(e.callee ?? e.agentId)
-        : typeText(e.eventType);
+        : bases.has(e.id)
+          ? "执行依据"
+          : typeText(e.eventType);
     const state = [
+      bases.has(e.id) && "可信",
       gap && "证据缺口",
       e.eventType === "FAILURE" && "失败",
       group.some(drifted) && "偏移",
@@ -161,6 +141,7 @@ export function traceLayout(
       ariaRole: "button",
       ariaLabel: title + " " + subtitle,
       className: [
+        bases.has(e.id) ? "basis" : "",
         side ? "branch" : "",
         chosen ? "chosen" : "",
         e.eventType === "FAILURE" ? "failed" : "",

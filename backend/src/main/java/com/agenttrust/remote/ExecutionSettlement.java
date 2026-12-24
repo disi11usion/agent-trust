@@ -68,24 +68,9 @@ record ExecutionSettlement(TaskHistory h, Stored call, Signed signed) {
     byte[] receipt(Stored request) {
         var n = signed.data();
         var x = Envelope.JSON.treeToValue(n, SettlementWire.Execution.class);
-        var proof = h.all.stream()
-                .filter(s -> s.type().equals("VERDICT")
-                        && s.attempt().equals(call.attempt())
-                        && sha256(s.response()).equals(x.conclusionDigest()))
-                .findFirst()
-                .orElseThrow(() -> new Denied(403, "CONCLUSION"));
-        var c = proof.reply();
-        guard(
-                "TRUSTED".equals(str(c, "value"))
-                        && x.executedAt() >= num(c, "issuedAt")
-                        && x.executedAt() < num(c, "expiresAt")
-                        && x.executedAt() <= System.currentTimeMillis()
-                        && x.authorizationId().equals(id(c, "authorizationId"))
-                        && x.authorizationVersion() == num(c, "authorizationVersion")
-                        && x.action().equals(call.action())
-                        && x.parameters().equals(request.content()),
-                403,
-                "CONCLUSION");
+        h.bindings.resolve(call, request, signed.actor(), x, h.all.size() + 1L);
+        // Admission alone checks the wall clock. Late reports may describe past executions.
+        guard(x.executedAt() <= System.currentTimeMillis(), 403, "CONCLUSION");
         var old = h.execution(request.id());
         if (old != null) {
             if (Arrays.equals(old.raw(), signed.raw())) return old.response();

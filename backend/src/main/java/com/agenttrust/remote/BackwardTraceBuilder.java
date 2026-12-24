@@ -105,6 +105,8 @@ final class BackwardTraceBuilder {
             case "INGEST", "DECISION" -> link(parent, s, INVOCATION);
             case "RETURN", "FAILURE", "EXEC_REQ", "EXEC_RESULT" -> {
                 link(parent, s, INVOCATION);
+                if (s.type().equals("EXEC_RESULT"))
+                    link(h.bindings.receipt(s.id()).verdictEventId(), s, EXECUTION_BASIS);
                 inputs(s, calls.get(s.attempt()));
             }
         }

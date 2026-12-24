@@ -63,8 +63,9 @@ const fieldStates: Record<string, Label> = {
 };
 const callStates: Record<string, Label> = {
   MATCHED: label("good", "一致"),
-  EXECUTED: label("good", "已交回执"),
-  REVIEWED: label("neutral", "查询后未执行"),
+  EXECUTED: label("good", "本次已交回执"),
+  REQUEST_RECEIPTED: label("neutral", "其他尝试已有回执，本次无独立回执"),
+  REVIEWED: label("neutral", "已查询，未收到回执"),
   PENDING: label("wait", "等待结果"),
   AWAITING_RECEIPT: label("wait", "等待回执"),
   UNKNOWN: label("bad", "到期无结果"),

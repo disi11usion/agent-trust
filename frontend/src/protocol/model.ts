@@ -40,6 +40,20 @@ export type Evidence = {
   actionKind?: string;
   authorization?: { grant: Grant };
   executedAt?: number;
+  latestVerdictEventId?: string | null;
+  executionBinding?: {
+    verdictEventId: string;
+    requestEventId: string;
+    conclusionDigest: string;
+  };
+  conclusion?: {
+    requestEventId: string;
+    conclusionId: string;
+    nonce: string;
+    conclusionDigest: string;
+    issuedAt: number;
+    expiresAt: number;
+  };
   eventHash: string;
   sourceType: string;
   content?: Data;
@@ -84,6 +98,7 @@ export type RelationKind =
   | "DATA"
   | "DECISION"
   | "SELECTED"
+  | "EXECUTION_BASIS"
   | "EXECUTION"
   | "QUERY"
   | "ACKNOWLEDGEMENT"
