@@ -39,6 +39,7 @@ case "$suite" in
       exec python3 -B scripts/settlement-scenarios.py smoke
     fi
     python3 -B scripts/manifest_test.py
+    python3 -B scripts/client_messages.py
     python3 -B scripts/scenarios60.py
     python3 -B scripts/unknown_task.py
     python3 -B scripts/settlement-scenarios.py core

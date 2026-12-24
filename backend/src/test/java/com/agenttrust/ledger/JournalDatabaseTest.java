@@ -69,7 +69,8 @@ class JournalDatabaseTest {
                 journal.grants(),
                 journal.registry(),
                 journal.keys(),
-                new HistoryAnchors(mirror.toString(), guard.toString(), false));
+                new HistoryAnchors(mirror.toString(), guard.toString(), false),
+                journal.clients());
         Files.writeString(mirror, "altered");
         assertThatThrownBy(() -> checked.load(h.task, owner, false))
                 .isInstanceOf(Denied.class)
@@ -160,7 +161,8 @@ class JournalDatabaseTest {
                 journal.grants(),
                 journal.registry(),
                 journal.keys(),
-                new HistoryAnchors(manifest.toString()));
+                new HistoryAnchors(manifest.toString()),
+                journal.clients());
         var witness = new HistoryWitness(batch);
         clearInvocations(jdbc);
         assertThat(witness.inspect(false)).isEqualTo(pins);

@@ -27,7 +27,8 @@ public record EvidenceJournal(
         AuthorizationRepository grants,
         Registry registry,
         PlatformKeys keys,
-        HistoryAnchors anchors) {
+        HistoryAnchors anchors,
+        com.agenttrust.protocol.ClientKeys clients) {
     public UUID taskForEvent(UUID event) {
         return tasks.taskForEvent(event).orElseThrow(() -> new Denied(404, "EVENT"));
     }
@@ -124,10 +125,13 @@ public record EvidenceJournal(
             require(Arrays.equals(row.envelope(), response)
                     && id(reply, "mandateId").equals(row.permit())
                     && Objects.equals(row.target(), e.eventType().equals("RECONFIRM") ? e.parentEventId() : null));
-        h.add(new Stored(e, hash, head, raw, response, body, reply));
+        var client = row.clientRaw() == null ? null : clients.open(row.clientKind(), row.clientRaw(), true);
+        require(client == null || client.messageId().equals(row.clientMessage()));
+        h.add(new Stored(e, hash, head, raw, response, body, reply, client));
     }
 
     Stored append(TaskHistory h, EvidenceEvent event, Signed signed, Function<EvidenceEvent, byte[]> answer) {
+        var client = ClientAudit.bind(h, event);
         var response = answer == null ? "{}".getBytes(UTF_8) : answer.apply(event);
         var hash = event.hash();
         var kind = replyKind(event.eventType());
@@ -138,7 +142,8 @@ public record EvidenceJournal(
                 signed == null ? null : signed.raw(),
                 response,
                 signed == null ? null : signed.data(),
-                kind.isEmpty() ? null : platform(keys, kind, response));
+                kind.isEmpty() ? null : platform(keys, kind, response),
+                client);
         events.append(s, h.all.isEmpty() ? s.id() : h.root().id(), keys.keyId, keys.sign(s.historyHash()));
         h.add(s);
         return s;

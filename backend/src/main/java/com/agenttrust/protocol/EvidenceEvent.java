@@ -28,7 +28,19 @@ public record EvidenceEvent(
             byte[] raw,
             byte[] response,
             JsonNode body,
-            JsonNode reply) {
+            JsonNode reply,
+            ClientKeys.Message client) {
+        public Stored(
+                EvidenceEvent event,
+                String eventHash,
+                String historyHash,
+                byte[] raw,
+                byte[] response,
+                JsonNode body,
+                JsonNode reply) {
+            this(event, eventHash, historyHash, raw, response, body, reply, null);
+        }
+
         public UUID id() {
             return event.id;
         }

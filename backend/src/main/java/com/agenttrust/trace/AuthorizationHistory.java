@@ -94,7 +94,19 @@ final class AuthorizationHistory {
         d.set("supersededByEventId", JSON.valueToTree(ref(index.superseded.get(s.id()))));
     }
 
+    private ObjectNode action(Stored s) {
+        if (s == null) return null;
+        var m = s.client();
+        var replacement = maybe(s.meta(), "supersededBy");
+        return obj(
+                kv("evidence", m != null ? "CLIENT_SIGNED" : replacement != null ? "SUPERSEDED" : "PLATFORM_RECORDED"),
+                kv("clientId", maybe(s.meta(), "clientId")),
+                kv("messageDigest", m != null ? m.fingerprint() : replacement),
+                kv("issuedAt", m == null ? null : num(m.data(), "issuedAt")));
+    }
+
     void record(Stored s, ObjectNode row) {
+        if (s.type().matches("ROOT|REQUEST|AUTHORIZE|RECONFIRM|REVOKE")) row.set("userAction", action(s));
         var g = index.grant(s);
         if (g == null) return;
         var v = versions.get(g.id());
@@ -143,6 +155,20 @@ final class AuthorizationHistory {
                     var revoked = index.revocations.get(g.id());
                     var plan = strings(d.body().get("plan"), ".+");
                     return obj(
+                            kv("userAction", action(g)),
+                            kv("revocationAction", action(revoked)),
+                            kv(
+                                    "confirmations",
+                                    v.mandates.stream()
+                                            .skip(1)
+                                            .map(id -> obj(
+                                                    kv("eventId", id),
+                                                    kv(
+                                                            "userAction",
+                                                            action(index.h
+                                                                    .byId()
+                                                                    .get(id)))))
+                                            .toList()),
                             kv("authorizationEventId", g.id()),
                             kv("authorizationId", id(g.meta(), "authorizationId")),
                             kv("authorizationVersion", g.event().authorizationVersion()),
@@ -223,6 +249,9 @@ final class AuthorizationHistory {
                                 && !receipt.attempt().equals(call.attempt()))) receipt = null;
         return obj(
                 kv("focusEventId", focus),
+                kv("userAction", action(s.type().equals("REVOKE") ? s : run == null ? g : run)),
+                kv("grantAction", action(g)),
+                kv("revocationAction", action(index.revocations.get(g.id()))),
                 kv("authorizationEventId", g.id()),
                 kv("authorizationId", id(g.meta(), "authorizationId")),
                 kv("authorizationVersion", g.event().authorizationVersion()),

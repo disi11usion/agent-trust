@@ -20,54 +20,60 @@ public record TaskDeclarations(MandateService mandates, TransactionTemplate tx) 
             var h = task == null
                     ? new TaskHistory(mandates.journal(), UUID.randomUUID(), owner)
                     : mandates.journal().load(task, owner, true);
-            if (renew)
-                guard(
-                        (h.declaration == null
-                                        || h.declaration.event().eventNo()
-                                                < h.request.event().eventNo())
-                                && num(h.request.reply(), "expiresAt") <= System.currentTimeMillis(),
-                        409,
-                        "ACTIVE");
             require(!input.has("entryAgent") || input.get("entryAgent").isString());
-            String text = renew ? str(h.request.meta(), "originalRequest") : str(input, "originalRequest");
-            require(!text.isBlank() && text.codePointCount(0, text.length()) <= 2000);
-            String actor = task == null
-                    ? input.path("entryAgent").asString(mandates.entry())
-                    : str(h.root().meta(), "entryAgent");
-            var digest = mandates.manifests().live().get(actor);
-            guard(
-                    digest != null
-                            && mandates.journal().registry().approved().get(digest).actions().values().stream()
-                                    .anyMatch(a -> a.kind().equals("declare")),
-                    403,
-                    "UNKNOWN_AGENT");
-            if (task == null) mandates.journal().tasks().create(h.task, owner, text);
-            String prior = h.declaration == null ? null : sha256(h.declaration.raw());
-            var target = obj(
-                    kv("version", h.declaration == null ? 1 : num(h.declaration.body(), "version") + 1),
-                    kv("supersedes", prior));
-            String type = task == null ? "ROOT" : "REQUEST";
-            var meta = obj(
-                    kv("originalRequest", text),
-                    kv("requestDigest", hash(text)),
-                    kv("owner", owner),
-                    kv("entryAgent", actor),
-                    kv("entryContract", digest),
-                    kv("protocolVersion", 60),
-                    kv("renewal", renew));
-            return mandates.permit(
-                    h,
-                    h.append(
-                            type,
-                            "USER",
-                            type,
-                            task == null ? null : h.all.getLast().id(),
-                            UUID.randomUUID(),
-                            meta,
-                            obj(),
-                            null,
-                            e -> mandates.issue(h, "DECLARE", actor, text, hash(text), prior, target, null, null)));
+            return request(h, task == null, input, renew);
         });
+    }
+
+    JsonNode request(TaskHistory h, boolean create, JsonNode input, boolean renew) {
+        mandates.journal().keys().requireSigner();
+        var owner = h.owner;
+        if (renew)
+            guard(
+                    (h.declaration == null
+                                    || h.declaration.event().eventNo()
+                                            < h.request.event().eventNo())
+                            && num(h.request.reply(), "expiresAt") <= System.currentTimeMillis(),
+                    409,
+                    "ACTIVE");
+        String text = renew ? str(h.request.meta(), "originalRequest") : str(input, "originalRequest");
+        require(!text.isBlank() && text.codePointCount(0, text.length()) <= 2000);
+        String actor = create
+                ? input.path("entryAgent").asString(mandates.entry())
+                : str(h.root().meta(), "entryAgent");
+        var digest = mandates.manifests().live().get(actor);
+        guard(
+                digest != null
+                        && mandates.journal().registry().approved().get(digest).actions().values().stream()
+                                .anyMatch(a -> a.kind().equals("declare")),
+                403,
+                "UNKNOWN_AGENT");
+        if (create) mandates.journal().tasks().create(h.task, owner, text);
+        String prior = h.declaration == null ? null : sha256(h.declaration.raw());
+        var target = obj(
+                kv("version", h.declaration == null ? 1 : num(h.declaration.body(), "version") + 1),
+                kv("supersedes", prior));
+        String type = create ? "ROOT" : "REQUEST";
+        var meta = obj(
+                kv("originalRequest", text),
+                kv("requestDigest", hash(text)),
+                kv("owner", owner),
+                kv("entryAgent", actor),
+                kv("entryContract", digest),
+                kv("protocolVersion", 60),
+                kv("renewal", renew));
+        return mandates.permit(
+                h,
+                h.append(
+                        type,
+                        "USER",
+                        type,
+                        create ? null : h.all.getLast().id(),
+                        UUID.randomUUID(),
+                        meta,
+                        obj(),
+                        null,
+                        e -> mandates.issue(h, "DECLARE", actor, text, hash(text), prior, target, null, null)));
     }
 
     byte[] declare(TaskHistory h, Signed signed) {
