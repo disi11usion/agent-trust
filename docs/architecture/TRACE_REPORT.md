@@ -20,7 +20,7 @@
 
 ## 事件级反向追溯
 
-`GET /api/events/{eventId}/trace-report` 接受事件 UUID，沿用所有者 Cookie。不存在或其他所有者的事件返回 404，缺少 Cookie 时 MVC 返回 400。读取与任务接口共用一次只读、可重复读的历史复验。必须先通过事件链、签名原件、契约、授权和已配置锚点检查。接口不对账、不补签、不执行。
+`GET /api/events/{eventId}/trace-report` 接受事件 UUID，沿用所有者 Cookie。不存在或其他所有者的事件返回 404，缺少 Cookie 时 MVC 返回 400。读取与任务接口共用一次只读、可重复读的历史复验。TaskQueryService 在事务内调用 EvidenceJournal.load。任务头、事件及原件、契约、盐、授权分五次查询。事件定位另计一次。报告生成和字段切换对应的单次请求都不逐节点查询数据库。必须先通过事件链、签名原件、契约、授权和已配置锚点检查。接口不对账、不补签、不执行。
 
 - `backwardTrace.focusEventId` 等于 `currentEventId`，类型见 `focusEventType`。每个 ID 都能在同份 `events` 中找到。
 - `ancestorEventIds` 只含经语义边反向可达的上游，不含起点。`supportingEventIds` 是同次登记的其他确认、查询、结果、采集记录或相关冲突，可晚于起点。`sideBranchEventIds` 是其余事件，包含未采用的输入、其他授权下的调用、后续操作和运行结束等。三组按事件序排列，与起点互斥且覆盖全历史。
@@ -76,3 +76,174 @@
 |PENDING|申请尚无回执，本次也没有查询|是|
 
 详见 [ADR 0054](../adr/0054-execution-verdict-binding.md)。申请幂等、可信承诺占位、执行次数和拒绝顺序沿用原规则。
+
+## 字段产生方式、本跳核对和原始来源（EVID-70）
+
+三个报告入口共用 `events[].lineage[]`。示意中的事件短名在真实响应中是 UUID。
+
+```json
+{
+  "field": "payee",
+  "origin": "copied",
+  "state": "VERIFIED",
+  "actual": "A",
+  "sensitive": false,
+  "sources": {"payment-request.payee": "A"},
+  "transfer": "MATCHED",
+  "provenance": {
+    "kind": "CALLER_SUPPLIED",
+    "agentId": "Orchestrator",
+    "eventId": "search-registration",
+    "field": "payee"
+  },
+  "expectedProvenance": null
+}
+```
+
+- origin 来自该次授权冻结的动作契约，保留 copied、selected、witnessed、generated、computed 和 external。可省略来源的查询或决策字段用 undeclared。
+- state 沿用 Review.Finding。VERIFIED 仅说明本跳与直接依据一致，其他结果仍是 DECLARED、PARAMETER_DRIFT、EXTERNAL_UNTRUSTED 或 MISSING。sources 保留直接引用，不能用它替代原始来源。
+- transfer 只用于有唯一跨事件字段依据的复制或选择。MATCHED 表示签名调用中实际转交的对应字段等于上游原值，DRIFT 表示不同，MISSING 表示未转交该字段。不适用时为空。该项不改变原有登记 drift、differences 或执行判定。
+- provenance 指实际值的来源。无法确认时 kind 为 UNRESOLVED，主体、事件和字段均为空。因偏移或转交缺失中断且已知预期来源时，另用 expectedProvenance 表示。后续逐字复制仍不能为来源中断的值恢复证明。
+
+|kind|agentId 与 eventId 的含义|
+|---|---|
+|CALLER_SUPPLIED|签名调用的主体和 ACCEPT 事件，field 为 parameters 中的参数名|
+|SIGNED_WITNESS|工具签名主体与承载嵌套签名回执的真实结果事件，field 为工具原字段|
+|AGENT_COMPUTED|声明计算的主体及其结果事件，直接输入保留在该字段的 sources 中|
+|AGENT_GENERATED|自行生成字段的报告主体及结果事件，包括执行方报告的执行编号|
+|EXTERNAL_UNTRUSTED|声明外部信息的报告主体及结果事件，无法据此确认外部作者|
+|UNRESOLVED|来源不唯一、没有声明、缺少转交或发生偏移等情况，不指定原始主体|
+
+来源元数据不含值、原件和凭证。敏感字段 actual 为空，直接引用值掩码为 `***`，即使通过明确的复制关系改名也继续隐藏。事件的签名主体仍看 messageSigner，例如询价智能体签名的结果里可以包含另一主体签名的工具回执。原件复验失败仍拒绝整份报告。[ADR 0055](../adr/0055-field-provenance.md)
+
+## 递归字段依赖（EVID-71）
+
+任务和事件报告都带有一个 fieldGraph。复用报告的 taskId、integrity.historyHash 和授权版本，没有单独的图数据库或第二次查询。字段图按全任务建立直接引用，选择任一结果字段后仅显示反向可达部分。API 仍可只传事件编号。需要校验字段存在时，可请求 `GET /api/events/{id}/trace-report?fieldEvent={uuid}&field={name}`。省略 fieldEvent 时默认在起点事件查找。不存在或不属于本任务的结果字段返回 404，已有所有者检查和不可信证据拒绝规则不变。
+
+以下片段用短名代替 UUID，仅说明格式。示例中的计算声明有一个实际输入，另一个输入缺失。
+
+```json
+{
+  "fieldGraph": {
+    "nodes": [
+      {"id":"E:OUTPUT:start","eventId":"E","position":"OUTPUT","field":"start","agentId":"SchedulerAgent","sensitive":false,"value":null},
+      {"id":"A:PARAMETER:windowStart","eventId":"A","position":"PARAMETER","field":"windowStart","agentId":"Orchestrator","sensitive":false,"value":"09:00"}
+    ],
+    "edges": [
+      {"source":"A:PARAMETER:windowStart","target":"E:OUTPUT:start","kind":"COMPUTED_FROM","meaning":"DECLARED","reference":"input.windowStart","transfer":null}
+    ],
+    "issues": [
+      {"target":"E:OUTPUT:start","reference":"LOOKUP.busy","sourceEventId":null,"reason":"MISSING_RESULT"}
+    ]
+  }
+}
+```
+
+**节点。** id 是本快照内的图键，eventId 才是实际事件 UUID。OUTPUT 的公开值、origin、state、provenance、expectedProvenance 和 transfer 按 eventId 与 field 从原 lineage 取得，不重复序列化。PARAMETER 指向 ACCEPT，WITNESS 指向携带嵌套工具回执的结果事件。后两者的 agentId 为实际签名方，value 只含已可披露的引用值。敏感节点不提供明文。
+
+**边。** 方向从依据指向结果。kind 为 COPIED_FROM、SELECTED_FROM、COMPUTED_FROM、CALL_PARAMETER 或 WITNESSED_BY。计算引用参数时用 COMPUTED_FROM，源位置为 PARAMETER。self 连接同一事件的两个不同字段。meaning 区分 MATCHED 本跳一致、DECLARED 声明输入、CANDIDATE 候选未定、EXPECTED 已中断的预期关系。reference 保留契约写法，跨事件另列转交核对。MATCHED 不消除更早的缺口。
+
+**问题。** 每项关联目标图键、契约引用、可定位时的来源事件和原因。没有真实来源的地方不创建节点或事件。
+
+|原因|说明|
+|---|---|
+|MISSING_RESULT / MISSING_FIELD|没有匹配的已用结果 / 匹配到的结果缺少该字段|
+|MISSING_PARAMETER / MISSING_SELF|本次签名调用缺少参数 / 本结果未提供引用的字段|
+|AMBIGUOUS_COPY|复制匹配多个候选，未确认唯一来源|
+|MISSING_TRANSFER / TRANSFER_DRIFT|未转交字段 / 转交值偏移|
+|RESULT_DRIFT|结果与直接预期不符|
+
+在工作台 `/workbench/{taskId}?event=…&fieldEvent=…&field=…&node=…` 中，event 保留关键执行点，fieldEvent 与 field 选择结果根字段，node 是当前查看的可达节点。字段缺失、无效引用、环或复验失败不会沿用旧图。案例和工作台均使用后端的关系，界面只筛选、分层和定位。图的可达 issues 为空只表示没有发现所列缺口，不能证明计算、业务或未上报的过程。
+
+## 多轮授权与关键执行点（EVID-72）
+
+原有三个所有者接口继续返回同一复验快照。任务与事件报告新增 authorizationHistory 及事件引用，事件接口另附 authorizationContext。以下短名代替 UUID，省略其他字段，序号取自多轮采购实测。
+
+```json
+{
+  "authorizationHistory": [
+    {"authorizationVersion":1,"authorizationEventId":"a3","declarationVersion":1,"declarationEventId":"d2","userRequestEventId":"r1","successorEventId":"a53"},
+    {"authorizationVersion":2,"authorizationEventId":"a53","declarationVersion":3,"declarationEventId":"d51","userRequestEventId":"r50","revocationEventId":"x98"}
+  ],
+  "authorizationContext": {
+    "focusEventId":"receipt96","authorizationVersion":2,"authorizationEventId":"a53",
+    "declarationVersion":3,"declarationEventId":"d51","userRequestEventId":"r50",
+    "mandateEventId":"m92","directConfirmationEventId":"m92","callEventId":"call94",
+    "executionRequestEventId":"proposal89","verdictEventId":"v95","receiptEventId":"receipt96"
+  }
+}
+```
+
+|位置|依据和用途|
+|---|---|
+|declarations[]|签名声明原文保留 version、supersedes、reason、requestedGrant。新增 eventId、userRequestEventId、authorizationEventId、supersededByEventId。只记录声明时授权引用为空，expands 不能替代确认事件|
+|authorizationHistory[]|按实际授权版本排列。authorizationId 和 authorizationEventId 分别为授权身份和签发事件，声明与请求通过 ID、版本和摘要定位。按授权事件取 grant、序号和事件时间，catalogDigest 对应该版本冻结契约|
+|生命周期|authorizedAt、expiresAt、revokedAt、revocationEventId、successorEventId 分列。expired 是查询时点的派生标记，后续授权时间取后续事件 at。撤销与自然过期可以同时成立|
+|版本统计|plan、called、missingAgents、extraAgents、unused、gaps、eventIds、mandateEventIds、proposalEventIds、receiptEventIds、conflictEventIds。计划按实际授权声明，gaps 复用登记核对状态。差异不新增拒绝条件|
+|events[].effectiveAuthorizationVersion|由明确关联恢复的归属，原 authorizationVersion 不变。未形成授权的声明不计入旧版。旧申请冲突可能记在新版本生效后，按父申请归属|
+|AUTHORIZE / RECONFIRM 的 mandate|仅含 mandateId、expiresAt、confirmedRequestEventId、requestHash。授权首次签发的后两项为空。没有原始凭证或目标参数|
+|ACCEPT 的 ticket|mandateId、mandateEventId、issuedAt、expiresAt。登记行已有 attemptId、调用方、接收方及状态|
+|EXEC_REQ 的 application|proposalCallEventId 是提出申请的登记。executionCallEventIds、verdictEventIds、confirmationEventIds、conflictEventIds 保留各次事实，receiptEventId 与 basisEventId 只来自已核验回执。申请摘要是该行 eventHash|
+|authorizationContext|焦点的授权、声明、用户请求、登记、运行凭证与执行引用。用户原文用 userRequestEventId，执行申请用 executionRequestEventId。没有授权时只返回可确定的请求、声明和焦点引用|
+|proposals[].assessmentSource|SIGNED_QUERY 表示沿用最近查询，CURRENT_EVALUATION 表示当前申请的只读评估。旧版申请不调用当前评估器，查看 application 中实际存在的证据|
+
+从回执进入，verdictEventId 来自 A2。以某份结论为起点时，仅明确引用它的回执才出现在上下文中；同申请的其他查询通过 application 查阅。以申请为起点时，callEventId 和 mandateEventId 解释提出申请时的调用，后续各次执行登记另列。directConfirmationEventId 只在该运行凭证直接确认当前申请时填写，其他确认记录见申请上的列表。
+
+顶层 originalRequest 保留最初原文，version、authorization、revoked 和 proposals 仍用于当前版本。当前的计划差异使用实际生效声明；尚无授权时保留原先的待确认计划展示。历史时间线不会给 backwardTrace 添加边。执行方报告的 executedAt 与平台收件 at 分列，afterRevocation 只比较同版撤销和收件的事件顺序。
+
+**字段图兼容修复。** FAILURE 节点以真实失败事件、error 和签名主体定位错误码。复制得到的来源可为 SIGNED_FAILURE，计算引用仍为声明。重复 from 在图上只产生一条相同依赖，缺少对应输入时仍报告 MISSING。旧 VERDICT 和旧信封不改写，修复后现场重新评估时不再因输入声明重复而单独判缺口。
+
+[ADR 0057](../adr/0057-historical-authorization-context.md) · [阅读实例](../learning/43-historical-authorization-context.md)
+
+## 首次偏移和下游影响（EVID-73）
+
+`GET /api/events/{id}/trace-report` 新增 driftAnalysis。任务级 graph 和 intent-view 不附带这项计算。传 `?fieldEvent={uuid}&field={name}` 时只反查该字段，原焦点仍由路径中的 id 确定。省略 fieldEvent 时使用焦点事件。字段必须属于当前任务的已复验结果。服务端在同一份历史内复用 backwardTrace、authorizationContext、fieldGraph 和 executionBinding，不请求新证据。
+
+一次调高付款金额的真实模拟返回节选。为方便对照，以下将 UUID 缩写成对应事件序号，省略无关字段。金额使用最小单位字符串。
+
+```json
+{
+  "driftAnalysis": {
+    "focusEventId": "e39",
+    "executionRequestEventId": "e39",
+    "authorizationVersion": 1,
+    "firstDrifts": ["RESULT:e39:OUTPUT:amountMinor"],
+    "observations": [{
+      "id": "RESULT:e39:OUTPUT:amountMinor",
+      "stage": "RESULT",
+      "eventId": "e39",
+      "signer": "PaymentAgent",
+      "callEventId": "e38",
+      "caller": "Orchestrator",
+      "callee": "PaymentAgent",
+      "sourceEventId": "e36",
+      "sourceField": "amountMinor",
+      "resultEventId": "e39",
+      "resultField": "amountMinor",
+      "original": "48600",
+      "forwarded": "48600",
+      "actual": "48900",
+      "sensitive": false,
+      "outcome": "CHANGED"
+    }],
+    "affectedFields": [{"nodeId":"e39:OUTPUT:amountMinor","mode":"CHANGED"}],
+    "affectedCalls": ["e38"],
+    "affectedExecutions": ["e39"]
+  }
+}
+```
+
+|字段|含义|
+|---|---|
+|roots、pathNodeIds|根字段键与当前图中的偏移路径定位键。原始图关系仍取 fieldGraph|
+|firstDrifts|各支路最早可观察差异的唯一标识。一次转交可对应多个结果字段说明，按转交事件和来源字段合并计数|
+|observations|直接依据、签名主体、登记、尝试、接收方、上报主体和三值。TRANSFER 指登记，RESULT 指结果。敏感三值全为空，缺少转交记录时 forwarded 为空|
+|affectedFields|每个可达字段与影响类型的组合。CHANGED 是结果差异，VALUE 是可确认的值传递，DECLARED 是声明依赖，INTERRUPTED 是中断边界。多种路径可以到达同一节点|
+|affectedCalls、affectedExecutions|关联的登记和执行申请事件 ID。查申请的 application 获取全部执行登记、结论、冲突和回执，实际依据取回执 executionBinding。未收到回执不能推断一定未执行|
+|callDifferences|可在相关调用中观察到、但未确定进入当前字段路径的转交差异。按事件和字段定位已有 differences|
+|boundaries|当前路径涉及的字段问题，含缺失、歧义和偏移。只有明确差异产生 observation|
+|unlocalizedVerdict|已有结论指出参数不匹配，但该分析范围没有可确定的字段偏移。不能凭原因码指认主体或字段|
+
+outcome 区分结果单独改变 CHANGED、转交改变后沿用 REPEATED、恢复原值 RESTORED、结果又一次改变 CHANGED_AGAIN、仅有计算声明 COMPUTED 和只观察到执行登记 REGISTRATION_ONLY。三值只是原件的可披露投影，敏感比较在脱敏前完成。
+
+R8 修正了 RECONFIRM 焦点的直接执行引用。若回执的实际执行票据来自另一张凭证，当前确认的 callEventId、verdictEventId 和 receiptEventId 为空。同一申请的全部 confirmationEventIds 及其执行记录不变。

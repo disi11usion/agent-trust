@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 import {
   BaseEdge,
   type EdgeProps,
+  type Edge,
+  type Node,
   Controls,
   ReactFlow,
   getSmoothStepPath,
@@ -28,12 +30,18 @@ function Dependency({
   const lane = Number(data?.lane);
   const shift = lane ? 26 : Math.sign(targetX - sourceX) * 24;
   const a = sourceX + shift,
-    b = targetX + (lane ? shift : -shift);
+    b =
+      targetX +
+      (typeof data?.port === "number" ? data.port : lane ? shift : -shift);
   const [short] = getSmoothStepPath({
     sourceX: a,
     sourceY,
     targetX: b,
     targetY,
+    centerY:
+      typeof data?.port === "number"
+        ? (sourceY + targetY) / 2 + Math.min(14, Math.abs(data.port) / 3) - 6
+        : undefined,
     offset: 8,
     borderRadius: 6,
   });
@@ -71,13 +79,40 @@ export function TraceCanvas({
       </>
     );
   return (
+    <EvidenceCanvas
+      nodes={nodes}
+      edges={edges}
+      width={width}
+      height={height}
+      select={select}
+      label="反向追溯图"
+    />
+  );
+}
+
+export function EvidenceCanvas({
+  nodes,
+  edges,
+  width,
+  height,
+  select,
+  label,
+}: {
+  nodes: Node[];
+  edges: Edge[];
+  width: number;
+  height: number;
+  select: (id: string) => void;
+  label: string;
+}) {
+  return (
     <div
       className="diagram backward"
       style={{ height: Math.max(210, Math.min(1040, height + 32)) }}
     >
       <ReactFlow
         key={width + "/" + height}
-        aria-label="反向追溯图"
+        aria-label={label}
         edgeTypes={edgeTypes}
         ariaLabelConfig={{
           "controls.zoomIn.ariaLabel": "放大",

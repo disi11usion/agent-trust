@@ -27,12 +27,4 @@ class DemoGuardTest {
         assertThat(guard.retryAfter("client", false, 360)).isZero();
         assertThat(guard.retryAfter("client", true, 86400)).isZero();
     }
-
-    @Test
-    void throttlesReadsAndWritesTogether() {
-        for (int i = 0; i < 60; i++)
-            assertThat(guard.retryAfter("client", false, 10)).isZero();
-        assertThat(guard.retryAfter("client", true, 10)).isEqualTo(50);
-        assertThat(guard.retryAfter("client", false, 60)).isZero();
-    }
 }

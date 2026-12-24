@@ -157,3 +157,66 @@
   font-size: 12px;
   line-height: 1.55;
 }
+.drift-panel {
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius);
+}
+.desk60 .drift-panel > summary {
+  color: var(--foreground);
+}
+.drift-panel > summary strong {
+  color: var(--warning);
+}
+.drift-panel article,
+.drift-panel section {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.drift-panel .jump {
+  text-align: left;
+}
+.drift-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--surface-secondary);
+  padding: 10px;
+  gap: 12px;
+  border-radius: var(--radius);
+}
+.drift-values dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.drift-values dd {
+  font-weight: 600;
+}
+.diagram.backward .react-flow__node.first-drift {
+  outline: 3px double var(--danger);
+  outline-offset: 4px;
+}
+.diagram.backward .react-flow__node.drift-path:not(.current) {
+  border-color: var(--warning);
+  border-width: 2px;
+}
+.diagram.backward .drift-path .react-flow__edge-path {
+  stroke-width: 3;
+}
+.desk60 .drift-clean {
+  font-size: 14px;
+}
+
+.desk60 .fields .tag.good {
+  color: var(--status-good);
+  background: var(--status-good-fill);
+}
+.desk60 .fields .tag.bad {
+  color: var(--status-bad);
+  background: var(--status-bad-fill);
+}
+.desk60 .fields .tag.wait {
+  color: var(--status-wait);
+  background: var(--status-wait-fill);
+}

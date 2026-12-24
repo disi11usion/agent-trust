@@ -2,6 +2,7 @@ import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { typeText } from "./Evidence";
 import { traceEdges } from "./traceEdges";
 import type { Evidence, EventReport } from "./model";
+import { firstChanges } from "./drift";
 import { drifted } from "./story";
 import { agentName, actionName, headline } from "./words";
 
@@ -75,6 +76,15 @@ export function traceLayout(
   const { nodes: groupsById, owner, bases } = groups(v, visible);
   const t = v.backwardTrace;
   const incoming = traceEdges(v, owner);
+  const first = new Set(
+    firstChanges(v.driftAnalysis).map((o) => owner.get(o.eventId)),
+  );
+  const pathNodes = new Set(v.driftAnalysis.pathNodeIds);
+  const path = new Set(
+    v.fieldGraph.nodes
+      .filter((n) => pathNodes.has(n.id))
+      .map((n) => owner.get(n.eventId)),
+  );
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   const depths = new Map<string, number>();
@@ -116,7 +126,7 @@ export function traceLayout(
       bases.has(e.id) && "可信",
       gap && "证据缺口",
       e.eventType === "FAILURE" && "失败",
-      group.some(drifted) && "偏移",
+      first.has(e.id) ? "首次偏移" : group.some(drifted) && "偏移",
       side && "旁支",
       retry && "重试",
       chosen && "已选中",
@@ -141,6 +151,7 @@ export function traceLayout(
       ariaRole: "button",
       ariaLabel: title + " " + subtitle,
       className: [
+        first.has(e.id) ? "first-drift" : path.has(e.id) ? "drift-path" : "",
         bases.has(e.id) ? "basis" : "",
         side ? "branch" : "",
         chosen ? "chosen" : "",

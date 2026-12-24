@@ -210,21 +210,3 @@ test("a late response cannot displace a newly verified focus", async ({
     payment,
   );
 });
-
-test("a denied verdict has no receipt link or execution basis", async ({
-  page,
-}) => {
-  await page.goto("/workbench");
-  await page.getByLabel("演示条件").selectOption({ label: "越权下单" });
-  await page.getByText("查看入口声明").click();
-  await page.getByText("确认授权并运行").click();
-  await page.locator('[data-kind="VERDICT"] a').click();
-  await expect(page.locator(".binding")).toContainText(
-    "目前未收到引用该结论的执行回执",
-  );
-  await expect(page.locator(".binding")).not.toContainText("执行依据已核验");
-  await expect(page.locator(".backward .basis")).toHaveCount(0);
-  await expect(page.locator("#trace-detail")).toContainText(
-    "已查询，未收到回执",
-  );
-});

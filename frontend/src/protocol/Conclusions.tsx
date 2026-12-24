@@ -39,7 +39,15 @@ export function Conclusions({ view }: { view: View }) {
       <section className="notice verdict" data-tone={tone} aria-live="polite">
         <h2>调用链追溯结论</h2>
         <p className="muted">只说明调用链是否完整、可查、未越权，不评价业务</p>
-        {view.revoked && <p>授权已撤销</p>}
+        {view.revoked && (
+          <p>
+            {view.authorizationHistory.find(
+              (g) => g.authorizationVersion === view.version,
+            )?.revocationEventId
+              ? "授权已撤销"
+              : "授权已过期"}
+          </p>
+        )}
         {view.state === "RUNNING" && <p>正在接收上报…</p>}
         {view.state === "INTERRUPTED" && <p>运行中断，执行状态需核对回执。</p>}
         {!view.proposals.length && view.state === "ENDED" && (
@@ -54,6 +62,11 @@ export function Conclusions({ view }: { view: View }) {
               </b>
               <Tag tone={tone + " solid"} label={label} />
               <p>{detail(view, p)}</p>
+              <small>
+                {p.assessmentSource === "SIGNED_QUERY"
+                  ? "最近签名查询"
+                  : "当前申请评估（只读推导）"}
+              </small>
               <p className="muted">
                 {p.executed ? "已执行，有签名回执" : "没有收到执行回执"}
               </p>

@@ -180,3 +180,53 @@
 .desk60 :is(.proposal60, .notice, .checks) p {
   margin-block: 0;
 }
+.grant-panel .head60 h2 {
+  flex-wrap: wrap;
+  margin: 0;
+}
+.desk60 .grant-panel .head60 select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+.grant-panel .grant-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.grant-panel .jump {
+  text-align: left;
+}
+.grant-panel .say {
+  white-space: pre-wrap;
+}
+.site .grant-panel > * + * {
+  margin-top: 6px;
+}
+.grant-panel .record {
+  margin-top: 12px;
+}
+.grant-timeline li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: center;
+  padding: 6px 12px;
+  border-left: 3px solid var(--border);
+}
+.grant-timeline .in-version {
+  border-color: var(--trace);
+  background: var(--trace-tint);
+}
+.grant-timeline li + li {
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 760px) {
+  .grant-timeline li {
+    grid-template-columns: 1fr;
+  }
+  .desk60 .grant-panel .head60 select {
+    width: 100%;
+  }
+}

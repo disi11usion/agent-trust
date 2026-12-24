@@ -112,6 +112,6 @@ def verify(s):
 
 
 if __name__ == "__main__":
-    for order in [False, True]:
-        with running(order) as stack:
-            verify(stack)
+    # Scenario suites already exercise platform-first startup.
+    with running(before=True) as stack:
+        verify(stack)

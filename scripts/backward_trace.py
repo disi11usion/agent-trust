@@ -8,9 +8,38 @@ def trace(stack, browser, view, focus):
     assert b"withheld-material" not in raw
     report = json.loads(raw)
     graph = report.pop("backwardTrace")
+    analysis=report.pop("driftAnalysis")
+    assert analysis["focusEventId"] == focus
+    context = report.pop("authorizationContext")
+    assert context["focusEventId"] == focus
     assert view["currentEventId"] is None and report == view | {"currentEventId": focus}
     rows = {e["id"]: e for e in view["events"]}
     assert graph["focusEventId"] == focus and graph["focusEventType"] == rows[focus]["eventType"]
+    row = rows[focus]
+    if row["eventType"] in ("ACCEPT","EXEC_REQ","EXEC_RESULT","VERDICT","AUTHORIZE","RECONFIRM","REVOKE"):
+        assert context["authorizationVersion"] == row["authorizationVersion"]
+        grant = rows[context["authorizationEventId"]]
+        assert grant["authorization"]["authorizationId"] == context["authorizationId"]
+        assert grant["parentEventId"] == context["declarationEventId"]
+        assert rows[grant["parentEventId"]]["parentEventId"] == context["userRequestEventId"]
+        if row["eventType"] in ("ACCEPT","EXEC_REQ","EXEC_RESULT","VERDICT"):
+            call = rows[context["callEventId"]]
+            assert call["ticket"]["mandateEventId"] == context["mandateEventId"]
+            assert rows[context["mandateEventId"]]["mandate"]["mandateId"] == context["mandateId"]
+        if row["eventType"] == "EXEC_REQ" and rows[context["mandateEventId"]]["eventType"] == "RECONFIRM":
+            assert context["directConfirmationEventId"] is None
+            assert rows[context["mandateEventId"]]["mandate"]["confirmedRequestEventId"] != focus
+    if row["eventType"] in ("EXEC_REQ","VERDICT","EXEC_RESULT"):
+        assert analysis["authorizationVersion"] == context["authorizationVersion"]
+        assert analysis["executionRequestEventId"] == context["executionRequestEventId"]
+        if row["eventType"] == "EXEC_RESULT":
+            assert not analysis["firstDrifts"]
+        if row["eventType"] == "EXEC_REQ" and any(f["state"] == "PARAMETER_DRIFT" for f in row["lineage"]):
+            drift, = analysis["observations"]
+            assert drift["stage"]=="RESULT" and drift["eventId"]==focus and drift["signer"]==row["messageSigner"]
+            assert analysis["firstDrifts"]==[drift["id"]] and analysis["affectedExecutions"]==[focus]
+            assert not row["application"]["receiptEventId"]
+            print("First drift",row["eventNo"],drift["resultField"],drift["original"],drift["forwarded"],drift["actual"],flush=True)
     partition = [focus]
     for group in ("ancestorEventIds", "supportingEventIds", "sideBranchEventIds"):
         ids = graph[group]
@@ -47,6 +76,10 @@ def scenario_traces(user, view, name, meeting):
     rows = {e["id"]: e for e in events}
     calls = {e["attemptId"]: e for e in events if e["eventType"] == "ACCEPT"}
     targets = [e for e in events if e["eventType"] in ("EXEC_REQ", "VERDICT", "EXEC_RESULT")]
+    # Exercise all six execution points once. Other fixtures check the final outcome,
+    # including a refused request when no receipt was issued.
+    if targets and (meeting or name != "STANDARD"):
+        targets = [next(e for e in reversed(targets) if e["eventType"] != "VERDICT")]
     if not targets:
         targets = [next(e for e in reversed(events) if e["eventType"] == "FAILURE")]
     for focus in targets:
@@ -103,8 +136,10 @@ def scenario_traces(user, view, name, meeting):
                 2 if name == "OMIT_LAST_ATTENDEE" else 3)
     if name == "STANDARD" and not meeting:
         assert len(targets) == 6
+        covered = {e["eventType"] for e in targets}
         for e in events:
-            if e not in targets:
+            if e["eventType"] not in covered:
+                covered.add(e["eventType"])
                 trace(user.stack, user.browser, view, e["id"])
         assert g == trace(user.stack, user.browser, view, targets[-1]["id"])
     assert user.api("/graph") == view

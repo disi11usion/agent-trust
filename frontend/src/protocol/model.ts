@@ -1,3 +1,10 @@
+import type { DriftAnalysis } from "./drift";
+import type {
+  Application,
+  GrantHistory,
+  AuthorityContext,
+} from "./authorization";
+import type { FieldGraph } from "./fieldGraph";
 export type Data = Record<string, string>;
 export type Action = {
   kind: string;
@@ -19,7 +26,26 @@ export type Agent = {
   reporter: string;
   actions: Record<string, Action>;
 };
+export type Provenance =
+  | { kind: "UNRESOLVED"; agentId?: null; eventId?: null; field?: null }
+  | {
+      kind:
+        | "CALLER_SUPPLIED"
+        | "SIGNED_FAILURE"
+        | "SIGNED_WITNESS"
+        | "AGENT_COMPUTED"
+        | "AGENT_GENERATED"
+        | "EXTERNAL_UNTRUSTED";
+      agentId: string;
+      eventId: string;
+      field: string;
+    };
 export type Lineage = {
+  origin: string;
+  sensitive: boolean;
+  provenance: Provenance;
+  expectedProvenance?: Provenance | null;
+  transfer?: "MATCHED" | "DRIFT" | "MISSING" | null;
   field: string;
   state: string;
   sources: Record<string, string | null>;
@@ -38,7 +64,29 @@ export type Evidence = {
   messageSigner: string | null;
   declarationDigest?: string;
   actionKind?: string;
-  authorization?: { grant: Grant };
+  effectiveAuthorizationVersion?: number;
+  parentEventId?: string | null;
+  afterRevocation?: boolean;
+  authorization?: {
+    grant: Grant;
+    expiresAt: number;
+    authorizationId: string;
+    catalogDigest: string;
+    declarationDigest: string;
+  };
+  mandate?: {
+    mandateId: string;
+    expiresAt: number;
+    confirmedRequestEventId: string | null;
+    requestHash: string | null;
+  };
+  ticket?: {
+    mandateEventId: string;
+    mandateId: string;
+    issuedAt: number;
+    expiresAt: number;
+  };
+  application?: Application;
   executedAt?: number;
   latestVerdictEventId?: string | null;
   executionBinding?: {
@@ -78,6 +126,7 @@ export type Proposal = {
   canConfirm: boolean;
   id: string;
   requestHash: string;
+  assessmentSource: "SIGNED_QUERY" | "CURRENT_EVALUATION";
   assessment: { value: string; reasonCode: string };
 };
 export type Grant = {
@@ -113,10 +162,14 @@ export type BackwardTrace = {
   gaps: { eventId: string; reason: string }[];
 };
 export type EventReport = View & {
+  driftAnalysis: DriftAnalysis;
   currentEventId: string;
   backwardTrace: BackwardTrace;
+  authorizationContext: AuthorityContext;
 };
 export type View = {
+  fieldGraph: FieldGraph;
+  authorizationHistory: GrantHistory[];
   taskId: string;
   originalRequest: string;
   entryAgent: string;
@@ -133,8 +186,13 @@ export type View = {
   gaps: string[];
   edges: { source: string; target: string; kind: string }[];
   declarations: {
+    eventId: string;
+    userRequestEventId: string;
+    authorizationEventId: string | null;
+    supersededByEventId: string | null;
     declaration: {
       version: number;
+      supersedes: string | null;
       goal: string;
       plan: string[];
       facts: Data;
@@ -165,9 +223,11 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
           409: "声明或申请已变化，请刷新后核对。",
           422: "证据复验失败，请勿执行。",
           403: "身份未登记或凭证已失效。",
-          404: path.startsWith("events/")
-            ? "找不到事件，请检查事件编号和所有者会话。"
-            : "找不到任务，请检查浏览器会话。",
+          404: path.includes("trace-report?")
+            ? "找不到该字段，请检查事件和字段名。"
+            : path.startsWith("events/")
+              ? "找不到事件，请检查事件编号和所有者会话。"
+              : "找不到任务，请检查浏览器会话。",
         } as Record<number, string>
       )[response.status] ?? "请求未完成，请检查服务。",
     );

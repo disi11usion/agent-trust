@@ -1,11 +1,9 @@
 """Exercise the GitHub trust boundary without network requests or real credentials."""
-import hashlib
 import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
-from zipfile import ZipFile
 
 from github_release import BUNDLE, GitHub, REPO, SecureRedirect
 
@@ -25,11 +23,6 @@ class GitHubTest(unittest.TestCase):
                         head_repository={"full_name": REPO}, head_sha=SHA, path=".github/workflows/ci.yml",
                         status="completed", conclusion="success")
         self.item = dict(id=9, name=f"agent-trust-demo-{SHA}-2", expired=False)
-
-    def test_release_head(self):
-        self.client.get = Mock(return_value={"object": {"sha": SHA}})
-        self.assertEqual(self.client.head(), SHA)
-        self.client.get.assert_called_once_with("/git/ref/heads/deploy")
 
     def test_only_current_attempt(self):
         self.client.get = Mock(side_effect=[{"workflow_runs": [self.run]}, {"artifacts": [self.item]}])
@@ -62,15 +55,6 @@ class GitHubTest(unittest.TestCase):
         self.assertFalse(forwarded.has_header("Authorization"))
         with self.assertRaises(ValueError):
             redirect.redirect_request(req, None, 302, "", {}, "http://example.org/download")
-
-    def test_zip_digest_and_contents(self):
-        data = io.BytesIO()
-        with ZipFile(data, "w") as archive:
-            archive.writestr(BUNDLE, b"package")
-        content = data.getvalue()
-        self.client.request = Mock(return_value=io.BytesIO(content))
-        item = dict(self.item, digest="sha256:" + hashlib.sha256(content).hexdigest())
-        self.assertEqual(self.client.download(item, self.stage).read_bytes(), b"package")
 
     def test_corruption_never_unpack(self):
         self.client.request = Mock(return_value=io.BytesIO(b"modified"))

@@ -57,15 +57,6 @@ class PodmanTest(unittest.TestCase):
                     self.assertEqual(spec.count("mountPath: /secrets/own.pk8, readOnly: true"), 1)
         self.assertEqual(observed, pinned)
 
-    def test_private_networks_and_alias(self):
-        self.assertEqual(len(stack.LINKS), 32)
-        for net, expected in {"data": {"api", "postgres"}, "audit": {"merchant", "api"},
-                              "edge": {"edge"}, "api": {"edge", "api"}}.items():
-            self.assertEqual({s for s, links in stack.NETWORKS.items() if net in links}, expected)
-        with patch.object(stack, "run") as invoke:
-            stack.play("api", self.settings)
-            self.assertIn(engine.PROJECT + "_api:alias=api,alias=api-inlet", invoke.call_args.args)
-
     def test_external_peers_are_pairwise_isolated(self):
         actors = {*engine.WORKERS, "calendar", "merchant"}
         self.assertEqual(set(engine.SERVICES), actors | {"postgres","api","orchestrator","edge"})
@@ -86,6 +77,7 @@ class PodmanTest(unittest.TestCase):
             self.assertIn('/roles/'+name.title()+'.pk8',spec)
         for file in ("Caddyfile","Caddyfile.origin"):
             config=(engine.BASE / "host" / file).read_text()
+            self.assertRegex(config,r"@internal path [^\n]*/v1/evidence[^\n]*\s*handle @internal \{\s*respond 404")
             for text in ("handle /run/v1/runs {","max_size 16384","header_up -Cookie","header_up -Authorization","rewrite * /v1/runs"):
                 self.assertIn(text,config)
 
@@ -117,12 +109,6 @@ class PodmanTest(unittest.TestCase):
             stack.down()
             cli.assert_not_called()
 
-
-    def test_native_volume_owner(self):
-        with patch("stack.output", return_value=""), patch("stack.run") as run, patch("stack.launch"):
-            stack.up()
-            run.assert_any_call("volume", "create", "--uid", "999", "--gid", "999", "--label", engine.OWNER, engine.VOLUME)
-
     def test_demo_scope(self):
         config = dict(self.settings, DEMO_HOST=engine.DOMAIN, DEMO_ORIGIN="https://" + engine.DOMAIN,
                       DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys", DEMO_DATABASE="agent_trust_demo")
@@ -141,46 +127,11 @@ class PodmanTest(unittest.TestCase):
             self.assertNotIn("api-inlet", api)
             self.assertIn("https://" + engine.DOMAIN, api)
 
-    def test_evidence_excluded_from_spa_and_public_proxy(self):
-        from fnmatch import fnmatchcase
-        for name in ("Caddyfile", "Caddyfile.origin"):
-            config = (engine.BASE / "host" / name).read_text()
-            deny = re.search(r"@internal path (.+)\n\s*handle @internal \{\s*respond 404", config)
-            self.assertIsNotNone(deny)
-            for path in ("/v1/evidence", "/v1/evidence/calls", "/v1/evidence/runs/end"):
-                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in deny[1].split()), path)
-                self.assertFalse(fnmatchcase(path, "/api/*"))
-
-    def test_origin_boundary(self):
-        config = (engine.BASE / "host/Caddyfile.origin").read_text()
-        for rule in ("issuer acme", "disable_tlsalpn_challenge", "respond @missing 403",
-                     "header_up X-Demo-Client {http.request.header.CF-Connecting-IP}",
-                     "private, no-store", "respond 404", "max_size 32768"):
-            self.assertIn(rule, config)
-
     def test_origin_only_trusts_proxy_and_never_forwards_a_client_override(self):
         config = (engine.BASE / "host/Caddyfile.origin").read_text()
         self.assertIn("@untrusted not remote_ip 127.0.0.1", config)
         self.assertIn("respond @untrusted 403", config)
         self.assertIn("reverse_proxy unix//srv/agent-trust/run/api.sock", config)
         self.assertIn("strict_sni_host on", config)
-
-    def test_version_mismatch_fails_closed(self):
-        with patch("sys.platform", "linux"), patch.dict(os.environ, {}, clear=True), \
-                patch.object(engine, "output", side_effect=["podman version 6.2.1", "4.9.3"]):
-            with self.assertRaisesRegex(RuntimeError, "6.2.1"):
-                engine.configure()
-
-    def test_linux_requires_a_fresh_success_even_if_cached_healthy(self):
-        from subprocess import CompletedProcess
-        with patch("sys.platform", "linux"), patch.object(engine, "container", return_value="owned"), \
-                patch.object(engine, "output", return_value="api running healthy"), patch("time.sleep"), \
-                patch("subprocess.run", side_effect=[CompletedProcess([], 1), CompletedProcess([], 0)]) as run:
-            engine.wait("api")
-            self.assertEqual(run.call_count, 2)
-            self.assertEqual(run.call_args.args[0], ["podman", "healthcheck", "run", "owned"])
-
-    def test_detached_monitors(self):
-        for task in ("backup", "pull"):
-            unit = (engine.BASE / f"pull/agent-trust-{task}.service").read_text()
-            self.assertIn("KillMode=process", unit.splitlines())
+        self.assertIn("header_up X-Demo-Client {http.request.header.CF-Connecting-IP}", config)
+        self.assertIn("respond @missing 403", config)

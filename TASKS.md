@@ -1,5 +1,39 @@
 # 可信采集与重建任务
 
+## EVID-75 · 测试精简和日常快速检查
+
+删除重复场景、参数矩阵和页面回放，六组框架用例由 248 项减至 114 项。默认 `./scripts/check.sh` 共用一次真实模拟栈，提交前执行 `./scripts/check.sh full`，保留 19 个协议场景。CI 后端入口继续运行完整后端组。实测默认检查从 81.08 秒降到 14.99 秒，full 用时 68.79 秒。压力恢复与 10 项 Chrome 用例通过。并发与恢复专项可在 full 后单独补跑 stress。[测试策略与取舍](docs/testing/TEST_STRATEGY.md) · [ADR 0060](docs/adr/0060-test-scope.md)
+
+## EVID-74 · 后端分包与 PostgreSQL 访问规范化
+
+已将原 remote 中的采集、协议、身份、自描述与追溯职责分开，统一由 Service 管理事务。五个 Repository 封装 JdbcClient，18 条独立 SQL 按模块组织。批量处理契约快照、字段盐、调用参与方与锚点巡检。保留协议 60、所有者校验、签名与原件核验、行锁、重放、拒收和对账边界，未修改 Flyway 或 API。
+
+合并重复测试配置，抽出字段图样本构造，保留升级和原始字节样例。Java 102 项、前端单测 30 项、Chrome 46 项、真实 PostgreSQL 日常检查、19 场景、完整结算及恢复、双确认、独立打印和迟到回执专项均通过。[ADR 0059](docs/adr/0059-jdbc-boundaries.md) · [执行计划](docs/database/DATABASE_DESIGN.md#本机实测) · [回归记录](docs/testing/TEST_STRATEGY.md) · [学习资料 45](docs/learning/45-postgres-reconstruction.md)
+
+## EVID-73 / A6 · 首次可观察偏移与下游影响分析
+
+已实现。事件和指定字段追溯使用同一份复验历史。按真实引用找到各支路最早的转交或结果差异，明确区分后续值传递、声明依赖与中断。工作台支持查看三值、定位签名事件、切换字段及查看关联申请。R8 用执行登记实际持有的运行凭证区分同一申请的多次确认。
+
+本地 Maven 95 项、前端单元 30 项、日常检查、19 场景、双确认自然到期、未知打印与迟到回执专项通过。本轮按精简验收范围执行，未重复全部强退和压力测试。[ADR 0058](docs/adr/0058-observable-drift.md) · [验收记录](docs/testing/TEST_STRATEGY.md) · [学习资料 44](docs/learning/44-drift-analysis.md)
+
+## EVID-72 / A5 · 多轮授权历史与执行时授权上下文
+
+已实现并通过本地验收。复用协议 60 已签证据，在一份报告中区分用户请求、声明、授权版本、运行凭证、再次确认和执行依据。工作台支持按版只读查看历史、时间线定位和回到原执行点。迟到回执与冲突按原申请和票据归属。R6 支持失败码字段依赖，R7 修正重复声明导致的假缺口。
+
+实测同一采购任务四份声明形成三版授权，五份回执在仅公钥复验后仍能逐一定位。Java 89 项、前端单元 28 项、常规 Chrome 43 项、独立打印与迟到回执 Chrome 专项、19 个场景及完整结算通过。未改变数据库、签名载荷、签发顺序或授权策略。未进入 A6，未部署。[ADR 0057](docs/adr/0057-historical-authorization-context.md) · [实测](docs/testing/TEST_STRATEGY.md) · [多轮演示与阅读路线](docs/learning/43-historical-authorization-context.md)
+
+## EVID-71 / A4 · 完整递归字段级依赖追溯
+
+已实现并通过本地验收。任务及事件报告共享 fieldGraph，工作台可从任意有来源记录的结果字段展开多分支、同结果 self、参数与工具见证，保留原执行点和节点链接。案例页复用同一份索引。R4 将多候选敏感传播与唯一性判断分开，再次确认使用相同脱敏规则。R5 保留计算声明主体并列出缺失的契约引用。
+
+Java 77 项、前端单测 25 项、常规 Chrome 41 项及独立打印只读 Chrome 专项通过。19 场景、完整结算、跨进程复验及五类篡改回归通过。未修改协议 60、存储、签名或授权判定，未进入 A5。[ADR 0056](docs/adr/0056-recursive-field-dependencies.md) · [验收记录](docs/testing/TEST_STRATEGY.md) · [学习资料 42](docs/learning/42-recursive-field-dependencies.md)
+
+## EVID-70 / A3 · 字段原始来源与传递一致性分离
+
+已实现并通过本地验收。保留本跳 state，在 lineage 中补充 origin、provenance、expectedProvenance 和 transfer。历史复验保留已核验的字段依据，报告仅沿明确一致的复制与选择继承来源。转交偏移、缺失或值改变时不将预期证明赋给实际值。工作台支持从回执字段定位签名调用、工具回执所在结果及计算声明，保留追溯起点与执行依据入口。
+
+Java 68、前端 23、Chrome 37 项通过。完整日常检查、19 场景、未知契约、脱敏、只读重启和完整结算专项通过。未修改协议、存储、授权或执行规则，不含 A4 多路递归。[ADR 0055](docs/adr/0055-field-provenance.md) · [实测](docs/testing/TEST_STRATEGY.md) · [学习资料 41](docs/learning/41-field-provenance.md)
+
 ## EVID-69 / A2 · 执行回执与实际签名结论的精确绑定
 
 已实现并通过本地验收。ExecutionBindings 通过签名回执引用的完整信封摘要核对执行依据，写入和复验共用历史绑定规则。A1 追溯图逐层显示 EXECUTION_BASIS，工作台可在申请、结论和回执间跳转。区分本次回执和同申请其他尝试的回执，保留曾经可信但尚未收到回执的缺口，展开旁支不替换授权主路径。

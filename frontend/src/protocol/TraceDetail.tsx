@@ -43,6 +43,18 @@ export function TraceDetail({
   pick: (id: string) => void;
 }) {
   const t = v.backwardTrace;
+  const focus = v.events.find((x) => x.id === t.focusEventId)!;
+  const basis = v.events.find(
+    (x) => x.id === focus.executionBinding?.verdictEventId,
+  );
+  const locate = (id: string) => {
+    pick(id);
+    requestAnimationFrame(() => {
+      const heading = document.querySelector<HTMLElement>("#trace-detail h2");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
+    });
+  };
   const group = isCall(e)
     ? v.events.filter((x) => isCall(x) && x.attemptId === e.attemptId)
     : [];
@@ -66,7 +78,19 @@ export function TraceDetail({
   );
   return (
     <section className="panel" id="trace-detail">
-      <h2>证据详情 · {role(v, e.id)}</h2>
+      <h2 tabIndex={-1}>证据详情 · {role(v, e.id)}</h2>
+      {focus !== e && (
+        <div className="button-row">
+          <button className="jump" onClick={() => locate(focus.id)}>
+            返回起点 #{focus.eventNo}
+          </button>
+          {basis && basis !== e && (
+            <button className="jump" onClick={() => locate(basis.id)}>
+              起点执行依据 #{basis.eventNo}
+            </button>
+          )}
+        </div>
+      )}
       <label>
         查看事件
         <select value={e.id} onChange={(ev) => pick(ev.target.value)}>
@@ -121,11 +145,11 @@ export function TraceDetail({
             </div>
           </>
         )}
-        {e.authorizationVersion &&
+        {e.effectiveAuthorizationVersion &&
           !["REQUEST", "DECLARE"].includes(e.eventType) && (
             <div>
               <dt>授权版本</dt>
-              <dd>第 {e.authorizationVersion} 版</dd>
+              <dd>第 {e.effectiveAuthorizationVersion} 版</dd>
             </div>
           )}
         {Array.from(links, ([id, names]) => {
@@ -160,7 +184,12 @@ export function TraceDetail({
       )}
       {e.lineage?.length ? (
         <div className="scroll">
-          <FieldTable view={v} event={e} />
+          <FieldTable
+            view={v}
+            event={e}
+            pick={locate}
+            focus={v.currentEventId}
+          />
         </div>
       ) : null}
       <details>

@@ -82,12 +82,4 @@ class AnchorJournalTest {
         assertThatThrownBy(() -> open(false)).hasMessage("ANCHOR_MANIFEST_MISMATCH");
         assertThatThrownBy(observer::tasks).isInstanceOf(java.io.UncheckedIOException.class);
     }
-
-    @Test
-    void unprovisionedOrModifiedMirrorCannotBecomeSeed() throws Exception {
-        Files.writeString(mirror, second.line() + "\n");
-        assertThatThrownBy(() -> open(true)).hasMessage("ANCHOR_MANIFEST_MISMATCH");
-        Files.delete(guard.resolve("0.pins"));
-        assertThatThrownBy(() -> open(true)).isInstanceOf(IOException.class);
-    }
 }

@@ -1,3 +1,4 @@
+import { indexFields } from "./fieldGraph";
 import type { Evidence, Lineage, View } from "./model";
 
 export type Hop = {
@@ -9,35 +10,30 @@ export type Hop = {
   outside: [string, string, string | null][];
 };
 
-function hop(view: View, event: Evidence, field: string) {
-  const lineage = event.lineage?.find((l) => l.field === field);
-  if (!lineage) return;
-  const sources = Object.entries(lineage.sources).map(([ref, value]) => {
-    const dot = ref.indexOf(".");
-    const source = view.events.find((e) => e.id === ref.slice(0, dot));
-    return { id: ref.slice(0, dot), field: ref.slice(dot + 1), value, source };
-  });
-  const inside = sources.flatMap(({ source, field }) =>
-    source ? [{ event: source, field }] : [],
-  );
-  const outside = sources
-    .filter((s) => !s.source)
-    .map((s): Hop["outside"][number] => [s.id, s.field, s.value]);
-  return { row: { event, lineage, follows: !!inside.length, outside }, inside };
-}
-
-/** Follow one field from a result back to where it entered the call chain. */
+/** Compact case reading order from the same field graph as the workbench. */
 export function trace(view: View, start: Evidence, field: string): Hop[] {
-  const hops: Hop[] = [];
-  let next = [{ event: start, field }];
-  // Several inputs merge here. Show each of them and stop, there is no single path.
-  while (next.length) {
-    const found = next.flatMap((n) => hop(view, n.event, n.field) ?? []);
-    hops.unshift(...found.map((f) => f.row));
-    const inside = found.length === 1 ? found[0].inside : [];
-    next = inside.filter((n) => !hops.some((h) => h.event === n.event));
-  }
-  return hops;
+  const graph = indexFields(view)?.(start.id, field);
+  if (!graph) return [];
+  return [...graph.items.values()].reverse().flatMap((item) => {
+    if (!item.line) return [];
+    const outside: Hop["outside"] = [];
+    let follows = false;
+    for (const edge of item.inputs) {
+      const from = graph.items.get(edge.source)!;
+      if (from.line) follows = true;
+      else
+        outside.push([
+          from.position === "PARAMETER"
+            ? "input"
+            : from.position === "FAILURE"
+              ? from.event.id
+              : from.agentId,
+          from.field,
+          from.value,
+        ]);
+    }
+    return [{ event: item.event, lineage: item.line, follows, outside }];
+  });
 }
 
 /** Facts listed for the reader. None of them changes the trace conclusion. */

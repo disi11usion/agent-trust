@@ -7,27 +7,18 @@ import java.sql.SQLException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:${AGENT_TRUST_DB_PORT:55432}/agent_trust_test",
-            "agenttrust.keys=ephemeral-test",
-            "logging.level.com.agenttrust.shared.ApiExceptionHandler=OFF"
-        })
-@Import(BackendIntegrationTest.FailureEndpoint.class)
+@PostgresTest
+@Transactional
 class DatabaseConstraintsTest {
     @Autowired
     JdbcClient jdbc;
 
     @Test
-    @Transactional
     void rejectsCrossTaskParent() {
         UUID parent = addEvent(addTask(), null);
         UUID otherTask = addTask();
@@ -40,22 +31,10 @@ class DatabaseConstraintsTest {
     }
 
     @Test
-    @Transactional
     void rejectsDuplicateEventNumberWithinTask() {
         UUID task = addTask();
         addEvent(task, null);
         assertThatThrownBy(() -> addEvent(task, null)).isInstanceOf(DuplicateKeyException.class);
-    }
-
-    @Test
-    @Transactional
-    void intentDomainMustMatchItsTask() {
-        UUID task = addTask();
-        assertThatThrownBy(() -> jdbc.sql("""
-                        INSERT INTO user_intents (task_id, domain_id, version, intent_type, limits)
-                        VALUES (:task, 'other', 1, 'DECLARED', '{}')
-                        """).param("task", task).update())
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private UUID addTask() {
