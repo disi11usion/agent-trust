@@ -7,6 +7,7 @@ import com.agenttrust.contract.*;
 import com.agenttrust.evidence.PlatformKeys;
 import java.nio.file.*;
 import java.security.*;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -31,8 +32,7 @@ final class Registry {
             for (var key : list(agent.resolve("keys"))) {
                 var raw = read(key, ".pub");
                 var id = sha256(raw);
-                var pk = KeyFactory.getInstance("Ed25519")
-                        .generatePublic(new java.security.spec.X509EncodedKeySpec(raw));
+                var pk = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(raw));
                 require(Arrays.equals(pk.getEncoded(), raw)
                         && !platform.trusts(id)
                         && pins.put(id, new Pin(name, pk)) == null);
@@ -77,6 +77,11 @@ final class Registry {
         guard(pin != null, 403, "IDENTITY");
         var data = Wire.VERIFIED.agent(kind, envelope, pin.key);
         return new Signed(pin.agent, JSON.readTree(data), raw);
+    }
+
+    /** False once the signing key has left the administrator's directory. */
+    boolean signed(byte[] raw) {
+        return pins.containsKey(Envelope.JSON.readValue(raw, Envelope.class).keyId());
     }
 
     static final class Denied extends RuntimeException {

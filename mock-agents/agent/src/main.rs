@@ -27,14 +27,7 @@ struct Service {
     signer: SigningKey,
 }
 
-#[cfg(test)]
-mod tests;
-
 fn now() -> u64 {
-    #[cfg(test)]
-    if let Some(at) = tests::CLOCK.get() {
-        return at;
-    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system time")

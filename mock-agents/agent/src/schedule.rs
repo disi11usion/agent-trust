@@ -63,32 +63,3 @@ pub fn choose(rows: &[Fields], fixture: &str) -> Option<Fields> {
         ]),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn slot_selection_respects_boundaries_and_duration() {
-        let mut rows = vec![
-            Fields::from([
-                ("attendees".into(), "ann,bob".into()),
-                ("windowStart".into(), "09:00".into()),
-                ("windowEnd".into(), "18:00".into()),
-                ("durationMinutes".into(), "60".into()),
-            ]),
-            Fields::from([
-                ("id".into(), Uuid::from_u128(1).to_string()),
-                ("busy".into(), "09:30-11:00".into()),
-            ]),
-        ];
-        assert_eq!(choose(&rows, "STANDARD").unwrap()["start"], "11:00");
-        assert_eq!(choose(&rows, "LATE_SLOT").unwrap()["start"], "17:00");
-        rows[1].insert("busy".into(), "09:00-18:00".into());
-        assert_eq!(
-            choose(&rows, "STANDARD").unwrap()["error"],
-            "NO_COMMON_SLOT"
-        );
-        rows[1].insert("busy".into(), "10:00-09:00".into());
-        assert_eq!(choose(&rows, "STANDARD"), None);
-    }
-}

@@ -32,4 +32,4 @@
 
 当前只验证单机回环模拟。进程缓存丢失可导致未知结果。角色密钥、版本化回执、平台核对仍不能证明真实世界的价格或日程，也不能发现各方串通。未实施容器化、服务发现、真实支付或跨机高可用。
 
-[运行指南](../../mock-agents/README.md) · [验收](../testing/TEST_STRATEGY.md#dist-45) · [学习](../learning/31-remote-roles.md)
+[运行指南](../../mock-agents/README.md) · [验收](../testing/TEST_STRATEGY.md) · [学习](../learning/31-remote-roles.md)

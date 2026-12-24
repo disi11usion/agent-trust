@@ -4,7 +4,7 @@
 
 2026-12-23 · 状态：EVID-56、EVID-57 已验收，EVID-58 已实现，EVID-59 已实现待验收，EVID-60 已实现，待验收 · 代码基线：`main`，已包含 `e8ae972`
 
-初稿依据基线源码编写。前两步的实现差异见 [ADR 0039](adr/0039-evidence-intake.md) 与 [ADR 0040](adr/0040-external-procurement.md)，实测见[测试记录](testing/TEST_STRATEGY.md#evid-57)。与代码不符时以代码为准，并在 ADR 中说明。
+初稿依据基线源码编写。前两步的实现差异见 [ADR 0039](adr/0039-evidence-intake.md) 与 [ADR 0040](adr/0040-external-procurement.md)，实测见[测试记录](testing/TEST_STRATEGY.md)。与代码不符时以代码为准，并在 ADR 中说明。
 
 ## 1. 目标
 
@@ -227,11 +227,11 @@ flowchart LR
 
 新 external 采购使用版本 58，模拟商户负责订单、付款、幂等、补报和签名清单。独立结论服务复用重建评估，CriticalGateway 保留 internal 旧行为。平台只读展示执行核验和撤销后的不确定性。旧版 57 可复验，不可执行。不修改工作台。
 
-按凭证编号分开记录运行和结束声明，允许同一申请在付款凭证过期后重新确认。平台保存签名证据，商户保存执行事实。[实测结果及差异](testing/TEST_STRATEGY.md#evid-58)。完整验收标准见 [EVIDENCE_STEP3 第 8 节](EVIDENCE_STEP3.md#8-验收)，包含相同和不同凭证各 32 路并发、三轮 32 个用户、真实进程强退、延迟补报、对账和旧证据兼容。
+按凭证编号分开记录运行和结束声明，允许同一申请在付款凭证过期后重新确认。平台保存签名证据，商户保存执行事实。[实测结果及差异](testing/TEST_STRATEGY.md)。完整验收标准见 [EVIDENCE_STEP3 第 8 节](EVIDENCE_STEP3.md#8-验收)，包含相同和不同凭证各 32 路并发、三轮 32 个用户、真实进程强退、延迟补报、对账和旧证据兼容。
 
 ### 第四步 EVID-59：迁移会议排期，删除旧流程
 
-已实现，见 [ADR 0042](adr/0042-external-scheduling.md) 和[第四步实测](testing/TEST_STRATEGY.md#evid-59)。根目录运行 `python3 -B scripts/local-stack.py start`，停止用 `stop`。采购和排期共享平台的只读重建与结论接口。日历以独立进程、密钥和文件运行。以下为验收要求。
+已实现，见 [ADR 0042](adr/0042-external-scheduling.md) 和[第四步实测](testing/TEST_STRATEGY.md)。根目录运行 `python3 -B scripts/local-stack.py start`，停止用 `stop`。采购和排期共享平台的只读重建与结论接口。日历以独立进程、密钥和文件运行。以下为验收要求。
 
 - 排期编排移到编排智能体，预订台账移到模拟日历。
 - 默认改为 `external`，删除内部编排、派工、租约、确认恢复、同步 Mock 和不再使用的角色调用代码。
@@ -246,11 +246,11 @@ flowchart LR
 - 更新打包、备份、恢复、回退和演练。商户与日历的台账日志必须纳入备份，且不能按 24 小时规则提前删除仍可查询任务的执行记录。
 - 演练平台、编排、商户分别停机，以及网络断开和版本回退。
 
-[ADR 0043](adr/0043-container-evidence.md) 记录独立容器、端口、备份和恢复边界。[演练记录](testing/TEST_STRATEGY.md#evid-60) 区分本地演练和宿主模板。线上发布需要用户另行授权。
+[ADR 0043](adr/0043-container-evidence.md) 记录独立容器、端口、备份和恢复边界。[演练记录](testing/TEST_STRATEGY.md) 区分本地演练和宿主模板。线上发布需要用户另行授权。
 
 ### EVID-58 至 60 审查修订
 
-当前编排只接收带版本和参数的凭证，旧流程仅在归档测试中产生。商户移除旧报价写入口，继续核验原日志。只读平台在数据库访问前拒绝确认、批准、撤销和付款确认。历史测试版本分工与复现见[测试记录](testing/TEST_STRATEGY.md#当前程序与历史基线)。
+当前编排只接收带版本和参数的凭证，旧流程仅在归档测试中产生。商户移除旧报价写入口，继续核验原日志。只读平台在数据库访问前拒绝确认、批准、撤销和付款确认。历史测试版本分工与复现见[测试记录](testing/TEST_STRATEGY.md)。
 
 ## 6. 每一步的要求
 
@@ -258,12 +258,12 @@ flowchart LR
 2. 不修改已应用的 Flyway 脚本和冻结样本，不为通过测试而放宽断言。必须改变的旧断言在 ADR 中逐条说明。
 3. 等待网络时不持有数据库事务、行锁或连接。
 4. 测试只连接 `agent_trust_test`，只使用模拟数据。
-5. 以下是分阶段验收的完整回归要求。日常开发和 PR 按 [CI-61](testing/TEST_STRATEGY.md#ci-61) 验证。复现历史浏览器场景时按[工作流](../.github/workflows/ci.yml)使用固定提交的程序。
+5. 以下是分阶段验收的完整回归要求。日常开发和 PR 按 [CI-61](testing/TEST_STRATEGY.md) 验证。复现历史浏览器场景时按[工作流](../.github/workflows/ci.yml)使用固定提交的程序。
 
 ```sh
 AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
 (cd mock-agents && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
-(cd backend && ./mvnw -Pfull spotless:apply verify)
+(cd backend && ./mvnw spotless:apply verify)
 (cd frontend && bun install --frozen-lockfile && bun run build && bun run test && bun run test:e2e)
 for name in restart search roles payment-recovery trust anchor remote-load; do python3 -B "scripts/$name-test.py" || exit 1; done
 ```

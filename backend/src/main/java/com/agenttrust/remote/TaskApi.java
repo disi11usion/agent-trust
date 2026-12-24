@@ -1,14 +1,15 @@
 package com.agenttrust.remote;
 
-import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 import static com.agenttrust.web.OwnerCookie.*;
 
-import com.agenttrust.contract.*;
+import com.agenttrust.evidence.HistoryAnchors;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.*;
 import java.util.*;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -17,18 +18,15 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping("/api")
 record TaskApi(
-        Mandates60 commands,
-        Declarations60 declarations,
-        org.springframework.core.env.Environment environment,
-        ExecutorReconciliation audit) {
+        Mandates60 commands, Declarations60 declarations, Environment environment, ExecutorReconciliation audit) {
     @ExceptionHandler(Denied.class)
-    org.springframework.http.ResponseEntity<?> error(Denied denied) {
-        return org.springframework.http.ResponseEntity.status(denied.status)
-                .body(obj("reason", denied.getMessage(), "integrity", obj("trusted", false)));
+    ResponseEntity<?> error(Denied denied) {
+        return ResponseEntity.status(denied.status)
+                .body(obj(kv("reason", denied.getMessage()), kv("integrity", obj(kv("trusted", false)))));
     }
 
     @ExceptionHandler({IllegalArgumentException.class, NullPointerException.class})
-    @ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     void invalid() {}
 
     @PostMapping("/tasks")
@@ -36,7 +34,6 @@ record TaskApi(
             @CookieValue(name = NAME, required = false) String token,
             @RequestBody JsonNode input,
             HttpServletResponse response) {
-        require(!input.has("domain"));
         return declarations.request(
                 null, owner(ensure(token, response, environment.matchesProfiles("demo"))), input, false);
     }
@@ -50,7 +47,7 @@ record TaskApi(
                         "select id,original_request from tasks where user_id=:owner and domain_id=:p order by created_at desc limit 100")
                 .param("owner", owner(token))
                 .param("p", PROFILE)
-                .query((rs, i) -> obj("id", rs.getString(1), "originalRequest", rs.getString(2)))
+                .query((rs, i) -> obj(kv("id", rs.getString(1)), kv("originalRequest", rs.getString(2))))
                 .list();
     }
 
@@ -100,7 +97,7 @@ record TaskApi(
     @GetMapping("/tasks/{id}/checkpoint")
     JsonNode checkpoint(@CookieValue(NAME) String token, @PathVariable UUID id) {
         var h = read(id, token);
-        return obj("line", new com.agenttrust.evidence.HistoryAnchors.Pin(id, h.all.size(), h.head()).line());
+        return obj(kv("line", new HistoryAnchors.Pin(id, h.all.size(), h.head()).line()));
     }
 
     @GetMapping("/tasks/{id}/reconciliation")

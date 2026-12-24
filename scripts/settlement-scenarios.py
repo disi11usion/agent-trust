@@ -11,11 +11,9 @@ from threading import Barrier
 import time
 from uuid import uuid4
 
-from wire60 import exchange, OPEN
+from wire60 import OPEN, exchange, sign, verified
 from manifest_test import running
 from scenarios60 import User, scenario, PURCHASES, MEETINGS
-from wire60 import sign
-from wire60 import verified
 
 
 def concurrent(port, path, bodies):

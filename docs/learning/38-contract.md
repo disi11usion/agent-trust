@@ -9,3 +9,5 @@
 源码路线从 mock-agents/contracts 开始，经过 contract/Contract、Scope 和 Review，再到 remote/Registry、Declarations60、Journal60、Evaluation 和 Views60。演示判断只在 frontend/src/protocol/demo.ts。
 
 独立实验可以运行 python3 -B scripts/unknown_task.py。它在专用测试库临时建立打印流程。入口与编排分开，批量字段由入口声明，执行方只在收到可信结论后回报。检查两个独立盐、待确认缺口、冲突、重放与重启复验。用其他字段激发通用逻辑时不修改平台。
+
+再做一个更换公钥的实验。运行 python3 -B scripts/manifest_test.py，阅读其中的 rotate。身份目录换成新公钥并重启平台后，该智能体先从目录消失，用新私钥上报后恢复。想一想为什么 Manifests 比较时间时读数据库列，而不是重新验签上一份原文。

@@ -82,19 +82,3 @@ pub fn issue(t: Query<'_>, hash: &str, now: u64, key: &SigningKey) -> Quote {
         ),
     }
 }
-
-#[cfg(test)]
-pub fn sample() -> Query<'static> {
-    Query {
-        task_id: Uuid::from_u128(42),
-        attempt_id: Uuid::from_u128(42),
-        agent_id: "SearchAgent-A",
-        request_digest: "legacy-request",
-        merchant: "A",
-        product: "KB-1",
-        scenario: "STANDARD",
-        version: 1,
-        probe: false,
-        retry: false,
-    }
-}

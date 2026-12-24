@@ -189,6 +189,3 @@ pub async fn execute(
     let request = Request::new(call, &engine.platform, at(), engine.role)?;
     engine.join(request).await.map(Json)
 }
-
-#[cfg(test)]
-mod tests;

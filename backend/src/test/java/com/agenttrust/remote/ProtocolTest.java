@@ -14,16 +14,6 @@ class ProtocolTest {
     }
 
     @Test
-    void precedence() {
-        assertEquals(
-                "NOT_AUTHORIZED",
-                Evaluation.reason(false, false, false, false, false, true, true, true, true, true, true, true));
-        assertEquals(
-                "UNTRUSTED_EVIDENCE",
-                Evaluation.reason(true, true, true, true, true, true, true, true, true, true, true, true));
-    }
-
-    @Test
     void vectors() throws Exception {
         var cases = JSON.readTree(Files.readAllBytes(Path.of("../mock-agents/protocol/v60.json")));
         assertEquals(15, cases.size());

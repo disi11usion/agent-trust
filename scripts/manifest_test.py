@@ -8,11 +8,9 @@ import subprocess
 import tempfile
 import time
 
-from wire60 import exchange, ports, ready, stop, read_sql
-from local_stack import Stack, prepare_keys, processes
+from local_stack import Stack, generate, prepare_keys, processes
 from restart_fixture import migration_schema
-from wire60 import backend
-from wire60 import sign
+from wire60 import backend, digest, exchange, ports, read_sql, ready, sign, stop
 
 
 @contextmanager
@@ -63,6 +61,23 @@ def running(before=False, setup=None):
         yield s
 
 
+def rotate(s, role, value):
+    # A replaced key must not lock its owner out, or hide the other agents.
+    keys = s.identities / "agents" / role / "keys"
+    old, = keys.iterdir()
+    old.unlink()
+    fresh = s.state / "rotated"
+    generate(fresh)
+    raw = (fresh / "platform.pub").read_bytes()
+    (keys / (digest(raw) + ".pub")).write_bytes(raw)
+    s.restart("Platform")
+    assert role not in {a["agentId"] for a in json.loads(exchange(s.api, "/api/agents"))}
+    now = int(time.time() * 1000)
+    renewed = sign(fresh, value | dict(issuedAt=now, expiresAt=now + 500000), "agent-manifest")
+    exchange(s.evidence, "/v1/evidence/manifests", renewed)
+    assert len(json.loads(exchange(s.api, "/api/agents"))) == 13
+
+
 def verify(s):
     path = "/v1/evidence/manifests"
     role = "PlannerAgent"
@@ -93,6 +108,7 @@ def verify(s):
     assert first == json.loads(exchange(s.api, "/api/agents"))
     exchange(s.evidence, "/api/agents", expected=404)
     assert all("token" not in a and "address" not in a for a in first)
+    rotate(s, role, value)
     print("13 agents, 8 rejections, idempotent renewal and restart verified", flush=True)
 
 

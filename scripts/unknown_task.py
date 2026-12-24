@@ -7,11 +7,9 @@ import subprocess
 import time
 from uuid import uuid4
 
-from wire60 import exchange, client
-from manifest_test import running
 from local_stack import generate
-from wire60 import sign
-from wire60 import verified
+from manifest_test import running
+from wire60 import client, exchange, sign, verified
 
 
 def uid():

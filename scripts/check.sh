@@ -25,7 +25,7 @@ case "${1:-all}" in
     if [ "${GITHUB_ACTIONS:-}" != true ]; then
       AGENT_TRUST_TEST_ONLY=1 ./scripts/local-db.sh start
     fi
-    echo 'Core verification on agent_trust_test (use ./mvnw -Pfull verify for stress tests)'
+    echo 'Core verification on agent_trust_test'
     (cd backend && ./mvnw --batch-mode --no-transfer-progress verify)
     (cd mock-agents && cargo build --release --locked)
     python3 -B scripts/local_stack_test.py

@@ -2,232 +2,204 @@ package com.agenttrust.remote;
 
 import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
-import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
 import com.agenttrust.contract.*;
+import com.agenttrust.remote.Event60.Stored;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
-record Views60(History60 h) {
+/** Builds one read-only report from a verified history. Create a new instance for each report. */
+final class Views60 {
+    private final History60 h;
+    private final List<JsonNode> declarations = new ArrayList<>(),
+            events = new ArrayList<>(),
+            edges = new ArrayList<>(),
+            proposals = new ArrayList<>();
+    private final Set<String> called = new LinkedHashSet<>(), results = new LinkedHashSet<>(), used = new HashSet<>();
+    private final List<UUID> gaps = new ArrayList<>();
+
+    Views60(History60 h) {
+        this.h = h;
+    }
+
     JsonNode report(UUID focus) {
-        var declarations = new ArrayList<JsonNode>();
-        var events = new ArrayList<JsonNode>();
-        var proposals = new ArrayList<JsonNode>();
-        var used = new HashSet<String>();
-        var actual = new LinkedHashSet<String>();
-        var results = new LinkedHashSet<String>();
-        var gaps = new ArrayList<UUID>();
-        var edges = new ArrayList<JsonNode>();
-        for (var s : h.all) {
-            var e = s.event();
-            var meta = s.meta();
-            var row = obj(
-                    "id",
-                    s.id(),
-                    "eventNo",
-                    e.eventNo(),
-                    "eventType",
-                    s.type(),
-                    "action",
-                    s.action(),
-                    "agentId",
-                    s.agent(),
-                    "attemptId",
-                    s.attempt(),
-                    "authorizationVersion",
-                    e.authorizationVersion(),
-                    "eventHash",
-                    s.eventHash(),
-                    "parentEventId",
-                    e.parentEventId(),
-                    "sourceType",
-                    e.sourceType(),
-                    "output",
-                    e.output(),
-                    "at",
-                    e.at());
-            if (e.parentEventId() != null)
-                edges.add(obj(
-                        "source",
-                        e.parentEventId(),
-                        "target",
-                        s.id(),
-                        "kind",
-                        s.type().equals("AUTHORIZE") ? "AUTHORIZATION" : "INVOCATION"));
-            if (s.type().equals("DECLARE"))
-                declarations.add(
-                        obj("digest", sha256(s.raw()), "declaration", s.body(), "expands", meta.get("expands")));
-            if (s.type().equals("AUTHORIZE")) row.set("authorization", meta);
-            if (s.type().equals("EXEC_RESULT")) {
-                row.put("executedAt", num(s.body(), "executedAt"));
-                row.put(
-                        "afterRevocation",
-                        h.all.stream()
-                                .anyMatch(x -> x.type().equals("REVOKE")
-                                        && x.version(e.authorizationVersion())
-                                        && x.event().eventNo() < e.eventNo()));
-            }
-            if (s.type().equals("REQUEST") || s.type().equals("ROOT"))
-                row.put("originalRequest", str(meta, "originalRequest"));
-            if (s.type().equals("ACCEPT")) {
-                String callee = str(s.body(), "callee"), state = Evaluation.status(h, s);
-                row.put("callee", callee);
-                row.put("state", state);
-                row.set("drift", meta.get("drift"));
-                var differences = new ArrayList<JsonNode>();
-                for (var input : s.body().get("inputs")) {
-                    var source = h.byId.get(id(input, "event"));
-                    var definition = h.action(h.find("ACCEPT", source.attempt()));
-                    fields(input.get("fields")).forEach((key, value) -> {
-                        var expected = source.content().get(key);
-                        var field = definition.output().get(key);
-                        boolean visible = field != null && !field.sensitive();
-                        if (!value.equals(expected))
-                            differences.add(obj(
-                                    "caller",
-                                    s.agent(),
-                                    "field",
-                                    key,
-                                    "event",
-                                    source.id(),
-                                    "expected",
-                                    visible ? expected : null,
-                                    "actual",
-                                    visible ? value : null));
-                    });
-                }
-                row.set("differences", JSON.valueToTree(differences));
-                row.set("undeclared", meta.get("undeclared"));
-                row.set("provided", meta.get("provided"));
-                row.set("inScope", s.reply().get("inScope"));
-                if (s.version(h.version)) {
-                    actual.add(callee);
-                    if (!state.matches("MATCHED|EXECUTED|REVIEWED")) gaps.add(s.id());
-                }
-                if (s.body().hasNonNull("retryOf"))
-                    edges.add(obj("source", str(s.body(), "retryOf"), "target", s.id(), "kind", "RETRY_OF"));
-            }
-            if (s.type().matches("EXEC_RESULT|RETURN|EXEC_REQ|FAILURE")) {
-                var call = h.find("ACCEPT", s.attempt());
-                var a = h.action(call);
-                var content = s.content();
-                if (s.type().equals("RETURN") && s.version(h.version)) results.add(s.id().toString());
-                var lineage = new ArrayList<JsonNode>();
-                var data = obj();
-                for (var f : Results60.inspect(h, call, s.body(), content)) {
-                    boolean hidden = a.output().get(f.field()).sensitive();
-                    if (!hidden) data.put(f.field(), f.actual());
-                    var refs = new TreeMap<String, String>();
-                    for (var ref : f.sources().entrySet()) {
-                        String k = ref.getKey();
-                        String prefix = k.substring(0, k.indexOf('.'));
-                        String attr = k.substring(k.indexOf('.') + 1);
-                        boolean redact = hidden;
-                        if (valid("uuid", prefix)) {
-                            var src = h.byId.get(UUID.fromString(prefix));
-                            var field = h.action(h.find("ACCEPT", src.attempt()))
-                                    .output()
-                                    .get(attr);
-                            redact |= field == null || field.sensitive();
-                        } else if (prefix.equals("self"))
-                            redact |= a.output().get(attr).sensitive();
-                        refs.put(k, redact ? "***" : ref.getValue());
-                    }
-                    lineage.add(obj(
-                            "field",
-                            f.field(),
-                            "state",
-                            f.state(),
-                            "sensitive",
-                            hidden,
-                            "sources",
-                            refs,
-                            "actual",
-                            hidden ? null : f.actual()));
-                }
-                if (content.containsKey("error")) data.put("error", content.get("error"));
-                row.set("content", data);
-                row.set("lineage", JSON.valueToTree(lineage));
-                row.set("used", meta.get("used"));
-                row.set("selected", meta.get("selected"));
-                for (var ref : meta.get("used")) {
-                    used.add(ref.asString());
-                    edges.add(obj(
-                            "source", ref, "target", s.id(), "kind", a.kind().equals("decide") ? "DECISION" : "DATA"));
-                }
-                if (s.type().equals("EXEC_REQ") && s.version(h.version)) {
-                    var verdict = h.current().reversed().stream()
-                            .filter(x -> x.type().equals("VERDICT")
-                                    && x.event().parentEventId().equals(s.id()))
-                            .findFirst();
-                    var executed = h.current().stream()
-                            .anyMatch(x -> x.type().equals("EXEC_RESULT")
-                                    && id(x.body(), "requestId").equals(s.id()));
-                    var assessment = Evaluation.assess(h, s, null, h.find("CONFLICT", s.id()) != null);
-                    proposals.add(obj(
-                            "id",
-                            s.id(),
-                            "requestHash",
-                            s.eventHash(),
-                            "action",
-                            s.action(),
-                            "content",
-                            data,
-                            "executed",
-                            executed,
-                            "assessment",
-                            verdict.isPresent() && h.find("CONFLICT", s.id()) == null
-                                    ? verdict.get().event().output()
-                                    : assessment,
-                            "canConfirm",
-                            !executed && assessment.value().equals("NEEDS_APPROVAL")));
-                }
-            }
-            events.add(row);
-        }
+        for (var s : h.all) events.add(event(s));
         var plan = h.declaration == null
                 ? List.<String>of()
                 : strings(h.declaration.body().get("plan"), ".+");
-        String state = h.run == null
-                ? "PENDING"
-                : h.ended()
-                        ? "ENDED"
-                        : num(h.run.reply(), "expiresAt") <= System.currentTimeMillis() ? "INTERRUPTED" : "RUNNING";
         return obj(
-                "taskId",
-                h.task,
-                "currentEventId",
-                focus,
-                "integrity",
-                obj("trusted", true, "historyHash", h.head()),
-                "originalRequest",
-                str(h.root().meta(), "originalRequest"),
-                "entryAgent",
-                str(h.root().meta(), "entryAgent"),
-                "declarations",
-                declarations,
-                "authorization",
-                h.authorization == null ? null : h.authorization.meta(),
-                "version",
-                h.version,
-                "revoked",
-                h.authorization != null && h.revoked(),
-                "events",
-                events,
-                "edges",
-                edges,
-                "proposals",
-                proposals,
-                "gaps",
-                gaps,
-                "state",
-                state,
-                "missingAgents",
-                Review.diff(plan, actual),
-                "extraAgents",
-                Review.diff(actual, plan),
-                "unused",
-                Review.diff(results, used));
+                kv("taskId", h.task),
+                kv("currentEventId", focus),
+                kv("integrity", obj(kv("trusted", true), kv("historyHash", h.head()))),
+                kv("originalRequest", str(h.root().meta(), "originalRequest")),
+                kv("entryAgent", str(h.root().meta(), "entryAgent")),
+                kv("declarations", declarations),
+                kv("authorization", h.authorization == null ? null : h.authorization.meta()),
+                kv("version", h.version),
+                kv("revoked", h.authorization != null && h.revoked()),
+                kv("events", events),
+                kv("edges", edges),
+                kv("proposals", proposals),
+                kv("gaps", gaps),
+                kv("state", state()),
+                kv("missingAgents", Review.diff(plan, called)),
+                kv("extraAgents", Review.diff(called, plan)),
+                kv("unused", Review.diff(results, used)));
+    }
+
+    private String state() {
+        if (h.run == null) return "PENDING";
+        if (h.ended()) return "ENDED";
+        return num(h.run.reply(), "expiresAt") <= System.currentTimeMillis() ? "INTERRUPTED" : "RUNNING";
+    }
+
+    private ObjectNode event(Stored s) {
+        var e = s.event();
+        var row = obj(
+                kv("id", s.id()),
+                kv("eventNo", e.eventNo()),
+                kv("eventType", s.type()),
+                kv("action", s.action()),
+                kv("agentId", s.agent()),
+                kv("attemptId", s.attempt()),
+                kv("authorizationVersion", e.authorizationVersion()),
+                kv("eventHash", s.eventHash()),
+                kv("parentEventId", e.parentEventId()),
+                kv("sourceType", e.sourceType()),
+                kv("output", e.output()),
+                kv("at", e.at()));
+        if (e.parentEventId() != null)
+            edge(e.parentEventId(), s, s.type().equals("AUTHORIZE") ? "AUTHORIZATION" : "INVOCATION");
+        switch (s.type()) {
+            case "ROOT", "REQUEST" -> row.put("originalRequest", str(s.meta(), "originalRequest"));
+            case "DECLARE" ->
+                declarations.add(obj(
+                        kv("digest", sha256(s.raw())),
+                        kv("declaration", s.body()),
+                        kv("expands", s.meta().get("expands"))));
+            case "AUTHORIZE" -> row.set("authorization", s.meta());
+            case "ACCEPT" -> call(row, s);
+            case "EXEC_RESULT" -> {
+                row.put("executedAt", num(s.body(), "executedAt"));
+                row.put("afterRevocation", afterRevocation(s));
+                content(row, s);
+            }
+            case "RETURN", "FAILURE" -> {
+                if (s.type().equals("RETURN") && s.version(h.version)) results.add(s.id().toString());
+                content(row, s);
+            }
+            case "EXEC_REQ" -> {
+                var visible = content(row, s);
+                if (s.version(h.version)) proposals.add(proposal(s, visible));
+            }
+        }
+        return row;
+    }
+
+    private void edge(Object source, Stored target, String kind) {
+        edges.add(obj(kv("source", source), kv("target", target.id()), kv("kind", kind)));
+    }
+
+    private boolean afterRevocation(Stored s) {
+        return h.all.stream()
+                .anyMatch(x -> x.type().equals("REVOKE")
+                        && x.version(s.event().authorizationVersion())
+                        && x.event().eventNo() < s.event().eventNo());
+    }
+
+    private void call(ObjectNode row, Stored s) {
+        String callee = str(s.body(), "callee"), state = Evaluation.status(h, s);
+        row.put("callee", callee);
+        row.put("state", state);
+        row.set("differences", JSON.valueToTree(differences(s)));
+        for (var key : List.of("drift", "undeclared", "provided"))
+            row.set(key, s.meta().get(key));
+        row.set("inScope", s.reply().get("inScope"));
+        if (s.version(h.version)) {
+            called.add(callee);
+            if (!state.matches("MATCHED|EXECUTED|REVIEWED")) gaps.add(s.id());
+        }
+        if (s.body().hasNonNull("retryOf")) edge(str(s.body(), "retryOf"), s, "RETRY_OF");
+    }
+
+    /** Inputs that no longer equal the signed upstream result. */
+    private List<JsonNode> differences(Stored call) {
+        var differences = new ArrayList<JsonNode>();
+        for (var input : call.body().get("inputs")) {
+            var source = h.byId.get(id(input, "event"));
+            fields(input.get("fields")).forEach((key, value) -> {
+                var expected = source.content().get(key);
+                if (value.equals(expected)) return;
+                boolean hidden = hidden(source, key);
+                differences.add(obj(
+                        kv("caller", call.agent()),
+                        kv("field", key),
+                        kv("event", source.id()),
+                        kv("expected", hidden ? null : expected),
+                        kv("actual", hidden ? null : value)));
+            });
+        }
+        return differences;
+    }
+
+    private boolean hidden(Stored result, String key) {
+        var field = h.action(h.call(result)).output().get(key);
+        return field == null || field.sensitive();
+    }
+
+    private ObjectNode content(ObjectNode row, Stored s) {
+        var call = h.call(s);
+        var content = s.content();
+        var visible = obj();
+        var lineage = new ArrayList<JsonNode>();
+        for (var f : Results60.inspect(h, call, s.body(), content)) {
+            boolean hidden = hidden(s, f.field());
+            if (!hidden) visible.put(f.field(), f.actual());
+            var sources = new TreeMap<>(f.sources());
+            sources.replaceAll((ref, value) -> hidden || hiddenSource(s, ref) ? "***" : value);
+            lineage.add(obj(
+                    kv("field", f.field()),
+                    kv("state", f.state()),
+                    kv("sensitive", hidden),
+                    kv("sources", sources),
+                    kv("actual", hidden ? null : f.actual())));
+        }
+        if (content.containsKey("error")) visible.put("error", content.get("error"));
+        row.set("content", visible);
+        row.set("lineage", JSON.valueToTree(lineage));
+        row.set("used", s.meta().get("used"));
+        row.set("selected", s.meta().get("selected"));
+        boolean decision = h.action(call).kind().equals("decide");
+        for (var ref : s.meta().get("used")) {
+            used.add(ref.asString());
+            edge(ref, s, decision ? "DECISION" : "DATA");
+        }
+        return visible;
+    }
+
+    private boolean hiddenSource(Stored s, String ref) {
+        String[] parts = ref.split("\\.", 2);
+        if (parts[0].equals("self")) return hidden(s, parts[1]);
+        return valid("uuid", parts[0]) && hidden(h.byId.get(UUID.fromString(parts[0])), parts[1]);
+    }
+
+    private JsonNode proposal(Stored s, ObjectNode visible) {
+        boolean executed = h.execution(s.id()) != null;
+        var assessment = Evaluation.assess(h, s, null);
+        var verdict = h.current().reversed().stream()
+                .filter(x ->
+                        x.type().equals("VERDICT") && s.id().equals(x.event().parentEventId()))
+                .findFirst();
+        boolean decided = verdict.isPresent() && h.find("CONFLICT", s.id()) == null;
+        return obj(
+                kv("id", s.id()),
+                kv("requestHash", s.eventHash()),
+                kv("action", s.action()),
+                kv("content", visible),
+                kv("executed", executed),
+                kv("assessment", decided ? verdict.get().event().output() : assessment),
+                kv("canConfirm", !executed && assessment.value().equals("NEEDS_APPROVAL")));
     }
 }

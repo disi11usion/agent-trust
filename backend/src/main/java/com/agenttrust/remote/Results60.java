@@ -135,10 +135,8 @@ record Results60(History60 h, Stored call, Signed signed) {
                             parent,
                             call.attempt(),
                             obj(
-                                    "contentDigest",
-                                    str(meta, "contentDigest"),
-                                    "source",
-                                    meta.path("source").asString("SIGNED")),
+                                    kv("contentDigest", str(meta, "contentDigest")),
+                                    kv("source", meta.path("source").asString("SIGNED"))),
                             obj(),
                             null,
                             null)
@@ -162,18 +160,12 @@ record Results60(History60 h, Stored call, Signed signed) {
                                 h.store.keys(),
                                 "result-receipt",
                                 obj(
-                                        "taskId",
-                                        h.task,
-                                        "attemptId",
-                                        call.attempt(),
-                                        "ticketDigest",
-                                        sha256(call.response()),
-                                        "eventId",
-                                        e.id(),
-                                        "eventHash",
-                                        e.hash(),
-                                        "resultDigest",
-                                        sha256(signed.raw()))))
+                                        kv("taskId", h.task),
+                                        kv("attemptId", call.attempt()),
+                                        kv("ticketDigest", sha256(call.response())),
+                                        kv("eventId", e.id()),
+                                        kv("eventHash", e.hash()),
+                                        kv("resultDigest", sha256(signed.raw())))))
                 .response();
     }
 }

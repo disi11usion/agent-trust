@@ -1,6 +1,5 @@
 package com.agenttrust.remote;
 
-import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;

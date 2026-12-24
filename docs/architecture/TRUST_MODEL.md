@@ -112,7 +112,7 @@ flowchart TD
 
 ### 应用进程崩溃
 
-[RECOVERY-19](../testing/TEST_STRATEGY.md#recovery-19) 验证了两条边界。旧版长事务中即使两份报价均已写入并签名，未提交时退出仍只保留上次提交的 ROOT。重建不能从 ROOT 推断调用是否开始。付款事务中，已签的付款申请可先于付款单独存在，历史判断 ALLOW 不代表已执行。只有裁决、签名结果和台账配对后，重放才可返回原回执。
+[RECOVERY-19](../testing/TEST_STRATEGY.md) 验证了两条边界。旧版长事务中即使两份报价均已写入并签名，未提交时退出仍只保留上次提交的 ROOT。重建不能从 ROOT 推断调用是否开始。付款事务中，已签的付款申请可先于付款单独存在，历史判断 ALLOW 不代表已执行。只有裁决、签名结果和台账配对后，重放才可返回原回执。
 
 故障时点由测试进程的退出码提供，未写入证据库。此实验没有扩展生产信任边界。只读重建不会触发重试，原申请的重试经独立写入口执行。见 [ADR 0010](../adr/0010-crash-experiment.md)。
 
@@ -139,7 +139,7 @@ WHERE max_quantity >= 1000000000 OR max_budget_minor >= 1000000000000000000;
 3. 轮换时在新密钥目录生成新 platform.pk8 与 platform.pub，将经独立渠道核验的旧 X.509 DER 公钥放入新目录的 `trusted/<公钥DER的SHA256小写十六进制>.pub`，通过 agenttrust.keys 切换目录。在只读读者先核实全历史，再切写者。禁止覆盖原始密钥。历史公钥仍受信，若泄露须暂停写入、撤信并人工核查已有独立锚点。
 4. 完整主链短于下界为 ANCHOR_TRUNCATED，同高度摘要不符为 ANCHOR_MISMATCH，启动清单有任务但库中没有为 ANCHOR_TASK_MISSING。仅保护列出的任务及已固定前缀。未登记的新任务、最近一次固定之后的后缀、开始日志、恢复指纹和非事件表不在承诺内。运行中对整项消失的检测依赖重新执行启动核验。
 
-见 [ADR 0015](../adr/0015-history-anchors.md) 和 [隔离回滚实测](../testing/TEST_STRATEGY.md#trust-23)。
+见 [ADR 0015](../adr/0015-history-anchors.md) 和 [隔离回滚实测](../testing/TEST_STRATEGY.md)。
 
 ## TRUST-26 · 受保护的版本记录
 

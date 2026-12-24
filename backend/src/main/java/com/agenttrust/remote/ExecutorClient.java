@@ -1,17 +1,17 @@
 package com.agenttrust.remote;
 
 import static com.agenttrust.contract.Contract.*;
-import static com.agenttrust.remote.Registry.*;
-import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import java.net.*;
 import java.net.http.*;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 final class ExecutorClient implements AutoCloseable {
@@ -37,7 +37,7 @@ final class ExecutorClient implements AutoCloseable {
     }
 
     byte[] get(Endpoint e, UUID task, UUID nonce) throws Exception {
-        require(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        require(!TransactionSynchronizationManager.isActualTransactionActive());
         var token = Files.readString(Path.of(e.tokenFile)).strip();
         require(token.matches("[0-9a-f]{64}"));
         var req = HttpRequest.newBuilder(new URI("http", null, e.host, e.port, "/v1/calls/" + task, null, null))
@@ -46,10 +46,14 @@ final class ExecutorClient implements AutoCloseable {
                 .header("Authorization", "Bearer " + token)
                 .header("X-Request-Id", nonce.toString())
                 .build();
-        var response = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
-        try (var stream = response.body()) {
+        // The request timeout stops at the headers. This deadline also covers a body that stalls.
+        var pending = client.sendAsync(req, BodyHandlers.limiting(BodyHandlers.ofByteArray(), 1048576));
+        try {
+            var response = pending.get(2, TimeUnit.SECONDS);
             require(response.statusCode() == 200);
-            return stream.readNBytes(1048577);
+            return response.body();
+        } finally {
+            pending.cancel(true);
         }
     }
 

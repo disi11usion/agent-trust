@@ -4,7 +4,6 @@ import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
@@ -16,7 +15,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
     }
 
     static ObjectNode message(String kind, UUID key) {
-        return obj("kind", kind, "messageKey", key);
+        return obj(kv("kind", kind), kv("messageKey", key));
     }
 
     void active(String actor) {
@@ -93,35 +92,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                 409,
                 "CONFLICT");
         var digest = requestDigest(n);
-        if (retry != null) {
-            var prior = h.byId.get(id(n, "retryOf"));
-            guard(prior != null && prior.version(h.version) && a.retry() == 1, 400, "REFERENCE");
-            var first = h.find("ACCEPT", prior.attempt());
-            guard(
-                    first != null
-                            && first.action().equals(action)
-                            && callee.equals(str(first.body(), "callee"))
-                            && maybe(first.body(), "retryOf") == null
-                            && digest.equals(requestDigest(first.body()))
-                            && h.current().stream()
-                                    .noneMatch(s -> s.type().equals("ACCEPT")
-                                            && s.body().hasNonNull("retryOf")
-                                            && h.byId.get(id(s.body(), "retryOf"))
-                                                    .attempt()
-                                                    .equals(first.attempt()))
-                            && (prior.type().equals("FAILURE")
-                                            && prior.content().get("error").matches("TIMEOUT|RESULT_UNKNOWN")
-                                    || (prior == first
-                                                    || prior.type().equals("DELEGATE")
-                                                            && first.event()
-                                                                    .parentEventId()
-                                                                    .equals(prior.id()))
-                                            && num(first.reply(), "expiresAt") <= System.currentTimeMillis()
-                                            && h.result(prior.attempt()) == null
-                                            && h.find("ACK", prior.attempt()) == null),
-                    409,
-                    "RETRY");
-        }
+        if (retry != null) new Retry60(h, n).check(a, digest);
         var auth = id(mandate, "authorizationId");
         var start = h.append(
                 retry == null ? "DELEGATE" : "RETRY",
@@ -129,7 +100,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                 action,
                 h.run.id(),
                 attempt,
-                obj("callee", callee, "retryOf", retry),
+                obj(kv("callee", callee), kv("retryOf", retry)),
                 obj(),
                 null,
                 null);
@@ -150,42 +121,24 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                             h.store.keys(),
                             "call-ticket",
                             obj(
-                                    "taskId",
-                                    h.task,
-                                    "attemptId",
-                                    attempt,
-                                    "authorizationId",
-                                    auth,
-                                    "authorizationVersion",
-                                    h.version,
-                                    "eventId",
-                                    e.id(),
-                                    "eventHash",
-                                    e.hash(),
-                                    "caller",
-                                    signed.actor(),
-                                    "callee",
-                                    callee,
-                                    "action",
-                                    action,
-                                    "requestDigest",
-                                    digest,
-                                    "originalDigest",
-                                    str(mandate, "requestDigest"),
-                                    "inScope",
-                                    inScope,
-                                    "fixture",
-                                    str(mandate, "fixture"),
-                                    "issuedAt",
-                                    now,
-                                    "expiresAt",
-                                    expires,
-                                    "upstream",
-                                    refs,
-                                    "retryOf",
-                                    retry,
-                                    "mandateId",
-                                    id(mandate, "mandateId")));
+                                    kv("taskId", h.task),
+                                    kv("attemptId", attempt),
+                                    kv("authorizationId", auth),
+                                    kv("authorizationVersion", h.version),
+                                    kv("eventId", e.id()),
+                                    kv("eventHash", e.hash()),
+                                    kv("caller", signed.actor()),
+                                    kv("callee", callee),
+                                    kv("action", action),
+                                    kv("requestDigest", digest),
+                                    kv("originalDigest", str(mandate, "requestDigest")),
+                                    kv("inScope", inScope),
+                                    kv("fixture", str(mandate, "fixture")),
+                                    kv("issuedAt", now),
+                                    kv("expiresAt", expires),
+                                    kv("upstream", refs),
+                                    kv("retryOf", retry),
+                                    kv("mandateId", id(mandate, "mandateId"))));
                 })
                 .response();
     }
@@ -202,7 +155,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                         call.id(),
                         call.attempt(),
                         message("call-ack", call.attempt()),
-                        obj("resultDigest", str(n, "resultDigest")),
+                        obj(kv("resultDigest", str(n, "resultDigest"))),
                         signed,
                         null)
                 .response();
@@ -228,7 +181,7 @@ record Calls60(Mandates60 mandates, History60 h, Signed signed) {
                         h.run.id(),
                         id,
                         message("run-end", id),
-                        obj("status", str(n, "status"), "reason", str(n, "reason")),
+                        obj(kv("status", str(n, "status")), kv("reason", str(n, "reason"))),
                         signed,
                         null)
                 .response();

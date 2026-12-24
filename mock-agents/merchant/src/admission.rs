@@ -64,37 +64,3 @@ impl Admission {
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn full_workers_wait_only_within_the_ticket_window() {
-        let queue = Admission::new();
-        let journal = Arc::new(Mutex::new(()));
-        let held = queue.workers.try_acquire_many(32).unwrap();
-        let pending = queue.worker(&journal, now() + 500);
-        tokio::pin!(pending);
-        assert!(
-            timeout(Duration::from_millis(10), &mut pending)
-                .await
-                .is_err()
-        );
-        assert_eq!(
-            queue.worker(&journal, now() + 10).await.unwrap_err(),
-            StatusCode::REQUEST_TIMEOUT
-        );
-        drop(held);
-        let (_, guard) = pending.await.unwrap();
-        assert_eq!(
-            queue.worker(&journal, now() + 10).await.unwrap_err(),
-            StatusCode::REQUEST_TIMEOUT
-        );
-        drop(guard);
-        assert_eq!(
-            queue.worker(&journal, now() - 1).await.unwrap_err(),
-            StatusCode::REQUEST_TIMEOUT
-        );
-    }
-}

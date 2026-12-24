@@ -5,8 +5,6 @@ import java.util.*;
 final class SettlementWire {
     private SettlementWire() {}
 
-    record Query(UUID taskId, UUID attemptId, UUID requestId, String ticketDigest, String requestDigest, UUID nonce) {}
-
     record Conclusion(
             UUID taskId,
             UUID attemptId,

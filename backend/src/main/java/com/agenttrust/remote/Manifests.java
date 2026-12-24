@@ -9,6 +9,7 @@ import java.util.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 @RestController
@@ -76,7 +77,7 @@ record Manifests(Registry registry, JdbcClient db, TransactionTemplate tx) {
             return new Protocol60.Response(200, JSON.writeValueAsBytes(Map.of("digest", agent.digest)));
         } catch (Denied d) {
             return reject("agent-manifest", raw, d.status, d.getMessage());
-        } catch (IllegalArgumentException | NullPointerException | tools.jackson.core.JacksonException bad) {
+        } catch (IllegalArgumentException | NullPointerException | JacksonException bad) {
             return reject("agent-manifest", raw, 400, "CONTRACT_VIOLATION");
         }
     }
@@ -86,19 +87,30 @@ record Manifests(Registry registry, JdbcClient db, TransactionTemplate tx) {
                 .param("name", a.agentId)
                 .query((rs, i) -> true)
                 .single();
-        var old = db.sql("select raw_body from agent_manifests where agent_id=:id")
+        record Prior(byte[] raw, long issuedAt) {}
+        // Compare the stored time, so that a rotated key can still replace the old manifest.
+        var old = db.sql("""
+ select raw_body,(extract(epoch from issued_at)*1000)::bigint as issued from agent_manifests where agent_id=:id
+ """)
                 .param("id", a.agentId)
-                .query((rs, i) -> rs.getBytes(1))
+                .query((rs, i) -> new Prior(rs.getBytes("raw_body"), rs.getLong("issued")))
                 .optional();
-        if (old.isPresent() && Arrays.equals(old.get(), raw)) return;
+        if (old.isPresent() && Arrays.equals(old.get().raw(), raw)) return;
         long now = System.currentTimeMillis();
         guard(a.issuedAt <= now && now < a.expiresAt, 403, "MANIFEST_EXPIRED");
-        if (old.isPresent()) {
-            var prior = registry.open("agent-manifest", old.get()).data();
-            guard(a.issuedAt > prior.get("issuedAt").asLong(), 409, "REPLAY");
-        }
+        guard(old.isEmpty() || a.issuedAt > old.get().issuedAt(), 409, "REPLAY");
         var contract =
                 registry.open("agent-manifest", raw).data().get("contract").asString();
+        // The stored proof of registration follows a rotated key, or new grants could not be verified.
+        var proof = db.sql("select first_body from agent_contracts where digest=:d")
+                .param("d", a.digest)
+                .query(byte[].class)
+                .optional();
+        if (proof.isPresent() && !registry.signed(proof.get()))
+            db.sql("update agent_contracts set first_body=:raw where digest=:d")
+                    .param("raw", raw)
+                    .param("d", a.digest)
+                    .update();
         db.sql(
                         "insert into agent_contracts(digest,agent_id,contract,first_body) values(:d,:id,decode(:c,'base64'),:raw) on conflict do nothing")
                 .param("d", a.digest)
@@ -127,7 +139,9 @@ record Manifests(Registry registry, JdbcClient db, TransactionTemplate tx) {
  """)
                 .query((rs, i) -> {
                     String digest = rs.getString(2);
-                    if (!registry.approved.containsKey(digest)) return null;
+                    if (!registry.approved.containsKey(digest)
+                            || !registry.signed(rs.getBytes(3))
+                            || !registry.signed(rs.getBytes(5))) return null;
                     var a = decode(rs.getBytes(3));
                     require(a.agentId.equals(rs.getString(1))
                             && digest.equals(a.digest)

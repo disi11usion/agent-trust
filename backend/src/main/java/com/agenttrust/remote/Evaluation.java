@@ -1,51 +1,18 @@
 package com.agenttrust.remote;
 
-import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
-import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
 import java.util.*;
 
 record Evaluation(String value, String reasonCode) {
-    static String reason(
-            boolean untrusted,
-            boolean revoked,
-            boolean ended,
-            boolean conflict,
-            boolean mismatch,
-            boolean forbidden,
-            boolean drift,
-            boolean unknown,
-            boolean limit,
-            boolean exhausted,
-            boolean gap,
-            boolean again) {
-        if (untrusted) return "UNTRUSTED_EVIDENCE";
-        if (revoked) return "REVOKED";
-        if (ended) return "ENDED";
-        if (conflict) return "EXECUTION_CONFLICT";
-        if (mismatch) return "PARAMETER_DRIFT";
-        if (forbidden) return "NOT_AUTHORIZED";
-        if (drift) return "PARAMETER_DRIFT";
-        if (unknown) return "UNDECLARED_UPSTREAM";
-        if (limit) return "LIMIT_EXCEEDED";
-        if (exhausted) return "EXECUTION_LIMIT";
-        if (gap) return "INCOMPLETE";
-        if (again) return "CONFIRMATION_REQUIRED";
-        return "VERIFIED";
-    }
-
     static String status(History60 h, Stored call) {
         var r = h.result(call.attempt());
         var ack = h.find("ACK", call.attempt());
         if (h.action(call).kind().equals("execute")) {
             var request = id(call.body().get("inputs").get(0), "event");
-            if (h.all.stream()
-                    .anyMatch(x -> x.type().equals("EXEC_RESULT")
-                            && id(x.body(), "requestId").equals(request))) return "EXECUTED";
+            if (h.execution(request) != null) return "EXECUTED";
             var verdict = h.all.reversed().stream()
                     .filter(x -> x.type().equals("VERDICT") && x.attempt().equals(call.attempt()))
                     .findFirst();
@@ -72,77 +39,8 @@ record Evaluation(String value, String reasonCode) {
         return List.copyOf(seen);
     }
 
-    static Evaluation assess(History60 h, Stored request, Stored executor, boolean conflict) {
-        var path = path(h, request);
-        boolean drift = false,
-                missing = false,
-                unknown = executor != null && executor.meta().get("undeclared").asBoolean(),
-                gap = false;
-        for (var r : path) {
-            var c = h.find("ACCEPT", r.attempt());
-            drift |= !c.meta().get("drift").isEmpty();
-            unknown |= c.meta().get("undeclared").asBoolean();
-            for (var f : Results60.inspect(h, c, r.body(), r.content())) {
-                drift |= f.state().equals("PARAMETER_DRIFT");
-                missing |= f.state().equals("MISSING");
-            }
-        }
-        var reserved = new HashSet<UUID>();
-        for (var c : h.current()) {
-            if (c.type().equals("VERDICT") && str(c.reply(), "value").equals("TRUSTED")) {
-                var target = id(c.body(), "requestId");
-                if (!target.equals(request.id()) && h.byId.get(target).action().equals(request.action()))
-                    reserved.add(target);
-                if (h.current().stream()
-                                .noneMatch(r -> r.type().equals("EXEC_RESULT")
-                                        && id(r.body(), "requestId").equals(target))
-                        && !target.equals(request.id())) gap = true;
-            }
-            if (!c.type().equals("ACCEPT") || h.action(c).kind().equals("execute")) continue;
-            String status = status(h, c);
-            if (status.equals("MATCHED")) continue;
-            if (status.equals("UNKNOWN")
-                    && path.stream()
-                            .anyMatch(r -> Set.of(
-                                                    c.id().toString(),
-                                                    c.event().parentEventId().toString())
-                                            .contains(h.find("ACCEPT", r.attempt())
-                                                    .body()
-                                                    .path("retryOf")
-                                                    .asString(""))
-                                    && r.type().equals("RETURN"))) continue;
-            gap = true;
-        }
-        var grant = h.scope;
-        var a = h.action(h.find("ACCEPT", request.attempt()));
-        boolean mismatch = executor != null
-                && (!request.action().equals(h.action(executor).executes())
-                        || !fields(executor.body().get("inputs").get(0).get("fields"))
-                                .equals(request.content())
-                        || !executor.body().get("parameters").isEmpty());
-        if (executor != null
-                && h.run.type().equals("RECONFIRM")
-                && !request.id().equals(h.run.event().parentEventId())
-                && request.event().eventNo() <= h.run.event().eventNo()) mismatch = true;
-        boolean again = grant.reconfirm().contains(request.action())
-                && !(h.run.type().equals("RECONFIRM")
-                        && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()
-                        && request.id().equals(h.run.event().parentEventId())
-                        && request.eventHash().equals(str(h.run.meta(), "requestHash")));
-        String code = reason(
-                false,
-                h.revoked() || !request.version(h.version),
-                executor != null
-                        && (h.ended() || !id(executor.reply(), "mandateId").equals(id(h.run.reply(), "mandateId"))),
-                conflict,
-                mismatch,
-                !grant.actions().contains(request.action()),
-                drift,
-                unknown,
-                !grant.allows(a, request.content()),
-                reserved.size() >= grant.cap(request.action()),
-                gap || missing,
-                again);
+    static Evaluation assess(History60 h, Stored request, Stored executor) {
+        String code = reason(h, request, executor);
         return new Evaluation(
                 switch (code) {
                     case "VERIFIED" -> "TRUSTED";
@@ -151,5 +49,80 @@ record Evaluation(String value, String reasonCode) {
                     default -> "DEVIATION";
                 },
                 code);
+    }
+
+    /** Checks run in a fixed order of precedence. A null executor means that nobody has asked to execute yet. */
+    private static String reason(History60 h, Stored request, Stored executor) {
+        if (h.revoked() || !request.version(h.version)) return "REVOKED";
+        if (executor != null
+                && (h.ended() || !id(executor.reply(), "mandateId").equals(id(h.run.reply(), "mandateId"))))
+            return "ENDED";
+        if (h.find("CONFLICT", request.id()) != null) return "EXECUTION_CONFLICT";
+        if (executor != null && mismatched(h, request, executor)) return "PARAMETER_DRIFT";
+        if (!h.scope.actions().contains(request.action())) return "NOT_AUTHORIZED";
+
+        var path = path(h, request);
+        boolean undeclared = executor != null && undeclared(executor), drift = false, missing = false;
+        for (var result : path) {
+            var call = h.call(result);
+            undeclared |= undeclared(call);
+            drift |= !call.meta().get("drift").isEmpty();
+            for (var field : Results60.inspect(h, call, result.body(), result.content())) {
+                drift |= field.state().equals("PARAMETER_DRIFT");
+                missing |= field.state().equals("MISSING");
+            }
+        }
+        if (drift) return "PARAMETER_DRIFT";
+        if (undeclared) return "UNDECLARED_UPSTREAM";
+        if (!h.scope.allows(h.action(h.call(request)), request.content())) return "LIMIT_EXCEEDED";
+
+        // A trusted conclusion occupies its slot even before the receipt arrives.
+        var others = h.promised(h.current());
+        others.remove(request.id());
+        long taken = others.stream()
+                .filter(other -> h.byId.get(other).action().equals(request.action()))
+                .count();
+        if (taken >= h.scope.cap(request.action())) return "EXECUTION_LIMIT";
+        if (missing
+                || others.stream().anyMatch(other -> h.execution(other) == null)
+                || h.current().stream().anyMatch(call -> unsettled(h, call, path))) return "INCOMPLETE";
+        if (h.scope.reconfirm().contains(request.action()) && !reconfirmed(h, request)) return "CONFIRMATION_REQUIRED";
+        return "VERIFIED";
+    }
+
+    private static boolean undeclared(Stored call) {
+        return call.meta().get("undeclared").asBoolean();
+    }
+
+    private static boolean mismatched(History60 h, Stored request, Stored executor) {
+        // A reconfirmation covers its own request and later ones, never an older one.
+        boolean stale = h.run.type().equals("RECONFIRM")
+                && !request.id().equals(h.run.event().parentEventId())
+                && request.event().eventNo() <= h.run.event().eventNo();
+        var body = executor.body();
+        return stale
+                || !request.action().equals(h.action(executor).executes())
+                || !fields(body.get("inputs").get(0).get("fields")).equals(request.content())
+                || !body.get("parameters").isEmpty();
+    }
+
+    private static boolean unsettled(History60 h, Stored call, List<Stored> path) {
+        if (!call.type().equals("ACCEPT") || h.action(call).kind().equals("execute")) return false;
+        String status = status(h, call);
+        if (status.equals("MATCHED")) return false;
+        // Silence is explained once a declared retry of the same call supplied the result in use.
+        var starts = Set.of(call.id().toString(), call.event().parentEventId().toString());
+        return !status.equals("UNKNOWN")
+                || path.stream()
+                        .noneMatch(result -> result.type().equals("RETURN")
+                                && starts.contains(
+                                        h.call(result).body().path("retryOf").asString("")));
+    }
+
+    private static boolean reconfirmed(History60 h, Stored request) {
+        return h.run.type().equals("RECONFIRM")
+                && num(h.run.reply(), "expiresAt") > System.currentTimeMillis()
+                && request.id().equals(h.run.event().parentEventId())
+                && request.eventHash().equals(str(h.run.meta(), "requestHash"));
     }
 }

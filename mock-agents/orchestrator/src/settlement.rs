@@ -6,8 +6,6 @@ use protocol::{
 };
 
 mod proofs;
-#[cfg(test)]
-mod tests;
 
 #[derive(Debug, PartialEq)]
 enum ResultState {

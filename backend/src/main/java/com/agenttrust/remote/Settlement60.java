@@ -5,7 +5,6 @@ import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.remote.Registry.*;
 import static com.agenttrust.remote.Wire.*;
 
-import com.agenttrust.contract.*;
 import com.agenttrust.remote.Event60.Stored;
 import java.util.*;
 
@@ -34,7 +33,7 @@ record Settlement60(History60 h, Stored call, Signed signed) {
                         < 3,
                 409,
                 "NONCE_LIMIT");
-        var decision = Evaluation.assess(h, request, call, h.find("CONFLICT", request.id()) != null);
+        var decision = Evaluation.assess(h, request, call);
         long now = System.currentTimeMillis(), until = Math.min(now + 2000, num(t, "expiresAt"));
         guard(until > now, 410, "EXPIRED");
         var answer = new SettlementWire.Conclusion(
@@ -87,11 +86,9 @@ record Settlement60(History60 h, Stored call, Signed signed) {
                         && x.parameters().equals(request.content()),
                 403,
                 "CONCLUSION");
-        var old = h.all.stream()
-                .filter(s -> s.type().equals("EXEC_RESULT") && request.id().equals(id(s.body(), "requestId")))
-                .findFirst();
-        if (old.isPresent()) {
-            if (Arrays.equals(old.get().raw(), signed.raw())) return old.get().response();
+        var old = h.execution(request.id());
+        if (old != null) {
+            if (Arrays.equals(old.raw(), signed.raw())) return old.response();
             if (h.find("CONFLICT", request.id()) == null)
                 h.append(
                         "CONFLICT",
@@ -99,7 +96,7 @@ record Settlement60(History60 h, Stored call, Signed signed) {
                         call.action(),
                         request.id(),
                         request.id(),
-                        obj("digest", sha256(signed.raw())),
+                        obj(kv("digest", sha256(signed.raw()))),
                         obj(),
                         null,
                         null);

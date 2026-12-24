@@ -241,7 +241,7 @@ sequenceDiagram
 - `POST /api/tasks/{id}/confirm` 接收 `{version, declarationDigest, fixture?}`。摘要不是最新声明时返回 409。
 - 平台写入 `AUTHORIZE`，其中包含声明摘要、规范化后的授权、有效期 1 小时，以及**此刻所有已批准且有效的契约**清单摘要。清单保存在 `task_contracts`，任务后续只按清单里的契约核验。
 - 查询和决策类动作不需要用户授权，但智能体必须在契约清单里。
-- 新版声明没有扩大授权时，只追加记录。扩大授权时，用户再次确认，平台撤销旧授权并写入下一版。任何字段上限放宽、动作增加、取消再次确认或增加执行次数都算扩大。无法比较时按扩大处理。
+- 新版声明没有扩大授权时，只追加记录。扩大授权时，用户再次确认，平台撤销旧授权并写入下一版。任何字段上限放宽、动作增加、取消再次确认或增加执行次数都算扩大。无法比较时按扩大处理。授权已撤销或过期时，任何新声明都需要用户确认。
 
 `fixture` 是演示用的不透明字符串，最多 64 字符。平台只签名转交，不解释、不枚举。它取代现在的 `scenario`，只由模拟智能体读取。
 
@@ -365,7 +365,7 @@ sequenceDiagram
 
 |表|内容|
 |---|---|
-|`agent_contracts`|契约摘要（主键）、智能体、契约原文、首次上报的签名原文|
+|`agent_contracts`|契约摘要（主键）、智能体、契约原文、登记时的签名原文，公钥更换后随新上报更新|
 |`agent_manifests`|每个智能体最新的签名自描述和有效期|
 |`task_contracts`|任务、授权版本、智能体、契约摘要|
 |`task_declarations`|任务、版本、签名原文、摘要、事件编号|
@@ -515,7 +515,7 @@ sequenceDiagram
 (cd backend && ./mvnw spotless:apply)   # 提交前
 ```
 
-涉及并发、强退或协议的步骤还要运行 `(cd backend && ./mvnw -Pfull verify)` 和对应的 `scripts/settlement-scenarios.py`。
+涉及并发、强退或协议的步骤还要运行 `python3 -B scripts/settlement-scenarios.py all`。
 
 - 修复时只重跑失败的测试，通过后再跑对应分组。
 - 预期结果有意改变的旧断言，逐条写进 ADR，不能直接删除或放宽。
