@@ -49,10 +49,17 @@ def preflight():
 
 
 def health():
-    for path in ["/", "/app", "/trace", "/api/tasks"]:
+    for path in ["/", "/app", "/trace", "/api/tasks", "/api/agents", "/trace-api/agents"]:
         body = subprocess.check_output([
             "curl", "--noproxy", "*", "--resolve", HOST + ":443:127.0.0.1", "-H", "CF-Connecting-IP: 192.0.2.1",
             "-fsS", "--retry", "3", "--retry-connrefused", "--max-time", "10", "https://" + HOST + path])
+        # Anonymous /api/tasks can be answered locally. Each app must exercise its own query token.
+        if path.endswith("/agents"):
+            agents = json.loads(body)
+            if not isinstance(agents, list) or not agents or not all(
+                    isinstance(a, dict) and a.get("agentId") for a in agents):
+                raise RuntimeError("Platform query verification failed: " + path)
+            continue
         page = path != "/api/tasks"
         app = "business" if path=="/app" else "trace"
         if page and (b"AgentTrust" not in body or body != (ACTIVE / app / "dist/index.html").read_bytes()):

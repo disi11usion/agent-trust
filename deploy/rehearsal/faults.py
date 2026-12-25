@@ -139,6 +139,9 @@ def check_switch(update, same_schema, unpack):
         recreate()
         assert db == container("postgres")
         assert request("/api/tasks") == []
+        for path in ("/api/agents", "/trace-api/agents"):
+            agents = request(path)
+            assert agents and all(a["agentId"] for a in agents)
         page = request("/")
         for service, previous in ids.items():
             current = container(service)
