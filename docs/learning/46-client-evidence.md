@@ -6,4 +6,4 @@
 
 沿源码阅读 apps/business/sign.ts、ClientKeys、ClientProtocol、ClientAudit 和 AuthorizationHistory。运行 `python3 -B -m scripts.integration.client_messages`，观察 8 个请求如何共用一个结果。再观察删除原件后的 422。若数据库读失败，平台返回 503，无法据此推断证据已经损坏。两种情况下都不能继续执行。
 
-业务端通过 /api 取得会话，追溯台通过 /trace-api 使用查看摘要。试着在独立浏览器上下文打开同一回执。没有查看凭据时应提示先进入业务端，另一个所有者只能得到找不到事件的提示。浏览器路由使用 /app 和 /trace，旧的 /workbench 链接保留任务号、事件号与字段选择。
+业务端通过 /api 取得会话，追溯台通过 /trace-api 使用查看摘要。试着在独立浏览器上下文打开同一回执。没有查看凭据时应提示先进入业务端，另一个所有者只能得到找不到事件的提示。两站分别使用根路径，旧的 /workbench 链接经过交接保留任务号和事件号。

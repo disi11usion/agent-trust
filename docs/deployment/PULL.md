@@ -33,7 +33,7 @@ check 不切换版本。手动拉取用 `systemctl --user start agent-trust-pull
 
 生产校验 17 个 Pod、32 个内部网络、角色身份、应用与基础容器内存合计低于 3072 MiB、可用磁盘至少 1 GiB 和备份证书。先停业务端与追溯台，再停编排、两个执行方、平台。数据库保持运行，备份后按相反顺序恢复。Caddy 保持运行，应用停止期间页面和接口均短时不可用。切换前重查提交及产物 ID。
 
-切换 release 后重建 16 个非数据库 Pod。宿主 Caddy 经 run/business.sock 和 run-trace/trace.sock 分别访问两个 Hono 服务，各自提供包内 dist。用 --resolve 将域名指向本机 443，检查证书、首页、/app、/trace 的页面字节及空会话任务列表。还须通过 /api/agents 与 /trace-api/agents 确认两个应用各自能查询平台并取得登记列表。检查通过才写入 current。回退时切回旧 release 并重建服务。外部 HTTPS 另行复核。
+切换 release 后重建 16 个非数据库 Pod。宿主 Caddy 经 run/business.sock 和 run-trace/trace.sock 分别访问两个 Hono 服务，各自提供包内 dist。用 --resolve 将域名指向本机 443，分别检查业务端和追溯台的证书、根路径页面字节及空会话任务列表。还须通过 /api/agents 与 /trace-api/agents 确认两个应用各自能查询平台并取得登记列表。检查通过才写入 current。回退时切回旧 release 并重建服务。外部 HTTPS 另行复核。
 
 同一迁移集的失败候选恢复 previous 并隔离失败 SHA。若迁移可能已执行、回退失败或切换中断，保留 pending 并阻止后续自动启动和切换。此时停定时器，检查数据库版本、商户和日历的台账、已用运行凭证、备份与 release 与 private/pull/previous 的实际对应关系，先在隔离环境恢复。确认一致后人工解除阻断。禁止自动降级数据库。诊断使用 journalctl --user -u agent-trust-pull.service，勿对外传输日志或密钥。
 

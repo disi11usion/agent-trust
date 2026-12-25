@@ -1,8 +1,10 @@
 # 三应用本机演练与升级
 
+业务端默认使用 agenttrust.qifanwu.me，追溯台使用 agenttrust-trace.qifanwu.me。上线前为新主机设置 DNS、代理访问策略与 TLS 证书，核对两站根路径和接口隔离。已有安装在受保护的 runtime.env 追加 DEMO_TRACE_HOST、DEMO_TRACE_ORIGIN，值分别为追溯台主机名和不带路径的 HTTPS 来源。两个应用从模板获得 APP_ORIGIN、TRACE_ORIGIN。无需重新生成身份。Caddy 的来源配置须与应用一致，交接页的 strict-origin 和 no-store 不得被缓存规则覆盖。
+
 只在隔离环境运行。以下操作不授予远程发布或数据库升级权限。
 
-1. 按下文准备空白的 deploy/private/evid76 测试目录、签名身份与 13 份契约批准件。原有 evid60 目录和卷不再用于新演练。已有测试栈仅在确认身份完整后复用。先在项目根执行 `./scripts/check.sh full`，再执行 `python3 -B deploy/local.py start --built`。
+1. 按下文准备空白的 deploy/private/evid77 测试目录、签名身份与 13 份契约批准件。原有 evid76 目录和卷不再用于新演练。已有测试栈仅在确认身份完整后复用。先在项目根执行 `./scripts/check.sh full`，再执行 `python3 -B deploy/local.py start --built`。
 2. 运行 `python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`，核对 SHA256SUMS。运行 `python3 -B scripts/integration/evidence-edge-test.py`、`python3 -B deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。本机站点在 https://localhost:8443/app 和 https://localhost:8443/trace。结束用 `python3 -B deploy/local.py stop`，保留测试卷。
 3. 运行包内有平台 JAR、三个 Linux 可执行文件及 business、trace 两个独立目录。各自的 server.js 是 Bun 目标的服务端包，dist 是浏览器文件。只有对应应用挂载自己的目录。业务端挂载 business.pk8 和 query/business，追溯台仅挂载 query/trace。client 只包含公钥。备份 signing.cms 必须覆盖这三类材料。
 4. 原部署工具会拒绝新路径。正式环境另行审批后须先停写、备份和验证恢复，人工更新控制文件、Caddy 规则与受保护套接字目录。完整的 V23 安装可在运行目录用新版 prepare.sh 的 `--apps-only` 参数追加缺少的应用身份，已有任何一部分时拒绝重建。旧版网络与旧包无法由新控制文件直接启动，首次切换需同时保留旧控制文件、旧包与旧网络配置。
@@ -12,7 +14,7 @@
 
 **必须人工批准，V22 不可逆。** 不要把新版本直接接到原开发库或线上库。先清点旧任务，另行决定是否迁移。先用旧版本完成全量备份和隔离恢复验证，按整套数据库、旧程序、控制文件、密钥、独立日志与锚点回退。禁止仅回退 JAR。旧格式执行方日志离线存档，使用新格式的独立文件。
 
-容器演练首次启动前，先在 deploy/private/evid76 中复制 prepare.sh 并执行 sh prepare.sh rehearsal，按下列相同规则手工配置 private/rehearsal。CI 的临时测试夹具独立造数，部署程序不写入批准件。
+容器演练首次启动前，先在 deploy/private/evid77 中复制 prepare.sh 并执行 sh prepare.sh rehearsal，按下列相同规则手工配置 private/rehearsal。CI 的临时测试夹具独立造数，部署程序不写入批准件。
 
 在 private/demo 下，prepare.sh 创建身份和空的批准目录，管理员需独立核验每个身份。将审核后的原始字节复制为 contracts/<身份>.json 供角色读取，再以相同字节的 SHA-256 小写十六进制命名，显式复制为 agents/<身份>/contracts/<摘要>.json。公钥放 agents/<身份>/keys/<公钥摘要>.pub。改一个字节也需要重新审核。编排方保留独立 pins，平台只挂载 agents。旧契约和验证公钥必须保留到引用任务过期。核对 executors.json 内每个 agentId、host、port、tokenFile，令牌在平台容器内只读挂载。重启平台后核对 /api/agents 和每个摘要。
 
@@ -46,7 +48,7 @@ python3 -B deploy/rehearse.py all
 python3 -B deploy/local.py stop
 ```
 
-访问 https://localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid76，停止保留卷。18 个 Pod、35 个网络，独立于旧演练目录与旧卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。业务端凭证转交路径是 /api/runs，/run/* 已关闭，付款、排期和恢复用演练脚本复验。
+本机业务端为 https://localhost:8443 ，追溯台为 https://trace.localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid77，停止保留卷。18 个 Pod、35 个网络，独立于旧演练目录与旧卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。业务端凭证转交路径是 /api/runs，/run/* 已关闭，付款、排期和恢复用演练脚本复验。
 
 ## DIST-54 · Cloudflare 代理与宿主机 Caddy
 

@@ -1,5 +1,7 @@
 # 证据链平台、业务端与追溯台拆分：实施设计
 
+EVID-77 从 `main@0a084ef` 拆出两个根站点。第 7、8 节及 [ADR 0062](../adr/0062-two-sites.md) 记录新的来源和查看会话交接。
+
 EVID-76 · 2026-12-25 · 基线 `main@56fd21a`（含 EVID-75）· 开发分支 `dev/split-platform`。本地实施记录见 [ADR 0061](../adr/0061-app-split.md) 和 [验收矩阵](../testing/TEST_STRATEGY.md)。保留设计基线供对照。
 
 已确认的决定：
@@ -64,7 +66,7 @@ mock-agents/    不变
 |业务端|HTTP，沿用 `AGENT_TRUST_HTTP_PORT`|业务端私钥、自己的查询令牌|
 |追溯台|HTTP，新端口|自己的查询令牌|
 
-本地平台查询端口取 `base+17`，追溯台取 `base+18`，常规栈的 base 上限为 65517。`scripts/trace/field_graph.py` 的专项浏览器移到 `base+19`，`scripts/integration/wire60.py` 的临时端口探测覆盖 20 个端口。原来的 API 端口指向业务端，反查报告改向追溯台或平台查询接口。
+本地平台查询端口取 `base+17`，追溯台取 `base+18`，常规栈的 base 上限为 65517。`scripts/trace/field_graph.py` 的专项浏览器移到 `base+19`，`scripts/integration/wire60.py` 的临时端口探测覆盖 21 个端口（两站分别使用 base+19、base+20）。原来的 API 端口指向业务端，反查报告改向追溯台或平台查询接口。
 
 ## 3. 业务端身份
 
@@ -220,26 +222,18 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 - **衔接点：** 业务端的订单、付款和预约结果各有“查看调用链”，带执行事件编号打开追溯台。追溯台不提供授权和付款按钮，需要确认时链接回业务端。
 - 业务端证据核验失败或平台不可用时必须明确提示，不能显示“成功”。
 - 业务端只做采购和会议预约两种流程，不做商品目录、购物车、注册登录和真实支付。
-- 19 个演示场景放在业务端单独的“演示设置”中，标明是模拟智能体行为，不混入用户表单。
-- 采购与排期的业务解读留在业务端。追溯台只陈述平台报告中的事实，可以显示字段和动作的中文名。
-- 追溯规则、智能体登记、证明页归追溯台。现有案例页会启动任务，因此运行部分移到业务端的“演示设置”，分步讲解部分留在追溯台。
-- 路由【默认】：业务端 `/app`，追溯台 `/trace`，由 Caddy 分到两个进程。首页 `/` 介绍两者。旧的 `/workbench/...` 链接跳转到追溯台。按补充授权，先制作原型并截图自查，随后直接实现。
+- 业务端的“模拟智能体的表现”按选择筛选，业务判断、追溯规则和防篡改教学都留在业务端。智能体目录和只读调用链归追溯台。详见 [ADR 0062](../adr/0062-two-sites.md)。
+- 两个网站各有自己的 HTML、Vite 和根路径。业务端兼容 /app、/trace、/workbench 和 /agents。旧案例页返回业务端首页。
 
 ### 两个应用如何认出同一位用户
 
-追溯台不能拿到业务端的会话 Cookie，否则被攻破后可以冒充用户去确认付款。
+业务端继续读取 Path=/api 的 agent_trust_owner。/api/handoff 从已校验的会话计算只读摘要，生成 no-store 的自动提交表单。外部脚本和手动按钮都执行顶层导航。交接页的 Referrer-Policy 为 strict-origin。摘要只进请求体和追溯台的查看 Cookie，不能放入链接或日志。
 
-1. 业务端保留现有 Cookie `agent_trust_owner`，路径仍是 `/api`，算法不变，旧任务仍属于原浏览器。
-2. 业务端另发一个查看 Cookie `agent_trust_viewer`，值为 `subject`，即会话的单向摘要。路径为 `/trace-api`，HttpOnly、SameSite=Strict，有效期与会话相同。
-3. 追溯台的接口都放在 `/trace-api`，浏览器只会把查看 Cookie 发给它。追溯台把它作为 `X-Subject` 传给平台。
-4. 从 `subject` 不能反推会话 Cookie，因此查看 Cookie 泄露只会泄露该用户的报告，不能确认授权。
-5. 没有查看 Cookie 时，追溯台提示先从业务端进入，不自己发放身份。已有旧会话的用户访问业务端时补发。
-
-两个应用必须在同一域名下。本地开发也要用同一个主机名，不能一个用 `localhost`，一个用 `127.0.0.1`。
+追溯台严格校验来源、字段和长度后设置 Path=/trace-api 的 agent_trust_viewer。两个 Cookie 都不指定 Domain，启用 HttpOnly、SameSite=Strict，线上使用 Secure。追溯台用独立查询令牌和 X-Subject 读取证据。没有查看凭据时提示从业务端进入，智能体目录无需会话。
 
 ### 服务端
 
-追溯台的 `/trace-api` 只有 GET，对应第 6 节的查询接口。
+只有 POST /trace-api/session 可以建立查看会话。其他追溯接口仍只允许 GET。
 
 业务端的路径延续原有任务路径，便于复用现有脚本：
 
@@ -256,7 +250,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 ## 8. 部署
 
 - 新增两个应用的发布包与 `podman/business.yaml`、`podman/trace.yaml`。`release/app.jar` 继续表示平台，迁移检查逻辑不变。
-- Caddy 的 `/app`、`/api/*` 指向业务端，`/trace`、`/trace-api/*` 指向追溯台，`/run/*` 返回 404，平台不再挂 Caddy socket。宿主模式改为 run/business.sock 和 run-trace/trace.sock。
+- Caddy 按主机名分流，各站仅开放自身页面与对应接口，`/run/*` 返回 404，平台不再挂 Caddy socket。宿主模式改为 run/business.sock 和 run-trace/trace.sock。
 - 编排不再使用 `RUN_SOCKET`，统一走现有的 `run-inlet` TCP 入口。
 - 网络：新增业务端与平台、业务端与编排、追溯台与平台三条内部网络。追溯台连不到编排、智能体和数据库。同时移除 Caddy 到平台和编排的连接。平台的两个入口都不对外。
 - 启动顺序：数据库、平台、智能体与执行方、编排、业务端、追溯台、Caddy。停止顺序相反。
@@ -335,7 +329,7 @@ V24 只追加表。旧 JAR 禁用 Flyway 且只读时已实测能复验新任务
 
 **应用分工**
 
-13. 追溯台进程没有任何私钥，`/trace-api` 拒绝 GET 以外的方法。查看 Cookie 发到业务端不能通过认证，浏览器不会把会话 Cookie 发给追溯台。平台不可用或证据核验失败时，业务端不显示成功。
+13. 追溯台进程没有任何私钥，除交接请求外，`/trace-api` 拒绝 GET 以外的方法。查看 Cookie 发到业务端不能通过认证，浏览器不会把会话 Cookie 发给追溯台。平台不可用或证据核验失败时，业务端不显示成功。
 
 **回归**
 
