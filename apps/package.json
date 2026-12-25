@@ -10,12 +10,13 @@
   ],
   "scripts": {
     "check": "tsc --noEmit && bun test business/*.test.ts shared/*.test.ts trace/*.test.ts",
-    "build": "tsc --noEmit -p tsconfig.ui.json && vite build --mode business && vite build --mode trace",
+    "build": "tsc --noEmit -p tsconfig.ui.json && vite build --mode business && vite build --mode trace && node check-bundles.mjs",
     "build:demo": "bun run build",
     "test": "vitest run shared/src trace/src business/src",
     "test:e2e": "playwright test",
     "test:external": "playwright test external",
-    "dev": "vite"
+    "dev": "vite --mode business",
+    "dev:trace": "vite --mode trace"
   },
   "dependencies": {
     "hono": "5.0.5",

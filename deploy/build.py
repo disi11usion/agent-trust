@@ -94,7 +94,6 @@ def web_files(root, site=False):
     if site:
         files.extend(["style.css", "tokens.css", "_headers"])
     else:
-        files.append("theme.js")
         assets = sorted(p for p in (root / "assets").iterdir() if p.suffix in (".js", ".css", ".woff2"))
         if not assets:
             raise ValueError("Missing workbench assets")

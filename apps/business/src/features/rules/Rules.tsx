@@ -118,7 +118,7 @@ export function Rules() {
             </ul>
             <p className="muted">
               这是浏览器里的教学演示，只列出和下单有关的五项。真正的证据链平台还检查签名、事件链、执行次数等，可以在
-              <Link to="/cases">案例</Link>里看它的真实结论。
+              <Link to="/">提交需求</Link>里看它的真实结论。
             </p>
           </section>
         </div>

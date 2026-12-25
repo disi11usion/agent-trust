@@ -1,3 +1,4 @@
+import { choose } from "./pages";
 import { expect, test, type Page } from "@playwright/test";
 import { fits, shot } from "./pages";
 import type { View } from "../shared/src/model";
@@ -5,28 +6,29 @@ import type { View } from "../shared/src/model";
 async function deliver(page: Page, path: string, data: object, status: number) {
   const response = await page.request.post(path, {
     data,
-    headers: { Origin: new URL(page.url()).origin },
+    headers: {
+      Origin: new URL("http://127.0.0.1:" + process.env.STACK_UI_PORT).origin,
+    },
   });
   expect(response.ok()).toBeTruthy();
   const { mandate } = await response.json();
   const result = await page.request.post("/api/runs", {
     headers: {
       "Content-Type": "application/json",
-      Origin: new URL(page.url()).origin,
+      Origin: new URL("http://127.0.0.1:" + process.env.STACK_UI_PORT).origin,
     },
     data: Buffer.from(mandate, "base64"),
   });
   expect(result.status()).toBe(status);
 }
 
-test("historical purchase keeps its signed grant on a graphite phone", async ({
+test("historical purchase keeps its signed grant on a phone", async ({
   page,
 }) => {
   test.setTimeout(65000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/app");
-  await page.getByRole("button", { name: "切换至石墨主题" }).click();
-  await page.getByText("查看入口声明").click();
+
+  await choose(page);
   await page.getByText("确认授权并运行").click();
   await page.getByRole("button", { name: "确认付款" }).click();
   await expect(page.locator('[data-kind="EXEC_RESULT"]')).toHaveCount(2);

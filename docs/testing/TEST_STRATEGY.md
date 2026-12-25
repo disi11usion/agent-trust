@@ -2,6 +2,25 @@
 
 当前入口见[脚本目录](../../scripts/README.md)。默认检查跑 3 个场景，提交检查和 PR 的后端组跑 5 个。原先独立的边界与停机测试共用一次采购，保留原件、越权、会话和账本断言。下方旧版全量计数是当时的记录。
 
+## EVID-77 · 双站验收
+
+本机 macOS arm64。项目集群端口 55432 和 Podman 独立测试卷均使用 agent_trust_test。Chrome 使用正常栈端口 5173、5174。专项浏览器脚本与常规栈分开启动。以下结果只覆盖本地。
+
+|命令或专项|本次结果|
+|---|---|
+|`./scripts/check.sh`、`./scripts/check.sh full`|通过。Java 54 项，跳过 0。Rust 12 项，启动器 7 项，部署静态检查 33 项。包含 32 路同票付款和仅公钥复验|
+|`./scripts/check.sh frontend`|补充表单反例后单独复跑，Bun 16 项、Vitest 12 项通过。冻结依赖、两站根路径构建和 JS 产物隔离检查通过。Vite 仍提示主包超过 500 kB|
+|`python3 -B -m scripts.integration.choices`|18 种原话，135 次表现组合全部通过。脚本直接读取业务端选项。检查 13 份清单的自报字段，使用真实签名上报、审批、申请和回执|
+|`python3 -B -m scripts.integration.scenarios60`|原有 14 项采购、5 项会议、多轮授权和独立只读重建通过|
+|`(cd apps && STACK_UI_PORT=5173 bun run test:e2e)`|18 项通过。包含 1440、390 像素两种宽度，检查教学页、订单、付款前后交接、字段图、键盘与抽屉、旧地址、跨会话拒绝、转交重试和故障清屏|
+|打印、迟到回执、JVM 中断专项|分别用 `python3 -B -m scripts.integration.unknown_task --browser`、`python3 -B scripts/settlement-scenarios.py late-browser`、`python3 -B -m scripts.integration.isolated_apps --browser` 跑通|
+|`python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar`|用真实 V23 JAR 创建的旧任务，通过原所有者会话交接后可读。V24、V23 只读回退、V24 仅公钥复验均通过|
+|`python3 -B scripts/settlement-scenarios.py` 分别加 `core`、`stress`、`reconfirm`|同票和异票并发、三轮各 32 用户、平台和商户强退恢复、确认凭证过期后再次确认通过。另跑 `python3 -B -m scripts.integration.renew`，过期声明凭证续发与原件验签通过|
+
+双主机演练按[部署说明](../deployment/DEMO.md)在新 evid77 目录准备测试身份，运行 `python3 -B deploy/local.py start --built`、发布包解包校验、SHA256SUMS、`python3 -B scripts/integration/evidence-edge-test.py`。分别运行 `python3 -B deploy/rehearse.py` 的 https、faults、rollback、backup。打包页面执行 `(cd apps && node check-demo.mjs)`。确认 localhost 和 trace.localhost 的 Cookie 具有各自的主机与路径，互访接口 404，所有 18 个容器的挂载、网络与故障恢复通过。坏包回退重建 17 个非数据库服务两次。五份加密归档还原后记录数、签名数和执行回执数分别为 614、614、23。
+
+首次浏览器回归发现虚线后继未标出当前选中的详情。修复后单跑失败用例，再全跑。首次 HTTPS 演练发现交接页响应头重复，Caddy 改为最后覆盖。旧包因控制文件摘要不一致被回退演练拒绝，重新打包后通过。移除了旧首页、案例播放和石墨主题专属断言，保留真实付款、回执和旁支核对。两端部署检查仅覆盖本机模拟域名与 Caddy 路由，不含生产 DNS、证书、线上主机或远程 CI。
+
 ## EVID-76 · 两轮审查后的复测
 
 2026-12-25，本机 macOS arm64。使用本项目 PostgreSQL 19 的 agent_trust_test 和隔离的 Podman 演练卷。以下结果与下方原始拆分记录分开统计。

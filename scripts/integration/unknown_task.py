@@ -1,6 +1,7 @@
 """An independent entry, proposer and executor unknown to platform code."""
 from base64 import b64decode, b64encode
 import json
+from scripts.integration.wire60 import handoff
 import sys
 import subprocess
 import time
@@ -57,6 +58,7 @@ def test(s):
     browser = client()
     text = "  请印两张\n"
     submit = json.loads(exchange(s.api, "/api/tasks", dict(originalRequest=text, entryAgent="Intake"), browser))
+    handoff(s, browser)
     first = verified(s.platform, "mandate", b64decode(submit["mandate"]))
     task = submit["taskId"]
     path = "/api/tasks/" + task

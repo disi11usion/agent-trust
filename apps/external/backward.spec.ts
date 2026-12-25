@@ -1,11 +1,9 @@
+import { choose } from "./pages";
 import { expect, test, type Page } from "@playwright/test";
 import { fits, shot } from "./pages";
 
 async function purchase(page: Page, condition = "正常比价") {
-  await page.goto("/app");
-  await page.getByText(/演示设置/).click();
-  await page.getByLabel("演示条件").selectOption({ label: condition });
-  await page.getByText("查看入口声明").click();
+  await choose(page, false, condition);
   await page.getByText("确认授权并运行").click();
   await page.getByRole("button", { name: "确认付款" }).click();
   await expect(page.locator('[data-kind="EXEC_RESULT"]')).toHaveCount(2);
@@ -53,7 +51,7 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await payment.press("Enter");
   await expect(panel.getByText(/查看引用回执/)).toBeVisible();
   await expect(panel.locator(".digest")).toHaveText(digest!);
-  await panel.getByText(/查看引用回执/).click();
+  await page.getByText(/回到关键执行点/).click();
   await expect(panel.getByText(/查看签名结论/)).toBeVisible();
   await basis.filter({ hasText: "接单" }).click();
   await expect(panel.locator(".digest")).not.toHaveText(digest!);
@@ -85,6 +83,7 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   ).toHaveCount(0);
   await page.locator(".choice").filter({ hasText: "确认收到" }).first().click();
   await expect(detail).toContainText("证据详情 · 辅助");
+  await page.getByText(/回到关键执行点/).click();
   await start.selectOption(first);
   await expect(page.locator(".origin")).toContainText("下单申请");
   await page.goBack();
@@ -106,7 +105,7 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await expect(start).toHaveValue(id);
   await page.getByLabel("事件编号").fill(id);
   await page.getByText("按事件追溯").click();
-  await expect(page).toHaveURL(/trace\?event=/);
+  await expect(page).toHaveURL(/\/\?event=/);
   await expect(start).toHaveValue(id);
   await page.route("**/trace-report", (r) =>
     r.fulfill({ status: 422, json: { integrity: { trusted: false } } }),
@@ -116,15 +115,13 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await expect(page.locator(".backward")).toHaveCount(0);
 });
 
-test("mobile graphite separates the unused branch from the order", async ({
-  page,
-}) => {
+test("mobile separates the unused branch from the order", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await purchase(page, "漏用低价");
-  await page.getByRole("button", { name: "切换至石墨主题" }).click();
+
   await page.locator('[data-kind="EXEC_RESULT"] a').first().click();
   const graph = page.locator(".backward");
-  await expect(graph).not.toContainText("询价 B");
+  await expect(graph.locator(".unused")).toContainText("未引用");
   await page.getByRole("button", { name: /旁支证据/ }).press("Enter");
   await expect(
     graph.locator(".branch").filter({ hasText: "询价 B" }),
@@ -143,11 +140,12 @@ test("mobile graphite separates the unused branch from the order", async ({
     .getByText(/查看引用回执/)
     .click();
   await expect(page.locator(".binding")).toContainText("执行依据已核验");
+  await page.getByText(/回到关键执行点/).click();
   await graph.locator(".branch").filter({ hasText: "询价 B" }).click();
-  await expect(page.locator("#trace-detail")).toContainText("证据详情 · 旁支");
+  await expect(page.locator(".origin")).toContainText("询价 B");
+  await page.getByText(/回到关键执行点/).click();
   await fits(page);
-  await page.getByRole("button", { name: /旁支证据/ }).click();
-  await expect(graph.locator(".branch")).toHaveCount(0);
+  await expect(graph.locator(".branch:not(.unused)")).toHaveCount(0);
 });
 
 test("reject a mismatched task, invalid event and another owner", async ({
@@ -161,7 +159,7 @@ test("reject a mismatched task, invalid event and another owner", async ({
   await expect(page.locator(".binding")).toContainText("查看引用回执");
   const url = page.url();
   const bad = "00000000-0000-4000-8000-000000000001";
-  await page.goto(url.replace(/trace\/[^?]+/, "trace/" + bad));
+  await page.goto(url.replace(new URL(url).pathname, "/" + bad));
   await expect(page.getByRole("alert")).toContainText("不匹配");
   for (const id of ["unknown", bad]) {
     await page.getByLabel("事件编号").fill(id);
@@ -172,9 +170,14 @@ test("reject a mismatched task, invalid event and another owner", async ({
     await expect(page.locator(".backward")).toHaveCount(0);
   }
   const visitor = await browser.newPage();
-  await visitor.goto(new URL("/app", url).href);
-  await visitor.getByText("查看入口声明").click();
+  await visitor.goto(url);
+  await expect(visitor.getByRole("alert")).toContainText("请从业务端打开");
+  await choose(visitor);
   await expect(visitor.getByText("确认授权并运行")).toBeVisible();
+  await visitor.goto("/api/handoff");
+  await visitor.waitForURL(
+    "**:" + (Number(process.env.STACK_UI_PORT) + 1) + "/",
+  );
   await visitor.goto(url);
   await expect(visitor.getByRole("alert")).toContainText("找不到事件");
   await expect(visitor.locator(".backward")).toHaveCount(0);

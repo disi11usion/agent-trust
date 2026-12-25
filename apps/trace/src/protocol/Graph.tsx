@@ -1,24 +1,22 @@
 import { Controls, ReactFlow } from "@xyflow/react";
 import { useContext } from "react";
-import { layout, ROW } from "./layout";
+import { layout } from "./layout";
 import type { Agent, View } from "../../../shared/src/model";
 import { Raw } from "../../../shared/src/Raw";
-import { agentName, headline } from "../../../shared/src/words";
 
 /** Reported results and how they fed each other. Every node opens its own evidence. */
 export function Graph({
   view,
   agents,
   current,
-  hidden,
+
   select,
   controls,
 }: {
   view: View;
   agents: Agent[];
   current?: string;
-  // Nodes the replay has not reached yet.
-  hidden?: Set<string>;
+
   select: (id: string) => void;
   controls?: boolean;
 }) {
@@ -26,36 +24,17 @@ export function Graph({
   const { nodes, edges, height, width } = layout(view, agents);
   for (const n of nodes) {
     const event = view.events.find((e) => e.id === n.id);
-    const below = nodes.filter((m) => m.position.y === n.position.y + ROW);
-    // A result only counts as left out once the replay has reached the next stage.
-    if (
-      event &&
-      view.unused.includes(n.id) &&
-      below.length &&
-      below.every((m) => hidden?.has(m.id))
-    ) {
-      n.className = "";
-      n.data.value = headline(event);
-      n.ariaLabel = [agentName(event.agentId), n.data.value].join(" ");
-    }
-    n.className = [
-      n.className,
-      n.id === current ? "current" : "",
-      hidden?.has(n.id) ? "future" : "",
-    ].join(" ");
-    if (hidden?.has(n.id)) n.ariaLabel += "，尚未播放到";
+    if (n.id === current) n.className += " current";
     n.data = {
       label: (
         <>
           <b>{raw && event ? event.agentId : String(n.data.name)}</b>
-          {!!n.data.value && !hidden?.has(n.id) && (
-            <span>{String(n.data.value)}</span>
-          )}
+          {!!n.data.value && <span>{String(n.data.value)}</span>}
         </>
       ),
     };
   }
-  for (const e of edges) if (hidden?.has(e.target)) e.className += " future";
+
   return (
     <div
       className="diagram"

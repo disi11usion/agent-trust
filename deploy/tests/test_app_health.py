@@ -19,7 +19,12 @@ class ApplicationHealthTest(unittest.TestCase):
                 paths = []
 
                 def fetch(args):
-                    path = args[-1].removeprefix("https://" + update.HOST)
+                    host, _, suffix = args[-1].removeprefix("https://").partition("/")
+                    path = "/" + suffix
+                    if path != "/":
+                        self.assertEqual(host, update.engine.TRACE_DOMAIN if path.startswith("/trace-api") else update.HOST)
+                    else:
+                        path = host
                     paths.append(path)
                     if path == failed:
                         raise subprocess.CalledProcessError(22, "curl")
@@ -35,7 +40,7 @@ class ApplicationHealthTest(unittest.TestCase):
                             update.health()
                     else:
                         update.health()
-                        self.assertCountEqual(paths, ["/", "/app", "/trace", "/api/tasks",
+                        self.assertCountEqual(paths, [update.HOST, update.engine.TRACE_DOMAIN, "/api/tasks",
                                                       "/api/agents", "/trace-api/agents"])
 
     def test_broken_trace_query_rolls_back_a_candidate_with_valid_pages(self):

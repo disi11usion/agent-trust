@@ -3,7 +3,7 @@ from pathlib import Path
 from sys import argv
 from scripts.integration.manifest_test import running
 from scripts.integration.scenarios60 import User
-from scripts.integration.wire60 import exchange
+from scripts.integration.wire60 import handoff, exchange
 from scripts.settlement.verdict_binding import restart_read_only
 import json
 
@@ -46,6 +46,7 @@ def verify(baseline):
         exchange(s.base + 18, trace, browser=legacy.browser, expected=401)
         # Read with the old owner cookie only. No new submission may be required.
         assert head(legacy)==old_head
+        handoff(s, legacy.browser)
         report = json.loads(exchange(s.base + 18, trace, browser=legacy.browser))
         assert report["integrity"]["historyHash"] == old_head
         assert report["backwardTrace"]["focusEventId"] == legacy_event

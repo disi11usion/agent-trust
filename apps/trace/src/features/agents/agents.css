@@ -1,65 +1,89 @@
-.directory {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
+.directory section {
+  padding-top: 12px;
 }
-.site .directory .stack {
-  min-width: 0;
-}
-.identities {
-  display: grid;
-  gap: 18px;
-}
-.site .identities h2 {
-  padding-inline: 12px;
-  color: var(--muted);
-  font-size: 15px;
-}
-.identities button {
-  display: block;
+.directory table,
+dialog table {
   width: 100%;
-  padding: 7px 12px;
-  border-radius: 8px;
+  table-layout: fixed;
+}
+.directory :is(td, th),
+dialog :is(td, th) {
+  padding: 14px 10px 14px 0;
   text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
-.identities button:hover {
-  background: var(--surface-secondary);
+.directory th:nth-child(2) {
+  width: 36%;
 }
-.identities button[aria-pressed="true"] {
-  background: var(--trace-fill);
-  color: var(--trace);
-  font-weight: 650;
+.directory th:first-child {
+  width: 18%;
 }
-.identities small {
-  display: block;
+.directory :is(th, small),
+dialog small {
+  font-size: 14px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
 }
-.conditions legend {
-  margin-bottom: 8px;
-  font-weight: 600;
+.directory small,
+dialog small {
+  display: block;
 }
-.site .conditions > * + * {
-  margin-top: 20px;
+.site dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(640px, 100%);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  color: var(--foreground);
+  background: var(--surface);
+  overflow: auto;
+  margin: 0;
+  padding: 24px;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 1000px) {
-  .directory {
-    grid-template-columns: minmax(0, 1fr);
+.site dialog::backdrop {
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+.site dialog .panel {
+  padding: 16px 0;
+  border: 0;
+}
+.site dialog > p {
+  margin-block: 12px;
+}
+.site dialog pre {
+  white-space: pre-wrap;
+}
+.site:has(dialog[open]) {
+  overscroll-behavior: none;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+@media (max-width: 650px) {
+  .directory thead {
+    display: none;
   }
-  .identities {
-    gap: 8px;
-    min-width: 0;
+  .directory tr {
+    display: grid;
+    border-bottom: 1px solid var(--border);
+    padding-block: 14px;
   }
-  .identities > div {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    overflow-x: auto;
+  .directory td {
+    border: none;
+    padding: 2px;
   }
-  .identities :is(h2, button) {
-    flex: none;
-    width: auto;
+  .directory td:nth-child(3):before {
+    content: "接在谁后面　";
+    color: var(--muted);
+  }
+  .directory td:nth-child(4):before {
+    content: "交出什么　";
+    color: var(--muted);
+  }
+  .site dialog {
+    padding: 16px;
   }
 }

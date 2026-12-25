@@ -55,8 +55,10 @@ export function guard(config: Base, readOnly = false): MiddlewareHandler {
     )
       return c.body(null, 400);
     const post = method === "POST";
+    const transfer = readOnly && path === "/trace-api/session";
+    if (transfer && !post) return c.body(null, 405);
     if (
-      (method !== "GET" && (!post || readOnly)) ||
+      (method !== "GET" && (!post || (readOnly && !transfer))) ||
       (path === "/api/runs" && !post)
     )
       return c.body(null, 405);
@@ -68,12 +70,15 @@ export function guard(config: Base, readOnly = false): MiddlewareHandler {
         (x) => [x, x.replace("127.0.0.1", "localhost")],
       );
       if (
-        config.demo
+        config.demo || transfer
           ? origin !== config.origin
           : !origin || !local.includes(origin)
       )
         return c.body(null, 403);
-      if (c.req.header("Content-Type") !== "application/json")
+      if (
+        c.req.header("Content-Type") !==
+        (transfer ? "application/x-www-form-urlencoded" : "application/json")
+      )
         return c.body(null, 415);
     }
     if (config.demo) {

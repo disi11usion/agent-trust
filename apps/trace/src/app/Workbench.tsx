@@ -19,7 +19,7 @@ function TaskPage({ id }: { id?: string }) {
   const { view, error } = task;
   return (
     <div className="desk60">
-      <History id={id} />
+      <History id={id} view={view} />
       <div className="reading">
         {error && (
           <p role="alert" className="notice" data-tone="bad">
@@ -33,7 +33,7 @@ function TaskPage({ id }: { id?: string }) {
               从任务历史打开一条记录，选择申请、签名结论或回执，也可以直接输入事件编号。
             </p>
             <p>
-              <a href="/app">去业务端提交需求</a>
+              <a href="/trace-api/business">去业务端提交需求</a>
             </p>
           </>
         ) : view?.version ? (
@@ -42,7 +42,7 @@ function TaskPage({ id }: { id?: string }) {
           <>
             <h1>等待授权</h1>
             <p>{view.originalRequest}</p>
-            <a href={"/app/" + id}>去业务端核对声明</a>
+            <a href={"/trace-api/business?task=" + id}>去业务端核对声明</a>
           </>
         ) : null}
       </div>

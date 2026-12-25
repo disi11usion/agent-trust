@@ -20,16 +20,23 @@ http://{$DEMO_HOST} {
 	redir {$DEMO_ORIGIN:https://localhost:8443}{uri} 308
 }
 
+http://{$DEMO_TRACE_HOST} {
+	redir {$DEMO_TRACE_ORIGIN}{uri} 308
+}
+
 https://{$DEMO_HOST} {
+	tls internal
 	encode zstd gzip
 	header {
 		-Server
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		Referrer-Policy no-referrer
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self' {$DEMO_TRACE_ORIGIN}; frame-ancestors 'none'"
 	}
+	@normal not path /api/handoff
+	header @normal Referrer-Policy no-referrer
+	header /api/handoff >Referrer-Policy strict-origin
 	handle /api/runs {
 		request_body {
 			max_size 16384
@@ -54,6 +61,36 @@ https://{$DEMO_HOST} {
 			header_down Cache-Control "private, no-store"
 		}
 	}
+	handle /run/* {
+		respond 404
+	}
+	@internal path /trace-api /trace-api/* /run /v1 /v1/* /actuator /actuator/* /error /healthz /v1/evidence /v1/evidence/*
+	handle @internal {
+		respond 404
+	}
+	handle {
+		reverse_proxy business:8080 {
+			header_up X-Demo-Client {remote_host}
+			header_up -CF-Connecting-IP
+			header_up -Authorization
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
+}
+
+# Trace site
+https://{$DEMO_TRACE_HOST} {
+	tls internal
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
 	handle /trace-api/* {
 		reverse_proxy trace:8080 {
 			header_up X-Demo-Client {remote_host}
@@ -65,19 +102,9 @@ https://{$DEMO_HOST} {
 	handle /run/* {
 		respond 404
 	}
-	@internal path /run /v1 /v1/* /actuator /actuator/* /error /healthz /v1/evidence /v1/evidence/*
+	@internal path /api /api/* /run /v1 /v1/* /actuator /actuator/* /error /healthz /v1/evidence /v1/evidence/*
 	handle @internal {
 		respond 404
-	}
-	@business path /app /app/*
-	handle @business {
-		reverse_proxy business:8080 {
-			header_up X-Demo-Client {remote_host}
-			header_up -CF-Connecting-IP
-			header_up -Authorization
-			header_up -Cookie
-			header_down -Set-Cookie
-		}
 	}
 	handle {
 		reverse_proxy trace:8080 {

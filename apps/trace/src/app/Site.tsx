@@ -1,7 +1,7 @@
+import { AgentDrawer } from "../features/agents/Agents";
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { SiteNav } from "./SiteNav";
-import { ThemeSwitch } from "../../../shared/src/HeaderActions";
 
 /** Shared frame of the explanatory pages. The workbench keeps its own full-height shell. */
 export function Site() {
@@ -26,18 +26,15 @@ export function Site() {
       <header className="site-header">
         <div className="site-wrap">
           <Link to="/" className="site-brand">
-            AgentTrust <small>证据链平台</small>
+            追溯台
           </Link>
           <SiteNav />
-          <ThemeSwitch />
         </div>
       </header>
       <main ref={main}>
         <Outlet />
       </main>
-      <footer className="site-wrap">
-        商户、付款和日历都是模拟的，不会产生真实交易。
-      </footer>
+      <AgentDrawer />
     </div>
   );
 }

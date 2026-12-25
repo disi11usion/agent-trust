@@ -5,6 +5,7 @@ import { limits, validateOrigin } from "../shared/guard";
 const origin = "http://127.0.0.1:5173";
 const config = {
   origin,
+  traceOrigin: "http://127.0.0.1:5174",
   port: 5173,
   query: "http://localhost:1234",
   token: "a".repeat(64),
@@ -137,7 +138,7 @@ test("invalid mandates preserve the runner's unauthorized status", async () => {
   );
   expect((await request(app)).status).toBe(401);
 });
-test("an existing owner gets the matching viewer on the first read", async () => {
+test("only the handoff form carries the subject", async () => {
   const token = "c".repeat(64);
   const { subject } = await import("./sign");
   const app = createApp(config, async (_, init) => {
@@ -149,13 +150,19 @@ test("an existing owner gets the matching viewer on the first read", async () =>
   });
   expect(response.status).toBe(200);
   const cookies = response.headers.getSetCookie();
-  expect(cookies).toHaveLength(2);
+  expect(cookies).toHaveLength(1);
   expect(cookies.find((c) => c.startsWith("agent_trust_owner="))).toContain(
     "agent_trust_owner=" + token + ";",
   );
-  const viewer = cookies.find((c) => c.startsWith("agent_trust_viewer="));
-  expect(viewer).toContain("agent_trust_viewer=" + subject(token) + ";");
-  expect(viewer).toContain("Path=/trace-api");
-  expect(viewer).toContain("HttpOnly");
-  expect(viewer).toContain("SameSite=Strict");
+  const path = "/api/handoff?task=" + crypto.randomUUID();
+  expect((await app.request(path)).status).toBe(401);
+  const page = await app.request(path, {
+    headers: { cookie: "agent_trust_owner=" + token },
+  });
+  expect(page.headers.get("cache-control")).toContain("no-store");
+  expect(page.headers.get("referrer-policy")).toBe("strict-origin");
+  const html = await page.text();
+  expect(html).toContain(subject(token));
+  expect(html).not.toContain(token);
+  expect(html).toContain("http://127.0.0.1:5174/trace-api/session");
 });

@@ -26,15 +26,16 @@ for path in /v1/evidence /v1/evidence/calls /v1/evidence/results /v1/evidence/ac
 done
 """
 for name in ("Caddyfile", "Caddyfile.origin"):
-    text = (root / "deploy/host" / name).read_text()
-    # Preserve the site's request matchers, handles and fallback. Never request a certificate.
-    start = text.index("\t@untrusted" if name.endswith(".origin") else "\tencode zstd gzip")
-    site = re.sub(r"root \* /srv[^\n]*", "root * /tmp/site", text[start:])
-    # Substitute only the final SPA upstream. Keep the actual route matchers.
-    site = site[:site.rindex("\thandle {")] + "\thandle {\n root * /tmp/site\n file_server\n }\n}\n"
-    config = "{\n admin off\n}\nhttp://127.0.0.1:18080 {\n" + site
-    print(name, flush=True)
-    subprocess.run(["podman", "run", "--rm", "-i", "--pull=never", "--network=none",
-                    "--cap-drop=all", "--user=65534", "--read-only", "--tmpfs=/tmp",
-                    "-e", "XDG_CONFIG_HOME=/tmp/config", "--entrypoint=sh", image,
-                    "-c", probe], input=config, text=True, check=True)
+    config_file = (root / "deploy/host" / name).read_text()
+    for index, text in enumerate(config_file.split("# Trace site")):
+        # Preserve the site's request matchers, handles and fallback. Never request a certificate.
+        start = text.index("\t@untrusted" if name.endswith(".origin") else "\tencode zstd gzip")
+        site = re.sub(r"root \* /srv[^\n]*", "root * /tmp/site", text[start:])
+        # Substitute only the final SPA upstream. Keep the actual route matchers.
+        site = site[:site.rindex("\thandle {")] + "\thandle {\n root * /tmp/site\n file_server\n }\n}\n"
+        config = "{\n admin off\n}\nhttp://127.0.0.1:18080 {\n" + site
+        print(name, flush=True)
+        subprocess.run(["podman", "run", "--rm", "-i", "--pull=never", "--network=none",
+                        "--cap-drop=all", "--user=65534", "--read-only", "--tmpfs=/tmp",
+                        "-e", "XDG_CONFIG_HOME=/tmp/config", "--entrypoint=sh", image,
+                        "-c", probe.replace("for path in ", "for path in " + ("/api/tasks " if index else "/trace-api/tasks "))], input=config, text=True, check=True)

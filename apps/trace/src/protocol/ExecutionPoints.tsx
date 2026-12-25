@@ -12,7 +12,7 @@ import {
 } from "../../../shared/src/words";
 
 export const traceUrl = (view: View, id: string) =>
-  "/trace/" + view.taskId + "?event=" + id;
+  "/" + view.taskId + "?event=" + id;
 export const points = (v: View) =>
   v.events.filter((e) =>
     ["EXEC_REQ", "EXEC_RESULT", "VERDICT"].includes(e.eventType),

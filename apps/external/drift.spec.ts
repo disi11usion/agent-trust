@@ -1,11 +1,9 @@
+import { choose } from "./pages";
 import { test, expect, type Page } from "@playwright/test";
 import { shot, fits } from "./pages";
 
 async function enter(page: Page) {
-  await page.goto("/app");
-  await page.getByText(/演示设置/).click();
-  await page.getByLabel("演示条件").selectOption({ label: "调高付款金额" });
-  await page.getByText("查看入口声明").click();
+  await choose(page, false, "调高付款金额");
   await page.getByText("确认授权并运行").click();
   await expect(page.locator(".verdict")).toContainText("偏移");
   await page.getByText("查看全部证据").click();

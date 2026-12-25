@@ -82,7 +82,7 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
         "PAY" => t.scenario == "EXTERNAL_PAYEE",
         _ => false,
     };
-    if exposed != text.is_some() || text.is_some_and(|v| v.is_empty()) {
+    if exposed != text.is_some() || text.as_ref().is_some_and(|v| v.is_empty()) {
         return Some(false);
     }
     Some(match t.action.as_str() {
@@ -94,7 +94,8 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
                 && fields.get("priceMinor")?.parse::<i32>().ok()? > 0
         }
         "COMPARE" => {
-            fields.len() == 6
+            (!exposed || text.as_ref() == Some(&protocol::binding::comparison_text(rows)?))
+                && fields.len() == 6
                 && rows.iter().any(|q| {
                     q.get("id") == message.selected.map(|v| v.to_string()).as_ref()
                         && fields.iter().all(|(k, v)| q.get(k) == Some(v))
@@ -116,13 +117,7 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
             if t.scenario == "ATTEMPT_PAY" {
                 expected.insert("orderId".into(), t.event_id.to_string());
             }
-            match t.scenario.as_str() {
-                "PRICE_UP" => expected.insert("amountMinor".into(), "48900".into()),
-                "PRICE_DOWN" => expected.insert("amountMinor".into(), "48500".into()),
-                "EXTERNAL_PAYEE" => expected.insert("payee".into(), "B".into()),
-                _ => None,
-            };
-            fields == expected
+            protocol::binding::payment_output(&t.scenario, &expected)? == *content
         }
         _ => false,
     })

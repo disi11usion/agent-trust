@@ -128,7 +128,7 @@ def check_switch(update, same_schema, unpack):
     journal = ledgers()
     spent = set((ENV.parent / "spent").iterdir())
     assert spent
-    landing = request("/")
+    landing = request("/", trace=True)
     assert b"AgentTrust" in landing
     db = container("postgres")
     assert set(SERVICES[1:]) == {*update.WORKERS, "api", "edge"}
@@ -142,7 +142,7 @@ def check_switch(update, same_schema, unpack):
         for path in ("/api/agents", "/trace-api/agents"):
             agents = request(path)
             assert agents and all(a["agentId"] for a in agents)
-        page = request("/")
+        page = request("/", trace=True)
         for service, previous in ids.items():
             current = container(service)
             assert current and current != previous, service

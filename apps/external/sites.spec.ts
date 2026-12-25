@@ -1,0 +1,124 @@
+import { test, expect } from "@playwright/test";
+import { fits, choose } from "./pages";
+for (const width of [1440, 390])
+  test(
+    "navigate evidence and restore the signer at " + width,
+    async ({ page }) => {
+      test.setTimeout(65000);
+      await page.setViewportSize({ width, height: 915 });
+      async function capture(name: string) {
+        await fits(page);
+        await page.screenshot({
+          path: "test-results/" + name + width + ".png",
+          animations: "disabled",
+        });
+      }
+      await page.goto("/");
+      await expect(page.locator(".ask")).toBeVisible();
+      await capture("start");
+      for (const title of ["追溯规则", "防篡改", "我的订单", "提交需求"]) {
+        await page.getByRole("link", { name: title, exact: true }).click();
+        await expect(page.locator(".site-nav a[aria-current]")).toHaveText(
+          title,
+        );
+        if (title === "防篡改") {
+          await expect(page.locator(".records .tag").first()).toBeVisible();
+          await page.getByText("只改数据", { exact: true }).click();
+          await expect(page.locator(".records .broken").first()).toContainText(
+            "摘要不符",
+          );
+          await page.getByText("改数据，并重算后续摘要").click();
+          await expect(page.locator(".records .broken").first()).toContainText(
+            "签名无效",
+          );
+          await page.getByText("恢复原样").click();
+          await expect(page.locator(".records .broken")).toHaveCount(0);
+        }
+        if (title === "追溯规则") {
+          await page.getByText("没有上报", { exact: true }).click();
+          await expect(page.locator(".verdict")).toContainText("证据不完整");
+          await page.getByText("恢复初始条件").click();
+        }
+        await page.evaluate(() => scrollTo(0, 0));
+        await capture(title);
+      }
+      await choose(page, false, "漏用低价");
+      await expect(page.locator(".review")).toContainText("你的选择");
+      await capture("review");
+      await page.getByText("确认授权并运行").click();
+      await page.getByText("付款前查看调用链").waitFor();
+      await capture("pay");
+      await page.getByRole("button", { name: "确认付款" }).click();
+      await expect(page.locator(".receipt-row")).toHaveCount(2);
+      await expect(page.getByRole("heading", { name: "已付款" })).toBeVisible();
+      await page.evaluate(() => scrollTo(0, 0));
+      await capture("order");
+      await page.getByText("返回我的订单").click();
+      await expect(page.locator(".orders")).toContainText("已付款");
+      await capture("orders");
+      await page.locator(".orders a").first().click();
+      await expect(page.locator(".receipt-row")).toHaveCount(2);
+      await page.getByText("查看全部证据").click();
+      await page.locator('[data-kind="EXEC_RESULT"] a').last().click();
+      await expect(page.locator(".binding")).toContainText("执行依据已核验");
+      await capture("simple");
+      const signer = page.locator("#trace-detail .signer");
+      await signer.press("Enter");
+      await expect(page.getByRole("dialog")).toContainText("商户");
+      await capture("signer");
+      await page.keyboard.press("Escape");
+      await expect(signer).toBeFocused();
+      await page
+        .getByRole("button", { name: "金额", exact: true })
+        .press("Enter");
+      await expect(page.locator(".highlight").first()).toBeVisible();
+      await expect(page.locator(".money")).toContainText("486 元");
+      await expect(page.locator(".money")).toContainText("运费");
+      await page
+        .getByRole("button", { name: "详细", exact: true })
+        .press("Enter");
+      await expect(page.locator(".record-link").first()).toBeVisible();
+      await page.locator(".backward").scrollIntoViewIfNeeded();
+      await capture("detail");
+      await page
+        .locator(".record-link")
+        .filter({ hasText: "登记调用" })
+        .first()
+        .press("Enter");
+      await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
+      const link = page.url();
+      await page.reload();
+      await expect(page).toHaveURL(link);
+      await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
+      await page.getByText(/回到关键执行点/).click();
+      await expect(page.locator(".origin")).toContainText("收款");
+      await page.getByRole("link", { name: "智能体", exact: true }).click();
+      await expect(page.locator(".directory .signer")).toHaveCount(13);
+      await capture("agents");
+      await page.getByRole("button", { name: "编排方", exact: true }).click();
+      const url = page.url();
+      await page.reload();
+      await expect(page).toHaveURL(url);
+      await expect(page.getByRole("dialog")).toContainText("编排方");
+      await page.getByRole("button", { name: "关闭", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    },
+  );
+test("unreachable options reset before the next declaration", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const name of ["采购机械键盘", "两家", "买最低价的", "500 元"])
+    await page.getByRole("button", { name, exact: true }).click();
+  const select = page.getByLabel("模拟智能体的表现");
+  await select.selectOption("PRICE_UP");
+  await page.getByRole("button", { name: "300 元", exact: true }).click();
+  await expect(select).toHaveValue("STANDARD");
+  await expect(page.getByRole("status")).toContainText("已恢复正常");
+  await page.getByText("只查价格，不买").click();
+  await expect(select.locator("option")).toHaveCount(7);
+  await page.getByText("核对需求").click();
+  await page.getByText("确认授权并运行").click();
+  await expect(page.getByRole("heading", { name: "已查询" })).toBeVisible();
+  await expect(page.locator(".demo-note")).toHaveCount(0);
+});

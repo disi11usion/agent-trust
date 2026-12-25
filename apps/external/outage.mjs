@@ -10,8 +10,10 @@ try {
   await context.addCookies(cookies.map((c) => ({ ...c, httpOnly: true })));
   const business = await context.newPage(),
     trace = await context.newPage();
-  await business.goto("/app/" + task);
-  await trace.goto("/trace/" + task + "?event=" + event);
+  await business.goto("/" + task);
+  await trace.goto(
+    "http://127.0.0.1:" + (port + 1) + "/" + task + "?event=" + event,
+  );
   const receipts = business.locator('[data-kind="EXEC_RESULT"]');
   await expect(receipts).toHaveCount(2);
   await expect(trace.locator(".binding")).toContainText("执行依据已核验");

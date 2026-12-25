@@ -25,7 +25,7 @@ def manifest(base):
     return json.dumps({"podman": "6.2.1", "controls": files}, sort_keys=True).encode()
 
 
-STATIC = {"index.html", "theme.js", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt"}
+STATIC = {"index.html", "mark.svg", "fonts/figtree/latin.woff2", "fonts/figtree/OFL.txt"}
 APPS = ("business", "trace")
 REQUIRED = CONTROL | BINARIES | {"release/app.jar"} | {
     f"release/{app}/{file}" for app in APPS for file in {"server.js", *("dist/"+p for p in STATIC)}

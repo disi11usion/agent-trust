@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 umask 077
 [ "$(id -u)" != 0 ] || { echo "Use a non-root deploy user" >&2; exit 1; }
 case "$1" in
-  rehearsal) db=agent_trust_test; host=localhost; origin=https://localhost:8443 ;;
-  demo) db=agent_trust_demo; host=agenttrust.qifanwu.me; origin=https://$host ;;
+  rehearsal) db=agent_trust_test; host=localhost; origin=https://localhost:8443; trace=trace.localhost; trace_origin=https://trace.localhost:8443 ;;
+  demo) db=agent_trust_demo; host=agenttrust.qifanwu.me; origin=https://$host; trace=agenttrust-trace.qifanwu.me; trace_origin=https://$trace ;;
   *) exit 2 ;;
 esac
 dir=private/$1
@@ -47,6 +47,8 @@ DEMO_UID=$(id -u)
 DEMO_GID=$(id -g)
 DEMO_HOST=$host
 DEMO_ORIGIN=$origin
+DEMO_TRACE_HOST=$trace
+DEMO_TRACE_ORIGIN=$trace_origin
 EOF
 if [ "$1" = rehearsal ]; then
   printf 'DEMO_BIND=127.0.0.1\nDEMO_HTTP=8088\nDEMO_HTTPS=8443\n' >> "$dir/runtime.env"

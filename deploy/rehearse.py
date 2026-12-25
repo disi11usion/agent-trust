@@ -10,15 +10,17 @@ from rehearsal.probes import (complete, confirm, connect, dispatch, history, led
 
 
 def cache_headers():
-    for base, api in (("/app", "/api"), ("/trace", "/trace-api")):
-        html = request(base, cache="no-cache").decode()
+    for trace, api in ((False, "/api"), (True, "/trace-api")):
+        base = ""
+        request(api + "/agents", trace=not trace, status=404)
+        html = request("/", trace=trace, cache="no-cache").decode()
         assets = re.findall(r'(?:src|href)="(' + base + r'/assets/[\w.-]+\.(?:js|css))"', html)
         assert {asset.rsplit(".", 1)[1] for asset in assets} == {"js", "css"}
         for asset in assets:
-            assert request(asset, cache="public, max-age=31536000, immutable")
-        for file in ("theme.js", "mark.svg", "fonts/figtree/latin.woff2"):
-            assert request(base + "/" + file, cache="no-cache")
-        request(base + "/assets/missing.js", status=404, cache="no-cache")
+            assert request(asset, trace=trace, cache="public, max-age=31536000, immutable")
+        for file in ("mark.svg", "fonts/figtree/latin.woff2"):
+            assert request(base + "/" + file, trace=trace, cache="no-cache")
+        request(base + "/assets/missing.js", trace=trace, status=404, cache="no-cache")
         request(api + "/agents", cache="private, no-store")
     print("PASS Caddy cache headers for both apps, missing assets and APIs")
 

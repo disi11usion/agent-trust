@@ -41,12 +41,47 @@ try {
       fullPage: true,
     });
     await link.press("Enter");
-    await page.getByRole("button", { name: "查看入口声明" }).click();
+    await page.getByRole("button", { name: "核对需求" }).click();
     await page.getByRole("button", { name: "确认授权并运行" }).click();
     const row = page.locator(".proposal60").first();
     await expect(row).toContainText("已执行", { timeout: 15000 });
     await expect(row).toContainText(decision);
     await expect(page.locator(".demo-note")).toContainText(scenario);
+    await page.getByRole("button", { name: "确认付款" }).click();
+    const receipt = page.locator(".receipt-row a").last();
+    await expect(page.locator(".receipt-row")).toHaveCount(2);
+    const popup = page.waitForEvent("popup");
+    await receipt.click();
+    const trace = await popup;
+    await expect(trace.locator(".binding")).toContainText("执行依据已核验");
+    const businessHost = new URL(page.url()).hostname;
+    const traceHost = new URL(trace.url()).hostname;
+    expect(traceHost).toBe("trace.localhost");
+    expect(businessHost).toBe("localhost");
+    const context = page.context();
+    const owners = await context.cookies();
+    expect(owners.map((c) => c.name).sort()).toEqual([
+      "agent_trust_owner",
+      "agent_trust_viewer",
+    ]);
+    for (const cookie of owners) {
+      const viewer = cookie.name === "agent_trust_viewer";
+      expect(cookie.domain).toBe(viewer ? traceHost : businessHost);
+      expect(cookie.path).toBe(viewer ? "/trace-api" : "/api");
+      expect(
+        cookie.httpOnly && cookie.secure && cookie.sameSite === "Strict",
+      ).toBe(true);
+      expect(trace.url().includes(cookie.value)).toBe(false);
+    }
+    for (const [site, foreign] of [
+      [trace, "/api/tasks"],
+      [page, "/trace-api/tasks"],
+    ]) {
+      const url = new URL(foreign, site.url()).href;
+      expect((await context.cookies(url)).length).toBe(0);
+      expect((await site.request.get(url)).status()).toBe(404);
+    }
+    await trace.close();
     await page.reload();
     await expect(row).toContainText("可信");
     expect(sent.filter((s) => s.endsWith("/execute"))).toHaveLength(0);

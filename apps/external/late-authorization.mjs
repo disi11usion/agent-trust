@@ -8,7 +8,7 @@ try {
   const context = await browser.newContext({ baseURL });
   await context.addCookies(cookies.map((c) => ({ ...c, httpOnly: true })));
   const page = await context.newPage();
-  await page.goto("/workbench/" + task + "?event=" + event);
+  await page.goto("/" + task + "?event=" + event);
   const grant = page.locator(".grant-panel");
   await expect(grant).toContainText("授权 v1 · 声明 v1");
   await expect(grant).toContainText("当前任务 · 授权 v2");
