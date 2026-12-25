@@ -49,13 +49,18 @@ final class QueryAccess extends OncePerRequestFilter {
             return;
         }
         var supplied = HexFormat.of().parseHex(auth.substring(7));
-        try {
-            if (!(matches("business", supplied) | matches("trace", supplied))) {
-                response.setStatus(401);
-                return;
+        // Always check both slots. A broken peer file must not hide a valid match.
+        boolean accepted = false;
+        boolean unavailable = false;
+        for (var app : java.util.List.of("business", "trace")) {
+            try {
+                accepted |= matches(app, supplied);
+            } catch (IOException failure) {
+                unavailable = true;
             }
-        } catch (IOException unavailable) {
-            response.setStatus(503);
+        }
+        if (!accepted) {
+            response.setStatus(unavailable ? 503 : 401);
             return;
         }
         var owner = request.getHeader("X-Subject");
