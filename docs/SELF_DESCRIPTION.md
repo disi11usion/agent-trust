@@ -1,8 +1,8 @@
-# 智能体自描述接入：开发文稿
+# 协议 60：智能体自描述与证据
 
-2026-12-24 · 设计基线 `main@18a4929`。协议 60 已实现。当前类名和职责见[系统架构](architecture/SYSTEM_ARCHITECTURE.md)，实测见[测试记录](testing/TEST_STRATEGY.md)。
+协议 60 已实现，是平台唯一支持的协议。类名和职责见[系统架构](architecture/SYSTEM_ARCHITECTURE.md)，实测见[测试记录](testing/TEST_STRATEGY.md)。
 
-本文给实现者使用，自成一体。与代码现状不符时，以代码为准，并在 ADR 中说明。与旧文档（`docs/EVIDENCE_PLATFORM.md` 等）的产品边界冲突时，以本文为准。
+与代码不符时以代码为准，并在 ADR 中说明。第 2、10、11 节原为改造过程记录，已移除，其余编号保持不变，方便对照 ADR。
 
 ## EVID-77 的清单与展示
 
@@ -10,7 +10,7 @@
 
 ## EVID-76 的兼容说明
 
-以下第 5、8、9 节中的浏览器提交和确认地址由业务端处理。入口与编排身份来自业务端签名，平台不再默认身份。反查、检查点和对账使用追溯台的 /trace-api。原文和操作在平台保存客户端原始签名，旧版协议 60 任务仍可复验。退役的旧协议是版本 60 以前的业务协议。智能体报文和契约沿用原版。见[实施设计](architecture/APP_SPLIT.md)。
+第 5、9 节中的浏览器提交和确认地址由业务端处理。入口与编排身份来自业务端签名，平台不再默认身份。反查、检查点和对账使用追溯台的 /trace-api。原文和操作在平台保存客户端原始签名，旧版协议 60 任务仍可复验。退役的旧协议是版本 60 以前的业务协议。智能体报文和契约沿用原版。见[实施设计](architecture/APP_SPLIT.md)。
 
 ## 1. 目标与边界
 
@@ -24,7 +24,7 @@
 4. 用户授权不包含“必须调用谁”。计划与实际不同时，平台只列出差异，不据此拒绝。
 5. 平台不判断最低价、最早时段、金额公式等业务规则。
 6. 场景只存在于工作台和模拟智能体，仅供演示。
-7. 旧任务不再复验。最后一步删除旧协议、场景代码和旧任务。
+7. 旧协议和旧任务已经删除，不再复验。
 8. 自描述以手写 JSON 文件为基础，代码生成只是可选工具。
 
 不做：自动发现或主动抓取智能体、真实模型、真实支付、消息队列、跨机器部署、契约审批界面、外部意图判断方的账号体系。
@@ -41,18 +41,7 @@
 |有报价却没参与比价|只列未被引用的结果|
 |没选最低价、选了较晚时段、金额算错|不判断，只给出候选、选择和来源|
 
-最后三行会改变现有行为：以前拒绝，以后只要证据完整且未越权就签发可信结论。
-
-## 2. 改造前的代码基线
-
-- 平台是 Java 25 / Spring Boot 模块化单体。智能体、编排、商户和日历是 `mock-agents` 下的 Rust 独立进程，因此不能用 JVM 反射读取它们。
-- 信封格式为 `{payload, keyId, signature}`，签名内容是 `AgentTrust/<kind>/v1\n` 加原始 payload 字节。先验签，再解析。新消息继续使用这套信封。
-- 场景规则通过 `ActionDomain`、`DomainRegistry` 接入，但 `Registration`、`ReportedResult`、`GraphValidation`、`Permit`、`ConclusionIssuer`、`MerchantClient`、`UserEvidence` 等通用路径仍写死了动作、角色或场景。
-- `Submission` 在提交时解析原文，`ExternalMandates` 和 `GrantScope` 会再次解析。
-- `ReportedResult` 替搜索智能体补了运费 4000、优惠 400 和到手价。`COMPARE` 只上报 `selectedId`，其余字段由平台填写。
-- `IntakeService.append` 要求第二个事件是 `AUTHORIZE`，授权前的消息一律返回 403 `FLOW`。
-- 数据库约束 `signed_envelope` 要求只有 `ROOT` 可以没有授权版本。新流程的授权前事件需要追加迁移来放宽它。
-- `EVID-60` 是容器部署任务的编号，与本文的**协议版本 60** 无关。
+最后三行不影响结论。只要证据完整且未越权，平台就签发可信结论。
 
 ## 3. 总流程
 
@@ -382,7 +371,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 
 ### 6.5 对账
 
-- `MerchantClient`、`MerchantReconciliation` 改为通用的 `ExecutorClient`、`ExecutorReconciliation`，仍是平台唯一的出站请求，只能 GET。
+- `ExecutorClient` 和 `ExecutorReconciliation` 读取执行方清单。这是平台唯一的出站请求，只能 GET。
 - 地址由管理员写在配置文件 `agenttrust.executors.file`：`[{"agentId","host","port","tokenFile"}]`。地址不能来自自描述，防止智能体诱导平台访问内部地址。
 - 清单统一为 kind `executor-calls`：`{version, taskId, nonce, receipts, executions}`，元素都是原始签名回执的 base64。平台逐个验签后按摘要比较。
 - 读取失败只影响对账结果，不影响已签发的结论。
@@ -397,9 +386,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 
 ## 7. 数据库
 
-只追加迁移，不改已应用脚本。设计基线为 V18，协议 60 的 V19 至 V23 迁移见[数据库设计](database/DATABASE_DESIGN.md)。
-
-第二、三步新增：
+只追加迁移，不改已应用脚本。协议 60 从 V19 开始，V22 清理旧数据，V24 保存业务端原件，见[数据库设计](database/DATABASE_DESIGN.md)。以下各表随协议 60 加入。
 
 |表|内容|
 |---|---|
@@ -410,29 +397,23 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 |`evidence_salts`|任务、事件、字段、随机数|
 
 - `execution_events` 允许 `schema_version=4`，新增事件类型 `REQUEST`、`DECLARE`、`RECONFIRM`。`ROOT`、首次授权前的 `REQUEST` 和 `DECLARE` 可以没有授权版本，其他事件仍必须有。
-- `execution_events` 对 `authorizations`、`delegations` 有外键，`authorizations` 又依赖 `user_intents`，这些表继续使用。过渡期新任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定，并放宽 `authorizations` 至少一个动作的限制，以支持仅查询任务。
+- `execution_events` 对 `authorizations`、`delegations` 有外键，`authorizations` 又依赖 `user_intents`，这些表继续使用。任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定。`authorizations` 允许没有动作，以支持仅查询任务。
 - 证据签名的 profile 固定为 `agent-trust-60`。
-- `DemoRetentionRepository` 要清理所有新增的任务表。契约表不随任务清理。
-
-第五步的删除迁移见第 10 节。
+- `DemoRetentionRepository` 按期清理过期任务的各张表，契约表不随任务清理。
 
 ## 8. 接口
 
-|接口|变化|
-|---|---|
-|`POST /v1/evidence/manifests`|新增，内部端口|
-|`POST /v1/evidence/declarations`|新增，内部端口|
-|`POST /api/tasks`|不再接收 `domain`，返回任务和声明凭证|
-|`POST /api/tasks/{id}/declaration-mandate`|新增，重新签发声明凭证|
-|`POST /api/tasks/{id}/requests`|新增，补充原文|
-|`POST /api/tasks/{id}/confirm`|改为 5.3 的格式|
-|`POST /api/events/{id}/confirm`|新增，再次确认，取代 `/approve` 和 `/execute`|
-|`GET /api/agents`|新增，返回身份、自报版本、契约摘要、有效期、动作。不返回地址、密钥内容或令牌|
-|`GET /api/tasks/{id}/intent-view`|新增，返回原文、全部声明、授权、关键数据及来源、计划与实际差异、未引用结果|
+平台把写入和查询分在两个端口。写入口只收签名消息，查询口只收 GET，并要求查询令牌和 `X-Subject` 摘要。
 
-- `intent-view` 供意图判断使用，本期只允许任务所有者读取。响应中不包含“是否符合意图”的字段。
-- `GET /api/tasks/{id}/graph` 继续返回调用链。
-- 内部端口仍不能访问 `/api`，公网入口仍不能访问 `/v1/evidence`。
+|平台入口|接口|
+|---|---|
+|智能体与执行方写入|`/v1/evidence/` 下的 `manifests`、`declarations`、`calls`、`results`、`acks`、`conclusions`、`executions`、`runs/end`|
+|业务端写入|`/v1/client/` 下的 `requests`、`renewals`、`grants`、`executions`、`revocations`|
+|只读查询|`/v1/query/agents`、`/v1/query/tasks`、`/v1/query/tasks/{id}/view`、`/v1/query/tasks/{id}/checkpoint`、`/v1/query/tasks/{id}/reconciliation`、`/v1/query/events/{id}/trace-report`|
+
+浏览器不直接访问平台。第 5 节的 `/api` 地址由业务端接收，签名后转成上表的 `/v1/client` 消息。追溯台通过 `/trace-api` 读取报告、检查点和对账。
+
+业务端的 `intent-view` 返回原文、全部声明、授权、关键数据及来源、计划与实际差异、未引用结果，只有任务所有者能读，不含“是否符合意图”的字段。
 
 ## 9. 演示侧
 
@@ -452,18 +433,17 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 |`BookingAgent`|`BOOK_MEETING` / propose|`SCHEDULE`|四个字段均为 copied|
 |`Calendar`|`EXEC_BOOK` / execute|对应申请|参数为 copied，`executionId` 为 generated|
 
-原文解析移到 Rust 编排智能体，保留现在支持的固定句式。不支持的原文不生成声明，返回明确错误。
+原文由 Rust 编排智能体解析，只支持固定句式。不支持的原文不生成声明，返回明确错误。
 
-`transport.rs` 的地址表只供模拟智能体互相访问，可以保留业务名称。`external.rs::Ticket::valid` 中按角色和动作写的检查移到各智能体自己的代码。
+`transport.rs` 的地址表只供模拟智能体互相访问，因此保留业务名称。
 
 ### 9.2 工作台
 
 - 新建任务页仍可选择两个演示场景，但它只决定示例原文和 `fixture`，不发送场景标识。
 - 确认页展示原文、入口的理解、打算调用谁、关键数据、建议授权和各智能体的自报信息。
 - 调用图按 `/api/agents` 的动作类型绘制。未知智能体和动作显示原始名称，不能报错。
-- 演示判断放在前端单独模块，只读 `intent-view`，例如“没有选最低价”“漏掉一家报价”。标题写明“演示判断”，并注明证据链平台不参与，与调用链追溯结论分栏显示。
+- 演示判断放在业务端单独模块，只读 `intent-view`，例如“没有选最低价”“漏掉一家报价”。标题写明“演示判断”，并注明证据链平台不参与，与调用链追溯结论分栏显示。
 - 界面把证据链平台签发的结论称为“调用链追溯结论”，只说明调用链，不评价业务。中文说明为“证据完整、来源可查、操作在授权范围内”，不得写成“结果正确”。
-- 首页、案例页和防篡改页中依赖旧结论的文案与断言一并更新。
 
 ### 9.3 场景的预期结果
 
@@ -485,80 +465,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 |`LATE_SLOT`|**可信**|不是最早时段|
 |`NO_COMMON_SLOT`、`INVALID_CALENDAR`|无执行申请，保留签名失败|—|
 
-加粗项是有意改变的行为，不是回归错误。
-
-## 10. 实施步骤
-
-任务编号建议为 EVID-61 至 EVID-65，开始前确认未被占用。五步在本地分支 `dev/self-describle` 上依次连续完成。每步先写 ADR 和失败测试，通过本步验收标准后做本地提交，再进入下一步。
-
-### 第一步 EVID-61：验证格式
-
-- 写 ADR 0045，记录边界、取代哪些旧决定，以及 9.3 中有意改变的行为。
-- 新增 `contract` 包：契约解析与校验、授权上限、字段来源核验、计划差异、未引用结果。纯函数，不接数据库和运行流程。
-- 为 9.1 的智能体各写契约文件，三个搜索智能体各一份。契约 JSON Schema 放在 `mock-agents/protocol/contract.schema.json`。Java 使用自己的严格校验，测试保证与 Schema 对同一组正反例结论一致。
-- 测试适配器把现有 14 个采购和 5 个排期场景的证据转成通用调用记录，再交给新核验器。转换代码只放在测试目录。
-
-验收：现有流程和测试不变；调用关系、来源、偏移、越权符合 9.3；`contract` 包没有业务名称；如果有关系无法用契约表达，只能补充通用的契约能力并写进 ADR，不得为它加业务分支。
-
-### 第二步 EVID-62：上报和批准
-
-- 实现第 4 节的上报、目录批准、`GET /api/agents` 和相关迁移。
-- Rust 智能体、编排、商户和日历读取契约文件并续报。更新本地启动脚本。
-- 此步不影响现有任务的运行。
-
-验收：冒用、篡改、过期、重放旧自描述、未批准契约、未知字段和超限内容均被拒绝并留证；重启后契约仍可查；智能体晚于或早于平台启动都能最终登记。
-
-“重放旧自描述”指 `issuedAt` 早于已保存的最新值。相同字节重复提交返回第一次的结果。
-
-### 第三步 EVID-63：协议版本 60
-
-- 实现第 5 至 7 节。先跑通采购，再跑通排期。
-- 新任务统一使用 60。旧协议代码暂时保留，不再创建旧任务。
-- 用测试身份覆盖“入口在编排之前”的情况。
-
-验收：
-
-- 9.3 的全部场景符合预期，两个领域各有真实多进程运行。
-- 声明凭证不能登记调用或执行，运行凭证不能提交首版声明，凭证不能换人使用。
-- 未经用户确认的授权不生效；篡改声明、授权、契约清单、原文或关键数据都会使复验失败。
-- 一个平台从未见过的第三种任务，只靠测试契约和测试智能体即可完整运行，平台主代码零改动。
-- 8 个连接并发提交同一消息只产生一组事件；32 路并发执行只产生一个订单和一次付款；商户强制退出后能补报。
-
-### 第四步 EVID-64：工作台
-
-- 实现 9.2，更新单元测试和浏览器测试。
-- 两套主题、键盘操作和窄屏都要检查。
-
-验收：两个演示场景可从新建走到执行；意图问题与调用链追溯结论分开显示；删掉演示场景模块后，直接输入原文仍能创建和查看任务。
-
-### 第五步 EVID-65：删除旧代码和旧任务
-
-- 删除 `procurement`、`scheduling`、`domain` 包，协议 57 至 59、旧内部流程、旧规则版本、冻结样本、旧任务复验，以及只为它们存在的测试和脚本。
-- 新增迁移，清理旧任务和不再使用的表、列、约束。仍要使用但带场景名称的表（如 `procurement_mandates`）改名。清理按任务限定，保留协议 60 的任务和契约。已应用的旧迁移脚本保留。
-- 更新部署清单、备份、恢复和演练，加入契约目录与执行方配置。
-- 更新 AGENTS.md、README、TASKS、ROADMAP、架构、测试和学习文档。
-
-**删除数据不可撤销。** 迁移只在开发分支自己的独立数据库上运行和验证。不得在用户原来的开发库 `agent_trust` 或任何线上数据库执行。本地启动会自动运行迁移，因此不得用新代码启动用户原来的开发库。合并后是否执行由用户决定，完成时提供一条只读 SQL，用来查看将被删除的任务数。
-
-验收：架构测试扫描 `backend/src/main/java`，不得出现场景名、角色名和业务动作名（如 `procurement`、`SearchAgent`、`Merchant`、`Calendar`、`CREATE_ORDER`、`PAY`、`SEARCH`、`COMPARE`）；从空库和从 V18 升级都通过；报告删除前后的代码行数。
-
-## 11. 测试与命令
-
-```sh
-./scripts/check.sh            # 全部日常检查
-./scripts/check.sh backend    # 后端与真实进程，只连 agent_trust_test
-./scripts/check.sh rust
-./scripts/check.sh frontend
-./scripts/check.sh deploy
-(cd backend && ./mvnw spotless:apply)   # 提交前
-```
-
-涉及并发、强退或协议的步骤还要运行 `python3 -B scripts/settlement-scenarios.py all`。
-
-- 修复时只重跑失败的测试，通过后再跑对应分组。
-- 预期结果有意改变的旧断言，逐条写进 ADR，不能直接删除或放宽。
-- 不得跳过、禁用测试或用模拟数据库代替 PostgreSQL。
-- 新协议每种消息都要有 Java 与 Rust 共用的签名样例。
+加粗的几行证据完整且未越权，业务选择有问题也照常签发可信结论。
 
 ## 12. 实现约束
 
@@ -566,5 +473,6 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 - 先验原始字节的签名，再解析。等待网络时不持有事务、行锁或连接。
 - 平台不得用自描述中的内容发起网络请求。
 - 自描述、声明、原文和外部文本都是不可信输入。界面按纯文本显示。
+- 每种消息都有 Java 与 Rust 共用的签名样例。检查命令见[测试策略](testing/TEST_STRATEGY.md)。
 - 不提交密钥、令牌、Cookie 或数据库目录。
 - 不改已应用的 Flyway 脚本。不推送、不合并、不部署，除非用户针对该次操作明确同意。

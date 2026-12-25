@@ -14,7 +14,7 @@ flowchart TD
     C --> D["首次可观察偏移 · 结果上报"]
 ```
 
-1. 在 TaskApi.trace 找到起点。从已复验的报告取 #39 的授权和执行申请。这个例子没有对应付款回执，不能把之前的接单回执当成付款证明。
+1. 在 QueryApi.trace 找到起点。从已复验的报告取 #39 的授权和执行申请。这个例子没有对应付款回执，不能把之前的接单回执当成付款证明。
 2. 在 FieldGraph.Index.connect 中看 PAY.amountMinor 如何引用 EXEC_ORDER.amountMinor。事件图里的同一次调用还携带其他字段，不能把所有字段一概判成变化。
 3. 在 DriftEvidence.compare 比较三值。原始值和转交值都是 48600，首次可见差异出现在 PaymentAgent 签名上报的 48900。平台没有重算价格，也没有判断动机。
 4. 在 DriftGraph.frontier 查看同一事件内的字段排序与各支路的首次差异。DriftAnalyzer 把事件和字段键交给工作台，DriftPanel 展示签名证据，DriftImpact 列出后续关系。

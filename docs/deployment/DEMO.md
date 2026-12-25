@@ -1,16 +1,16 @@
-# 三应用本机演练与升级
+# 部署与演练
 
 业务端默认使用 agenttrust.qifanwu.me，追溯台使用 agenttrust-trace.qifanwu.me。上线前为新主机设置 DNS、代理访问策略与 TLS 证书，核对两站根路径和接口隔离。已有安装在受保护的 runtime.env 追加 DEMO_TRACE_HOST、DEMO_TRACE_ORIGIN，值分别为追溯台主机名和不带路径的 HTTPS 来源。两个应用从模板获得 APP_ORIGIN、TRACE_ORIGIN。无需重新生成身份。Caddy 的来源配置须与应用一致，交接页的 strict-origin 和 no-store 不得被缓存规则覆盖。
 
 只在隔离环境运行。以下操作不授予远程发布或数据库升级权限。
 
-1. 按下文准备空白的 deploy/private/evid77 测试目录、签名身份与 13 份契约批准件。原有 evid76 目录和卷不再用于新演练。已有测试栈仅在确认身份完整后复用。先在项目根执行 `./scripts/check.sh full`，再执行 `python3 -B deploy/local.py start --built`。
-2. 运行 `python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`，核对 SHA256SUMS。运行 `python3 -B scripts/integration/evidence-edge-test.py`、`python3 -B deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。本机站点在 https://localhost:8443/app 和 https://localhost:8443/trace。结束用 `python3 -B deploy/local.py stop`，保留测试卷。
+1. 按下文准备空白的 deploy/private/evid77 测试目录、签名身份与 13 份契约批准件。已有测试栈仅在确认身份完整后复用。先在项目根执行 `./scripts/check.sh full`，再执行 `python3 -B deploy/local.py start --built`。
+2. 运行 `python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`，核对 SHA256SUMS。运行 `python3 -B scripts/integration/evidence-edge-test.py`、`python3 -B deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。本机业务端在 https://localhost:8443 ，追溯台在 https://trace.localhost:8443 。结束用 `python3 -B deploy/local.py stop`，保留测试卷。
 3. 运行包内有平台 JAR、三个 Linux 可执行文件及 business、trace 两个独立目录。各自的 server.js 是 Bun 目标的服务端包，dist 是浏览器文件。只有对应应用挂载自己的目录。业务端挂载 business.pk8 和 query/business，追溯台仅挂载 query/trace。client 只包含公钥。备份 signing.cms 必须覆盖这三类材料。
 4. 原部署工具会拒绝新路径。正式环境另行审批后须先停写、备份和验证恢复，人工更新控制文件、Caddy 规则与受保护套接字目录。完整的 V23 安装可在运行目录用新版 prepare.sh 的 `--apps-only` 参数追加缺少的应用身份，已有任何一部分时拒绝重建。旧版网络与旧包无法由新控制文件直接启动，首次切换需同时保留旧控制文件、旧包与旧网络配置。
 5. V24 可用旧平台禁用 Flyway 的只读模式复验，旧程序无法说明客户端签名。禁止将迁移失败视为自动回退安全。若迁移可能已启动，保留 pending，先检查数据库和所有版本的证据。正式恢复须保持签名材料、两套账本、运行标记和数据库一致。
 
-# 版本 60 升级条件
+## 升级条件与批准件
 
 **必须人工批准，V22 不可逆。** 不要把新版本直接接到原开发库或线上库。先清点旧任务，另行决定是否迁移。先用旧版本完成全量备份和隔离恢复验证，按整套数据库、旧程序、控制文件、密钥、独立日志与锚点回退。禁止仅回退 JAR。旧格式执行方日志离线存档，使用新格式的独立文件。
 
@@ -20,13 +20,7 @@
 
 signing.cms 包含 agents、contracts、executors.json、client、business.pk8 和 query，恢复时按整组解密，逐项比较文件和摘要，并检查回执、数据库及运行标记。演练见 deploy/rehearsal/backup.py。本机已验证恢复，未对外部署。
 
-## 既有宿主环境记录
-
-下文旧迁移步骤只作背景资料。当前批准与清理条件按上文执行。
-
-# AgentTrust 单机演练与上线
-
-## DIST-47、48 · 运行环境
+## 运行环境
 
 macOS 客户端与 Podman Machine、Ubuntu 24.04 amd64 运行器、悉尼 Lightsail 均使用 Rootless Podman 6.2.1。先检查 `podman version` 的 Client 和 Server、`podman info` 的 rootless、cgroup v2、Netavark 和 overlay。Linux 使用 systemd 用户会话、uidmap、subuid/subgid 和 linger。不要启用公网 API。生产机器仅运行已构建产物。
 
@@ -36,7 +30,7 @@ Linux 安装取 [podman-static v6.2.1](https://github.com/mgoltzsche/podman-stat
 
 静态 crun 缺少 systemd 支持，Ubuntu 随附的 crun 1.14.1 未能启动新版 OCI 容器。现场选用 runc 1.5.3、systemd、文件锁。旧共享内存锁下出现过 exec 输出后无法退出的问题。变更锁类型需要完整停机并在同一用户下运行 `podman system renumber`，之后验证 exec、stop、rm 和临时卷读写。
 
-## 本地复现
+## 本机演练
 
 安装 JDK 25、Bun、Rustup、Python 3.11+、OpenSSL 3+、sha256sum 和 Chrome。macOS 先启动 Podman Machine。仓库根运行：
 
@@ -48,9 +42,9 @@ python3 -B deploy/rehearse.py all
 python3 -B deploy/local.py stop
 ```
 
-本机业务端为 https://localhost:8443 ，追溯台为 https://trace.localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid77，停止保留卷。18 个 Pod、35 个网络，独立于旧演练目录与旧卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。业务端凭证转交路径是 /api/runs，/run/* 已关闭，付款、排期和恢复用演练脚本复验。
+本机业务端为 https://localhost:8443 ，追溯台为 https://trace.localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid77，停止保留卷。18 个 Pod、35 个网络。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。业务端凭证转交路径是 /api/runs，/run/* 已关闭，付款、排期和恢复用演练脚本复验。
 
-## DIST-54 · Cloudflare 代理与宿主机 Caddy
+## Cloudflare 代理与宿主机 Caddy
 
 保留 agenttrust.qifanwu.me 的代理 A 记录。Cloudflare 在边缘提供 HTTPS，回源使用 Caddy 自动申请和续期的 Let’s Encrypt 证书。当前区域为 Full，未更改其他站点。Full 不验证源站证书，建议具备单域配置权限后为该域名启用 Full (strict)。不用 Tunnel。80 需要保留 HTTP-01 验证路径，其他 HTTP 请求由 Caddy 重定向到 HTTPS。仅信任 Cloudflare IPv4 网段和本机健康检查，启用 IPv6 源站前先更新匹配规则。
 
@@ -68,14 +62,6 @@ sudo systemctl restart caddy
 确认签发成功再按[发布手册](PULL.md)安装应用。Caddy 独立管理证书，持久化目录在 /var/lib/caddy。禁用管理 API，配置更改需校验后重启。常规应用更新无需重启 Caddy。不要把证书或私钥放进工作台目录。Caddy 用户无需读取 ubuntu 家目录。
 
 生产模板创建 17 个 Pod 和 32 个内部网络。宿主 Caddy 将业务页面与 /api/* 转给 run/business.sock，将追溯台页面与 /trace-api/* 转给 run-trace/trace.sock，两个路径均相对于 /srv/agent-trust。父目录权限 0710，两个套接字目录分别以 0755 挂载给各自应用。两端 Hono 分别从 release/business/dist 和 release/trace/dist 提供页面。平台在容器内监听 0.0.0.0 的 8080 查询端口和 19100 采集端口，编排通过 run-inlet:19101 接受业务端转交。均不映射到宿主。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
-
-### 从双代理配置切换
-
-先停止两个定时器并等服务结束，校验新产物、原数据库卷和身份，执行加密备份。利用旧入口把 HTTP-01 请求临时转发给仅在回环高端口运行的新 Caddy，核验证书和站点。保留原控制目录、发布包、运行配置和版本号，停旧栈时不得删除卷。换入与目标提交匹配的 control 和 release，从原 runtime.env 只去掉 DEMO_BIND、DEMO_HTTP，保留数据库和密钥。切换 80、443 后启动新栈并复验。若失败且迁移资源相同，用旧控制文件、应用、运行配置和入口恢复。确认新栈、备份和公网均正常后再移除 Nginx 与 Certbot，启用定时器。整个过程不得重跑 prepare.sh。
-
-## EVID-60 · 升级前置条件
-
-旧部署的控制文件、运行包和身份不满足当前清单，不能直接自动升级。先保留旧卷、旧身份、报价日志、原应用及控制文件，用原版本执行备份并在隔离环境验证。停旧栈后单独补齐 Orchestrator 与 Calendar 的密钥、按摘要命名的公钥、独立 calendar-reader 和 calendar、spent 目录，权限与 prepare.sh 一致。不得重新生成已有身份。先在副本验证旧任务复验、两种执行回执和 Caddy 两个套接字，再考虑人工切换。禁止在两个版本间混用控制文件。线上操作另需明确授权。
 
 ## 备份恢复
 

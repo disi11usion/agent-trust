@@ -57,13 +57,13 @@ AUTHORIZE 使一份授权生效并签发运行凭证。RECONFIRM 绑定某个申
 ## 代码阅读与演示
 
 1. 先看 TaskDeclarations、MandateService 和 AuthorizationRepository。比较声明版本、授权版本和凭证 ID 的生成点。收紧不自动签发授权，用户确认才产生新的授权事实。
-2. 从 TaskApi.trace 读到 EvidenceJournal、EvidenceAudit 和 ExecutionBindings。完整历史复验先完成，签名结论的有效窗口按报告的执行时点核对。授权自然过期不会改变已经签署的历史。
+2. 从 QueryApi.trace 读到 EvidenceJournal、EvidenceAudit 和 ExecutionBindings。完整历史复验先完成，签名结论的有效窗口按报告的执行时点核对。授权自然过期不会改变已经签署的历史。
 3. 读 AuthorizationIndex 的 declaration、authorize、mandate、register。再读 AuthorizationHistory 的 snapshot 和 context。版本统计来自对应声明和本版调用，后续撤销、到期和后续授权分别表达。
 4. 读前端 authorization.ts、Report、AuthorizationPanel、TraceAuthority。切到历史版本后只读，展开授权范围、凭证时间和时间线。查看申请摘要和各次执行登记，再比较 A2 执行依据与最近查询。
 5. 阅读 [测试步骤](../testing/TEST_STRATEGY.md)。先运行多轮协议脚本获取上述三版样例。演示页面可在真实测试栈上运行下列 Chrome 用例。该用例通过已有所有者 API 提交补充要求和扩权确认，浏览器中可切换两版、查看旧收款、核对新接单并撤销当前授权。没有新增审批表单。
 
 ```sh
-cd frontend
+cd apps
 STACK_UI_PORT=31842 bun run test:e2e external/authorization.spec.ts --headed
 ```
 

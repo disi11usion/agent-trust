@@ -63,6 +63,6 @@ flowchart TD
 2. 看 ledger/CallResults 和 EvidenceAudit，找出用于复验的签名主体、已用结果和冻结契约。再读 FieldProvenance，区分候选敏感性和唯一来源判断。
 3. 看 ReportFields 与 FieldGraph.Index。先登记同事件字段，再连接依赖。问题记录指向真实目标字段与原声明，预期关系不充当实际来源证明。
 4. 看前端 fieldGraph.ts。沿入边查找可达节点，然后用下游计数拓扑分层。共享节点等所有引用分支都处理完毕后再排入上一层。每次只处理可达子图，时间与节点、边和问题总数成正比。
-5. 看 FieldExplorer、FieldCanvas、FieldInfo 和案例页 trace.ts。URL 中 event 保留原始执行起点，fieldEvent 与 field 定位根字段，node 定位选中节点。试着复制链接、刷新，再返回执行依据。
+5. 看 FieldExplorer、FieldCanvas、FieldInfo 和 trace.ts。URL 中 event 保留原始执行起点，fieldEvent 与 field 定位根字段，node 定位选中节点。试着复制链接、刷新，再返回执行依据。
 
 [实测与启动顺序](../testing/TEST_STRATEGY.md) · [索引设计和复杂度](../adr/0056-recursive-field-dependencies.md) · [报告结构](../architecture/TRACE_REPORT.md)

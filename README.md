@@ -174,7 +174,7 @@ python3 -B scripts/local-stack.py stop
 |`python3 -B -m scripts.integration.scenarios60`|全部 19 个场景和多版授权|
 |`python3 -B scripts/settlement-scenarios.py stress`|并发与故障恢复|
 
-前两条选一条即可。后两条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和历次结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
+前两条选一条即可。后两条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
 
 ## 相关研究
 

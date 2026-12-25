@@ -1,14 +1,14 @@
 # 38 · 从原文到执行回执
 
-从工作台选择采购、漏用低价。查看原文、入口理解和建议授权。尝试回答三个问题。
+从业务端选择采购、漏用低价。查看原文、入口理解和建议授权。尝试回答三个问题。
 
 1. B 是否返回了报价？在调用图选择 SearchAgent-B。查看金额的计算输入和已签见证。计算状态 DECLARED 表示平台没有验证运算。
-2. 哪个结果进入比价？在完整事件中比较 provided、used 和 selected。B 有签名并已确认，未被引用。对照浏览器的演示判断与订单的 VERIFIED。
+2. 哪个结果进入比价？在完整事件中比较 provided、used 和 selected。B 有签名并已确认，未被引用。对照业务端的演示判断与订单的 VERIFIED。
 3. 执行了吗？查找 EXEC_RESULT，点击读取对账清单。切换到替换收款方，观察 payee 的实际值与来源。此时订单仍有回执，付款不能确认。
 
-源码路线从 mock-agents/contracts 开始，经过 contract/Contract、Scope 和 Review，再到 protocol/Registry、ledger 下的 TaskDeclarations、EvidenceJournal、Evaluation 和 trace/TraceReportBuilder。演示判断只在 frontend/src/protocol/demo.ts。
+源码路线从 mock-agents/contracts 开始，经过 contract/Contract、Scope 和 Review，再到 protocol/Registry、ledger 下的 TaskDeclarations、EvidenceJournal、Evaluation 和 trace/TraceReportBuilder。演示判断只在 apps/business/src/demo.ts。
 
-从事件编号查报告时，沿着 `TaskApi.trace` → `TaskQueryService.trace` → `EvidenceJournal.taskForEvent` → `TaskQueryService.read` 读代码。事件编号只能定位任务，读取仍须核对所有者并重建整条历史。比较该任务的 `intent-view` 与该事件的 `trace-report`，同一快照下公共证据一致，事件报告还会设置 `currentEventId` 并附加 `backwardTrace`。按[第 39 篇](39-backward-trace.md)核对起点、祖先、辅助证据与旁支。
+从事件编号查报告时，沿着 `QueryApi.trace` → `TaskQueryService.trace` → `EvidenceJournal.taskForEvent` → `TaskQueryService.read` 读代码。事件编号只能定位任务，读取仍须核对所有者并重建整条历史。比较该任务的 `intent-view` 与该事件的 `trace-report`，同一快照下公共证据一致，事件报告还会设置 `currentEventId` 并附加 `backwardTrace`。按[第 39 篇](39-backward-trace.md)核对起点、祖先、辅助证据与旁支。
 
 独立实验可以运行 python3 -B -m scripts.integration.unknown_task。它在专用测试库临时建立打印流程。入口与编排分开，批量字段由入口声明，执行方只在收到可信结论后回报。检查两个独立盐、待确认缺口、冲突、重放与重启复验。用其他字段激发通用逻辑时不修改平台。
 
