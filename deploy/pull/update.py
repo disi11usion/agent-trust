@@ -6,7 +6,6 @@ import subprocess
 import tempfile
 
 import stack
-from gateway import publish_site
 from rehearsal import runtime as engine
 from snapshot import publish, quiesce, resume
 from github_release import GitHub
@@ -64,7 +63,6 @@ def health():
 
 def restart():
     stack.recreate()
-    publish_site(ACTIVE)
     health()
 
 

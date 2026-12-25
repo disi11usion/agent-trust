@@ -60,7 +60,6 @@ def main():
                 raise RuntimeError("Provision release first")
             stack.down()
             stack.up()
-            update.publish_site(update.ACTIVE)
             update.health()
             initial = update.STATE / "initial"
             if initial.exists():

@@ -56,7 +56,7 @@ python3 -B deploy/local.py stop
 
 ~~~sh
 sudo install -d -o ubuntu -g caddy -m 0710 /srv/agent-trust
-sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/run-trace /srv/agent-trust/sites
+sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/run-trace
 sudo install -m 0644 deploy/host/Caddyfile.origin /etc/caddy/Caddyfile
 sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl enable caddy
