@@ -1,6 +1,6 @@
 """Assert the event projection against signed reports from the isolated protocol stack."""
 import json
-from wire60 import exchange
+from scripts.integration.wire60 import exchange
 
 
 def trace(stack, browser, view, focus):

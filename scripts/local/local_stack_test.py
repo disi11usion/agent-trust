@@ -1,12 +1,12 @@
-"""Run with python3 -B scripts/local_stack_test.py. No project DB, builds or servers."""
+"""Run with python3 -B -m scripts.local.local_stack_test. No project DB, builds or servers."""
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
 
-from local_stack import Stack, processes, prepare_keys
-import local_stack_control as control
+from scripts.local.local_stack import Stack, processes, prepare_keys
+from scripts.local import local_stack_control as control
 
 
 class LocalStackTest(unittest.TestCase):

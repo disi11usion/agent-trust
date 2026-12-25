@@ -2,8 +2,8 @@
 from base64 import b64decode
 import json
 import time
-from wire60 import PURCHASE, exchange, client, verified
-from manifest_test import running
+from scripts.integration.wire60 import PURCHASE, exchange, client, verified
+from scripts.integration.manifest_test import running
 
 with running() as stack:
     browser=client()

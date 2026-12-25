@@ -66,9 +66,9 @@ python3 -B scripts/local-stack.py stop
 
 ## 验证
 
-日常运行 `./scripts/check.sh`，包含构建、单测、真实采购、金额偏移、会议排期和 32 路并发付款。提交前用 `./scripts/check.sh full` 覆盖 19 个场景、未知任务、跨进程复验、篡改和核心结算。两者选一即可。
+[脚本目录](scripts/README.md)按用途分类。日常运行 `./scripts/check.sh`，检查单测和本地模拟采购、金额偏移、会议排期。提交前用 `./scripts/check.sh full` 覆盖 5 个代表场景、未知任务、跨进程复验、篡改和 32 路同票付款。两者选一即可。
 
-涉及并发和恢复时，在 full 后补跑 `python3 -B scripts/settlement-scenarios.py stress`。浏览器测试和独立专项见[测试策略](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
+需要逐项核对全部 19 个场景和多版授权时，运行 `python3 -B -m scripts.integration.scenarios60`。涉及并发和恢复时，在 full 后补跑 `python3 -B scripts/settlement-scenarios.py stress`。浏览器测试和独立专项见[测试策略](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
 
 签名证明谁报告了什么。双方串通隐瞒整个调用、执行方隐瞒独立台账、平台签名密钥泄露都超出保证范围。没有独立锚点时不能发现整库回滚。结论最长有效两秒，后续撤销无法消除已经发生的执行。
 

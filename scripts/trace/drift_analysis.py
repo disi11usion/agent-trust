@@ -3,7 +3,7 @@ import json
 import time
 from uuid import uuid4
 
-from wire60 import digest, exchange, verified
+from scripts.integration.wire60 import digest, exchange, verified
 
 
 def probe_fields():
@@ -91,7 +91,7 @@ def signed_branches(s, browser, post, check, result):
 
 def mismatched_execution(payment, ask):
     """A refusal for extra parameters has no comparable field. A changed forwarded value does."""
-    from wire60 import sign
+    from scripts.integration.wire60 import sign
     user, stack = payment.user, payment.s
     for extra in (True, False):
         fields = payment.target["content"].copy()

@@ -86,7 +86,7 @@ def verify_relay(stack, post, snapshot, check, result, request, content):
     """Transfer 3 instead of 2, return 2, then copy that result through a new signed call."""
     import time
     from uuid import uuid4
-    from wire60 import digest, verified
+    from scripts.integration.wire60 import digest, verified
 
     def relay(upstream, sent, output):
         attempt = str(uuid4())

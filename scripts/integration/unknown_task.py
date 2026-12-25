@@ -6,14 +6,14 @@ import subprocess
 import time
 from uuid import uuid4
 
-from backward_trace import trace
-from drift_analysis import probe_fields, signed_branches, analysis
-from verdict_binding import restart_read_only
-from field_provenance import verify_print, verify_relay, verify_fields
-from field_graph import probe_output, verify_branches, fixture_browser
-from local_stack import generate
-from manifest_test import running
-from wire60 import client, digest, exchange, sign, test_psql, verified
+from scripts.trace.backward_trace import trace
+from scripts.trace.drift_analysis import probe_fields, signed_branches, analysis
+from scripts.settlement.verdict_binding import restart_read_only
+from scripts.trace.field_provenance import verify_print, verify_relay, verify_fields
+from scripts.trace.field_graph import probe_output, verify_branches, fixture_browser
+from scripts.local.local_stack import generate
+from scripts.integration.manifest_test import running
+from scripts.integration.wire60 import client, digest, exchange, sign, test_psql, verified
 
 
 def uid():

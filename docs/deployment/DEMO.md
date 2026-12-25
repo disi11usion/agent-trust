@@ -3,7 +3,7 @@
 只在隔离环境运行。以下操作不授予远程发布或数据库升级权限。
 
 1. 按下文准备空白的 deploy/private/evid76 测试目录、签名身份与 13 份契约批准件。原有 evid60 目录和卷不再用于新演练。已有测试栈仅在确认身份完整后复用。先在项目根执行 `./scripts/check.sh full`，再执行 `python3 -B deploy/local.py start --built`。
-2. 运行 `python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`，核对 SHA256SUMS。运行 `python3 -B scripts/evidence-edge-test.py`、`python3 -B deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。本机站点在 https://localhost:8443/app 和 https://localhost:8443/trace。结束用 `python3 -B deploy/local.py stop`，保留测试卷。
+2. 运行 `python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`，核对 SHA256SUMS。运行 `python3 -B scripts/integration/evidence-edge-test.py`、`python3 -B deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。本机站点在 https://localhost:8443/app 和 https://localhost:8443/trace。结束用 `python3 -B deploy/local.py stop`，保留测试卷。
 3. 运行包内有平台 JAR、三个 Linux 可执行文件及 business、trace 两个独立目录。各自的 server.js 是 Bun 目标的服务端包，dist 是浏览器文件。只有对应应用挂载自己的目录。业务端挂载 business.pk8 和 query/business，追溯台仅挂载 query/trace。client 只包含公钥。备份 signing.cms 必须覆盖这三类材料。
 4. 原部署工具会拒绝新路径。正式环境另行审批后须先停写、备份和验证恢复，人工更新控制文件、Caddy 规则与受保护套接字目录。完整的 V23 安装可在运行目录用新版 prepare.sh 的 `--apps-only` 参数追加缺少的应用身份，已有任何一部分时拒绝重建。旧版网络与旧包无法由新控制文件直接启动，首次切换需同时保留旧控制文件、旧包与旧网络配置。
 5. V24 可用旧平台禁用 Flyway 的只读模式复验，旧程序无法说明客户端签名。禁止将迁移失败视为自动回退安全。若迁移可能已启动，保留 pending，先检查数据库和所有版本的证据。正式恢复须保持签名材料、两套账本、运行标记和数据库一致。

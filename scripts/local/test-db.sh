@@ -1,7 +1,7 @@
 #!/bin/sh
 # Never initialize a cluster or fall back to the development database.
 set -eu
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root="$PWD/.local"
 data="$root/pgdata"
 test -f "$data/PG_VERSION" && test -f .env || exit 1

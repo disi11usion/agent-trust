@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 import time
 
-from local_stack import Stack, generate, prepare_keys, processes
-from wire60 import backend, digest, exchange, isolated_schema, ports, read_sql, ready, sign, stop
+from scripts.local.local_stack import Stack, generate, prepare_keys, processes
+from scripts.integration.wire60 import backend, digest, exchange, isolated_schema, ports, read_sql, ready, sign, stop
 
 
 @contextmanager

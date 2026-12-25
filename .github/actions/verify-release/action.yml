@@ -50,7 +50,7 @@ runs:
         podman exec agent-trust-evid76-edge-app caddy version
         python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
         (cd deploy/bundles && sha256sum -c SHA256SUMS)
-        python3 -B scripts/evidence-edge-test.py
+        python3 -B scripts/integration/evidence-edge-test.py
         python3 -B deploy/rehearse.py https
         (cd apps && node check-demo.mjs)
     - name: Remove the isolated rehearsal stack

@@ -67,7 +67,7 @@ def prepare_keys(stack):
         if any(stack.state.glob("*.jsonl")) or (stack.state / "spent").exists():
             raise RuntimeError(f"已有运行数据，请先恢复 {keys}")
         if not stack.test:
-            subprocess.run(["./scripts/init-keys.sh"], cwd=stack.root, check=True)
+            subprocess.run(["./scripts/local/init-keys.sh"], cwd=stack.root, check=True)
         with tempfile.TemporaryDirectory(dir=stack.state) as tmp:
             stage = Path(tmp) / "identities"
             stage.mkdir()
@@ -121,7 +121,7 @@ def prepare_keys(stack):
     (keys / "executors.json").write_text(json.dumps([
         dict(agentId=name, host="127.0.0.1", port=stack.base + OFFSETS[name],
              tokenFile=str(keys / name / "reader")) for name in EXECUTORS]))
-    contracts = Path(__file__).resolve().parents[1] / "mock-agents/contracts"
+    contracts = Path(__file__).resolve().parents[2] / "mock-agents/contracts"
     for name in OFFSETS:
         dest = keys / "agents" / name
         for kind, raw, suffix in [

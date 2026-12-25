@@ -4,9 +4,9 @@ import json
 import time
 from uuid import uuid4
 
-from backward_trace import trace
-from authorization_history import context
-from wire60 import PURCHASE, digest, exchange, sign, stop, verified
+from scripts.trace.backward_trace import trace
+from scripts.trace.authorization_history import context
+from scripts.integration.wire60 import PURCHASE, digest, exchange, sign, stop, verified
 
 
 def attempts(payment, different):
@@ -41,7 +41,7 @@ def earlier_verdict(payment, rotate=False):
         return post("conclusion-request", "conclusions", data | dict(nonce=str(uuid4())))
 
     if not rotate:
-        from drift_analysis import mismatched_execution
+        from scripts.trace.drift_analysis import mismatched_execution
         mismatched_execution(payment, ask)
     query, other = register(), register()
     first, second, unrelated = ask(query), ask(query), ask(other)

@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import subprocess
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 image = re.search(r"image: (docker.io/library/caddy@sha256:[0-9a-f]{64})",
                   (root / "deploy/podman/edge.yaml").read_text())[1]
 probe = """

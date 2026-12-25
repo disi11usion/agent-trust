@@ -2,7 +2,7 @@
 import json
 import time
 from uuid import uuid4
-from wire60 import digest, verified, exchange
+from scripts.integration.wire60 import digest, verified, exchange
 
 
 def reachable(report, event, field):
@@ -126,8 +126,8 @@ def fixture_browser(stack, browser, task, event, probe="print-fields"):
     """Pass the ephemeral owner session only through a private pipe to the local browser."""
     from urllib.request import HTTPCookieProcessor
     import subprocess
-    from local_stack import processes
-    from wire60 import ready, stop
+    from scripts.local.local_stack import processes
+    from scripts.integration.wire60 import ready, stop
     jar, = [h.cookiejar for h in browser.handlers if isinstance(h, HTTPCookieProcessor)]
     cookies = [dict(name=c.name,value=c.value,path=c.path,domain=c.domain) for c in jar]
     stack.ui = stack.base + 19

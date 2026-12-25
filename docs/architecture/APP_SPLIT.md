@@ -64,7 +64,7 @@ mock-agents/    不变
 |业务端|HTTP，沿用 `AGENT_TRUST_HTTP_PORT`|业务端私钥、自己的查询令牌|
 |追溯台|HTTP，新端口|自己的查询令牌|
 
-本地平台查询端口取 `base+17`，追溯台取 `base+18`【默认】。`base+0` 至 `base+16` 已占用，因此 `local_stack.py` 中 `base` 的上限要从 65519 改为 65517。`scripts/field_graph.py` 目前把 `base+17` 用作界面端口，`scripts/wire60.py` 分配连续端口时只检查 18 个，两处都要同步调整。浏览器专项移到 base+19，临时端口探测覆盖 20 个端口。现有脚本继续用原来的 API 端口，指向业务端，反查报告改向追溯台或平台查询接口。
+本地平台查询端口取 `base+17`，追溯台取 `base+18`，常规栈的 base 上限为 65517。`scripts/trace/field_graph.py` 的专项浏览器移到 `base+19`，`scripts/integration/wire60.py` 的临时端口探测覆盖 20 个端口。原来的 API 端口指向业务端，反查报告改向追溯台或平台查询接口。
 
 ## 3. 业务端身份
 

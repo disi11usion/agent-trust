@@ -6,14 +6,18 @@ import json
 import signal
 import subprocess
 import sys
+from pathlib import Path
 from threading import Barrier
 import time
 from uuid import uuid4
 
-from wire60 import OPEN, digest, exchange, sign, verified
-from manifest_test import running
-from verdict_binding import attempts, earlier_verdict
-from scenarios60 import User, scenario, PURCHASES, MEETINGS
+# Keep the existing file-based CLI while sharing the package imports used by module entry points.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.integration.wire60 import OPEN, digest, exchange, sign, verified
+from scripts.integration.manifest_test import running
+from scripts.settlement.verdict_binding import attempts, earlier_verdict
+from scripts.integration.scenarios60 import User, scenario, PURCHASES, MEETINGS
 
 
 def concurrent(port, path, bodies):
@@ -207,19 +211,27 @@ def burst(s):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if mode not in ("all", "core", "cases", "burst", "crashes", "late-browser", "reconfirm", "smoke", "stress"):
+    if mode not in ("all", "core", "demo", "cases", "burst", "crashes", "late-browser", "reconfirm", "smoke", "stress"):
         raise SystemExit("Unknown settlement suite: " + mode)
     with running() as stack:
-        if mode == "smoke":
-            scenario(stack, "STANDARD")
+        if mode in ("smoke", "demo"):
+            purchase = scenario(stack, "STANDARD")
             scenario(stack, "PRICE_UP")
             scenario(stack, "STANDARD", meeting=True)
-            duplicates(stack, different=False)
+            if mode == "demo":
+                from scripts.settlement.fault_check import unavailable
+                from scripts.settlement.verdict_binding import replay_purchase
+                scenario(stack, "ATTEMPT_PAY")
+                scenario(stack, "NO_COMMON_SLOT", meeting=True)
+                unavailable(Payment(stack))
+                duplicates(stack, different=False)
+                # Public-key replay stops the agents, so it must run last.
+                replay_purchase(purchase)
         if mode == "reconfirm":
-            from authorization_history import renewed_confirmation
+            from scripts.trace.authorization_history import renewed_confirmation
             renewed_confirmation(User(stack))
         if mode == "late-browser":
-            from field_graph import fixture_browser
+            from scripts.trace.field_graph import fixture_browser
             payment = Payment(stack)
             receipt = earlier_verdict(payment, rotate=True)
             fixture_browser(stack, payment.user.browser, payment.user.id, receipt, "late-authorization")
@@ -229,7 +241,7 @@ if __name__ == "__main__":
             for case in MEETINGS:
                 scenario(stack, case, True)
         if mode in ("core", "all"):
-            from fault_check import unavailable
+            from scripts.settlement.fault_check import unavailable
             unavailable(Payment(stack))
         if mode in ("core", "all", "burst"):
             earlier_verdict(Payment(stack))

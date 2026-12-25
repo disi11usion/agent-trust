@@ -1,7 +1,7 @@
 """Check authorization references independently against the signed events in the same snapshot."""
 import json
-from wire60 import digest
-from wire60 import exchange
+from scripts.integration.wire60 import digest
+from scripts.integration.wire60 import exchange
 
 
 def context(user, view, event):

@@ -78,7 +78,7 @@ jobs:
             --volume "$volume:/var/lib/postgresql" --cidfile "$RUNNER_TEMP/agent-trust-ci.cid" \
             --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
           timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
-          podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
+          podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/local/init-db.sh
       - name: Use the isolated PostgreSQL 19 client
         run: |
           clients=$(mktemp -d)

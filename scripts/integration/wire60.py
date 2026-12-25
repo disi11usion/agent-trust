@@ -16,7 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPCookieProcessor, Request, ProxyHandler
 from uuid import uuid4
 
-backend = Path(__file__).resolve().parents[1] / "backend"
+backend = Path(__file__).resolve().parents[2] / "backend"
 PURCHASE = "比较三家商户，购买最低价的同款机械键盘，预算500元"
 OPEN = "比较三家商户，同款机械键盘，合理就行"
 QUERY = "比较三家商户，仅查询同款机械键盘价格"

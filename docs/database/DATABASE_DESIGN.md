@@ -4,7 +4,7 @@
 
 `client_messages` 的消息 UUID 是幂等键，事件 UUID 唯一，任务和事件组合外键级联删除。清理仍显式先删原件。完整信封二进制上限 32768 字节。锁顺序为消息事务咨询锁、任务行锁、事件和附表、链头。新任务依靠主键约束。读取 history.sql 在同一次快照中左连接原件，不按事件加查。现有批量查询次数断言保持不变。
 
-专项在 agent_trust_test 临时 schema 用两条事件实际执行 `EXPLAIN ANALYZE`。只投影事件编号和客户端原件的连接采用 Nested Loop Left Join，外侧扫描 execution_events_task_id_event_no_key，内侧按任务和事件两次查 client_messages_task，命中 5 个共享缓冲块，用时 0.030 ms。仅描述此样本，不能外推完整报告性能。复现命令为 `python3 -B scripts/client_messages.py`。
+专项在 agent_trust_test 临时 schema 用两条事件实际执行 `EXPLAIN ANALYZE`。只投影事件编号和客户端原件的连接采用 Nested Loop Left Join，外侧扫描 execution_events_task_id_event_no_key，内侧按任务和事件两次查 client_messages_task，命中 5 个共享缓冲块，用时 0.030 ms。仅描述此样本，不能外推完整报告性能。复现命令为 `python3 -B -m scripts.integration.client_messages`。
 
 **V22 不可逆。** 新程序启动时 Flyway 自动迁移，合并前请在原有版本单独检查。以下只读 SQL 与清理条件相同，适用于 V18 起的库。
 

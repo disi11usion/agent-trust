@@ -1,10 +1,10 @@
 """V23 to V24, old read-only rollback and forward recovery in a disposable test schema."""
 from pathlib import Path
 from sys import argv
-from manifest_test import running
-from scenarios60 import User
-from wire60 import exchange
-from verdict_binding import restart_read_only
+from scripts.integration.manifest_test import running
+from scripts.integration.scenarios60 import User
+from scripts.integration.wire60 import exchange
+from scripts.settlement.verdict_binding import restart_read_only
 import json
 
 

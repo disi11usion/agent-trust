@@ -29,7 +29,7 @@ proof = Ed25519.sign(ASCII(H(domain, schema, task, root, id, no, type,
 
 ## 本地密钥
 
-运行 scripts/init-keys.sh 用 OpenSSL 生成独立 Ed25519 密钥，文件位于根目录 .local/evidence-keys，目录限当前用户，私钥 PKCS#8、公钥 X.509 DER。keyId 是受信公钥 DER 的 SHA-256。Java [JCA 标准算法](https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html)和 [Signature API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/Signature.html) 完成运行时签验。采用 [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html) 定义的 Ed25519，消息为上述摘要文本。
+运行 scripts/local/init-keys.sh 用 OpenSSL 生成独立 Ed25519 密钥，文件位于根目录 .local/evidence-keys，目录限当前用户，私钥 PKCS#8、公钥 X.509 DER。keyId 是受信公钥 DER 的 SHA-256。Java [JCA 标准算法](https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html)和 [Signature API](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/Signature.html) 完成运行时签验。采用 [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html) 定义的 Ed25519，消息为上述摘要文本。
 
 注册表默认只有本地当前公钥，可显式加载已核准的历史公钥，不读取数据库提供的公钥。未知 keyId、错签和密钥缺失均不能放行。脚本不会补齐残缺密钥对。若目录丢失，先恢复原备份，新生成的键无法核验旧数据。ephemeral-test 仅用于自动化测试。没有轮换服务、KMS、独立时间戳或跨域证明。
 

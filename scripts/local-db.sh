@@ -11,7 +11,7 @@ case "${1:-}" in
 esac
 
 if [ "${AGENT_TRUST_TEST_ONLY:-0}" = 1 ]; then
-  exec ./scripts/test-db.sh
+  exec ./scripts/local/test-db.sh
 fi
 mkdir -p "$root"
 chmod 700 "$root"
@@ -39,5 +39,5 @@ fi
 if [ "${AGENT_TRUST_TEST_ONLY:-0}" = 1 ]; then
   PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" exec psql -X -P pager=off -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust_test -c 'SELECT current_database(), current_user, version()'
 fi
-PGHOST="$root" PGPORT="$port" ./scripts/init-db.sh
+PGHOST="$root" PGPORT="$port" ./scripts/local/init-db.sh
 PGPASSWORD="$AGENT_TRUST_DB_PASSWORD" psql -X -P pager=off -h 127.0.0.1 -p "$port" -U agent_trust -d agent_trust -c 'SELECT current_database(), current_user, version()'

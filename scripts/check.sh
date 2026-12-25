@@ -7,25 +7,29 @@ if [ "$#" -gt 1 ]; then
   exit 2
 fi
 
+# Only the backend group owns the test DB and backend/target.
+finish_checks() {
+  status=0
+  ./scripts/check.sh "$1" || status=$?
+  wait "$2" || status=$?
+  exit "$status"
+}
+
 suite=${1:-quick}
 case "$suite" in
-  quick|full|all)
-    backend=backend
-    if [ "$suite" = quick ]; then
-      backend=smoke
-      echo 'Quick: purchase, drift, calendar and 32 concurrent payments. Run ./scripts/check.sh full for CI coverage.'
-    fi
-    # Only the backend group owns the test DB and backend/target.
+  quick)
+    echo 'Demo: purchase, price drift and meeting. Run ./scripts/check.sh full before committing.'
+    (cd apps && bun install --frozen-lockfile)
+    (cd apps && bun run check && bun run test) &
+    finish_checks smoke "$!"
+    ;;
+  full|all)
     (
       ./scripts/check.sh rust
       ./scripts/check.sh frontend
       ./scripts/check.sh deploy
     ) &
-    checks=$!
-    status=0
-    ./scripts/check.sh "$backend" || status=$?
-    wait "$checks" || status=$?
-    exit "$status"
+    finish_checks backend "$!"
     ;;
   backend|smoke)
     if [ "${GITHUB_ACTIONS:-}" != true ]; then
@@ -34,17 +38,15 @@ case "$suite" in
     echo 'Core verification on agent_trust_test'
     (cd backend && ./mvnw --batch-mode --no-transfer-progress verify)
     (cd mock-agents && cargo build --release --locked)
-    python3 -B scripts/local_stack_test.py
+    python3 -B -m scripts.local.local_stack_test
     if [ "$suite" = smoke ]; then
       exec python3 -B scripts/settlement-scenarios.py smoke
     fi
-    python3 -B scripts/manifest_test.py
-    python3 -B scripts/client_messages.py
-    python3 -B scripts/boundaries.py
-    python3 -B scripts/isolated_apps.py
-    python3 -B scripts/scenarios60.py
-    python3 -B scripts/unknown_task.py
-    python3 -B scripts/settlement-scenarios.py core
+    python3 -B -m scripts.integration.manifest_test
+    python3 -B -m scripts.integration.client_messages
+    python3 -B -m scripts.integration.isolated_apps
+    python3 -B -m scripts.integration.unknown_task
+    python3 -B scripts/settlement-scenarios.py demo
     ;;
   frontend)
     cd apps

@@ -8,8 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from local_stack import Stack, prepare_keys, processes
-from local_stack_control import check_ports, start, status, stop
+from local.local_stack import Stack, prepare_keys, processes
+from local.local_stack_control import check_ports, start, status, stop
 
 
 def build(stack, ui):

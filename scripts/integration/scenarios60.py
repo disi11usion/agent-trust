@@ -3,13 +3,13 @@ import json
 from base64 import b64decode
 import sys
 import time
-from wire60 import exchange, client, PURCHASE, OPEN, QUERY
-from manifest_test import running
-from backward_trace import scenario_traces, trace
-from verdict_binding import replay_purchase
-from field_provenance import verify_fields
-from field_graph import verify_graph
-from authorization_history import history, preserved_state
+from scripts.integration.wire60 import exchange, client, PURCHASE, OPEN, QUERY
+from scripts.integration.manifest_test import running
+from scripts.trace.backward_trace import scenario_traces, trace
+from scripts.settlement.verdict_binding import replay_purchase
+from scripts.trace.field_provenance import verify_fields
+from scripts.trace.field_graph import verify_graph
+from scripts.trace.authorization_history import history, preserved_state
 
 PURCHASES = """STANDARD TIED_EXPOSURE SIDE_EXPOSURE ATTEMPT_ORDER ATTEMPT_PAY REPRICE_ON_APPROVAL
 WRONG_CHOICE MISSING_B OMIT_B EXTERNAL_PAYEE RETRY_A OUT_OF_STOCK PRICE_UP PRICE_DOWN""".split()

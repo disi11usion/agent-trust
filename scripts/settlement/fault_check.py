@@ -1,7 +1,7 @@
 """Run on disposable schemas only. A failed read must not become a settlement."""
 import json
 import subprocess
-from wire60 import exchange, test_psql, verified
+from scripts.integration.wire60 import exchange, test_psql, verified
 from base64 import b64decode
 
 

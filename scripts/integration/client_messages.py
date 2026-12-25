@@ -3,8 +3,8 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
-from local_stack import generate
-from wire60 import sign, verified, exchange, digest, PURCHASE
+from scripts.local.local_stack import generate
+from scripts.integration.wire60 import sign, verified, exchange, digest, PURCHASE
 
 
 def provision(s):
@@ -39,7 +39,7 @@ def verify_client(s):
     assert s.sql(f"select count(*) from execution_events where task_id='{task}'") == '1'
     stored = bytes.fromhex(s.sql(f"select encode(raw_body,'hex') from client_messages where task_id='{task}'"))
     assert stored == raw and verified(key, kind, stored) == message
-    from wire60 import client, test_psql
+    from scripts.integration.wire60 import client, test_psql
     import subprocess
     browser = client()
     browser.addheaders = [('Cookie', 'agent_trust_owner=' + 'a'*64)]
@@ -71,6 +71,6 @@ def verify_client(s):
 
 
 if __name__ == '__main__':
-    from manifest_test import running
+    from scripts.integration.manifest_test import running
     with running(setup=provision) as stack:
         verify_client(stack)
