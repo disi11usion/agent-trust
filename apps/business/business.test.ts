@@ -137,3 +137,25 @@ test("invalid mandates preserve the runner's unauthorized status", async () => {
   );
   expect((await request(app)).status).toBe(401);
 });
+test("an existing owner gets the matching viewer on the first read", async () => {
+  const token = "c".repeat(64);
+  const { subject } = await import("./sign");
+  const app = createApp(config, async (_, init) => {
+    expect(new Headers(init.headers).get("X-Subject")).toBe(subject(token));
+    return Response.json([]);
+  });
+  const response = await app.request("/api/tasks", {
+    headers: { cookie: "agent_trust_owner=" + token },
+  });
+  expect(response.status).toBe(200);
+  const cookies = response.headers.getSetCookie();
+  expect(cookies).toHaveLength(2);
+  expect(cookies.find((c) => c.startsWith("agent_trust_owner="))).toContain(
+    "agent_trust_owner=" + token + ";",
+  );
+  const viewer = cookies.find((c) => c.startsWith("agent_trust_viewer="));
+  expect(viewer).toContain("agent_trust_viewer=" + subject(token) + ";");
+  expect(viewer).toContain("Path=/trace-api");
+  expect(viewer).toContain("HttpOnly");
+  expect(viewer).toContain("SameSite=Strict");
+});

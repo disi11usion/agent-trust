@@ -36,13 +36,20 @@ def verify(baseline):
             return u.api()['integrity']['historyHash']
 
         legacy=User(s)
-        receipt(legacy)
+        legacy_event = receipt(legacy)
         old_head=head(legacy)
         assert s.sql("select max(version::int) from flyway_schema_history where success")=='23'
         switch(s.candidate)
         s.api=s.new_api
         assert s.sql("select max(version::int) from flyway_schema_history where success")=='24'
+        trace = f"/trace-api/events/{legacy_event}/trace-report"
+        exchange(s.base + 18, trace, browser=legacy.browser, expected=401)
+        # Read with the old owner cookie only. No new submission may be required.
         assert head(legacy)==old_head
+        report = json.loads(exchange(s.base + 18, trace, browser=legacy.browser))
+        assert report["integrity"]["historyHash"] == old_head
+        assert report["backwardTrace"]["focusEventId"] == legacy_event
+        assert report["authorizationContext"]["userAction"]["evidence"] == "PLATFORM_RECORDED"
         assert legacy.api()['authorizationHistory'][0]['userAction']['evidence']=='PLATFORM_RECORDED'
         modern=User(s)
         event=receipt(modern)
