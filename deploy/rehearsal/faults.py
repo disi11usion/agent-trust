@@ -37,7 +37,7 @@ def unavailable(service):
     stop(service)
     try:
         if service == "api":
-            request(path, cookie=token, status=502)
+            request(path, cookie=token, status=503)
             # Admission is local. The runner cannot register calls without the platform.
             dispatch(permit)
             time.sleep(1)
@@ -128,7 +128,7 @@ def check_switch(update, same_schema, unpack):
     journal = ledgers()
     spent = set((ENV.parent / "spent").iterdir())
     assert spent
-    landing = request("/")
+    landing = request("/", trace=True)
     assert b"AgentTrust" in landing
     db = container("postgres")
     assert set(SERVICES[1:]) == {*update.WORKERS, "api", "edge"}
@@ -139,7 +139,10 @@ def check_switch(update, same_schema, unpack):
         recreate()
         assert db == container("postgres")
         assert request("/api/tasks") == []
-        page = request("/")
+        for path in ("/api/agents", "/trace-api/agents"):
+            agents = request(path)
+            assert agents and all(a["agentId"] for a in agents)
+        page = request("/", trace=True)
         for service, previous in ids.items():
             current = container(service)
             assert current and current != previous, service
@@ -154,7 +157,7 @@ def check_switch(update, same_schema, unpack):
     with tempfile.TemporaryDirectory(dir=update.STATE) as tmp:
         candidate = unpack(BASE / "bundles/agent-trust-demo.tar.gz", Path(tmp), BASE)
         assert same_schema(update.ACTIVE, candidate)
-        (candidate / "workbench/index.html").write_bytes(b"rehearsal-failed-candidate")
+        (candidate / "trace/dist/index.html").write_bytes(b"rehearsal-failed-candidate")
         with patch.object(update, "restart", restart_local):
             try:
                 update.activate(candidate, "rehearsal-bad-version", True)

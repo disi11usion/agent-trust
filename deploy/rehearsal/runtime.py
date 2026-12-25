@@ -12,9 +12,10 @@ BASE = Path(__file__).resolve().parents[1]
 VERSION = "6.2.1"
 DEMO = False
 DOMAIN = "agenttrust.qifanwu.me"
-HOST = BASE / "private/evid60"
+TRACE_DOMAIN = "agenttrust-trace.qifanwu.me"
+HOST = BASE / "private/evid77"
 ENV = HOST / "private/rehearsal/runtime.env"
-PROJECT = "agent-trust-evid60"
+PROJECT = "agent-trust-evid77"
 VOLUME = PROJECT + "_pgdata"
 LABEL = "io.agenttrust.rehearsal"
 CHECKOUT = hashlib.sha256(str(HOST).encode()).hexdigest()[:32]
@@ -25,7 +26,7 @@ AGENTS = {
     "SchedulerAgent": 19090, "BookingAgent": 19091, "CalendarAgent": 19092,
 }
 WORKERS = tuple(role.lower() for role in AGENTS)
-BUSINESS = ("postgres", "merchant", "calendar", *WORKERS, "api", "orchestrator")
+BUSINESS = ("postgres", "merchant", "calendar", *WORKERS, "api", "orchestrator", "business", "trace")
 SERVICES = (*BUSINESS, "edge")
 
 
@@ -91,11 +92,13 @@ def settings():
             raise RuntimeError("Invalid rehearsal configuration")
         values[key] = value
     required = dict(DEMO_DATABASE="agent_trust_test", DEMO_BIND="127.0.0.1", DEMO_HOST="localhost",
+                    DEMO_TRACE_HOST="trace.localhost", DEMO_TRACE_ORIGIN="https://trace.localhost:8443",
                     DEMO_ORIGIN="https://localhost:8443", DEMO_HTTP="8088", DEMO_HTTPS="8443",
                     DEMO_PRIVATE="./private/rehearsal", DEMO_KEYS="./private/rehearsal/keys",
                     DEMO_UID=str(os.getuid()), DEMO_GID=str(os.getgid()))
     if DEMO:
-        required.update(DEMO_DATABASE="agent_trust_demo", DEMO_HOST=DOMAIN, DEMO_ORIGIN="https://" + DOMAIN,
+        required.update(DEMO_DATABASE="agent_trust_demo", DEMO_HOST=DOMAIN,
+                        DEMO_TRACE_HOST=TRACE_DOMAIN, DEMO_TRACE_ORIGIN="https://" + TRACE_DOMAIN, DEMO_ORIGIN="https://" + DOMAIN,
                         DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys")
         del required["DEMO_HTTPS"], required["DEMO_HTTP"], required["DEMO_BIND"]
     passwords = {"DEMO_ADMIN_PASSWORD", "DEMO_PASSWORD"}
@@ -161,6 +164,12 @@ def wait(*services):
         fresh = all([probe(s) for s in services]) if sys.platform == "linux" else True
         states = output("inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.Health.Status}}",
                         *map(name, services)).splitlines()
+        # A restarted VM container can still advertise its last healthy result.
+        # Do not release callers before this JVM has actually opened its listener.
+        if sys.platform == "darwin" and "api" in services:
+            fresh = subprocess.run(["podman","exec",container("api"),"sh","-c",
+                "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,timeout=10).returncode == 0
         if fresh and len(states) == len(services) and all(s.endswith(" running healthy") for s in states):
             return
         if time.monotonic() > deadline or any(" exited " in s for s in states):

@@ -1,0 +1,382 @@
+/* Evidence shown on both the case pages and the workbench. */
+.diagram {
+  width: 100%;
+  margin-inline: auto;
+  --xy-node-background-color: var(--surface);
+  --xy-node-color: var(--foreground);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-color: var(--foreground);
+}
+/* React Flow puts its own theme class here. Keep the page colors instead of that theme's. */
+.diagram .react-flow {
+  --foreground: inherit;
+  --surface: inherit;
+  --border: inherit;
+  --muted: inherit;
+  --danger: inherit;
+  --focus: inherit;
+  --xy-attribution-background-color: transparent;
+}
+.diagram .react-flow__node {
+  display: grid;
+  align-content: center;
+  width: 130px;
+  height: 52px;
+  padding: 2px 6px;
+  border: 1.5px solid var(--trace);
+  border-radius: 10px;
+  background: var(--trace-tint);
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+}
+.diagram .react-flow__node :is(b, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diagram .react-flow__node span {
+  font-size: 13px;
+}
+.diagram .react-flow__node.side-node {
+  border: 1px solid var(--border);
+  background: var(--surface-secondary);
+  color: var(--muted);
+}
+.diagram .react-flow__node.risk-node {
+  border-color: var(--danger);
+  background: var(--trace-bad);
+}
+.diagram .react-flow__node.future {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+.diagram .react-flow__node.current {
+  box-shadow: var(--selection-ring);
+}
+.diagram .react-flow__node:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.diagram .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.diagram .react-flow__edge-path {
+  stroke: var(--edge-data);
+  stroke-width: 1.75;
+}
+.diagram .grant .react-flow__edge-path {
+  stroke: var(--edge-grant);
+}
+.diagram .decision .react-flow__edge-path {
+  stroke: var(--edge-decision);
+}
+.diagram .offered .react-flow__edge-path {
+  stroke: var(--muted);
+}
+.diagram .future .react-flow__edge-path {
+  stroke: var(--border);
+}
+.site .demo-note {
+  border: 1px dashed var(--trace);
+  background: var(--trace-tint);
+}
+.site .notice > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.notice > strong {
+  display: block;
+  margin-top: 10px;
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.3;
+}
+.site .verdict[data-tone] > :is(h2, strong) {
+  color: var(--tone);
+}
+.site .notice > .muted {
+  margin: 0;
+  color: inherit;
+}
+.proposal60 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--status-neutral);
+}
+.proposal60 > :is(p, code) {
+  grid-column: 1/-1;
+}
+.site .proposal60 .muted {
+  color: inherit;
+}
+.proposal60 b {
+  font-size: 18px;
+}
+.site .tag.solid {
+  background: var(--surface);
+}
+.site .pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+.pending > div {
+  flex: 1 1 280px;
+}
+.site .say {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.site .warning {
+  color: var(--warning);
+}
+.checks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding-block: 10px;
+}
+.checks li + li {
+  border-top: 1px solid var(--border);
+}
+.checks small,
+.fields small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.site code {
+  overflow-wrap: anywhere;
+}
+.site code.raw {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.site .scroll {
+  overflow-x: auto;
+}
+.calls,
+.fields {
+  width: 100%;
+  font-size: 15px;
+}
+:is(.calls, .fields) :is(th, td) {
+  padding: 9px 10px 9px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.calls :is(th, td) {
+  white-space: nowrap;
+}
+.fields td {
+  overflow-wrap: anywhere;
+}
+:is(.calls, .fields) th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.record {
+  font-size: 14px;
+}
+.record div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 2px;
+}
+.record dt {
+  color: var(--muted);
+}
+.record dd {
+  overflow-wrap: anywhere;
+}
+.site .choice {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--field-radius);
+}
+.site .choice:hover:enabled {
+  border-color: var(--trace);
+}
+.site .choice:disabled {
+  opacity: 0.45;
+}
+.site .choice[aria-pressed="true"] {
+  border-color: var(--trace);
+  background: var(--trace-fill);
+  font-weight: 650;
+}
+.trail li {
+  display: grid;
+  grid-template-columns: 13em 7em minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+  margin-left: 6px;
+  padding: 12px;
+  border-left: 3px solid var(--trace);
+}
+.trail li + li {
+  border-top: 1px solid var(--border);
+}
+.trail :is(small, span:not(.tag)) {
+  color: var(--muted);
+}
+.trail li.bad {
+  border-left-color: var(--danger);
+  background: var(--trace-bad);
+}
+.trail li.bad span:not(.tag) {
+  color: var(--foreground);
+}
+.site summary {
+  padding-block: 6px;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .trail li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .trail span:not(.tag) {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .trail small {
+    display: none;
+  }
+  .calls,
+  .fields {
+    font-size: 14px;
+  }
+}
+/* Keep the comparison and origin together, even in the narrow inspector. */
+.fields {
+  table-layout: fixed;
+}
+.fields th:first-child {
+  width: 32%;
+}
+.fields td:last-child,
+.fields th:last-child {
+  padding-right: 0;
+}
+.field-check {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+.field-origin {
+  margin-top: 6px;
+  line-height: 1.6;
+}
+.fields .field-origin .jump {
+  text-align: left;
+  padding: 0;
+}
+.fields .field-origin .bad {
+  color: var(--danger);
+}
+.desk60 .fields summary {
+  font-size: 14px;
+  padding-block: 4px;
+}
+#trace-detail h2 {
+  scroll-margin-top: 90px;
+}
+.field-canvas {
+  overflow: auto;
+  max-width: 100%;
+}
+.field-canvas .diagram.backward .react-flow__node {
+  height: 76px;
+  width: 152px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.field-canvas .react-flow__node.WITNESS:not(.origin) {
+  border-color: var(--success);
+  background: var(--status-good-fill);
+}
+.field-canvas .diagram .react-flow__node.PARAMETER {
+  border-color: var(--edge-grant);
+  border-style: dashed;
+}
+.field-canvas .react-flow__node.computed:not(.origin) {
+  border-color: var(--edge-grant);
+}
+.field-canvas .react-flow__node.external {
+  border-color: var(--warning);
+}
+.field-canvas .COMPUTED_FROM .react-flow__edge-path {
+  stroke: var(--edge-grant);
+  stroke-dasharray: 2 3;
+}
+.field-canvas .SELECTED_FROM .react-flow__edge-path {
+  stroke-width: 3;
+}
+.field-canvas .WITNESSED_BY .react-flow__edge-path {
+  stroke: var(--success);
+}
+.field-canvas :is(.CANDIDATE, .EXPECTED) .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+  stroke: var(--danger);
+}
+#field-info {
+  scroll-margin-top: 80px;
+}
+#field-info .input-link {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.input-link small {
+  display: block;
+}
+@media (max-width: 580px) {
+  .field-canvas .diagram.backward .react-flow__node {
+    width: 99px;
+  }
+  .field-canvas .react-flow__node span {
+    white-space: nowrap;
+  }
+}
+.trace-pair.field-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+#field-info .record .field-origin,
+#field-info .record .field-origin div {
+  display: block;
+}
+.field-facts > * + * {
+  margin-top: 12px;
+}
+.field-facts,
+.field-inputs {
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  .field-wide #field-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 30px;
+  }
+  .field-wide #field-info .field-inputs {
+    margin-top: 0;
+  }
+}

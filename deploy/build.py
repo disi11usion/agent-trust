@@ -19,7 +19,7 @@ BASE = Path(__file__).resolve().parent
 HOST_FILES = BASE / "host"
 RELEASE = BASE / "release"
 BUNDLES = BASE / "bundles"
-FRONTEND = BASE.parent / "frontend"
+APPS = BASE.parent / "apps"
 
 
 def linux(arch):
@@ -39,8 +39,8 @@ def linux(arch):
 
 def stage():
     jars = list((BASE.parent / "backend/target").glob("agent-trust-*.jar"))
-    workbench = FRONTEND / "dist-demo"
-    if len(jars) != 1 or not jars[0].stat().st_size or not (workbench / "index.html").is_file():
+    sites = [APPS / name / "dist" for name in ("business","trace")]
+    if len(jars) != 1 or not jars[0].stat().st_size or not all((site / "index.html").is_file() for site in sites):
         raise ValueError("Build the backend and workbench first")
     origin = os.getenv("WORKBENCH_URL") or "https://localhost:8443"
     if not re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]+)?", origin):
@@ -57,13 +57,18 @@ def stage():
             shutil.copyfile(binaries / dest.name, dest)
             dest.chmod(0o755)
         shutil.copy(jars[0], new / "app.jar")
-        shutil.copytree(workbench, new / "workbench", symlinks=True)
+        for source in sites:
+            target = new / source.parent.name
+            shutil.copytree(source, target / "dist", symlinks=True)
+            subprocess.run(["bun", "build", "server.ts", "--target=bun", "--outfile", target / "server.js"],
+                           cwd=source.parent, check=True)
+
         site = new / "site"
         site.mkdir()
-        for path in (FRONTEND / "src/tokens.css", FRONTEND / "public/mark.svg",
+        for path in (APPS / "shared" / "src/tokens.css", APPS / "shared" / "public/mark.svg",
                      BASE / "site/style.css", BASE / "site/_headers"):
             shutil.copy(path, site)
-        shutil.copytree(FRONTEND / "public/fonts", site / "fonts", symlinks=True)
+        shutil.copytree(APPS / "shared" / "public/fonts", site / "fonts", symlinks=True)
         html = (BASE / "site/index.html").read_text()
         (site / "index.html").write_text(html.replace("__WORKBENCH__", origin))
         previous = private / ("previous-" + Path(tmp).name)
@@ -89,7 +94,6 @@ def web_files(root, site=False):
     if site:
         files.extend(["style.css", "tokens.css", "_headers"])
     else:
-        files.append("theme.js")
         assets = sorted(p for p in (root / "assets").iterdir() if p.suffix in (".js", ".css", ".woff2"))
         if not assets:
             raise ValueError("Missing workbench assets")
@@ -108,8 +112,10 @@ def bundle():
         archive.addfile(header, io.BytesIO(data))
         for name in sorted(BINARIES | {"release/app.jar"}):
             archive.add(verified(BASE / name), arcname=name, recursive=False)
-        for item in web_files(RELEASE / "workbench"):
-            archive.add(item, arcname=item.relative_to(BASE), recursive=False)
+        for role in ("business", "trace"):
+            app = RELEASE / role
+            for item in [verified(app / "server.js"), *web_files(app / "dist")]:
+                archive.add(item, arcname=item.relative_to(BASE), recursive=False)
     with zipfile.ZipFile(static, "w", zipfile.ZIP_DEFLATED) as archive:
         for item in web_files(RELEASE / "site", site=True):
             archive.write(item, item.relative_to(RELEASE / "site"))

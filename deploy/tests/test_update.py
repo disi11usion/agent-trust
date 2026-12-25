@@ -35,7 +35,7 @@ def elf():
 def bundle(extra=None, missing=None, binary=None, **options):
     path = Path("release.tar.gz")
     with tarfile.open(path, "w:gz") as archive:
-        for name in sorted(REQUIRED | {"release/workbench/assets/app.js"}):
+        for name in sorted(REQUIRED | {"release/business/dist/assets/app.js","release/trace/dist/assets/app.js"}):
             content = jar("new", **options) if name == "release/app.jar" else b"static"
             if name == "manifest.json":
                 content = manifest(Path.cwd())
@@ -124,9 +124,9 @@ class UpdateTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "backup failed"):
                 update.poll(self.api)
         self.assertEqual([c for c in trace.mock_calls if c[0] != "output"], [
-            call.stop("orchestrator"), call.stop("merchant", "calendar"), call.stop("api"),
+            call.stop("business","trace"), call.stop("orchestrator"), call.stop("merchant", "calendar"), call.stop("api"),
             call.publish(update.engine.ENV.parent, "postgres", update.CERT),
-            call.start("api"), call.start("merchant", "calendar"), call.start("orchestrator")])
+            call.start("api"), call.start("merchant", "calendar"), call.start("orchestrator"),call.start("business","trace")])
         update.restart.assert_not_called()
         self.assertFalse(update.PENDING.exists())
 
@@ -163,7 +163,7 @@ class UpdateTest(unittest.TestCase):
         update.backup.assert_not_called()
 
     def test_refuse_archive_traversal_symlinks_and_duplicates(self):
-        link = tarfile.TarInfo("release/workbench/assets/link.js")
+        link = tarfile.TarInfo("release/business/dist/assets/link.js")
         link.type = tarfile.SYMTYPE
         link.linkname = "/etc/passwd"
         for extra in [link, tarfile.TarInfo("../outside"), tarfile.TarInfo("release/app.jar")]:
@@ -202,7 +202,7 @@ class UpdateTest(unittest.TestCase):
             snapshot.snapshot(update.STATE, "agent_trust_test", "db", update.CERT, update.STATE)
         self.assertIn("agent_trust_test", sources.pop("database"))
         self.assertEqual({k: v[5:] for k, v in sources.items()}, {
-            "signing": ["keys", "roles", "pins", "contracts", "agents", "executors.json", "reader", "calendar-reader", "runtime.env"],
+            "signing": ["keys", "roles", "pins", "contracts", "agents", "executors.json", "reader", "calendar-reader", "runtime.env", "client", "business.pk8", "query"],
             "merchant": ["journal"], "calendar": ["calendar"], "spent": ["spent"]})
         sums = (update.STATE / "SHA256SUMS").read_text().splitlines()
         self.assertCountEqual([row.split()[1] for row in sums], [p.name for p in update.STATE.glob("*.cms")])

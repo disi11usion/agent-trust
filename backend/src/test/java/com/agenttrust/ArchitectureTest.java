@@ -19,6 +19,12 @@ class ArchitectureTest {
         try (var files = Files.walk(Path.of("src/main/java"))) {
             for (var path : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 var source = Files.readString(path);
+                assertFalse(
+                        Pattern.compile(
+                                        "Cookie|@(Post|Patch|Put|Delete)Mapping|RequestMethod[.](POST|PATCH|PUT|DELETE)|/api/")
+                                .matcher(source)
+                                .find(),
+                        path::toString);
                 var word = DOMAIN.matcher(source);
                 assertFalse(word.find(), () -> path + " uses " + word.group());
                 if (!OUTBOUND.matcher(source).find()) continue;

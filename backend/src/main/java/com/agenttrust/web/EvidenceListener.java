@@ -1,6 +1,6 @@
 package com.agenttrust.web;
 
-import com.agenttrust.ledger.AgentProtocol;
+import com.agenttrust.ledger.*;
 import com.sun.net.httpserver.*;
 import jakarta.annotation.PreDestroy;
 import java.io.*;
@@ -55,13 +55,16 @@ final class EvidenceListener {
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private static final ScopedValue<ReadDeadline> READING = ScopedValue.newInstance();
     private final AgentProtocol protocol;
+    private final ClientProtocol clients;
 
     EvidenceListener(
             AgentProtocol protocol,
+            ClientProtocol clients,
             @Value("${agenttrust.evidence.port:19100}") int port,
             @Value("${agenttrust.container.network:false}") boolean container)
             throws IOException {
         this.protocol = protocol;
+        this.clients = clients;
         server = HttpServer.create(new InetSocketAddress(address(container), port), 64);
         server.createContext("/", this::handle);
         timer.setRemoveOnCancelPolicy(true);
@@ -109,7 +112,9 @@ final class EvidenceListener {
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
-            var kind = ROUTES.get(exchange.getRequestURI().getRawPath());
+            var path = exchange.getRequestURI().getRawPath();
+            var client = ClientProtocol.ROUTES.get(path);
+            var kind = client == null ? ROUTES.get(path) : client;
             if (kind == null) {
                 exchange.sendResponseHeaders(404, -1);
                 return;
@@ -131,7 +136,7 @@ final class EvidenceListener {
                 }
                 READING.get().close();
                 if (Thread.currentThread().isInterrupted()) return;
-                var reply = protocol.receive(kind, raw);
+                var reply = client == null ? protocol.receive(kind, raw) : clients.receive(kind, raw);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(reply.status(), reply.body().length);
                 exchange.getResponseBody().write(reply.body());
@@ -141,7 +146,10 @@ final class EvidenceListener {
                                 System.Logger.Level.ERROR,
                                 "Evidence intake failure: {0}",
                                 unavailable.getClass().getName());
-                exchange.sendResponseHeaders(503, -1);
+                byte[] body = "{\"reason\":\"UNAVAILABLE\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(503, body.length);
+                exchange.getResponseBody().write(body);
             } finally {
                 capacity.release();
             }

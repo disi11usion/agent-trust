@@ -1,0 +1,89 @@
+.directory section {
+  padding-top: 12px;
+}
+.directory table,
+dialog table {
+  width: 100%;
+  table-layout: fixed;
+}
+.directory :is(td, th),
+dialog :is(td, th) {
+  padding: 14px 10px 14px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.directory th:nth-child(2) {
+  width: 36%;
+}
+.directory th:first-child {
+  width: 18%;
+}
+.directory :is(th, small),
+dialog small {
+  font-size: 14px;
+  color: var(--muted);
+}
+.directory small,
+dialog small {
+  display: block;
+}
+.site dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(640px, 100%);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  color: var(--foreground);
+  background: var(--surface);
+  overflow: auto;
+  margin: 0;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.site dialog::backdrop {
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+.site dialog .panel {
+  padding: 16px 0;
+  border: 0;
+}
+.site dialog > p {
+  margin-block: 12px;
+}
+.site dialog pre {
+  white-space: pre-wrap;
+}
+.site:has(dialog[open]) {
+  overscroll-behavior: none;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+@media (max-width: 650px) {
+  .directory thead {
+    display: none;
+  }
+  .directory tr {
+    display: grid;
+    border-bottom: 1px solid var(--border);
+    padding-block: 14px;
+  }
+  .directory td {
+    border: none;
+    padding: 2px;
+  }
+  .directory td:nth-child(3):before {
+    content: "接在谁后面　";
+    color: var(--muted);
+  }
+  .directory td:nth-child(4):before {
+    content: "交出什么　";
+    color: var(--muted);
+  }
+  .site dialog {
+    padding: 16px;
+  }
+}

@@ -2,6 +2,9 @@
 from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPSConnection
+import re
+from urllib.parse import urlencode
+import socket
 import hashlib
 import json
 import ssl
@@ -22,7 +25,7 @@ def topology():
     services = set(SERVICES)
     assert set(owned("container")) == {container_name(s) for s in services}
     assert set(owned("pod")) == {pod(s) for s in services}
-    assert services == {*names, "postgres", "edge", "api"}
+    assert services == {*names, "postgres", "edge", "api","business","trace"}
     members, limits = {}, 0
     for name in sorted(services):
         identity = container(name)
@@ -39,6 +42,13 @@ def topology():
             assert bindings == {"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8088"}],
                                 "443/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8443"}]}
         mounted = json.loads(output("inspect", "-f", "{{json .Mounts}}", identity))
+        if name in ("business","trace"):
+            destinations={m["Destination"] for m in mounted}
+            expected_files={"/app","/secrets/query"} | ({"/secrets/business.pk8"} if name=="business" else set())
+            if "/gateway" in destinations:
+                expected_files.add("/gateway")
+            assert destinations==expected_files
+            assert all(m["RW"]==(m["Destination"]=="/gateway") for m in mounted)
         if name in names:
             files = {m["Destination"]: m for m in mounted}
             role = names[name]
@@ -67,6 +77,21 @@ def topology():
     for name in members:
         if name != "edge":
             assert output("network", "inspect", "-f", "{{.Internal}}", PROJECT+"_"+name) == "true"
+    # Check IP isolation too: a missing DNS alias alone is insufficient.
+    def isolated(source, target, link, port):
+        interfaces = json.loads(output("inspect","-f","{{json .NetworkSettings.Networks}}",infra(target)))
+        address = interfaces[PROJECT + "_" + link]["IPAddress"]
+        probe = """const [host, port] = process.argv.slice(-2);
+        const net = require("node:net");
+        const socket = net.connect({host,port:Number(port)});
+        socket.setTimeout(1200);
+        socket.on("connect",()=>process.exit(1));
+        socket.on("error",()=>process.exit(0));
+        socket.on("timeout",()=>process.exit(0));"""
+        output("exec",container(source),"bun","-e",probe,address,str(port))
+    for app in ("business","trace"):
+        isolated(app,"postgres","data",5432)
+    isolated("trace","orchestrator","run",19101)
     assert limits <= 3072 * 1024**2
     print(f"PASS {len(services)} healthy non-root read-only application containers, isolated keys and networks, limits {limits//1024**2} MiB")
     return sorted(services)
@@ -104,35 +129,57 @@ def sql(statement):
                    "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
 
 
-def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None):
+def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None, cache=None, trace=None):
     headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
     if cookie:
-        headers["Cookie"] = cookie
+        headers["Cookie"] = cookie["agent_trust_viewer" if path.startswith("/trace-api/") else "agent_trust_owner"]
     body = data if data is None or isinstance(data, bytes) else json.dumps(data).encode()
-    conn = HTTPSConnection("localhost", 8443, context=context, timeout=15)
+    if trace is None:
+        trace = path.startswith("/trace-api/")
+    conn = HTTPSConnection("trace.localhost" if trace else "localhost", 8443, context=context, timeout=15)
+    # Preserve TLS hostname verification without relying on local DNS for *.localhost.
+    conn._create_connection = lambda address, *args: socket.create_connection(("127.0.0.1", 8443), *args)
     try:
         conn.request("GET" if data is None else "POST", path, body=body, headers=headers)
         response = conn.getresponse()
         raw = response.read()
         assert response.status == status, (path, status, response.status)
+        if cache is not None:
+            assert response.headers.get_all("Cache-Control") == [cache], (path, response.getheader("Cache-Control"))
         if status == 202:
             assert json.loads(raw) == {"accepted": True}
+        if status == 303:
+            assert response.getheader("Location") == "/"
+            return checked_cookie(response, "agent_trust_viewer", "/trace-api")
+        if path == "/api/handoff" and status == 200:
+            assert response.getheader("Referrer-Policy") == "strict-origin"
+            assert "no-store" in response.getheader("Cache-Control")
+            return re.search(rb'name="subject" value="([a-f0-9]{64})"', raw)[1]
         if status != 200:
             return
-        if path == "/run/v1/runs":
+        if path == "/api/runs":
             assert json.loads(raw) == {"declared": True}
             return
-        if not path.startswith("/api/"):
+        if not path.startswith(("/api/","/trace-api/")):
             assert response.getheader("Content-Security-Policy")
             return raw
         assert "no-store" in response.getheader("Cache-Control", "")
-        value = response.getheader("Set-Cookie")
-        if value:
-            assert all(flag in value for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/api"))
-            return json.loads(raw), value.split(";")[0]
+        if path=="/api/tasks" and data is not None:
+            cookies = {"agent_trust_owner": checked_cookie(response, "agent_trust_owner", "/api")}
+            subject = request("/api/handoff", cookie=cookies)
+            cookies["agent_trust_viewer"] = request("/trace-api/session", urlencode({"subject": subject}).encode(),
+                status=303, extra={"Content-Type":"application/x-www-form-urlencoded"})
+            return json.loads(raw),cookies
         return json.loads(raw)
     finally:
         conn.close()
+
+
+def checked_cookie(response, name, scope):
+    value, = response.headers.get_all("Set-Cookie") or []
+    assert value.startswith(name + "=") and "domain=" not in value.lower()
+    assert all(flag in value.lower() for flag in ("secure", "httponly", "samesite=strict", "path=" + scope))
+    return value.split(";")[0]
 
 
 def submit(meeting=False):
@@ -149,7 +196,7 @@ def confirm(task, token, scenario="STANDARD"):
 
 
 def dispatch(permit, status=202):
-    request("/run/v1/runs", b64decode(permit["mandate"], validate=True), status=status)
+    request("/api/runs", b64decode(permit["mandate"], validate=True), status=status)
 
 
 def wait_run(task, token):
@@ -166,7 +213,7 @@ def wait_run(task, token):
 
 
 def review(event, token, denied=False):
-    value = request(f"/api/events/{event}/trace-report", cookie=token)
+    value = request(f"/trace-api/events/{event}/trace-report", cookie=token)
     assert value["currentEventId"] == event and value["integrity"]["trusted"]
     assert value["backwardTrace"]["focusEventId"] == event and value["backwardTrace"]["ancestorEventIds"]
     proposal, = [p for p in value["proposals"] if p["id"] == event]
@@ -187,7 +234,9 @@ def verify_rows(task, expected):
 
 def restart():
     output("restart", container("api"))
-    wait("api", "edge")
+    wait("api")
+    output("restart",container("business"),container("trace"))
+    wait("business","trace","edge")
 
 
 def connect():
@@ -233,6 +282,6 @@ def history(task, token, events):
     reports = [review(event, token) for event in events]
     verify_rows(task, len(events))
     agents = ["Calendar"] if len(events) == 1 else ["Merchant"] * 4
-    entries = request(f"/api/tasks/{task}/reconciliation", cookie=token)["entries"]
+    entries = request(f"/trace-api/tasks/{task}/reconciliation", cookie=token)["entries"]
     assert sorted(e["agentId"] for e in entries) == agents and all(e["status"] == "MATCH" for e in entries)
     return reports

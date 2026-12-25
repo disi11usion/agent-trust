@@ -11,6 +11,7 @@ import java.util.*;
 /** Checks the tables beside the event chain against the signed events that produced them. */
 record EvidenceAudit(TaskHistory h) {
     void verify(List<ContractRow> contracts, List<GrantRow> grants) {
+        ClientAudit.verify(h);
         for (var row : contracts) contract(row);
         grants(grants);
         for (var s : h.all)

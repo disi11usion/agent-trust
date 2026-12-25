@@ -1,0 +1,46 @@
+{
+  "name": "agent-trust-apps",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "business",
+    "shared",
+    "trace"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit && bun test business/*.test.ts shared/*.test.ts trace/*.test.ts",
+    "build": "tsc --noEmit -p tsconfig.ui.json && vite build --mode business && vite build --mode trace && node check-bundles.mjs",
+    "build:demo": "bun run build",
+    "test": "vitest run shared/src trace/src business/src",
+    "test:e2e": "playwright test",
+    "test:external": "playwright test external",
+    "dev": "vite --mode business",
+    "dev:trace": "vite --mode trace"
+  },
+  "dependencies": {
+    "hono": "5.0.5",
+    "zod": "4.6.7",
+    "@heroui/react": "3.2.9",
+    "@heroui/styles": "3.2.9",
+    "@tanstack/react-query": "5.108.7",
+    "@xyflow/react": "12.12.1",
+    "lucide-react": "1.93.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2",
+    "@playwright/test": "1.66.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

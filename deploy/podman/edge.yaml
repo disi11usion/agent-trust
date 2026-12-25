@@ -28,6 +28,8 @@ spec:
         - {containerPort: 443, hostIP: "127.0.0.1", hostPort: 8443}
       env:
         - {name: XDG_CONFIG_HOME, value: "/tmp/config"}
+        - {name: DEMO_TRACE_HOST, value: "${DEMO_TRACE_HOST}"}
+        - {name: DEMO_TRACE_ORIGIN, value: "${DEMO_TRACE_ORIGIN}"}
         - {name: DEMO_HOST, value: "${DEMO_HOST}"}
         - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
       livenessProbe:
@@ -38,12 +40,9 @@ spec:
         failureThreshold: 12
       volumeMounts:
         - {name: caddy, mountPath: /etc/caddy/Caddyfile, readOnly: true}
-        - {name: workbench, mountPath: /srv, readOnly: true}
         - {name: state, mountPath: /data, readOnly: false}
   volumes:
     - name: caddy
       hostPath: {path: "${ROOT}/Caddyfile"}
-    - name: workbench
-      hostPath: {path: "${ROOT}/release/workbench"}
     - name: state
       hostPath: {path: "${ROOT}/private/${PROFILE}/edge"}

@@ -1,0 +1,87 @@
+import { callState } from "../../../shared/src/words";
+import type { Evidence, EventReport } from "../../../shared/src/model";
+import { caption } from "./ExecutionPoints";
+export function BranchTools({
+  v,
+  visible,
+  side,
+  extra,
+  showSide,
+  showExtra,
+  locate,
+  pick,
+}: {
+  v: EventReport;
+  visible: Evidence[];
+  side: boolean;
+  extra: boolean;
+  showSide: (on: boolean) => void;
+  showExtra: (on: boolean) => void;
+  locate: (id: string) => void;
+  pick: (id: string) => void;
+}) {
+  const t = v.backwardTrace,
+    focus = v.events.find((e) => e.id === v.currentEventId)!;
+  return (
+    <>
+      <div className="button-row">
+        <b>上游 {t.ancestorEventIds.length} 条</b>
+        <button
+          className="choice"
+          aria-pressed={side}
+          onClick={() => {
+            showSide(!side);
+            pick(focus.id);
+          }}
+        >
+          旁支证据 {t.sideBranchEventIds.length}
+        </button>
+        <button
+          className="choice"
+          aria-pressed={extra}
+          onClick={() => {
+            showExtra(!extra);
+            pick(focus.id);
+          }}
+        >
+          辅助证据 {t.supportingEventIds.length}
+        </button>
+        {t.gaps.length ? (
+          t.gaps.map((g) => (
+            <button
+              key={g.eventId}
+              className="bad"
+              onClick={() => locate(g.eventId)}
+            >
+              缺口 #{v.events.find((e) => e.id === g.eventId)?.eventNo} ·{" "}
+              {g.reason === "MISSING" ? "来源缺失" : callState(g.reason).label}
+            </button>
+          ))
+        ) : (
+          <small>主路径未发现证据缺口</small>
+        )}
+      </div>
+      {extra && (
+        <section className="panel">
+          <h2>辅助核验证据</h2>
+          <p className="muted">
+            列出相关确认、其他查询和冲突记录。点击查询可查看是否有回执引用。
+          </p>
+          <div className="button-row">
+            {visible
+              .filter((e) => t.supportingEventIds.includes(e.id))
+              .map((e) => (
+                <button
+                  key={e.id}
+                  className="choice"
+                  onClick={() => locate(e.id)}
+                >
+                  {caption(e)}
+                </button>
+              ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

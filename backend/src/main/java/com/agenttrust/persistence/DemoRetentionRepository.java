@@ -29,6 +29,7 @@ public class DemoRetentionRepository {
 
     // FK order matters. Never truncate a surviving task's signed history.
     private static final List<String> DELETE_CHILDREN = List.of(
+            "DELETE FROM client_messages WHERE task_id IN (:ids)",
             "DELETE FROM task_contracts WHERE task_id IN (:ids)",
             "DELETE FROM task_declarations WHERE task_id IN (:ids)",
             "DELETE FROM evidence_salts WHERE task_id IN (:ids)",

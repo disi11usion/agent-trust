@@ -40,7 +40,7 @@ flowchart TD
 - `used` 是智能体签名声明使用的子集。回执通过 requestId 绑定申请。值相同不会自动建立关系。
 - `selected` 是从已使用来源中明确选中的那一项。选中、使用、转交可以同时成立。平台不替智能体评价这个选择。
 
-`OMIT_B` 有个细节。编排方拿到 B 的结果后就跳过了它。B 连比价的转交列表都没进入。要观察转交后未使用，读 `scripts/unknown_task.py` 中 Probe 的签名调用，登记转交申请，结果声明的 used 为空。前者只有旁支，后者还有 UNUSED 边。
+`OMIT_B` 有个细节。编排方拿到 B 的结果后就跳过了它。B 连比价的转交列表都没进入。要观察转交后未使用，读 `scripts/integration/unknown_task.py` 中 Probe 的签名调用，登记转交申请，结果声明的 used 为空。前者只有旁支，后者还有 UNUSED 边。
 
 ## 读懂多分支反查
 
@@ -80,7 +80,7 @@ ACK 是另一个方向的问题。它和结果属于同一次尝试，但回执�
 
 讲解时可以用这三句话收尾。“我先验证整条历史，再根据具体事件绑定逆向查找。摘要链负责检查记录是否完整，依赖图解释这次执行引用了什么。签名说明谁声明了什么，无法证明主观意图，也不能排除多方共同隐瞒。”
 
-对照 `scripts/backward_trace.py` 和 `scripts/unknown_task.py`，尝试回答两个问题。把最后一次查询当成执行依据，为什么会错？如果同一任务重新授权，为什么从旧回执看到的授权仍应是旧版本？前者可用回执之后再次查询的冲突样例验证，后者见 `scripts/scenarios60.py` 的 revisions。
+对照 `scripts/trace/backward_trace.py` 和 `scripts/integration/unknown_task.py`，尝试回答两个问题。把最后一次查询当成执行依据，为什么会错？如果同一任务重新授权，为什么从旧回执看到的授权仍应是旧版本？前者可用回执之后再次查询的冲突样例验证，后者见 `scripts/integration/scenarios60.py` 的 revisions。
 
 
 A2 加入执行依据后，同一份 47 条事件的标准样例包含起点 1 条、上游 37 条、辅助 7 条和旁支 2 条。两个结论从辅助转入上游，数据库没有因此新增事件。多次查询、不同尝试和重启后的复验见[第 40 篇](40-execution-verdict-binding.md)。
