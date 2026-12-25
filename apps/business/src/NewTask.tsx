@@ -50,7 +50,7 @@ export function NewTask({
   function change(next: Choice, mode = fixture) {
     top.current = recent.current?.getBoundingClientRect().top ?? null;
     const allowed = options(next).some((x) => x.fixture === mode);
-    const reset = !allowed || next.kind !== q.kind;
+    const reset = !allowed || next.kind !== q.kind || !sentence(next);
     say(
       reset && mode !== "STANDARD"
         ? "之前的表现不适用于当前选择，已恢复正常。"
@@ -63,8 +63,13 @@ export function NewTask({
     if (!el || top.current === null) return;
     const delta = top.current - el.getBoundingClientRect().top;
     top.current = null;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !delta)
+    if (!delta) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.previousElementSibling?.lastElementChild?.scrollIntoView({
+        block: "nearest",
+      });
       return;
+    }
     el.animate(
       [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
       { duration: 260, easing: "ease-out" },

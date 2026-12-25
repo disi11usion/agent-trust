@@ -147,6 +147,9 @@
   gap: 12px;
   padding: 24px;
 }
+.business .summary .button {
+  width: 100%;
+}
 .business .summary h2 {
   font-size: 32px;
 }

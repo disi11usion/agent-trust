@@ -132,3 +132,30 @@
     gap: 26px;
   }
 }
+
+.desk60 .library a.history-point {
+  color: var(--accent);
+  padding: 4px 10px;
+  border: 0;
+}
+.desk60 .library label {
+  margin: 0;
+}
+.desk60 .lookup input {
+  flex: 1 1 120px;
+}
+.desk60 .reading:has(.trace-pair) > * + * {
+  margin-top: 12px;
+}
+.desk60 .reading:has(.trace-pair) .tools {
+  gap: 8px 16px;
+}
+@media (max-width: 580px) {
+  .backward .react-flow__node b {
+    white-space: normal;
+    font-size: 12px;
+  }
+  .backward .record-link {
+    font-size: 12px;
+  }
+}

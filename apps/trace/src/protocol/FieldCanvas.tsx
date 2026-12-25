@@ -10,7 +10,7 @@ import {
   type Subgraph,
   type FieldEdge,
 } from "../../../shared/src/fieldGraph";
-import { EvidenceCanvas } from "./TraceCanvas";
+import { EvidenceCanvas } from "./EvidenceCanvas";
 import { firstChanges, type DriftAnalysis } from "../../../shared/src/drift";
 import { Raw } from "../../../shared/src/Raw";
 import { agentName, fieldName, origins } from "../../../shared/src/words";

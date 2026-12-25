@@ -56,7 +56,33 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
           <Quotes v={v} />
           <section>
             <h2>办理进度</h2>
+            {v.state === "RUNNING" && (
+              <ol aria-live="polite">
+                {v.events
+                  .filter((e) => e.content)
+                  .map((e) => (
+                    <li key={e.id}>
+                      {actionName(e.action)} · {description(e)}
+                    </li>
+                  ))}
+              </ol>
+            )}
             {!receipts.length && <p>尚未收到执行回执</p>}
+            {v.events
+              .filter(
+                (e) =>
+                  e.action === "COMPARE" &&
+                  e.eventType === "RETURN" &&
+                  e.content?.externalText,
+              )
+              .map((e) => (
+                <p key={e.id}>
+                  外部文本，未经核实　{e.content?.externalText}{" "}
+                  <a target="_blank" rel="noopener" href={handoff(v, e.id)}>
+                    查看调用链
+                  </a>
+                </p>
+              ))}
             {receipts.map((e) => (
               <article
                 key={e.id}

@@ -6,73 +6,7 @@ import { firstChanges } from "../../../shared/src/drift";
 import { drifted } from "./story";
 import { agentName, actionName, headline } from "../../../shared/src/words";
 
-export const role = (v: EventReport, id: string) =>
-  id === v.currentEventId
-    ? "追溯起点"
-    : v.backwardTrace.ancestorEventIds.includes(id)
-      ? "上游"
-      : v.backwardTrace.supportingEventIds.includes(id)
-        ? "辅助"
-        : "旁支";
-
-export const isCall = (e: Evidence) =>
-  [
-    "DELEGATE",
-    "RETRY",
-    "ACCEPT",
-    "INGEST",
-    "DECISION",
-    "RETURN",
-    "EXEC_REQ",
-    "EXEC_RESULT",
-    "FAILURE",
-    "ACK",
-    "VERDICT",
-  ].includes(e.eventType);
-
-// Collapse only protocol records belonging to one attempt. Keep every ID in the inspector.
-function groups(v: EventReport, visible: Evidence[], detailed: boolean) {
-  const bases = new Set(
-    v.backwardTrace.relations
-      .filter((r) => r.kind === "EXECUTION_BASIS")
-      .map((r) => r.source),
-  );
-  const buckets = new Map<string, Evidence[]>();
-  for (const e of visible) {
-    if (role(v, e.id) === "辅助") continue;
-    // Keep the signed basis and the receipt in separate, addressable nodes.
-    const separate =
-      !detailed &&
-      (e.eventType === "EXEC_RESULT" ||
-        (e.eventType === "VERDICT" && !bases.has(e.id)));
-    const key =
-      !detailed &&
-      ["ROOT", "REQUEST", "DECLARE", "AUTHORIZE"].includes(e.eventType)
-        ? "context"
-        : isCall(e) && !separate
-          ? "call:" + e.attemptId + (role(v, e.id) === "旁支" ? "-side" : "")
-          : e.id;
-    const group = buckets.get(key) ?? [];
-    group.push(e);
-    buckets.set(key, group);
-  }
-  const nodes = new Map<string, Evidence[]>();
-  const owner = new Map<string, string>();
-  for (const group of buckets.values()) {
-    const primary =
-      group.find((e) => e.id === v.currentEventId) ??
-      group.find((e) => e.eventType === "EXEC_RESULT") ??
-      group.find((e) => e.eventType === "AUTHORIZE") ??
-      group.find((e) => bases.has(e.id)) ??
-      group.find((e) => e.content) ??
-      group.find((e) => e.eventType === "ACCEPT") ??
-      group[0];
-    nodes.set(primary.id, group);
-    for (const e of group) owner.set(e.id, primary.id);
-  }
-  return { nodes, owner, bases };
-}
-
+import { groups, role, isCall } from "./traceGroups";
 export function traceLayout(
   v: EventReport,
   visible: Evidence[],
@@ -131,18 +65,20 @@ export function traceLayout(
           ? "执行依据"
           : typeText(e.eventType);
     const unused = v.unused.includes(e.id);
-    const participates = t.relations.some(
-      (r) => r.source === e.id && r.kind === "DATA" && owner.has(r.target),
-    );
+    const participates =
+      ["SEARCH", "LOOKUP"].includes(e.action) &&
+      t.relations.some(
+        (r) => r.source === e.id && r.kind === "DATA" && owner.has(r.target),
+      );
     const state = [
-      bases.has(e.id) && "可信",
+      bases.has(e.id) && e.output.value === "TRUSTED" && "可信",
       gap && "证据缺口",
       e.eventType === "FAILURE" && "失败",
       first.has(e.id) ? "首次偏移" : group.some(drifted) && "偏移",
       unused ? "未引用" : side ? "旁支" : !chosen && participates ? "参与" : "",
       retry && "重试",
       chosen && "已选中",
-      decision && !chosen && "决策",
+      decision && !chosen && !participates && "决策",
       e.eventType === "EXEC_RESULT" && "回执",
       e.eventType === "EXEC_REQ" && "申请",
     ]

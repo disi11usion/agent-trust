@@ -19,7 +19,7 @@ function TaskPage({ id }: { id?: string }) {
   const { view, error } = task;
   return (
     <div className="desk60">
-      <History id={id} />
+      <History id={id} view={view} />
       <div className="reading">
         {error && (
           <p role="alert" className="notice" data-tone="bad">

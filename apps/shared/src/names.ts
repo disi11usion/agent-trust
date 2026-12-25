@@ -106,6 +106,8 @@ export const fields: Record<string, string> = {
   windowEnd: "最晚结束",
 };
 const errors: Record<string, string> = {
+  NO_COMMON_SLOT: "没有共同空闲时段",
+  INVALID_TOOL_RESULT: "日程查询失败",
   NO_QUOTE: "没有报价",
   NO_STOCK: "没有库存",
   TIMEOUT: "超时",

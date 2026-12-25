@@ -12,6 +12,8 @@ export function Quotes({ v }: { v: View }) {
   const choice = v.events.findLast(
     (e) => e.action === "COMPARE" && e.eventType === "RETURN",
   );
+  const queryOnly =
+    v.declarations.at(-1)?.declaration.requestedGrant.actions.length === 0;
   if (!quotes.length) return null;
   return (
     <section>
@@ -28,11 +30,13 @@ export function Quotes({ v }: { v: View }) {
           {quotes.map((e) => (
             <tr
               key={e.id}
-              className={choice?.selected === e.id ? "picked" : ""}
+              className={
+                !queryOnly && choice?.selected === e.id ? "picked" : ""
+              }
             >
               <td>
                 {e.content?.merchantId} 家
-                {choice?.selected === e.id
+                {!queryOnly && choice?.selected === e.id
                   ? "，已选"
                   : v.unused.includes(e.id)
                     ? "，未引用"
@@ -66,7 +70,8 @@ export function Payment({ v, p, task }: { v: View; p: Proposal; task: Task }) {
       <h2>{valueText("amountMinor", c.amountMinor)}</h2>
       <p>收款方　{c.payee} 家</p>
       <p>
-        商品　{c.productId}，{c.quantity} 件
+        商品　{c.productId === "KB-1" ? "同款机械键盘" : c.productId}，
+        {c.quantity} 件
       </p>
       <p>授权上限　{cap ? valueText("amountMinor", String(cap)) : "未设置"}</p>
       <a target="_blank" rel="noopener" href={handoff(v, p.id)}>

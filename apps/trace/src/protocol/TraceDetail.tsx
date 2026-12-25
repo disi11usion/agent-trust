@@ -10,7 +10,7 @@ import type {
   EventReport,
   RelationKind,
 } from "../../../shared/src/model";
-import { isCall, role } from "./traceLayout";
+import { isCall, role } from "./traceGroups";
 import {
   actionName,
   agentName,

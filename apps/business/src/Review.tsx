@@ -28,16 +28,20 @@ export function Review({
   const q = requests.find((r) => sentence(r) === text);
   const { facts, goal, requestedGrant: g, plan } = latest.declaration;
   const rows: [string, string | undefined, string][] = [];
+  const selected: Record<string, string | undefined> = {
+    attendees: q?.who,
+    durationMinutes: q?.minutes && q.minutes + " 分钟",
+    required: q?.shops && (q.shops === "2" ? "两家" : "三家"),
+    budgetMinor: q?.cap && q.cap + " 元",
+  };
   for (const [k, v] of Object.entries(facts)) {
-    const selected: Record<string, string | undefined> = {
-      attendees: q?.who,
-      durationMinutes: q?.minutes && q.minutes + " 分钟",
-      required: q?.shops && (q.shops === "2" ? "两家" : "三家"),
-      budgetMinor: q?.cap && q.cap + " 元",
-    };
     rows.push([fieldName(k), selected[k], valueText(k, v)]);
   }
-  rows.push(["办理目标", q?.goal ? goals[q.goal] : undefined, goal]);
+  rows.push([
+    "办理目标",
+    q?.goal ? goals[q.goal] : q?.kind === "meet" ? "预约会议" : undefined,
+    goal,
+  ]);
   for (const action of g.actions) {
     const limits = Object.entries(g.limits)
       .filter(([k]) => k.startsWith(action + "."))

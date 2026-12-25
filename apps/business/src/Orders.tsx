@@ -24,6 +24,8 @@ export function status(v: View) {
 function Row({ id, text }: { id: string; text: string }) {
   const query = useQuery({
     queryKey: ["order", id],
+    refetchInterval: ({ state }) =>
+      state.data?.state === "RUNNING" && !state.error ? 3000 : false,
     queryFn: () => api<View>("tasks/" + id + "/intent-view"),
   });
   const full = query.error ? undefined : query.data;

@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { useLayoutEffect, useRef } from "react";
 import type { Action, Agent } from "../../../../shared/src/model";
 
@@ -12,7 +13,6 @@ import {
 
 import { groups, origin, upstream } from "./describe";
 
-import { useSearchParams } from "react-router";
 export function Signer({ id, label }: { id: string; label: string }) {
   const [params, set] = useSearchParams();
   return (

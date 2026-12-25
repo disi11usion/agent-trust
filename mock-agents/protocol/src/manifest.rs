@@ -27,7 +27,7 @@ pub fn announce(agent: &str, signer: &SigningKey) -> Result<(), Box<dyn std::err
         "SchedulerAgent" => ("排期", "根据日程选一个时段。"),
         "BookingAgent" => ("预订申请", "按排期结果提出预订申请。"),
         "Calendar" => ("日历", "查询调用链追溯结论后完成预订。"),
-        _ => return Err("missing demo identity".into()),
+        _ => ("", ""),
     };
     let agent = agent.to_owned();
     let signer = signer.clone();
@@ -39,7 +39,16 @@ pub fn announce(agent: &str, signer: &SigningKey) -> Result<(), Box<dyn std::err
                 .duration_since(UNIX_EPOCH)
                 .expect("clock")
                 .as_millis() as u64;
-            let payload = json!({"displayName":name,"description":description,"manifestVersion":1,"agentId":agent,"protocolVersions":[60],"issuedAt":now,"expiresAt":now+600000,"contract":STANDARD.encode(&contract),"softwareVersion":env!("CARGO_PKG_VERSION")});
+            let mut payload = json!({
+                "manifestVersion":1, "agentId":agent, "protocolVersions":[60],
+                "issuedAt":now, "expiresAt":now+600000,
+                "contract":STANDARD.encode(&contract), "softwareVersion":env!("CARGO_PKG_VERSION")
+            });
+            // These optional claims are signed without changing the approved contract bytes.
+            if !name.is_empty() {
+                payload["displayName"] = name.into();
+                payload["description"] = description.into();
+            }
             let raw = serde_json::to_vec(&Envelope::sign(
                 "agent-manifest",
                 payload.to_string().as_bytes(),

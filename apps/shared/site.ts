@@ -5,11 +5,7 @@ const immutable = "public, max-age=31536000, immutable";
 const stable = new Set(["mark.svg", "fonts/figtree/latin.woff2"]);
 
 // Only Vite-generated assets have content hashes. Never cache a missing file as a successful SPA route.
-export function site(
-  app: Hono<any>,
-
-  root = resolve("dist"),
-) {
+export function site(app: Hono<any>, root = resolve("dist")) {
   app.get("*", async (c) => {
     const path = c.req.path;
     if (

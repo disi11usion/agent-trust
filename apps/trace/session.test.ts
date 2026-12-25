@@ -50,3 +50,31 @@ test("only the exact business origin may post one viewer and UUIDs", async () =>
     expect(cookie).toContain(part);
   expect(cookie).not.toContain("Domain");
 });
+
+test("viewer session is form-only and never redirects invalid input", async () => {
+  for (const body of [
+    "",
+    "subject=xyz",
+    "subject=" + subject + "&event=" + id + "&event=" + id,
+    "subject=" + subject + "&url=https://invalid.example",
+  ]) {
+    const res = await submit(origin, body);
+    expect(res.status).toBe(400);
+    expect(res.headers.has("set-cookie")).toBe(false);
+    expect(res.headers.has("location")).toBe(false);
+  }
+  const path = "/trace-api/session";
+  const headers = {
+    Origin: origin,
+    "X-Demo-Client": "form",
+    "Content-Type": "application/json",
+  };
+  expect(
+    (await app.request(path, { method: "POST", headers, body: "{}" })).status,
+  ).toBe(415);
+  expect((await app.request(path, { headers })).status).toBe(405);
+  expect((await submit(origin, "x".repeat(513))).status).toBe(413);
+  const eventOnly = await submit(origin, "subject=" + subject + "&event=" + id);
+  expect(eventOnly.headers.get("location")).toBe("/?event=" + id);
+  expect(eventOnly.headers.get("cache-control")).toContain("no-store");
+});

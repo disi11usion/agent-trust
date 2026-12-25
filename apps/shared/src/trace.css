@@ -42,8 +42,9 @@
   font-size: 13px;
 }
 .diagram .react-flow__node.side-node {
-  border: 1.5px dashed var(--status-wait);
-  background: var(--trace-side);
+  border: 1px solid var(--border);
+  background: var(--surface-secondary);
+  color: var(--muted);
 }
 .diagram .react-flow__node.risk-node {
   border-color: var(--danger);
@@ -76,7 +77,7 @@
   stroke: var(--edge-decision);
 }
 .diagram .offered .react-flow__edge-path {
-  stroke-dasharray: 5 5;
+  stroke: var(--muted);
 }
 .diagram .future .react-flow__edge-path {
   stroke: var(--border);
