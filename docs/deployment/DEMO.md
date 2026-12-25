@@ -16,7 +16,7 @@
 
 在 private/demo 下，prepare.sh 创建身份和空的批准目录，管理员需独立核验每个身份。将审核后的原始字节复制为 contracts/<身份>.json 供角色读取，再以相同字节的 SHA-256 小写十六进制命名，显式复制为 agents/<身份>/contracts/<摘要>.json。公钥放 agents/<身份>/keys/<公钥摘要>.pub。改一个字节也需要重新审核。编排方保留独立 pins，平台只挂载 agents。旧契约和验证公钥必须保留到引用任务过期。核对 executors.json 内每个 agentId、host、port、tokenFile，令牌在平台容器内只读挂载。重启平台后核对 /api/agents 和每个摘要。
 
-signing.cms 新增 agents、contracts、executors.json，恢复时按整组解密，逐项比较文件和摘要，并检查回执、数据库及运行标记。演练见 deploy/rehearsal/backup.py。本机已验证恢复，未对外部署。
+signing.cms 包含 agents、contracts、executors.json、client、business.pk8 和 query，恢复时按整组解密，逐项比较文件和摘要，并检查回执、数据库及运行标记。演练见 deploy/rehearsal/backup.py。本机已验证恢复，未对外部署。
 
 ## 既有宿主环境记录
 
@@ -65,7 +65,7 @@ sudo systemctl restart caddy
 
 确认签发成功再按[发布手册](PULL.md)安装应用。Caddy 独立管理证书，持久化目录在 /var/lib/caddy。禁用管理 API，配置更改需校验后重启。常规应用更新无需重启 Caddy。不要把证书或私钥放进工作台目录。Caddy 用户无需读取 ubuntu 家目录。
 
-生产模板创建 15 个 Pod 和 29 个内部网络。平台 MVC 与编排健康检查仅监听容器回环。宿主 Caddy 分别连接 /srv/agent-trust/run/api.sock 和 /srv/agent-trust/run-trace/run.sock。两个目录分别挂载，不能合用。平台内部监听 19100 用于原始签名证据，不映射到主机。父目录 0710 限制访问，禁止改成全员可遍历或加入无关用户。静态站点只复制已验证的 release/workbench，current 链接原子替换。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
+生产模板创建 17 个 Pod 和 32 个内部网络。宿主 Caddy 将业务页面与 /api/* 转给 run/business.sock，将追溯台页面与 /trace-api/* 转给 run-trace/trace.sock，两个路径均相对于 /srv/agent-trust。父目录权限 0710，两个套接字目录分别以 0755 挂载给各自应用。两端 Hono 分别从 release/business/dist 和 release/trace/dist 提供页面。平台在容器内监听 0.0.0.0 的 8080 查询端口和 19100 采集端口，编排通过 run-inlet:19101 接受业务端转交。均不映射到宿主。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
 
 ### 从双代理配置切换
 
@@ -77,7 +77,7 @@ sudo systemctl restart caddy
 
 ## 备份恢复
 
-按[自动发布手册](PULL.md)准备接收方公钥和用户单元。手工备份运行 `systemctl --user start agent-trust-backup.service`。在 private/demo/backups 下先写临时目录，完成 database.cms、signing.cms（含 runtime.env、平台与角色身份、pins 和两份 reader）、merchant.cms、calendar.cms、spent.cms 以及 SHA256SUMS 后整体改名。备份与更新共用锁，停写时网站短暂不可用。备份未自动删除，检查磁盘、异地保管和恢复密钥。源站 TLS 与 GitHub 凭据单独管理。
+按[自动发布手册](PULL.md)准备接收方公钥和用户单元。手工备份运行 `systemctl --user start agent-trust-backup.service`。在 private/demo/backups 下先写临时目录，完成 database.cms、signing.cms（含 runtime.env、平台、业务端与角色身份、查询令牌、批准件、pins 和两份 reader）、merchant.cms、calendar.cms、spent.cms 以及 SHA256SUMS 后整体改名。备份与更新共用锁，停写时网站短暂不可用。备份未自动删除，检查磁盘、异地保管和恢复密钥。源站 TLS 与 GitHub 凭据单独管理。
 
 恢复只在可信隔离环境进行。先核实来源，再运行 `sha256sum -c SHA256SUMS`。用 `openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump` 解密。其余四份同法恢复为 tar，核对成员后还原到权限 0700 的新目录。按原角色创建空 PostgreSQL 19 库，使用 pg_restore --exit-on-error --no-owner --no-acl，核对 Flyway、事件数、签名、历史报告、settlement_executions、两个 executions.jsonl 和已用凭证目录。所有文件和库必须来自同一组备份。先恢复平台，再恢复商户和日历，最后启动编排和入口。原始回执补报按申请去重。两份执行文件不参与报价日志压缩。演练通过再切换，不覆盖在用卷。私钥丢失或只有同机副本时无法保证灾难恢复。
 
