@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Conclusions, Pending } from "../../shared/src/Conclusions";
 import { actionName, valueText } from "../../shared/src/words";
 import type { View, Evidence } from "../../shared/src/model";
+import { versionView } from "../../shared/src/authorization";
 import { judge } from "./demo";
 import type { Task } from "./useTask";
 
@@ -21,7 +22,7 @@ function description(e: Evidence) {
   );
 }
 export function Result({
-  view: v,
+  view: full,
   task,
   example,
 }: {
@@ -29,11 +30,15 @@ export function Result({
   task: Task;
   example?: string;
 }) {
+  const grant = full.authorizationHistory.find(
+    (g) => g.authorizationVersion === full.version,
+  );
+  if (!grant) return <p role="alert">未找到当前版本的授权记录。</p>;
+  const v = versionView(full, grant);
   const receipts = v.events.filter(
     (e) =>
       e.eventType === "EXEC_RESULT" && e.authorizationVersion === v.version,
   );
-  const grant = v.authorizationHistory.at(-1);
   const trace = "/trace/" + v.taskId;
   return (
     <>
@@ -46,7 +51,7 @@ export function Result({
       <section className="panel">
         <p className="say">{v.originalRequest}</p>
         <small>
-          {grant?.userAction?.evidence === "CLIENT_SIGNED"
+          {grant.userAction?.evidence === "CLIENT_SIGNED"
             ? "业务端签名确认"
             : "仅平台记录"}
         </small>

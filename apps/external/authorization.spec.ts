@@ -71,6 +71,7 @@ test("historical purchase keeps its signed grant on a graphite phone", async ({
   await page.reload();
   await expect(grant).toContainText("授权 v2 · 声明 v3");
   await page.getByText("去业务端管理授权").click();
+  await expect(page.locator(".business .say")).toContainText("600元");
   await expect(page.getByRole("button", { name: "确认付款" })).toBeVisible();
   await page.getByText("查看全部证据").click();
   const selector = page.getByLabel("查看授权版本");
