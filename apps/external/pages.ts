@@ -1,17 +1,23 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Run one case through its own page, using the real services. */
-export async function run(page: Page, key: string) {
-  await page.goto("/cases/" + key);
-  await page.getByText("去业务端运行这个案例").click();
-  await page.getByRole("button", { name: "交给入口智能体" }).click();
-  await page.getByRole("button", { name: "确认授权并运行" }).click();
+export async function choose(page: Page, meeting = false, condition?: string) {
+  await page.goto("/app");
+  for (const name of meeting
+    ? ["预约会议", "ann", "bob", "cai", "30 分钟"]
+    : ["采购机械键盘", "三家", "买最低价的", "500 元"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    if ((await button.getAttribute("aria-pressed")) !== "true")
+      await button.press("Enter");
+  }
+  if (condition)
+    await page
+      .getByLabel("模拟智能体的表现")
+      .selectOption({ label: condition });
+  await page.getByText("核对需求").click();
 }
-export async function step(page: Page, name: string) {
-  await page
-    .getByRole("navigation", { name: "步骤" })
-    .getByRole("button", { name })
-    .click();
+export async function run(page: Page) {
+  await choose(page);
+  await page.getByText("确认授权并运行").click();
 }
 export async function fits(page: Page) {
   expect(

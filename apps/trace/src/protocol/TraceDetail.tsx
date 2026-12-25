@@ -1,3 +1,4 @@
+import { Signer } from "../features/agents/Agents";
 import { evidenceText } from "../../../shared/src/authorization";
 import { flushSync } from "react-dom";
 import { ExecutionBasis } from "./ExecutionBasis";
@@ -128,14 +129,21 @@ export function TraceDetail({
         <div>
           <dt>消息签名</dt>
           <dd>
-            {e.userAction
-              ? evidenceText(e.userAction)
-              : e.messageSigner
-                ? agentName(e.messageSigner) +
-                  (e.eventType === "VERDICT"
-                    ? "查询，平台签发结论"
-                    : "上报，平台签名入链")
-                : "平台签名记录"}
+            {e.userAction ? (
+              evidenceText(e.userAction)
+            ) : e.messageSigner ? (
+              <>
+                <Signer
+                  id={e.messageSigner}
+                  label={agentName(e.messageSigner)}
+                />
+                {e.eventType === "VERDICT"
+                  ? "查询，平台签发结论"
+                  : "上报，平台签名入链"}
+              </>
+            ) : (
+              "平台签名记录"
+            )}
           </dd>
         </div>
         {call && (

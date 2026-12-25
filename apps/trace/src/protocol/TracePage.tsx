@@ -1,3 +1,5 @@
+import { PathTools, findPath, Money } from "./PathTools";
+import { unusedPeers } from "./steps";
 import { flushSync } from "react-dom";
 import { Button } from "@heroui/react";
 import { useTrace } from "./useTrace";
@@ -86,6 +88,12 @@ function Trace({
   initial: string | null;
 }) {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const detailed = params.get("detail") === "1";
+  const field = params.get("path") ?? "";
+  const highlight = new Set(
+    [...(findPath(v, field)?.items.values() ?? [])].map((n) => n.eventId),
+  );
   const t = v.backwardTrace;
   const focus = v.events.find((e) => e.id === t.focusEventId)!;
   const [picked, pick] = useState(
@@ -97,9 +105,14 @@ function Trace({
   const selected = v.events.find((e) => e.id === picked)!;
   const choices = points(v);
   if (!choices.includes(focus)) choices.unshift(focus);
+  const peers = unusedPeers(
+    v,
+    v.events.filter((e) => e === focus || t.ancestorEventIds.includes(e.id)),
+  );
   const visible = v.events.filter(
     (e) =>
       e === focus ||
+      peers.includes(e) ||
       t.ancestorEventIds.includes(e.id) ||
       (side && t.sideBranchEventIds.includes(e.id)) ||
       (extra && t.supportingEventIds.includes(e.id)),
@@ -118,17 +131,21 @@ function Trace({
       ?.focus({ preventScroll: true });
     document.getElementById("trace-detail")?.scrollIntoView({ block: "start" });
   }
-  function inspect(id: string) {
-    pick(id);
-    if (window.matchMedia("(max-width: 1100px)").matches)
-      document
-        .getElementById("trace-detail")
-        ?.scrollIntoView({ block: "start" });
+  const anchor =
+    points(v).find((e) => e.id === params.get("from")) ??
+    points(v).find((e) => e === focus) ??
+    points(v).at(-1);
+  function select(id: string) {
+    if (id === focus.id) return locate(id);
+    const dest = new URLSearchParams({ event: id });
+    if (anchor && anchor.id !== id) dest.set("from", anchor.id);
+    if (detailed) dest.set("detail", "1");
+    navigate("/" + v.taskId + "?" + dest);
   }
   return (
     <>
       <div className="head60">
-        <h1 tabIndex={-1}>反向追溯</h1>
+        <h1 tabIndex={-1}>{actionName(focus.action)}是怎么来的</h1>
         <div className="button-row">
           <Link to={"/" + v.taskId}>返回完整任务</Link>
           <CopyTraceLink />
@@ -161,47 +178,30 @@ function Trace({
           </small>
         </div>
       </div>
-      <section className="notice">
-        <h2>触发步骤与授权依据</h2>
-        <p>
-          {agentName(focus.agentId)} · {caption(focus)}。
-          {v.authorizationContext.authorizationVersion && (
-            <>依据授权第 {v.authorizationContext.authorizationVersion} 版。</>
-          )}
-          {focus.executionBinding && (
-            <>
-              回执引用签名结论 #
-              {
-                v.events.find(
-                  (e) => e.id === focus.executionBinding?.verdictEventId,
-                )?.eventNo
-              }
-              。
-            </>
-          )}
-        </p>
-        <p>
-          {visible
-            .filter(
-              (e) =>
-                (e === focus || t.ancestorEventIds.includes(e.id)) &&
-                ["ACCEPT", "RECONFIRM"].includes(e.eventType),
-            )
-            .map((e) =>
-              e.eventType === "RECONFIRM"
-                ? "再次确认"
-                : agentName(e.agentId) +
-                  " → " +
-                  agentName(e.callee ?? "") +
-                  "（" +
-                  actionName(e.action) +
-                  "）",
-            )
-            .join(" · ")}
-        </p>
-      </section>
+      <p>
+        {agentName(focus.agentId)} · {caption(focus)}。
+        {v.authorizationContext.authorizationVersion && (
+          <>依据授权第 {v.authorizationContext.authorizationVersion} 版。</>
+        )}
+      </p>
+      {anchor && anchor !== focus && (
+        <Link to={traceUrl(v, anchor.id)}>
+          回到关键执行点 #{anchor.eventNo} {actionName(anchor.action)}
+        </Link>
+      )}
+      <PathTools
+        v={v}
+        focus={focus}
+        field={field}
+        mode={detailed}
+        change={(key, value) => {
+          if (value) params.set(key, value);
+          else params.delete(key);
+          setParams(params, { replace: true });
+        }}
+      />
       <DriftPanel view={v} inspect={locate} />
-      <TraceAuthority view={v} inspect={locate} />
+
       <div className="button-row">
         <b>上游 {t.ancestorEventIds.length} 条</b>
         <button
@@ -229,7 +229,7 @@ function Trace({
             <button
               key={g.eventId}
               className="bad"
-              onClick={() => inspect(g.eventId)}
+              onClick={() => locate(g.eventId)}
             >
               缺口 #{v.events.find((e) => e.id === g.eventId)?.eventNo} ·{" "}
               {g.reason === "MISSING" ? "来源缺失" : callState(g.reason).label}
@@ -252,7 +252,7 @@ function Trace({
                 <button
                   key={e.id}
                   className="choice"
-                  onClick={() => inspect(e.id)}
+                  onClick={() => locate(e.id)}
                 >
                   {caption(e)}
                 </button>
@@ -277,18 +277,22 @@ function Trace({
               定位起点 #{focus.eventNo}
             </button>
           </div>
-          <p className="muted">
-            箭头从来源指向下游，虚线表示旁支或仅转交。点节点查看登记与上报。
-          </p>
+
           <TraceCanvas
             v={v}
             visible={visible}
             picked={picked}
-            select={inspect}
+            select={select}
+            detailed={detailed}
+            highlight={highlight}
           />
         </section>
-        <TraceDetail v={v} event={selected} visible={visible} pick={pick} />
+        <div>
+          {field === "amountMinor" && <Money v={v} />}
+          <TraceDetail v={v} event={selected} visible={visible} pick={pick} />
+        </div>
       </div>
+      <TraceAuthority view={v} inspect={locate} />
     </>
   );
 }

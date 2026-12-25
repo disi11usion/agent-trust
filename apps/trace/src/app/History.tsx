@@ -1,6 +1,6 @@
 import { api } from "../protocol/api";
 import { useQuery } from "@tanstack/react-query";
-import { FileClock, Plus } from "lucide-react";
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -14,10 +14,14 @@ export function History({ id }: { id?: string }) {
   });
   return (
     <aside className="library">
-      <a className="new60" href="/trace-api/business">
-        <Plus size={17} />
-        去业务端新建任务
-      </a>
+      <label>
+        搜索原话或编号
+        <input
+          aria-label="搜索任务"
+          value={search}
+          onChange={(e) => filter(e.target.value)}
+        />
+      </label>
       <form
         className="lookup"
         onSubmit={(e) => {
@@ -34,17 +38,8 @@ export function History({ id }: { id?: string }) {
         />
         <button className="choice">按事件追溯</button>
       </form>
-      <h2>
-        <FileClock size={17} />
-        任务历史
-      </h2>
-      <input
-        aria-label="搜索任务"
-        placeholder="搜索原文或编号"
-        value={search}
-        onChange={(e) => filter(e.target.value)}
-      />
-      {tasks.error && !id && <p>{tasks.error.message}</p>}
+      {tasks.error && <p>{tasks.error.message}</p>}
+      <a href="/trace-api/business">返回业务端</a>
       {!tasks.error &&
         tasks.data
           ?.filter((t) => (t.originalRequest + t.id).includes(search))

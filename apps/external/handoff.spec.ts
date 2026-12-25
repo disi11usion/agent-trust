@@ -1,10 +1,10 @@
+import { choose } from "./pages";
 import { test, expect } from "@playwright/test";
 
 test("a failed run handoff retries only the original permit", async ({
   page,
 }) => {
-  await page.goto("/app");
-  await page.getByText("查看入口声明").click();
+  await choose(page);
   await expect(page.getByText("确认授权并运行")).toBeVisible();
   const deliveries: Buffer[] = [];
   let confirmations = 0;
@@ -34,7 +34,6 @@ test("a failed run handoff retries only the original permit", async ({
 test("failed declaration delivery keeps the created task and retries the same bytes", async ({
   page,
 }) => {
-  await page.goto("/app");
   const deliveries: Buffer[] = [];
   let submissions = 0;
   page.on("request", (r) => {
@@ -45,8 +44,8 @@ test("failed declaration delivery keeps the created task and retries the same by
     if (deliveries.length === 1) return route.fulfill({ status: 503 });
     await route.continue();
   });
-  await page.getByText("查看入口声明").click();
-  await expect(page).toHaveURL(/\/app\/[0-9a-f-]{36}$/);
+  await choose(page);
+  await expect(page).toHaveURL(/\/[0-9a-f-]{36}$/);
   await expect(page.getByText("续发声明凭证")).toBeDisabled();
   await page.getByRole("button", { name: "重试转交原凭证" }).click();
   await expect(page.getByText("确认授权并运行")).toBeVisible();
@@ -57,8 +56,8 @@ test("failed declaration delivery keeps the created task and retries the same by
 
 test("an expired run permit cannot be handed off again", async ({ page }) => {
   await page.clock.install();
-  await page.goto("/app");
-  await page.getByText("查看入口声明").click();
+
+  await choose(page);
   await expect(page.getByText("确认授权并运行")).toBeVisible();
   await page.route("**/api/runs", (r) => r.fulfill({ status: 502 }));
   await page.getByText("确认授权并运行").click();

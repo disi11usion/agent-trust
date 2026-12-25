@@ -50,27 +50,3 @@ export function upstream({ accepts }: Action) {
     )
     .join("；");
 }
-
-export async function digest(text: string) {
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(text),
-  );
-  return Array.from(new Uint8Array(bytes), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-export const contract = (agent: Agent) =>
-  JSON.stringify({ agentId: agent.agentId, actions: agent.actions }, null, 2);
-
-/** Relabel where the last field comes from, or the action kind when there are no fields. */
-export function altered(agent: Agent): Agent {
-  const copy = structuredClone(agent);
-  const action = Object.values(copy.actions).at(-1);
-  if (!action) return copy;
-  const field = Object.values(action.output).at(-1);
-  if (field)
-    field.origin = field.origin === "generated" ? "copied" : "generated";
-  else action.kind = "execute";
-  return copy;
-}

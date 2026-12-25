@@ -1,62 +1,146 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Action, Agent } from "../../../../shared/src/model";
-import { demo } from "../../../../shared/src/plugin";
+
 import { useAgents } from "../../protocol/useTask";
 import {
   actionName,
-  agentName,
   byImportance,
   fieldName,
   kinds,
   origins,
 } from "../../../../shared/src/words";
-import { Approval } from "./Approval";
+
 import { groups, origin, upstream } from "./describe";
 
-export function Agents() {
-  const { data, error } = useAgents();
-  const [picked, pick] = useState("OrderAgent");
-  const agent = data?.find((a) => a.agentId === picked) ?? data?.[0];
+import { useSearchParams } from "react-router";
+export function Signer({ id, label }: { id: string; label: string }) {
+  const [params, set] = useSearchParams();
   return (
-    <div className="site-wrap page">
-      <h1 tabIndex={-1}>每个智能体，先说清自己</h1>
-      <p>
-        接入证据链平台前，智能体要交一份签名的自我说明：会做什么、接谁的结果、每个字段从哪来。证据链平台按它核对，所以加一种新智能体不用改它的代码。
-      </p>
-      {error && (
-        <p role="alert" className="notice" data-tone="bad">
-          {error.message}
-        </p>
-      )}
-      {agent && (
-        <div className="directory">
-          <div className="identities">
-            {groups(data!).map(([group, members]) => (
-              <div key={group} role="group" aria-label={group}>
-                <h2>{group}</h2>
-                {members.map((a) => (
-                  <button
-                    key={a.agentId}
-                    aria-pressed={a === agent}
-                    onClick={() => pick(a.agentId)}
-                  >
-                    {a.displayName || agentName(a.agentId)}
-                    <small>{a.agentId}</small>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="stack" aria-live="polite">
-            <Description agent={agent} />
-            <Approval key={agent.agentId} agent={agent} />
-          </div>
-        </div>
-      )}
-    </div>
+    <button
+      className="jump signer"
+      onClick={() => {
+        params.set("agent", id);
+        set(params, { preventScrollReset: true });
+      }}
+    >
+      {label}
+    </button>
   );
 }
-
+export function Agents() {
+  const { data, error } = useAgents();
+  return (
+    <section className="page site-wrap directory">
+      <h1>智能体</h1>
+      <p>名称和说明由智能体签名上报，平台不核实内容。点名称查看完整自描述。</p>
+      {error && <p role="alert">{error.message}</p>}
+      {data &&
+        groups(data).map(([name, members]) => (
+          <section key={name}>
+            <h2>{name}</h2>
+            <table>
+              <thead>
+                <tr>
+                  {["智能体", "做什么", "接在谁后面", "交出什么"].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((a) => {
+                  const actions = Object.values(a.actions);
+                  const keys = [
+                    ...new Set(actions.flatMap((x) => Object.keys(x.output))),
+                  ];
+                  return (
+                    <tr key={a.agentId}>
+                      <td>
+                        <Signer
+                          id={a.agentId}
+                          label={a.displayName || "未填写"}
+                        />
+                        <small>{a.agentId}</small>
+                      </td>
+                      <td>{a.description || "未填写"}</td>
+                      <td>{actions.map(upstream).join("、")}</td>
+                      <td>
+                        {keys.length
+                          ? keys.slice(0, 2).map(fieldName).join("、") +
+                            (keys.length > 2
+                              ? " 等 " + keys.length + " 项"
+                              : "")
+                          : Object.keys(a.actions).map(actionName).join("、")}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        ))}
+    </section>
+  );
+}
+export function AgentDrawer() {
+  const [params, set] = useSearchParams();
+  const id = params.get("agent");
+  return id ? (
+    <Details
+      id={id}
+      close={() => {
+        params.delete("agent");
+        set(params, { replace: true, preventScrollReset: true });
+      }}
+    />
+  ) : null;
+}
+function Details({ id, close }: { id: string; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { data, error } = useAgents();
+  const agent = data?.find((a) => a.agentId === id);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    const prev = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (prev instanceof HTMLElement) prev.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label="智能体自描述"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (
+          e.target === ref.current &&
+          e.clientX < e.currentTarget.getBoundingClientRect().left
+        )
+          close();
+      }}
+    >
+      <button className="choice" onClick={close}>
+        关闭
+      </button>
+      <p>名称和说明由智能体自报，平台不核实。</p>
+      {agent ? (
+        <>
+          <Description agent={agent} />
+          <details>
+            <summary>完整登记信息</summary>
+            <pre>{JSON.stringify(agent, null, 2)}</pre>
+          </details>
+        </>
+      ) : (
+        <p>{error?.message ?? (data ? "未找到这份登记" : "正在读取…")}</p>
+      )}
+    </dialog>
+  );
+}
 function Description({ agent }: { agent: Agent }) {
   const expired = agent.expiresAt < Date.now();
   const sensitive = Object.values(agent.actions).some((a) =>
@@ -64,8 +148,8 @@ function Description({ agent }: { agent: Agent }) {
   );
   return (
     <section className="panel">
-      <h2>{agent.displayName || agentName(agent.agentId)}</h2>
-      <p>{agent.description || demo?.names.agents[agent.agentId]?.duty}</p>
+      <h2>{agent.displayName || "未填写"}</h2>
+      <p>{agent.description || "未填写"}</p>
       <p className="muted">
         {agent.agentId}，版本 {agent.softwareVersion || "未声明"}，
         {agent.reporter === "adapter" ? "由适配程序代报" : "自行上报"}，

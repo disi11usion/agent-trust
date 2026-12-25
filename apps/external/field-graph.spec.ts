@@ -1,17 +1,15 @@
+import { choose } from "./pages";
 import { test, expect, type Page } from "@playwright/test";
 import { shot, fits } from "./pages";
 
 async function task(page: Page, group = "采购", condition = "正常比价") {
-  await page.goto("/app");
-  await page.getByText(/演示设置/).click();
-  await page.getByLabel("演示场景").selectOption({ label: group });
-  await page.getByLabel("演示条件").selectOption({ label: condition });
-  await page.getByText("查看入口声明").click();
+  await choose(page, group === "排期", condition);
   await page.getByText("确认授权并运行").click();
   if (condition === "正常比价") {
     await page.getByRole("button", { name: "确认付款" }).click();
     await expect(page.locator('[data-kind="EXEC_RESULT"]')).toHaveCount(2);
   }
+  await page.getByText("查看全部证据").click();
   await page.locator('[data-kind="EXEC_RESULT"] a').last().click();
   await expect(page.locator("#trace-detail")).toBeVisible();
 }
@@ -83,7 +81,10 @@ test("follow the amount through self fields and witness", async ({
     .click();
   await expect(canvas.locator(".SELECTED_FROM")).toHaveCount(1);
   const params = new URL(page.url()).searchParams;
-  expect(params.get("event")).not.toBe(params.get("fieldEvent"));
+  expect(params.get("event")).toBe(params.get("fieldEvent"));
+  expect(params.get("event")).not.toBe(
+    new URL(focus).searchParams.get("event"),
+  );
   await fits(page);
 });
 

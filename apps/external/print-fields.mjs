@@ -11,7 +11,7 @@ try {
   });
   await context.addCookies(cookies.map((c) => ({ ...c, httpOnly: true })));
   const page = await context.newPage();
-  await page.goto("/workbench/" + task + "?event=" + event);
+  await page.goto("/" + task + "?event=" + event);
   const detail = page.locator("#trace-detail");
   await detail.getByText("原始事件与摘要").click();
   await expect(detail.locator("pre").first()).toContainText("ambiguous");
@@ -31,21 +31,17 @@ try {
   await expect(page.locator(".field-canvas .react-flow__node")).toHaveCount(6);
   await expect(page.locator(".field-canvas .react-flow__edge")).toHaveCount(6);
   const report = await (
-    await page.request.get("/api/tasks/" + task + "/graph")
+    await page.request.get("/trace-api/tasks/" + task + "/view")
   ).json();
   const reused = report.events.find((e) => e.content?.outcome === "NO_DATA");
-  await page.goto(
-    "/workbench/" + task + "?event=" + reused.id + "&field=tally",
-  );
+  await page.goto("/" + task + "?event=" + reused.id + "&field=tally");
   await expect(page.locator(".field-canvas .FAILURE")).toHaveCount(1);
   await expect(info).toContainText("计算输入具备对应证据");
   await page.locator(".field-canvas .FAILURE").click();
   await expect(info).toContainText("签名失败结果");
   await expect(info).toContainText("NO_DATA");
   const merged = report.events.find((e) => e.content?.totalValue === "10");
-  await page.goto(
-    "/workbench/" + task + "?event=" + merged.id + "&field=totalValue",
-  );
+  await page.goto("/" + task + "?event=" + merged.id + "&field=totalValue");
   const drift = page.locator(".drift-panel");
   await expect(drift.locator("> summary")).toContainText("首次可观察偏移 2 处");
   await drift.locator("> summary").click();
@@ -54,9 +50,7 @@ try {
   const hidden = report.events.find((e) =>
     e.lineage?.some((f) => f.field === "privateCopy"),
   );
-  await page.goto(
-    "/workbench/" + task + "?event=" + hidden.id + "&field=privateCopy",
-  );
+  await page.goto("/" + task + "?event=" + hidden.id + "&field=privateCopy");
   await drift.locator("> summary").click();
   await expect(drift.locator(".drift-values").first()).toContainText("已隐藏");
   await page.getByText("显示原始字段").click();

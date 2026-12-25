@@ -1,3 +1,4 @@
+import { AgentDrawer } from "../features/agents/Agents";
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { SiteNav } from "./SiteNav";
@@ -33,6 +34,7 @@ export function Site() {
       <main ref={main}>
         <Outlet />
       </main>
+      <AgentDrawer />
     </div>
   );
 }
