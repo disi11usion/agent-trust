@@ -28,3 +28,4 @@ deploy/bundles/
 .cursor/
 .agents/
 .claude/
+.superpowers/
