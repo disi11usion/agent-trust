@@ -22,8 +22,15 @@ for (const base of ["app", "trace"] as const) {
           ),
         );
         app.get(api + "/tasks", (c) => c.json([]));
-        site(app, base, root);
-        const stable = ["theme.js", "mark.svg", "fonts/figtree/latin.woff2"];
+        site(app, root);
+        expect(
+          (
+            await app.request(
+              base === "app" ? "/trace-api/tasks" : "/api/tasks",
+            )
+          ).status,
+        ).toBe(404);
+        const stable = ["mark.svg", "fonts/figtree/latin.woff2"];
         const assets = [
           "assets/main-abc123.js",
           "assets/main-def456.css",
@@ -46,17 +53,17 @@ for (const base of ["app", "trace"] as const) {
         }
         for (const file of assets)
           await check(
-            "/" + base + "/" + file,
+            "/" + file,
             200,
             "public, max-age=31536000, immutable",
             file,
           );
         for (const file of stable)
-          await check("/" + base + "/" + file, 200, "no-cache", file);
+          await check("/" + file, 200, "no-cache", file);
         for (const route of [
           "/" + base,
           "/" + base + "/task?event=example",
-          "/" + base + "/index.html",
+          "/index.html",
         ])
           await check(route, 200, "no-cache", "index.html");
         for (const missing of [
@@ -66,7 +73,7 @@ for (const base of ["app", "trace"] as const) {
           "fonts/missing.woff2",
           "missing.svg",
         ])
-          await check("/" + base + "/" + missing, 404, "no-cache");
+          await check("/" + missing, 404, "no-cache");
         await check(api + "/tasks", 200, "private, no-store", "[]");
       } finally {
         rmSync(root, { recursive: true, force: true });

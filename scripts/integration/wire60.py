@@ -28,7 +28,7 @@ def ports():
         base = 21000 + 20 * secrets.randbelow(450)
         with ExitStack() as sockets:
             try:
-                for port in range(base, base + 20):
+                for port in range(base, base + 21):
                     sockets.enter_context(socket.socket()).bind(("127.0.0.1", port))
                 return base
             except OSError:
@@ -124,3 +124,29 @@ def verified(folder, kind, raw):
         subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", public,
                         "-in", data.name, "-sigfile", signature.name], stdout=subprocess.DEVNULL, check=True)
     return json.loads(payload)
+
+
+def handoff(stack, browser):
+    """Exercise the HTML form without exposing its bearer in diagnostics or URLs."""
+    from urllib.parse import urlencode
+    from urllib.request import HTTPRedirectHandler
+    import re
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    page = exchange(stack.api, "/api/handoff", browser=browser)
+    values = re.findall(rb'name="subject" value="([a-f0-9]{64})"', page)
+    assert len(values) == 1
+    jar, = [h.cookiejar for h in browser.handlers if isinstance(h, HTTPCookieProcessor)]
+    req = Request(f"http://127.0.0.1:{stack.base+18}/trace-api/session",
+                  data=urlencode({"subject": values[0]}).encode(),
+                  headers={"Origin": stack.apps["Business"].env["APP_ORIGIN"]})
+    try:
+        build_opener(ProxyHandler({}), HTTPCookieProcessor(jar), NoRedirect()).open(req, timeout=5)
+    except HTTPError as error:
+        with error:
+            assert error.code == 303 and error.headers["Location"] == "/"
+            return
+    raise AssertionError("Expected a redirect")

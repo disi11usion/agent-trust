@@ -40,7 +40,7 @@ class Stack:
         self.base = int(os.getenv("AGENT_TRUST_BASE_PORT", "19093"))
         self.api = api_port(root)
         self.ui = int(os.getenv("AGENT_TRUST_UI_PORT", "5173"))
-        if not (1024 <= self.base <= 65517 and 1024 <= self.api <= 65535 and 1024 <= self.ui <= 65535):
+        if not (1024 <= self.base <= 65517 and 1024 <= self.api <= 65535 and 1024 <= self.ui < 65535):
             raise ValueError("端口超出范围")
 
 
@@ -185,7 +185,7 @@ def processes(stack, ui):
 
     def url(port):
         return f"http://127.0.0.1:{port}"
-    public = dict(PATH=os.environ["PATH"], APP_ORIGIN=url(stack.ui), QUERY_URL=url(base+17))
+    public = dict(PATH=os.environ["PATH"], APP_ORIGIN=url(stack.ui), TRACE_ORIGIN=url(stack.ui+1), QUERY_URL=url(base+17))
     business = dict(public, APP_PORT=str(stack.api), QUERY_TOKEN=str(keys / "query/business"),
                     INTAKE_URL=url(evidence), BUSINESS_KEY=str(keys / "BusinessApp/platform.pk8"),
                     RUN_URL=url(base+8), ENTRY_AGENT="Orchestrator", RUNNER_AGENT="Orchestrator")
@@ -194,5 +194,7 @@ def processes(stack, ui):
     yield Process("Trace",base+18,["bun","--no-env-file","server.ts"],root / "apps/trace",trace)
     if ui:
         env = dict(PATH=os.environ["PATH"],STACK_API_PORT=str(stack.api),STACK_TRACE_PORT=str(base+18))
-        yield Process("Vite", stack.ui, ["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
-                      "--port", str(stack.ui), "--strictPort"], root / "apps", env, "/")
+        for offset, mode in enumerate(("business", "trace")):
+            port = stack.ui + offset
+            yield Process("Vite-" + mode, port, ["node", "node_modules/vite/bin/vite.js", "--mode", mode,
+                          "--port", str(port), "--strictPort"], root / "apps", env, "/")

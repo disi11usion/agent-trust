@@ -1,3 +1,4 @@
+import { handoff } from "./handoff";
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { randomBytes, type KeyObject } from "node:crypto";
@@ -7,6 +8,7 @@ import { operation, submit } from "./operations";
 import { subject } from "./sign";
 
 export type Config = Base & {
+  traceOrigin: string;
   intake: string;
   runner: string;
   entry: string;
@@ -60,16 +62,20 @@ export function createApp(config: Config, send: Send = fetch) {
         maxAge: 86400 * (config.demo ? 1 : 7),
       };
       setCookie(c, session, token, { ...options, path: "/api" });
-      setCookie(c, "agent_trust_viewer", subject(token), {
-        ...options,
-        path: "/trace-api",
-      });
     }
   });
+  app.get("/api/transfer", (c) =>
+    c.body("document.forms[0].requestSubmit()", 200, {
+      "Content-Type": "text/javascript",
+    }),
+  );
+  app.get("/api/directory", (c) => c.redirect(config.traceOrigin + "/agents"));
   app.all("/api/*", async (c) => {
     const path = c.req.path.slice(5);
     let token = getCookie(c, session);
     if (token && !/^[0-9a-f]{64}$/.test(token)) return c.body(null, 401);
+    if (c.req.method === "GET" && path === "handoff")
+      return handoff(c, config.traceOrigin, token);
     if (
       c.req.method === "GET" &&
       !/^(?:agents|tasks|tasks\/[0-9a-f-]{36}\/(?:graph|intent-view))$/.test(

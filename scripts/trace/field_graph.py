@@ -131,7 +131,7 @@ def fixture_browser(stack, browser, task, event, probe="print-fields"):
     jar, = [h.cookiejar for h in browser.handlers if isinstance(h, HTTPCookieProcessor)]
     cookies = [dict(name=c.name,value=c.value,path=c.path,domain=c.domain) for c in jar]
     stack.ui = stack.base + 19
-    app = next(a for a in processes(stack, True) if a.name == "Vite")
+    app = next(a for a in processes(stack, True) if a.name == "Vite-trace")
     server = subprocess.Popen(app.command, cwd=app.cwd, env=app.env)
     try:
         ready(server, app.port, app.health)

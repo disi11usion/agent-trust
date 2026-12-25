@@ -4,5 +4,5 @@ import { listen } from "../shared/listen";
 import { traceApp } from "./app";
 const config = base();
 const app = traceApp(config);
-site(app, "trace");
+site(app);
 listen(app.fetch, config.port, process.env.APP_SOCKET);

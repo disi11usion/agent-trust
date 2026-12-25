@@ -3,7 +3,7 @@ import json
 from base64 import b64decode
 import sys
 import time
-from scripts.integration.wire60 import exchange, client, PURCHASE, OPEN, QUERY
+from scripts.integration.wire60 import handoff, exchange, client, PURCHASE, OPEN, QUERY
 from scripts.integration.manifest_test import running
 from scripts.trace.backward_trace import scenario_traces, trace
 from scripts.settlement.verdict_binding import replay_purchase
@@ -22,6 +22,8 @@ class User:
         self.browser = client()
         self.path = "/api/tasks"
         first = self.api("", {"originalRequest": text})
+        if stack.api != stack.base + 17:
+            handoff(stack, self.browser)
         self.id = first["taskId"]
         self.path += "/" + self.id
         self.launch(first, 200)

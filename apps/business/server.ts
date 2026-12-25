@@ -19,5 +19,5 @@ const app = createApp({
   entry: env("ENTRY_AGENT"),
   agent: env("RUNNER_AGENT"),
 });
-site(app, "app");
+site(app);
 listen(app.fetch, config.port, process.env.APP_SOCKET);

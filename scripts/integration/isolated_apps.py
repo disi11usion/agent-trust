@@ -107,9 +107,12 @@ def outage(stack, task, event, cookies):
     from scripts.integration.wire60 import ready
     from select import select
     stack.ui = stack.base + 19
-    app = next(a for a in processes(stack, True) if a.name == "Vite")
+    app = next(a for a in processes(stack, True) if a.name == "Vite-business")
+    trace = next(a for a in processes(stack, True) if a.name == "Vite-trace")
+    viewer = subprocess.Popen(trace.command, cwd=trace.cwd, env=trace.env)
     vite = subprocess.Popen(app.command, cwd=app.cwd, env=app.env)
     try:
+        ready(viewer, trace.port, trace.health)
         ready(vite, app.port, app.health)
         fixture = dict(port=app.port, task=task, event=event,
                        cookies=[dict(name=c.name,value=c.value,domain=c.domain,path=c.path) for c in cookies])
@@ -126,6 +129,7 @@ def outage(stack, task, event, cookies):
             stop(browser)
     finally:
         stop(vite)
+        stop(viewer)
 
 
 if __name__=='__main__':
