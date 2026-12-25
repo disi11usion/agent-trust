@@ -3,121 +3,212 @@
 @import "../../shared/src/tokens.css";
 @import "../../shared/src/styles/base.css";
 @import "../../shared/src/site.css";
-@import "../../shared/src/trace.css";
-@import "../../shared/src/desk.css";
+@import "./features/proof/proof.css";
+.demo-banner {
+  color: var(--accent);
+  background: var(--nav-current);
+  font-size: 14px;
+  font-weight: 600;
+  padding-block: 7px;
+}
 .business {
-  max-width: 1060px;
-  margin: auto;
-  padding: 44px 28px;
-  line-height: 1.65;
   display: grid;
-  gap: 20px;
+  gap: 22px;
+  padding-block: 32px 72px;
   overflow-wrap: anywhere;
+  outline: 0;
 }
 .business > * {
   min-width: 0;
 }
-.business h1 {
-  font-size: clamp(23px, 3vw, 30px);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-}
-.business h2 {
-  font-size: 19px;
-  font-weight: 600;
-}
-.business a,
-.business summary {
-  color: var(--accent);
-  font-weight: 550;
-  cursor: pointer;
-}
-.business a:hover {
-  text-decoration: underline;
-}
-.business :is(select, textarea) {
-  background: var(--field-background);
-  color: var(--foreground);
-  border: 1px solid var(--field-border);
-  padding: 12px;
-  border-radius: 9px;
-  display: block;
-  width: 100%;
-  margin: 8px 0 16px;
-  font: inherit;
-}
-.business .panel {
-  padding: 24px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--panel-radius);
-  display: grid;
-  gap: 14px;
-}
-.business .recent > a,
-.receipt-row {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px solid var(--border);
-  padding: 16px 0;
-}
-.business small {
-  color: var(--muted);
-  white-space: nowrap;
-}
-.business .recent > a {
-  font-weight: 450;
-  color: var(--foreground);
-}
-.receipt-row strong {
-  color: var(--success);
-}
-.business .receipt-row a {
-  white-space: nowrap;
-}
-.business .pending {
-  margin-top: 15px;
-}
-.business .recent h2 {
-  margin-bottom: 10px;
-}
-@media (max-width: 680px) {
-  .business {
-    padding: 20px 14px;
-  }
-  .business .panel {
-    padding: 16px;
-  }
-  .business .receipt-row {
-    align-items: start;
-    flex-direction: column;
-  }
-  .business .recent > a {
-    flex-wrap: wrap;
-  }
-  .business small {
-    white-space: normal;
-  }
-}
-.business-site {
-  background: var(--background);
-}
-.business .head60 {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-.site .business h1 {
-  font-size: clamp(24px, 3vw, 30px);
+.business .page {
+  padding: 0;
   margin: 0;
 }
-.business .panel {
-  align-content: start;
+.business .ask {
+  max-width: 760px;
 }
-.business small {
-  white-space: normal;
+.ask h1 {
+  margin-bottom: 8px;
+}
+.business :is(fieldset, .finish) {
+  margin-top: 22px;
+  min-width: 0;
+}
+.ask :is(legend, label),
+.conditions legend {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.business :is(.choice, select, .summary a) {
+  padding: 8px 20px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  min-height: 44px;
+  line-height: 1.5;
+  font-weight: 550;
+}
+.business .choice:hover,
+.business .choice[aria-pressed="true"],
+.business mark,
+.business .picked {
+  background: var(--nav-current);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.business select {
+  display: block;
+  margin-top: 8px;
+  width: min(280px, 100%);
+  background: var(--surface);
+  font-weight: 450;
+  padding-inline: 12px;
+}
+.business small,
+.finish #hint {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin-block: 6px;
+}
+.said,
+.summary {
+  display: grid;
+  gap: 4px;
+  background: var(--background);
+  padding: 16px;
+  border-radius: 10px;
+  margin-top: 20px;
+}
+.spread,
+.receipt-row,
+.checks > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-block: 12px;
+}
+.spread button:not(.button) {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.business .button {
+  min-height: 44px;
+  padding-inline: 20px;
+  border-radius: 6px;
+  font-size: 16px;
+}
+.business table {
+  width: 100%;
+}
+.business :is(th, td) {
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  padding: 14px 10px;
+}
+.business th {
+  color: var(--muted);
+  font-size: 14px;
+}
+.business .quotes :is(td, th):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.business .quotes td:last-child,
+.review td:last-child {
+  font-weight: 600;
+}
+.business .review {
+  display: grid;
+  gap: 18px;
+}
+.business .review td {
+  width: 25%;
+}
+.business .review td:last-child {
+  width: 50%;
+}
+.business .orders td:first-child {
+  width: 44%;
+}
+.business .outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
+  gap: 40px;
+}
+.business .outcome h2 {
+  margin-bottom: 12px;
+}
+.business .summary {
+  margin: 0;
+  gap: 12px;
+  padding: 24px;
+}
+.business .summary h2 {
+  font-size: 32px;
+}
+.business .summary a {
+  text-align: center;
+  background: var(--surface);
+  text-decoration: none;
+}
+.business .receipt-row {
+  border-top: 1px solid var(--border);
+}
+.business .proposal60 {
+  margin-top: 12px;
+}
+.business .notice h2 {
+  margin-bottom: 12px;
+}
+.business :disabled {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ask :is(fieldset, .finish) {
+    animation: reveal 0.22s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+@media (max-width: 740px) {
+  .business {
+    padding-block: 22px;
+  }
+  .business .outcome {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .business :is(td, th) {
+    padding: 10px 4px;
+    font-size: 14px;
+  }
+  .business .choice {
+    padding-inline: 12px;
+  }
+  .business .orders thead {
+    display: none;
+  }
+  .business .orders tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--border);
+    padding-block: 12px;
+  }
+  .business .orders td {
+    border: 0;
+    padding: 3px;
+  }
+  .business .orders td:first-child,
+  .business .orders td:last-child {
+    width: auto;
+    grid-column: 1/-1;
+  }
 }

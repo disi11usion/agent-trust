@@ -24,7 +24,7 @@
 
 - 工作台布局、交互与视觉评审使用 `design-taste-frontend` 的 dashboard 工作流，配合 `heroui-react`。优先中文可读性、键盘操作、移动端复验和已有业务流程。
 - 调用链、架构图和数据流使用 `diagram-design` 的分层、汇合与连线规则。交互图保留 React Flow，运行前示意须明确标识，实际证据以 TraceReport 为准。文档已有 Mermaid 保持可编辑。
-- `hallmark` 用于新界面主题参考或用户点名的视觉评审。现有工作台保留浅色默认和 Console 石墨主题，颜色与字体统一维护在 apps/shared/src/tokens.css。改动后检查两套主题下的授权状态、异常和旁支辨识度。
+- `hallmark` 用于新界面主题参考或用户点名的视觉评审。两站共用蓝白浅色主题，颜色与字体统一维护在 apps/shared/src/tokens.css。改动后检查桌面与 390 像素下的授权状态、异常和旁支辨识度。
 - 技能仅在本项目使用。图片、字体和工具默认本地处理。禁止把真实证据、Cookie、密钥或内部数据发送到外部服务。
 
 ## 验收与交接

@@ -11,11 +11,6 @@ const query = new QueryClient({
   },
 });
 
-if (
-  location.pathname === "/" &&
-  ["#standard", "#wrong", "#omission"].includes(location.hash)
-)
-  location.replace("/app" + location.hash);
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={query}>
     <BrowserRouter>

@@ -1,16 +1,8 @@
-import { Button } from "@heroui/react";
 import { useContext } from "react";
 import type { Proposal, View } from "./model";
-import type { Judgement } from "./plugin";
+import type { ReactNode } from "react";
 import { Raw, Tag, Term } from "./Raw";
-import {
-  actionName,
-  byImportance,
-  conclusion,
-  fieldName,
-  reasons,
-  valueText,
-} from "./words";
+import { actionName, conclusion, fieldName, reasons, valueText } from "./words";
 
 /** Say which value changed where, instead of only naming the rule. */
 function detail(view: View, { id, action, assessment }: Proposal) {
@@ -24,7 +16,7 @@ function detail(view: View, { id, action, assessment }: Proposal) {
 }
 
 /** The trace conclusion and the demo opinion side by side. They never feed each other. */
-export function Conclusions({ view, note }: { view: View; note?: Judgement }) {
+export function Conclusions({ view, note }: { view: View; note?: ReactNode }) {
   const raw = useContext(Raw);
 
   const tones = view.proposals.map((p) => conclusion(p).tone);
@@ -83,46 +75,7 @@ export function Conclusions({ view, note }: { view: View; note?: Judgement }) {
           );
         })}
       </section>
-      {note && (
-        <aside className="notice demo-note">
-          <h2>演示判断</h2>
-          <p className="muted">由演示页面按业务规则算出，证据链平台不参与</p>
-          <strong>{note.title}</strong>
-          <p>{note.detail}</p>
-        </aside>
-      )}
+      {note}
     </div>
   );
-}
-
-/** Requests the owner reserved for a second look. */
-export function Pending({
-  view,
-  busy,
-  again,
-}: {
-  view: View;
-  busy: boolean;
-  again: (p: Proposal) => void;
-}) {
-  if (view.revoked) return null;
-  return view.proposals
-    .filter((p) => p.canConfirm)
-    .map((p) => (
-      <div key={p.id} className="callout pending">
-        <div>
-          <b>现在需要你：确认{actionName(p.action)}</b>
-          <p>
-            {byImportance(Object.entries(p.content), ([k]) => k)
-              .slice(0, 5)
-              .map(([k, x]) => `${fieldName(k)} ${valueText(k, x)}`)
-              .join("，")}
-          </p>
-          <p className="muted">内容有任何变化，这次确认就作废。</p>
-        </div>
-        <Button isDisabled={busy} onPress={() => again(p)}>
-          确认{actionName(p.action)}
-        </Button>
-      </div>
-    ));
 }

@@ -85,7 +85,5 @@ test("field links open the trace app directly and preserve the focus", () => {
     "offer",
     "amountMinor",
   );
-  expect(url).toBe(
-    "/trace/task?event=receipt&fieldEvent=offer&field=amountMinor",
-  );
+  expect(url).toBe("/task?event=receipt&fieldEvent=offer&field=amountMinor");
 });

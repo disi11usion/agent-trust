@@ -35,7 +35,7 @@ export function Report({
     return (
       <p role="alert">
         找不到该授权版本。
-        <Link to={"/trace/" + full.taskId}>返回当前版本</Link>
+        <Link to={"/" + full.taskId}>返回当前版本</Link>
       </p>
     );
   const historical = g.authorizationVersion !== full.version;
@@ -120,7 +120,7 @@ function VersionReport({
       {task && (
         <>
           {v.proposals.some((p) => p.canConfirm) && (
-            <a className="jump" href={"/app/" + v.taskId}>
+            <a className="jump" href={"/trace-api/business?task=" + v.taskId}>
               有申请待确认，前往业务端
             </a>
           )}
@@ -216,7 +216,9 @@ function VersionReport({
         <p>
           <Link to="/agents">查看智能体的自我说明</Link>
         </p>
-        {task && <a href={"/app/" + v.taskId}>去业务端管理授权</a>}
+        {task && (
+          <a href={"/trace-api/business?task=" + v.taskId}>去业务端管理授权</a>
+        )}
       </section>
     </>
   );

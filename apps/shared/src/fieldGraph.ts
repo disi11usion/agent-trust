@@ -64,7 +64,7 @@ export function fieldUrl(
   field: string,
 ) {
   return (
-    "/trace/" +
+    "/" +
     view.taskId +
     "?" +
     new URLSearchParams({ event: focus, fieldEvent: owner, field })

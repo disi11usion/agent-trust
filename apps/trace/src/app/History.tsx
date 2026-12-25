@@ -14,7 +14,7 @@ export function History({ id }: { id?: string }) {
   });
   return (
     <aside className="library">
-      <a className="new60" href="/app">
+      <a className="new60" href="/trace-api/business">
         <Plus size={17} />
         去业务端新建任务
       </a>
@@ -23,7 +23,7 @@ export function History({ id }: { id?: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           const id = String(new FormData(e.currentTarget).get("event")).trim();
-          navigate("/trace?event=" + encodeURIComponent(id));
+          navigate("/?event=" + encodeURIComponent(id));
         }}
       >
         <input
@@ -52,7 +52,7 @@ export function History({ id }: { id?: string }) {
             <Link
               aria-current={t.id === id ? "page" : undefined}
               key={t.id}
-              to={"/trace/" + t.id}
+              to={"/" + t.id}
             >
               <small>#{t.id.slice(0, 8)}</small>
               <span>{t.originalRequest}</span>

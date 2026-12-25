@@ -130,7 +130,7 @@ function Trace({
       <div className="head60">
         <h1 tabIndex={-1}>反向追溯</h1>
         <div className="button-row">
-          <Link to={"/trace/" + v.taskId}>返回完整任务</Link>
+          <Link to={"/" + v.taskId}>返回完整任务</Link>
           <CopyTraceLink />
           <Button variant="outline" onPress={reload}>
             重新核验

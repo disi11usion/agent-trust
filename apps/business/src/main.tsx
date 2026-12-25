@@ -1,161 +1,163 @@
 import { createRoot } from "react-dom/client";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
   Route,
   Routes,
-  useParams,
-  useNavigate,
-  useLocation,
   Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useParams,
+  Navigate,
 } from "react-router";
 import { Button } from "@heroui/react";
-import { ThemeSwitch } from "../../shared/src/HeaderActions";
-import { Consent } from "../../shared/src/Consent";
-import { cases, isCase } from "../../shared/src/cases";
-import { api } from "./api";
+import { useEffect } from "react";
 import { NewTask } from "./NewTask";
-import { useAgents, useTask } from "./useTask";
+import { Orders } from "./Orders";
+import { Review } from "./Review";
 import { Result } from "./Result";
+import { Rules } from "./features/rules/Rules";
+import { Proof } from "./features/proof/Proof";
+import { useAgents, useTask } from "./useTask";
 import "./style.css";
 
-function Recent() {
-  const tasks = useQuery({
-    queryKey: ["tasks"],
-    queryFn: () => api<{ id: string; originalRequest: string }[]>("tasks"),
-  });
-  return (
-    <section className="recent">
-      <h2>最近提交</h2>
-      {tasks.error ? (
-        <p role="alert">{tasks.error.message}</p>
-      ) : tasks.data?.length ? (
-        tasks.data.slice(0, 8).map((t) => (
-          <Link key={t.id} to={"/app/" + t.id}>
-            {t.originalRequest}
-            <small>查看结果</small>
-          </Link>
-        ))
-      ) : (
-        <p className="muted">当前浏览器暂无任务</p>
-      )}
-    </section>
-  );
-}
 function Business() {
-  const { id } = useParams();
-  const { state, search } = useLocation();
-  const name = new URLSearchParams(search).get("case") ?? "";
-  const example = isCase(name) ? cases[name] : undefined;
-  const navigate = useNavigate();
+  const { id } = useParams(),
+    { state } = useLocation(),
+    navigate = useNavigate();
   const task = useTask(id),
     agents = useAgents();
   const { view, error, busy } = task;
-  function submit(text: string, fixture?: string) {
-    void task.ask(text, ({ taskId }) =>
-      navigate("/app/" + taskId + search, { state: { fixture } }),
+  const last = view?.events.at(-1);
+  const latest = ["ROOT", "REQUEST"].includes(last?.eventType ?? "")
+    ? undefined
+    : view?.declarations.at(-1);
+  function submit(text: string, fixture: string) {
+    void task.ask(text, (p) =>
+      navigate("/" + p.taskId, { state: { fixture } }),
     );
   }
-  const last = view?.events.at(-1);
-  const waitingForDeclaration =
-    last?.eventType === "REQUEST" || last?.eventType === "ROOT";
-  const latest = waitingForDeclaration ? undefined : view?.declarations.at(-1);
-  const pending = latest && !latest.authorizationEventId && latest.expands;
   return (
     <>
-      <header className="site-header">
-        <div className="site-wrap">
-          <a href="/" className="site-brand">
-            AgentTrust <small>业务端</small>
-          </a>
-          <nav className="site-nav">
-            <Link to="/app">提交需求</Link>
-            <a href="/trace">追溯台</a>
-          </nav>
-          <ThemeSwitch />
-        </div>
-      </header>
-      <main className="business">
-        {(error || agents.error) && (
-          <p className="notice" role="alert" data-tone="bad">
-            {error || agents.error?.message}
-            {task.retry && (
-              <Button variant="outline" isDisabled={busy} onPress={task.retry}>
-                重试转交原凭证
-              </Button>
-            )}
-          </p>
-        )}
-        {!id ? (
-          <>
-            {example ? (
-              <section className="panel">
-                <h1>{example.name}</h1>
-                <p>{example.request}</p>
+      {(error || agents.error) && (
+        <p className="notice" role="alert" data-tone="bad">
+          {error || agents.error?.message}
+          {task.retry && (
+            <Button variant="outline" isDisabled={busy} onPress={task.retry}>
+              重试转交原凭证
+            </Button>
+          )}
+        </p>
+      )}
+      {!id ? (
+        <NewTask busy={busy} submit={submit} />
+      ) : view ? (
+        <>
+          {(!view.version ||
+            !latest ||
+            (!latest.authorizationEventId && latest.expands)) &&
+            (latest ? (
+              <Review
+                view={view}
+                agents={agents.data ?? []}
+                busy={busy || !agents.data}
+                confirm={() => void task.confirm(state?.fixture ?? "STANDARD")}
+              />
+            ) : (
+              <section>
+                <p>等待入口声明。凭证过期后可以重新转交。</p>
                 <Button
-                  onPress={() => submit(example.request, example.scenario)}
-                  isDisabled={busy}
+                  isDisabled={busy || !!task.retry}
+                  onPress={() => void task.renew()}
                 >
-                  交给入口智能体
+                  续发声明凭证
                 </Button>
               </section>
-            ) : (
-              <NewTask busy={busy} submit={submit} />
-            )}
-            <Recent />
-          </>
-        ) : view ? (
-          <>
-            {!view.version || pending || waitingForDeclaration ? (
-              <>
-                <h1>核对声明与授权</h1>
-                {latest ? (
-                  <Consent
-                    view={view}
-                    agents={agents.data ?? []}
-                    busy={busy || !agents.data}
-                    confirm={() =>
-                      task.confirm(
-                        state?.fixture ?? example?.scenario ?? "STANDARD",
-                      )
-                    }
-                  >
-                    <Link to="/app">放弃</Link>
-                  </Consent>
-                ) : (
-                  <section className="panel">
-                    <p>等待入口声明。凭证过期后可以重新转交。</p>
-                    <Button
-                      isDisabled={busy || !!task.retry}
-                      onPress={() => void task.renew()}
-                    >
-                      续发声明凭证
-                    </Button>
-                  </section>
-                )}
-              </>
-            ) : null}
-            {!!view.version && (
-              <Result
-                task={task}
-                view={view}
-                example={example ? name : undefined}
-              />
-            )}
-          </>
-        ) : (
-          <Button variant="outline" onPress={task.refresh}>
-            刷新结果
-          </Button>
-        )}
-        {busy && <p role="status">正在提交…</p>}
-      </main>
+            ))}
+          {!!view.version && <Result task={task} view={view} />}
+        </>
+      ) : (
+        <Button variant="outline" onPress={task.refresh}>
+          刷新结果
+        </Button>
+      )}
+      {busy && <p role="status">正在提交…</p>}
     </>
   );
+}
+function Legacy() {
+  const { id } = useParams(),
+    { pathname, search } = useLocation();
+  useEffect(() => {
+    if (pathname === "/agents") return location.replace("/api/directory");
+    const fields = new URLSearchParams();
+    if (id) fields.set("task", id);
+    const event = new URLSearchParams(search).get("event");
+    if (event) fields.set("event", event);
+    location.replace("/api/handoff?" + fields);
+  }, [id, pathname, search]);
+  return <p>正在打开追溯台…</p>;
+}
+function Site() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.querySelector("main")?.focus({ preventScroll: true });
+  }, [pathname]);
+  return (
+    <div className="site">
+      <div className="demo-banner">
+        <p className="site-wrap">
+          演示网站，用来模拟用户怎么使用智能体。商户、付款和日历都是模拟的，不会真的下单或扣款。
+        </p>
+      </div>
+      <header className="site-header">
+        <div className="site-wrap">
+          <Link className="site-brand" to="/">
+            帮办
+          </Link>
+          <nav className="site-nav">
+            {[
+              ["/", "提交需求"],
+              ["/orders", "我的订单"],
+              ["/rules", "追溯规则"],
+              ["/proof", "防篡改"],
+            ].map(([path, label]) => (
+              <NavLink key={path} to={path}>
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+      </header>
+      <main className="site-wrap business" tabIndex={-1}>
+        <Routes>
+          <Route
+            path="/orders"
+            element={
+              <>
+                <h1>我的订单</h1>
+                <Orders />
+              </>
+            }
+          />
+          <Route path="/rules" element={<Rules />} />
+          <Route path="/proof" element={<Proof />} />
+          <Route path="/cases/*" element={<Navigate replace to="/" />} />
+          <Route path="/app/:id?" element={<OldOrder />} />
+          {["/trace/:id?", "/workbench/:id?", "/agents"].map((path) => (
+            <Route key={path} path={path} element={<Legacy />} />
+          ))}
+          <Route path="/:id?" element={<Business />} />
+          <Route path="*" element={<Navigate replace to="/" />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+function OldOrder() {
+  return <Navigate replace to={"/" + (useParams().id ?? "")} />;
 }
 const client = new QueryClient({
   defaultOptions: {
@@ -164,12 +166,8 @@ const client = new QueryClient({
 });
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
-    <div className="site business-site">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/app/:id?" element={<Business />} />
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <BrowserRouter>
+      <Site />
+    </BrowserRouter>
   </QueryClientProvider>,
 );

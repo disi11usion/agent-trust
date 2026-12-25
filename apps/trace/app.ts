@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { session } from "../shared/navigation";
+import { session, target } from "../shared/navigation";
 import { getCookie, setCookie } from "hono/cookie";
 import { guard, type Base } from "../shared/guard";
 import { query, type Send } from "../shared/query";
@@ -8,7 +8,13 @@ export function traceApp(config: Base, send: Send = fetch) {
   const app = new Hono();
   app.get("/healthz", (c) => c.text("ok"));
   app.use("/trace-api/*", guard(config, true));
-  app.get("/trace-api/business", (c) => c.redirect(config.origin + "/"));
+  app.get("/trace-api/business", (c) =>
+    c.redirect(
+      config.origin +
+        "/" +
+        (target(new URL(c.req.url).searchParams)?.task ?? ""),
+    ),
+  );
   app.post("/trace-api/session", async (c) => {
     if (Number(c.req.header("Content-Length")) > 512) return c.body(null, 413);
     const raw = await c.req.text();
