@@ -12,6 +12,15 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    @ExceptionHandler({
+        org.springframework.dao.DataAccessException.class,
+        org.springframework.transaction.TransactionException.class,
+        java.io.UncheckedIOException.class
+    })
+    public org.springframework.http.ResponseEntity<?> unavailable() {
+        return org.springframework.http.ResponseEntity.status(503).body(java.util.Map.of("reason", "UNAVAILABLE"));
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail unexpectedFailure(Exception failure) {
         log.error(

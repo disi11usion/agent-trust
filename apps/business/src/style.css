@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+@import "../../shared/src/tokens.css";
+@import "../../shared/src/styles/base.css";
+@import "../../shared/src/site.css";
+@import "../../shared/src/trace.css";
+@import "../../shared/src/desk.css";
+.business {
+  max-width: 1060px;
+  margin: auto;
+  padding: 44px 28px;
+  line-height: 1.65;
+  display: grid;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.business > * {
+  min-width: 0;
+}
+.business h1 {
+  font-size: clamp(23px, 3vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.business h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.business a,
+.business summary {
+  color: var(--accent);
+  font-weight: 550;
+  cursor: pointer;
+}
+.business a:hover {
+  text-decoration: underline;
+}
+.business :is(select, textarea) {
+  background: var(--field-background);
+  color: var(--foreground);
+  border: 1px solid var(--field-border);
+  padding: 12px;
+  border-radius: 9px;
+  display: block;
+  width: 100%;
+  margin: 8px 0 16px;
+  font: inherit;
+}
+.business .panel {
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  display: grid;
+  gap: 14px;
+}
+.business .recent > a,
+.receipt-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+}
+.business small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.business .recent > a {
+  font-weight: 450;
+  color: var(--foreground);
+}
+.receipt-row strong {
+  color: var(--success);
+}
+.business .receipt-row a {
+  white-space: nowrap;
+}
+.business .pending {
+  margin-top: 15px;
+}
+.business .recent h2 {
+  margin-bottom: 10px;
+}
+@media (max-width: 680px) {
+  .business {
+    padding: 20px 14px;
+  }
+  .business .panel {
+    padding: 16px;
+  }
+  .business .receipt-row {
+    align-items: start;
+    flex-direction: column;
+  }
+  .business .recent > a {
+    flex-wrap: wrap;
+  }
+  .business small {
+    white-space: normal;
+  }
+}
+.business-site {
+  background: var(--background);
+}
+.business .head60 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.site .business h1 {
+  font-size: clamp(24px, 3vw, 30px);
+  margin: 0;
+}
+.business .panel {
+  align-content: start;
+}
+.business small {
+  white-space: normal;
+}

@@ -6,7 +6,7 @@
 
 ## 一次真实多轮采购
 
-本轮 scripts/scenarios60.py 的 revisions 在同一任务写入 140 条事件。下图是实测事件的可编辑节选。实线表示相应证据或一段折叠后的执行路径，虚线表示背景中的后续变化。序号只用于本次演示，接口使用 UUID。
+本轮 scripts/integration/scenarios60.py 的 revisions 在同一任务写入 140 条事件。下图是实测事件的可编辑节选。实线表示相应证据或一段折叠后的执行路径，虚线表示背景中的后续变化。序号只用于本次演示，接口使用 UUID。
 
 ```mermaid
 flowchart TD

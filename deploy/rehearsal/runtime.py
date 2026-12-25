@@ -12,9 +12,9 @@ BASE = Path(__file__).resolve().parents[1]
 VERSION = "6.2.1"
 DEMO = False
 DOMAIN = "agenttrust.qifanwu.me"
-HOST = BASE / "private/evid60"
+HOST = BASE / "private/evid76"
 ENV = HOST / "private/rehearsal/runtime.env"
-PROJECT = "agent-trust-evid60"
+PROJECT = "agent-trust-evid76"
 VOLUME = PROJECT + "_pgdata"
 LABEL = "io.agenttrust.rehearsal"
 CHECKOUT = hashlib.sha256(str(HOST).encode()).hexdigest()[:32]
@@ -25,7 +25,7 @@ AGENTS = {
     "SchedulerAgent": 19090, "BookingAgent": 19091, "CalendarAgent": 19092,
 }
 WORKERS = tuple(role.lower() for role in AGENTS)
-BUSINESS = ("postgres", "merchant", "calendar", *WORKERS, "api", "orchestrator")
+BUSINESS = ("postgres", "merchant", "calendar", *WORKERS, "api", "orchestrator", "business", "trace")
 SERVICES = (*BUSINESS, "edge")
 
 
@@ -161,6 +161,12 @@ def wait(*services):
         fresh = all([probe(s) for s in services]) if sys.platform == "linux" else True
         states = output("inspect", "--format", "{{.Name}} {{.State.Status}} {{.State.Health.Status}}",
                         *map(name, services)).splitlines()
+        # A restarted VM container can still advertise its last healthy result.
+        # Do not release callers before this JVM has actually opened its listener.
+        if sys.platform == "darwin" and "api" in services:
+            fresh = subprocess.run(["podman","exec",container("api"),"sh","-c",
+                "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,timeout=10).returncode == 0
         if fresh and len(states) == len(services) and all(s.endswith(" running healthy") for s in states):
             return
         if time.monotonic() > deadline or any(" exited " in s for s in states):

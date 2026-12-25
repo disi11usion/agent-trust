@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   frontend:
-    name: Workbench build and unit tests
+    name: Bun apps and workbench build and unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -51,6 +51,10 @@ jobs:
       AGENT_TRUST_DB_PORT: '55432'
     steps:
       - *checkout
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.5'
+      - run: cd apps && bun install --frozen-lockfile
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -74,7 +78,7 @@ jobs:
             --volume "$volume:/var/lib/postgresql" --cidfile "$RUNNER_TEMP/agent-trust-ci.cid" \
             --publish "127.0.0.1:$AGENT_TRUST_DB_PORT:5432" docker.io/library/postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
           timeout 90 bash -c 'until podman exec agent-trust-ci pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done'
-          podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/init-db.sh
+          podman exec -i --env AGENT_TRUST_DB_PASSWORD agent-trust-ci sh < scripts/local/init-db.sh
       - name: Use the isolated PostgreSQL 19 client
         run: |
           clients=$(mktemp -d)

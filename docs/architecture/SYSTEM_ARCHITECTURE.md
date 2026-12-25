@@ -1,13 +1,21 @@
 # 自描述证据平台
 
+## EVID-76 · 当前请求路径
+
+浏览器将操作交给业务端。业务端生成消息编号并签名，在采集端口提交到 `/v1/client`。平台事务结束后，业务端才将凭证交给编排方。智能体仍直接向平台上报协议 60 的签名信封。平台只在读取对账清单时主动连接执行方。只读 MVC 入口 `/v1/query` 要求单独的查询令牌和用户摘要，健康检查独立。历史原件保存与报告见 [ADR 0061](../adr/0061-app-split.md)。下文旧工作台入口以[三应用设计](APP_SPLIT.md)为准。
+
 协议 60 的实现入口见 [开发文稿](../SELF_DESCRIPTION.md) 与 [ADR 0047](../adr/0047-protocol.md)。旧流程、历史生产程序与业务规则已退役。
 
 ```mermaid
 flowchart LR
-    U[任务所有者] -->|原文、确认或撤销| P[证据平台]
-    U -->|声明凭证| I[入口智能体]
+    U[任务所有者] -->|原文、确认或撤销| B[业务端]
+    U -->|查看凭据| T[追溯台]
+    B -->|签名操作| P[证据平台]
+    B -->|只读查询| P
+    T -->|只读查询| P
+    B -->|声明凭证| I[入口智能体]
     I -->|签名声明| P
-    U -->|运行或再次确认凭证| O[编排智能体]
+    B -->|运行或再次确认凭证| O[编排智能体]
     O -->|登记、收到确认、结束| P
     O -->|转交调用凭证| A[工作智能体]
     A -->|签名结果| P
@@ -21,7 +29,7 @@ flowchart LR
 
 ## 边界
 
-- TaskApi 是所有者接口，浏览器持有 HttpOnly 会话。EvidenceListener 是独立端口，只认已登记公钥的签名信封。平台不抓取自描述，不向入口发请求。
+- 业务端维护 HttpOnly 会话，追溯台只持有查看摘要。QueryApi 核对所有者，QueryAccess 检查令牌。EvidenceListener 是独立端口，只认已登记公钥的签名信封。平台不抓取自描述，不向入口发请求。
 - Registry 读取公钥与批准件。ManifestService 串行更新同一身份。TaskDeclarations 保存原文和声明。MandateService 管理授权、撤销和凭证签发，AuthorizationRepository 保存授权及其契约快照。
 - AgentProtocol 先验签，再在短事务中锁定任务并分派消息。EvidenceJournal 从 PostgreSQL 读取 EvidenceEvent，逐条核验签名链和原件，重建 TaskHistory。EvidenceAudit 对照已签事件复核契约、盐、授权和结果。验签缓存只复用同一公钥、同一消息类型、同一原始信封的成功核验。事件链与外部锚点每次重查。
 - AgentCalls 处理调用登记、确认和运行结束。CallRetryPolicy 检查重试资格。CallResults 校验并记录结果、见证、来源和敏感字段。
@@ -32,16 +40,16 @@ flowchart LR
 
 ## 后端模块与事务
 
-在 `backend/src/main/java/com/agenttrust` 下按平台职责查找实现。旧 remote 包同时承载传输、写入和追溯，已拆开。API 路径和协议 60 保持兼容。
+在 `backend/src/main/java/com/agenttrust` 下按平台职责查找实现。旧 remote 包同时承载传输、写入和追溯，已拆开。智能体 API 路径和协议 60 保持兼容。
 
 |目录|入口与职责|
 |---|---|
-|web|TaskApi、AgentApi 和独立端口 EvidenceListener 接收请求，处理会话与响应|
+|web|QueryAccess、QueryApi 和 AgentApi 处理只读查询，独立端口 EvidenceListener 接收签名原件|
 |protocol、contract、evidence|信封和身份批准目录、契约与字段规则、平台密钥和锚点|
 |directory|ManifestService 验签，在事务内按身份取得 PostgreSQL 事务级咨询锁，处理重复和轮换|
-|ledger|TaskDeclarations、MandateService 和 AgentProtocol 负责写事务，EvidenceJournal 与 EvidenceAudit 复验并重建 TaskHistory。HistoryWitness 负责锚点巡检的只读事务|
+|ledger|ClientProtocol 与 AgentProtocol 控制写事务，TaskDeclarations 和 MandateService 写入声明与授权，EvidenceJournal 与 EvidenceAudit 复验并重建 TaskHistory。HistoryWitness 负责锚点巡检的只读事务|
 |trace|TaskQueryService 控制读取快照，TraceReportBuilder 及反向追溯、字段依赖、历史授权、偏移分析使用同一份内存历史。ExecutorReconciliation 在事务外对账|
-|persistence|Task、Event、Authorization、Manifest、DemoRetention 五个 Repository 与 Sql 加载器。仅此包操作 JDBC|
+|persistence|Task、Event、Authorization、Manifest、Client、DemoRetention 六个 Repository 与 Sql 加载器。仅此包操作 JDBC|
 |retention|DemoExpiry 在 demo 配置下定时清理，保留角色检查、锚点与只读互斥、15 秒事务超时和跳锁|
 
 事件编号先定位任务。读取服务在可重复读事务中核对任务所有者、复验历史，释放连接后构造报告。任务列表只返回当前所有者的摘要。写服务继续通过行锁串行化同一任务的追加，拒收记录和签名冲突沿用各自原有的提交边界。[设计取舍](../adr/0059-jdbc-boundaries.md)

@@ -14,7 +14,7 @@
 bash deploy/pull/bootstrap.sh "$PUBLIC_IPV4" /absolute/path/to/recipient.crt
 ```
 
-安装器仅支持首次安装，通过固定 known_hosts 与本机私钥传输控制文件和公钥证书。新建数据库凭据、平台与各角色密钥、日志目录，保留已有部署令牌。若中断，检查 control、private/demo、release、private/pull/initial 和 pending，不能重复生成身份。切勿打印 runtime.env 或完整容器 inspect。
+安装器仅支持首次安装，通过固定 known_hosts 与本机私钥传输控制文件和公钥证书。新建数据库凭据、平台与各角色密钥、业务端签名身份、两份查询令牌和日志目录，保留已有部署令牌。若中断，检查 control、private/demo、release、private/pull/initial 和 pending，不能重复生成身份。切勿打印 runtime.env 或完整容器 inspect。
 
 在主机验证入口、访客隔离和健康后启用定时器：
 
@@ -31,12 +31,14 @@ check 不切换版本。手动拉取用 `systemctl --user start agent-trust-pull
 
 ## 更新、回退和故障
 
-生产校验 15 个 Pod、29 个网络、角色身份、应用与基础容器内存合计低于 3072 MiB、可用磁盘至少 1 GiB 和备份证书。依次停编排、两个执行方、平台。数据库保持运行，备份后按相反顺序恢复。Caddy 继续提供静态页面，API 短时不可用。切换前重查提交及产物 ID。重建 14 个非数据库 Pod 后，单独复制工作台并原子替换站点链接。通过 --resolve 将域名指向本机 443，验证证书、首页字节与空会话任务列表，成功后写入 current。回退会重新发布旧包对应的工作台。外部 HTTPS 另行复核。
+生产校验 17 个 Pod、32 个内部网络、角色身份、应用与基础容器内存合计低于 3072 MiB、可用磁盘至少 1 GiB 和备份证书。先停业务端与追溯台，再停编排、两个执行方、平台。数据库保持运行，备份后按相反顺序恢复。Caddy 保持运行，应用停止期间页面和接口均短时不可用。切换前重查提交及产物 ID。
 
-同一迁移集的失败候选恢复 previous 并隔离失败 SHA。若迁移可能已执行、回退失败或切换中断，保留 pending 并阻止后续自动启动和切换。此时停定时器，检查数据库版本、商户和日历的台账、已用运行凭证、备份与 release/previous 的实际对应关系，先在隔离环境恢复。确认一致后人工解除阻断。禁止自动降级数据库。诊断使用 journalctl --user -u agent-trust-pull.service，勿对外传输日志或密钥。
+切换 release 后重建 16 个非数据库 Pod。宿主 Caddy 经 run/business.sock 和 run-trace/trace.sock 分别访问两个 Hono 服务，各自提供包内 dist。用 --resolve 将域名指向本机 443，检查证书、首页、/app、/trace 的页面字节及空会话任务列表。还须通过 /api/agents 与 /trace-api/agents 确认两个应用各自能查询平台并取得登记列表。检查通过才写入 current。回退时切回旧 release 并重建服务。外部 HTTPS 另行复核。
+
+同一迁移集的失败候选恢复 previous 并隔离失败 SHA。若迁移可能已执行、回退失败或切换中断，保留 pending 并阻止后续自动启动和切换。此时停定时器，检查数据库版本、商户和日历的台账、已用运行凭证、备份与 release 与 private/pull/previous 的实际对应关系，先在隔离环境恢复。确认一致后人工解除阻断。禁止自动降级数据库。诊断使用 journalctl --user -u agent-trust-pull.service，勿对外传输日志或密钥。
 
 ## 用户服务的退出边界
 
 静态 Podman 的 conmon 可能留在启动它的用户服务控制组内。备份和拉取都是 oneshot，默认退出信号会波及恢复后的应用。因此仅这两个单元采用 KillMode=process。代价是超时时子进程可能继续存在。不要直接删除锁或 pending，先查 systemctl --user status、运行中的 Pod 与备份目录。主服务仍通过 ExecStop 管理整组 Pod。
 
-升级控制文件时先停止两个定时器，确认没有备份或切换正在运行。审核后同步 control 下对应模板和单元、用户单元目录及生效的主机配置，执行 systemctl --user daemon-reload。核对两项服务的 KillMode、宿主机 Caddy 的证书与配置、清单与备份恢复，最后重新启用定时器。验证不能只看到备份成功，还要在单元结束后复查 15 个 Pod 和宿主机 Caddy、首页和新会话。
+升级控制文件时先停止两个定时器，确认没有备份或切换正在运行。审核后同步 control 下对应模板和单元、用户单元目录及生效的主机配置，执行 systemctl --user daemon-reload。核对两项服务的 KillMode、宿主机 Caddy 的证书与配置、清单与备份恢复，最后重新启用定时器。验证不能只看到备份成功，还要在单元结束后复查 17 个 Pod 和宿主机 Caddy、首页和新会话。

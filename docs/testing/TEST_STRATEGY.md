@@ -1,31 +1,91 @@
 # 版本 60 验收
 
+当前入口见[脚本目录](../../scripts/README.md)。默认检查跑 3 个场景，提交检查和 PR 的后端组跑 5 个。原先独立的边界与停机测试共用一次采购，保留原件、越权、会话和账本断言。下方旧版全量计数是当时的记录。
+
+## EVID-76 · 两轮审查后的复测
+
+2026-12-25，本机 macOS arm64。使用本项目 PostgreSQL 19 的 agent_trust_test 和隔离的 Podman 演练卷。以下结果与下方原始拆分记录分开统计。
+
+- 在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和 `AGENT_TRUST_DB_PORT=55432`，运行 `./scripts/local-db.sh start` 确认测试库。执行 `(cd backend && ./mvnw spotless:apply)`，全部改动后运行一次 `./scripts/check.sh full`。Java 54 项、Rust 11 项、Bun 14 项、Vitest 9 项、启动器 7 项、部署 33 项通过。另覆盖 14 个采购和 5 个排期场景、原件篡改、未知任务、并发结算和只读重建。
+- 旧实现的多版本结果、字段链接、令牌故障、身份恢复、缓存与发布探针测试先失败。修复后逐项复跑。业务端确认运行后模拟 502，原界面未保留转交失败提示。新增 Chrome 用例分别拦截声明、授权、付款转交，检查原字节相同且不会重复提交业务操作。另用浏览器时钟推进检查运行凭证过期后重试入口消失。
+- 使用下方端口和 `(cd apps && STACK_UI_PORT=31842 bun run test:e2e)` 跑真实栈，15 项通过。保留 /workbench 兼容跳转及其用例。多版本用例增加当前预算断言。打印、迟到回执、真实 JVM 停机清屏三个 Chrome 专项也通过。
+- `python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar` 使用原 V23 JAR 和新 V24 JAR。只有旧会话时追溯请求返回 401，业务端读取原任务一次后，无需新建任务即可打开原执行报告，链头和事件编号不变，授权仍为 PLATFORM_RECORDED。随后只读回退和仅公钥复验通过。
+- 生产模板与本机模板分别从运行时服务清单及网络集合计算。宿主模板为 17 个 Pod、32 个内部网络，本机为 18 个 Pod、35 个网络。对比两份 Caddyfile 的接口段，与审查基线逐字相同。用本机演练 HTTPS 请求两页 HTML、实际哈希 JS 和 CSS、固定名称文件、缺失资源以及两端 /agents，逐个检查实际缓存头。两份路由表的内部路径隔离测试通过。
+- 追加运行 `settlement-scenarios.py stress`、`settlement-scenarios.py reconfirm` 和 `renew.py`。三轮各 32 用户、平台两处和商户四处强退、再次确认自然过期及声明凭证续发通过。
+- 按顺序执行 `python3 -B deploy/local.py start --built`、`python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`、`(cd deploy/bundles && shasum -a 256 -c SHA256SUMS)`、`python3 -B scripts/integration/evidence-edge-test.py`、`python3 -uB deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。全部通过。内部路由检查启动时两次首次连接尚未就绪，脚本按原逻辑等候后两份配置的 404 断言通过。坏候选包回退重建 17 个非数据库服务两次，数据库容器未换。加密恢复核对 1089 条事件、1089 个签名和 36 张回执，计数包含测试卷原有数据。最终停止演练，保留测试卷。
+- 测试范围不含远程 CI、正式域名、生产环境或实际宿主机安装。宿主发布检查在临时目录模拟查询失败并验证回退；容器入口使用本机 Caddy 实测。没有删除旧站点目录或测试卷。
+
+## EVID-76 · 分层复测
+
+先用本项目测试集群，命令与下方 EVID-75 顺序相同。full 增加业务端验签、重放、原件篡改、查询令牌和故障演练。独立执行 `python3 -B -m scripts.integration.renew` 等待原声明凭证自然过期。所有跨进程脚本均要求当前 JAR、Rust release、apps 的冻结依赖。检查日志不要复制 Cookie、令牌或私钥。
+
 已有项目集群使用测试模式启动，按本机集群设置端口。新 worktree 的首次独立初始化见 [README](../../README.md)。仅测试库可运行专项脚本。Maven、跨进程专项和浏览器栈共用构建产物，串行运行。
+
+## EVID-76 · 本机验收矩阵
+
+2026-12-25，macOS arm64。数据库和容器内的任务验证均限定为 agent_trust_test。只有专项脚本生成的临时 schema 会被回收。参考 [ADR 0061](../adr/0061-app-split.md)。
+
+|设计项|覆盖和复现方式|
+|---|---|
+|1|isolated_apps.py 和 client_messages.py 用独立 OpenSSL 公钥核对数据库信封。renew.py 实际等待声明凭证到期，再独立验证第五类原件。|
+|2|client_messages.py 检查双向身份冒用、停用密钥、签名域不符、过期及未知字段与拒收计数。把现用公钥移入 retired 再重启，可查旧历史且拒绝再次写入。RegistryTest 拒绝公钥重合。|
+|3|scenarios60.py 的旧声明返回 409。isolated_apps.py 替换申请摘要、撤销版本时核对事件数不变。|
+|4|client_messages.py 从 8 个线程提交同一报文，响应逐字节相等，仅有一个事件。换原文或抢占已存在任务号返回 409。|
+|5|临时 schema 内修改、两两互换、删除原件，查询均返回 422，恢复后重读通过。|
+|6|upgrade.py 在 V23 真实建单和付款，升级后原授权标为 PLATFORM_RECORDED，撤销标为 CLIENT_SIGNED。ClientAuditTest 验证禁止反向降级。|
+|7|四声明三版授权的第一条撤销为 SUPERSEDED，指向下一条确认摘要。显式撤销为 CLIENT_SIGNED。|
+|8|在临时 schema 回退 V23 只读查看新任务，再以 V24 仅公钥 JVM 复验新旧链头。独立打印和采购另核对完整报告。|
+|9|两令牌各自可查，POST 查询返回 405，无签名消息被拒。另一浏览器的任务查询返回 404。|
+|10|local_stack_test.py 检查应用环境。Podman topology 核对挂载和网络成员，向本项目数据库容器 IP 的 5432 端口实际连接均失败，追溯台也无法连接编排入口。|
+|11|isolated_apps.py 将运行交给编排后强退业务端。追溯台读到订单已执行、付款等待确认。重启业务端确认后可从收款回执反查。|
+|12|isolated_apps.py --browser 在两个页面都已显示执行回执后停掉真实 JVM，Chrome 验证不可用提示及旧结论清屏。|
+|13|Bun 测试覆盖非 GET 拒绝、只接受查看凭据和不发 Cookie。Chrome 检查 Cookie 路径、跨应用导航、业务端 422 和两端 503。fault_check.py 使历史读取 SQL 失败或原件缺失，商户均不付款，台账逐字节不变。|
+|14|full 保留 19 个场景、未知打印、真实并发、对账、字段图、偏移及授权历史。另跑 stress、reconfirm、打印与迟到回执 Chrome 专项和 12 个真实页面用例。|
+
+在下面完整验收命令基础上补充以下步骤，旧 JAR 取升级前单独保管的本机构建。不得对真实部署使用这些脚本。
+
+```sh
+python3 -B -m scripts.integration.renew
+python3 -B -m scripts.integration.isolated_apps --browser
+python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar
+```
+
+### EVID-76 实测与限制
+
+- 后端 clean verify 和 full 均通过。Java 53 项、Bun 11 项、Vitest 7 项、Rust 11 项、本地启动 5 项和部署 28 项。原 3 个代理单测和原 Java 会话限流、套接字用例迁至 Bun。保留错误状态、请求大小、字节一致、时间窗口及拒绝覆盖普通文件的断言。
+- 首轮撤销把空对象误当凭证，修复后重跑。键盘定位曾偶发失败，增加图选中项同步、可见和焦点断言后专项连过 3 次。迁移后的 12 项 Chrome 全过。真实 JVM 停机、打印和迟到回执 Chrome 专项另跑。stress 的三轮 32 用户与六处强退、reconfirm 的自然到期均通过。
+- 隔离 Podman 中 18 个应用容器上限合计 3008 MiB。24 次读取、8 并发后采样含基础设施 357.71 MiB，业务端 8.84 MiB、追溯台 10.01 MiB。各应用容器不同时刻的峰值之和 388.84 MiB，不能当作同一时刻峰值或生产容量。第一次无效凭证的 401 被转为 502，修正转发后保留原断言。平台恢复时出现过短暂 503，已缩短容器名称缓存并检查当前 JVM 健康状态。
+- `python3 -B deploy/local.py start --built` 后执行发布包解包检查、SHA256SUMS、`python3 -B scripts/integration/evidence-edge-test.py`、`python3 -uB deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。坏包恢复时重建 17 个非数据库服务两次，数据库容器不变。独立恢复计数为 563 个事件、563 个签名、19 张执行回执。站点的 1440、390 和 320 像素 Chrome 演示通过。V23 到 V24 是本机 JVM 与 PostgreSQL 临时 schema 的演练，容器坏包回退使用相同迁移集合。
+- 仅限本机。未跑远程 CI、正式域名和宿主机系统服务。Flyway 对 PostgreSQL 19 有版本提示，Vite 对超过 500 kB 的主包有提示。
 
 ## EVID-75 · 按改动选择测试
 
 |使用时机|命令|覆盖范围|
 |---|---|---|
-|日常开发|`./scripts/check.sh`|Java、Rust、前端、启动脚本、部署静态检查，单个隔离栈跑标准采购、调高金额、正常会议和 32 路同票付款|
-|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、19 场景、旧版授权、独立重建、未知打印、五类篡改、结算绑定、32 路订单和同票及异票付款|
+|日常开发|`./scripts/check.sh`|Java、应用服务端与页面单测、本地启动器，单个隔离栈跑标准采购、调高金额和正常会议|
+|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、5 个代表场景、独立重建、未知打印、篡改、故障拒付和 32 路同票付款|
+|19 场景和多轮授权专项|`python3 -B -m scripts.integration.scenarios60`|14 组采购、5 组排期、扩权和只读重建|
+|订单和异票结算专项|`python3 -B scripts/settlement-scenarios.py core`|含迟到回执、多次结论及同票异票付款|
 |并发、补报与进程恢复|`python3 -B scripts/settlement-scenarios.py stress`|接在 full 后，只跑三轮各 32 用户及六处强退，避免重复场景与基础结算|
 |凭证到期与续确认|`python3 -B scripts/settlement-scenarios.py reconfirm`|等待首张凭证自然到期，约一分钟|
 |工作台|在真实栈执行下方 Chrome 命令|保留主路径、旁支、结论绑定、来源、字段图、历史授权、偏移、访问控制和过期响应隔离|
 
-`check.sh backend` 仍跑完整后端组，`check.sh all` 兼容 full。旧的 `settlement-scenarios.py all` 仍可单独使用。命令之间共用 backend/target，请勿同时执行。日常与 full 都包含 Maven verify、前端构建与单测，不必额外重复执行。包名变更后可先清理 target。
+`check.sh backend` 仍跑完整后端组，`check.sh all` 兼容 full。旧的 `settlement-scenarios.py all` 仍可单独使用。命令之间共用 backend/target，请勿同时执行。日常与 full 都包含 Maven verify 和应用单测。Rust 专项、页面生产构建、部署检查和并发付款放在 full。包名变更后可先清理 target。
 
 ### 依次运行完整验收
 
 ```sh
 export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
 ./scripts/check.sh full
+python3 -B -m scripts.integration.scenarios60
+python3 -B scripts/settlement-scenarios.py core
 python3 -B scripts/settlement-scenarios.py stress
 python3 -B scripts/settlement-scenarios.py reconfirm
-python3 -B scripts/unknown_task.py --browser
+python3 -B -m scripts.integration.unknown_task --browser
 python3 -B scripts/settlement-scenarios.py late-browser
 export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
 python3 -B scripts/local-stack.py start --no-build
-(cd frontend && STACK_UI_PORT=31842 bun run test:e2e)
+(cd apps && STACK_UI_PORT=31842 bun run test:e2e)
 python3 -B scripts/local-stack.py stop
 ./scripts/local-db.sh stop
 ```

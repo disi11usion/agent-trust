@@ -18,7 +18,7 @@ spring:
       mode: never
 server:
   address: 127.0.0.1
-  port: ${AGENT_TRUST_HTTP_PORT:8080}
+  port: ${AGENT_TRUST_QUERY_PORT:19110}
 management:
   endpoints:
     web:
@@ -27,6 +27,3 @@ management:
   endpoint:
     health:
       show-details: never
-agenttrust:
-  entry-agent: Orchestrator
-  orchestrator-agent: Orchestrator

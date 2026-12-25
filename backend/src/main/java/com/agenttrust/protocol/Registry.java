@@ -54,7 +54,7 @@ public final class Registry {
             }
     }
 
-    private List<Path> list(Path dir) throws Exception {
+    static List<Path> list(Path dir) throws Exception {
         require(Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS));
         try (var stream = Files.list(dir)) {
             var paths = stream.toList();
@@ -63,7 +63,7 @@ public final class Registry {
         }
     }
 
-    private byte[] read(Path file, String ext) throws Exception {
+    static byte[] read(Path file, String ext) throws Exception {
         require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= 16384);
         var raw = Files.readAllBytes(file);
         require(file.getFileName().toString().equals(sha256(raw) + ext));

@@ -32,44 +32,62 @@ agenttrust.qifanwu.me {
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	}
+	handle /api/runs {
+		request_body {
+			max_size 16384
+		}
+		reverse_proxy unix//srv/agent-trust/run/business.sock {
+			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
+			header_up -CF-Connecting-IP
+			header_up -Authorization
+			header_up -Cookie
+			header_down -Set-Cookie
+			header_down Cache-Control "private, no-store"
+		}
+	}
 	handle /api/* {
 		request_body {
 			max_size 32768
 		}
-		reverse_proxy unix//srv/agent-trust/run/api.sock {
+		reverse_proxy unix//srv/agent-trust/run/business.sock {
 			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
 			header_up -CF-Connecting-IP
-			header_up X-Forwarded-Proto https
+			header_up -Authorization
 			header_down Cache-Control "private, no-store"
 		}
 	}
-	handle /run/v1/runs {
-		request_body {
-			max_size 16384
-		}
-		rewrite * /v1/runs
-		reverse_proxy unix//srv/agent-trust/run-orchestrator/run.sock {
+	handle /trace-api/* {
+		reverse_proxy unix//srv/agent-trust/run-trace/trace.sock {
 			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
 			header_up -CF-Connecting-IP
-			header_up -Cookie
 			header_up -Authorization
-			header_down -Set-Cookie
 			header_down Cache-Control "private, no-store"
 		}
 	}
 	handle /run/* {
 		respond 404
 	}
-	@internal path /run /v1 /v1/* /actuator /actuator/* /error /v1/evidence /v1/evidence/*
+	@internal path /run /v1 /v1/* /actuator /actuator/* /error /healthz /v1/evidence /v1/evidence/*
 	handle @internal {
 		respond 404
 	}
+	@business path /app /app/*
+	handle @business {
+		reverse_proxy unix//srv/agent-trust/run/business.sock {
+			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
+			header_up -CF-Connecting-IP
+			header_up -Authorization
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
 	handle {
-		root * /srv/agent-trust/sites/current
-		header /assets/* Cache-Control "public, max-age=31536000, immutable"
-		@html path / /index.html /theme.js /cases /cases/* /rules /agents /proof /workbench /workbench/*
-		header @html Cache-Control "no-cache"
-		try_files {path} /index.html
-		file_server
+		reverse_proxy unix//srv/agent-trust/run-trace/trace.sock {
+			header_up X-Demo-Client {http.request.header.CF-Connecting-IP}
+			header_up -CF-Connecting-IP
+			header_up -Authorization
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
 	}
 }

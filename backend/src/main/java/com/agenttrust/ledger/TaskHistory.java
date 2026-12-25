@@ -26,6 +26,7 @@ public final class TaskHistory {
     Stored authorization, declaration, request, run;
     int version;
     Scope scope;
+    com.agenttrust.protocol.ClientKeys.Message command;
 
     TaskHistory(EvidenceJournal store, UUID task, String owner) {
         this.store = store;

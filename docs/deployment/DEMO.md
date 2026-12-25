@@ -1,12 +1,22 @@
+# 三应用本机演练与升级
+
+只在隔离环境运行。以下操作不授予远程发布或数据库升级权限。
+
+1. 按下文准备空白的 deploy/private/evid76 测试目录、签名身份与 13 份契约批准件。原有 evid60 目录和卷不再用于新演练。已有测试栈仅在确认身份完整后复用。先在项目根执行 `./scripts/check.sh full`，再执行 `python3 -B deploy/local.py start --built`。
+2. 运行 `python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`，核对 SHA256SUMS。运行 `python3 -B scripts/integration/evidence-edge-test.py`、`python3 -B deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。本机站点在 https://localhost:8443/app 和 https://localhost:8443/trace。结束用 `python3 -B deploy/local.py stop`，保留测试卷。
+3. 运行包内有平台 JAR、三个 Linux 可执行文件及 business、trace 两个独立目录。各自的 server.js 是 Bun 目标的服务端包，dist 是浏览器文件。只有对应应用挂载自己的目录。业务端挂载 business.pk8 和 query/business，追溯台仅挂载 query/trace。client 只包含公钥。备份 signing.cms 必须覆盖这三类材料。
+4. 原部署工具会拒绝新路径。正式环境另行审批后须先停写、备份和验证恢复，人工更新控制文件、Caddy 规则与受保护套接字目录。完整的 V23 安装可在运行目录用新版 prepare.sh 的 `--apps-only` 参数追加缺少的应用身份，已有任何一部分时拒绝重建。旧版网络与旧包无法由新控制文件直接启动，首次切换需同时保留旧控制文件、旧包与旧网络配置。
+5. V24 可用旧平台禁用 Flyway 的只读模式复验，旧程序无法说明客户端签名。禁止将迁移失败视为自动回退安全。若迁移可能已启动，保留 pending，先检查数据库和所有版本的证据。正式恢复须保持签名材料、两套账本、运行标记和数据库一致。
+
 # 版本 60 升级条件
 
 **必须人工批准，V22 不可逆。** 不要把新版本直接接到原开发库或线上库。先清点旧任务，另行决定是否迁移。先用旧版本完成全量备份和隔离恢复验证，按整套数据库、旧程序、控制文件、密钥、独立日志与锚点回退。禁止仅回退 JAR。旧格式执行方日志离线存档，使用新格式的独立文件。
 
-容器演练首次启动前，先在 deploy/private/evid60 中复制 prepare.sh 并执行 sh prepare.sh rehearsal，按下列相同规则手工配置 private/rehearsal。CI 的临时测试夹具独立造数，部署程序不写入批准件。
+容器演练首次启动前，先在 deploy/private/evid76 中复制 prepare.sh 并执行 sh prepare.sh rehearsal，按下列相同规则手工配置 private/rehearsal。CI 的临时测试夹具独立造数，部署程序不写入批准件。
 
 在 private/demo 下，prepare.sh 创建身份和空的批准目录，管理员需独立核验每个身份。将审核后的原始字节复制为 contracts/<身份>.json 供角色读取，再以相同字节的 SHA-256 小写十六进制命名，显式复制为 agents/<身份>/contracts/<摘要>.json。公钥放 agents/<身份>/keys/<公钥摘要>.pub。改一个字节也需要重新审核。编排方保留独立 pins，平台只挂载 agents。旧契约和验证公钥必须保留到引用任务过期。核对 executors.json 内每个 agentId、host、port、tokenFile，令牌在平台容器内只读挂载。重启平台后核对 /api/agents 和每个摘要。
 
-signing.cms 新增 agents、contracts、executors.json，恢复时按整组解密，逐项比较文件和摘要，并检查回执、数据库及运行标记。演练见 deploy/rehearsal/backup.py。本次仅更新脚本、模板和静态测试，未对外部署。
+signing.cms 包含 agents、contracts、executors.json、client、business.pk8 和 query，恢复时按整组解密，逐项比较文件和摘要，并检查回执、数据库及运行标记。演练见 deploy/rehearsal/backup.py。本机已验证恢复，未对外部署。
 
 ## 既有宿主环境记录
 
@@ -32,11 +42,11 @@ Linux 安装取 [podman-static v6.2.1](https://github.com/mgoltzsche/podman-stat
 python3 -B deploy/local.py start
 python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz
 python3 -B deploy/rehearse.py all
-(cd frontend && node check-demo.mjs)
+(cd apps && node check-demo.mjs)
 python3 -B deploy/local.py stop
 ```
 
-访问 https://localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid60，停止保留卷。16 个 Pod、32 个网络，独立于旧演练目录与旧卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。工作台已有的运行代理路径是 /run/v1/runs，付款、排期和恢复用演练脚本复验。
+访问 https://localhost:8443 。演练只使用 agent_trust_test 与 deploy/private/evid76，停止保留卷。18 个 Pod、35 个网络，独立于旧演练目录与旧卷。生产按路径摘要和专用标签认领资源。AGENT_NETWORK=compose 是 Rust 已有的容器寻址协议值，不调用 Compose。平台单独持有数据库访问权限和签名私钥，十个角色、编排、商户和日历分别挂载各自身份。只有边缘代理发布端口。业务端凭证转交路径是 /api/runs，/run/* 已关闭，付款、排期和恢复用演练脚本复验。
 
 ## DIST-54 · Cloudflare 代理与宿主机 Caddy
 
@@ -46,7 +56,7 @@ python3 -B deploy/local.py stop
 
 ~~~sh
 sudo install -d -o ubuntu -g caddy -m 0710 /srv/agent-trust
-sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/run-orchestrator /srv/agent-trust/sites
+sudo install -d -o ubuntu -g ubuntu -m 0755 /srv/agent-trust/run /srv/agent-trust/run-trace
 sudo install -m 0644 deploy/host/Caddyfile.origin /etc/caddy/Caddyfile
 sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl enable caddy
@@ -55,7 +65,7 @@ sudo systemctl restart caddy
 
 确认签发成功再按[发布手册](PULL.md)安装应用。Caddy 独立管理证书，持久化目录在 /var/lib/caddy。禁用管理 API，配置更改需校验后重启。常规应用更新无需重启 Caddy。不要把证书或私钥放进工作台目录。Caddy 用户无需读取 ubuntu 家目录。
 
-生产模板创建 15 个 Pod 和 29 个内部网络。平台 MVC 与编排健康检查仅监听容器回环。宿主 Caddy 分别连接 /srv/agent-trust/run/api.sock 和 /srv/agent-trust/run-orchestrator/run.sock。两个目录分别挂载，不能合用。平台内部监听 19100 用于原始签名证据，不映射到主机。父目录 0710 限制访问，禁止改成全员可遍历或加入无关用户。静态站点只复制已验证的 release/workbench，current 链接原子替换。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
+生产模板创建 17 个 Pod 和 32 个内部网络。宿主 Caddy 将业务页面与 /api/* 转给 run/business.sock，将追溯台页面与 /trace-api/* 转给 run-trace/trace.sock，两个路径均相对于 /srv/agent-trust。父目录权限 0710，两个套接字目录分别以 0755 挂载给各自应用。两端 Hono 分别从 release/business/dist 和 release/trace/dist 提供页面。平台在容器内监听 0.0.0.0 的 8080 查询端口和 19100 采集端口，编排通过 run-inlet:19101 接受业务端转交。均不映射到宿主。外部无法访问 Actuator、数据库和管理端口。只允许合成业务输入和本地模拟执行。
 
 ### 从双代理配置切换
 
@@ -67,7 +77,7 @@ sudo systemctl restart caddy
 
 ## 备份恢复
 
-按[自动发布手册](PULL.md)准备接收方公钥和用户单元。手工备份运行 `systemctl --user start agent-trust-backup.service`。在 private/demo/backups 下先写临时目录，完成 database.cms、signing.cms（含 runtime.env、平台与角色身份、pins 和两份 reader）、merchant.cms、calendar.cms、spent.cms 以及 SHA256SUMS 后整体改名。备份与更新共用锁，停写时网站短暂不可用。备份未自动删除，检查磁盘、异地保管和恢复密钥。源站 TLS 与 GitHub 凭据单独管理。
+按[自动发布手册](PULL.md)准备接收方公钥和用户单元。手工备份运行 `systemctl --user start agent-trust-backup.service`。在 private/demo/backups 下先写临时目录，完成 database.cms、signing.cms（含 runtime.env、平台、业务端与角色身份、查询令牌、批准件、pins 和两份 reader）、merchant.cms、calendar.cms、spent.cms 以及 SHA256SUMS 后整体改名。备份与更新共用锁，停写时网站短暂不可用。备份未自动删除，检查磁盘、异地保管和恢复密钥。源站 TLS 与 GitHub 凭据单独管理。
 
 恢复只在可信隔离环境进行。先核实来源，再运行 `sha256sum -c SHA256SUMS`。用 `openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump` 解密。其余四份同法恢复为 tar，核对成员后还原到权限 0700 的新目录。按原角色创建空 PostgreSQL 19 库，使用 pg_restore --exit-on-error --no-owner --no-acl，核对 Flyway、事件数、签名、历史报告、settlement_executions、两个 executions.jsonl 和已用凭证目录。所有文件和库必须来自同一组备份。先恢复平台，再恢复商户和日历，最后启动编排和入口。原始回执补报按申请去重。两份执行文件不参与报价日志压缩。演练通过再切换，不覆盖在用卷。私钥丢失或只有同机副本时无法保证灾难恢复。
 

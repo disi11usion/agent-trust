@@ -1,0 +1,11 @@
+{
+  "kind": "task-request",
+  "text": "{\"clientVersion\":1,\"messageId\":\"dbc11dbf-8e17-4bd9-985d-dd117cdc55cc\",\"issuedAt\":123456789,\"subject\":\"737005d1de6d468862012fcff116183f5597c8dbc080f2404cccbec9a28d97c5\",\"taskId\":\"911458b2-9af4-47e6-b9e9-227a7514a649\",\"originalRequest\":\"  中文需求\\n原样保存 \",\"entryAgent\":\"Demo\",\"create\":true}",
+  "subject": "737005d1de6d468862012fcff116183f5597c8dbc080f2404cccbec9a28d97c5",
+  "publicKey": "MCowBQYDK2VwAyEAm+PAC89nRIUNLBzpE7czsEbrHdzJkOdYXnfxKXqD0cE=",
+  "envelope": {
+    "payload": "eyJjbGllbnRWZXJzaW9uIjoxLCJtZXNzYWdlSWQiOiJkYmMxMWRiZi04ZTE3LTRiZDktOTg1ZC1kZDExN2NkYzU1Y2MiLCJpc3N1ZWRBdCI6MTIzNDU2Nzg5LCJzdWJqZWN0IjoiNzM3MDA1ZDFkZTZkNDY4ODYyMDEyZmNmZjExNjE4M2Y1NTk3YzhkYmMwODBmMjQwNGNjY2JlYzlhMjhkOTdjNSIsInRhc2tJZCI6IjkxMTQ1OGIyLTlhZjQtNDdlNi1iOWU5LTIyN2E3NTE0YTY0OSIsIm9yaWdpbmFsUmVxdWVzdCI6IiAg5Lit5paH6ZyA5rGCXG7ljp/moLfkv53lrZggIiwiZW50cnlBZ2VudCI6IkRlbW8iLCJjcmVhdGUiOnRydWV9",
+    "keyId": "7f458dcfd6e1d9f2a275dda5d24d4d231233712a684e1c43c9b0e5fa9753de1d",
+    "signature": "uJ8mD/0hACtjhij2R3VaXvXtHOuk7qowHEcm2NqHvBbggiYFJbDwyaLzGtoYWLChbXA9UQMyROENq6Q3XaMHAw=="
+  }
+}

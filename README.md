@@ -10,8 +10,8 @@
 
 ## 从执行回执开始演示
 
-1. 启动下方本地测试栈，打开工作台。选择「正常比价」，查看入口声明，确认授权并运行，收到付款申请后确认付款。
-2. 在「关键执行点」找到商户的收款回执，点击「反向追溯」。平台按事件定位任务，核对所有者，从 PostgreSQL 一次读取并复验完整历史。图中箭头从上游指向下游。
+1. 启动下方本地测试栈，打开业务端，在演示设置中选择「正常比价」，查看入口声明，确认授权并运行，收到付款申请后确认付款。
+2. 在结果中点「查看全部证据」，在追溯台的「关键执行点」找到商户的收款回执，点击「反向追溯」。平台按事件定位任务，核对所有者，从 PostgreSQL 一次读取并复验完整历史。图中箭头从上游指向下游。
 3. 点比价节点查看使用和选中的来源。展开同次调用可检查登记、接收方、签名上报及摘要。切到接单回执，再打开「旁支证据」，后续付款只属于旁支。「辅助证据」列出相关确认和其他查询。
 4. 可从任务图右侧或完整事件进入追溯。复制链接后，保留同一所有者会话即可刷新或在平台重启后重开。只知道事件 UUID 时，在任务历史上方输入并点「按事件追溯」，或打开 `/workbench?event=<事件UUID>`。图上短序号只在任务内有效。
 
@@ -38,7 +38,19 @@
 
 ## 本地运行
 
-使用 Java 25、PostgreSQL 19、Rust、Bun、Node、OpenSSL 3 和 Python 3.11+。首次初始化仅在空的独立工作目录中执行，检查端口后使用下方命令。启动器随后使用独立测试库，前端默认在 http://127.0.0.1:5173/workbench 。已有测试集群请直接按[全量回归步骤](docs/testing/TEST_STRATEGY.md)在启动数据库前设置 AGENT_TRUST_TEST_ONLY=1，沿用该集群的实际端口。
+已有测试集群在项目根运行以下命令，端口按本地配置填写。浏览器两个标签页都使用 127.0.0.1。先在业务端创建任务，再从回执打开追溯台。只关闭本次启动的服务。
+
+```sh
+export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+python3 -B scripts/local-stack.py start
+# http://127.0.0.1:5173/app
+# http://127.0.0.1:5173/trace
+python3 -B scripts/local-stack.py stop
+```
+
+### 新工作目录
+
+使用 Java 25、PostgreSQL 19、Rust、Bun、Node、OpenSSL 3 和 Python 3.11+。首次初始化仅在空的独立工作目录中执行，检查端口后使用下方命令。启动器随后使用独立测试库，前端默认在 http://127.0.0.1:5173/app ，追溯台在 http://127.0.0.1:5173/trace 。已有测试集群请直接按[全量回归步骤](docs/testing/TEST_STRATEGY.md)在启动数据库前设置 AGENT_TRUST_TEST_ONLY=1，沿用该集群的实际端口。
 
 ```sh
 export AGENT_TRUST_DB_PORT=55433
@@ -54,9 +66,9 @@ python3 -B scripts/local-stack.py stop
 
 ## 验证
 
-日常运行 `./scripts/check.sh`，包含构建、单测、真实采购、金额偏移、会议排期和 32 路并发付款。提交前用 `./scripts/check.sh full` 覆盖 19 个场景、未知任务、跨进程复验、篡改和核心结算。两者选一即可。
+[脚本目录](scripts/README.md)按用途分类。日常运行 `./scripts/check.sh`，检查单测和本地模拟采购、金额偏移、会议排期。提交前用 `./scripts/check.sh full` 覆盖 5 个代表场景、未知任务、跨进程复验、篡改和 32 路同票付款。两者选一即可。
 
-涉及并发和恢复时，在 full 后补跑 `python3 -B scripts/settlement-scenarios.py stress`。浏览器测试和独立专项见[测试策略](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
+需要逐项核对全部 19 个场景和多版授权时，运行 `python3 -B -m scripts.integration.scenarios60`。涉及并发和恢复时，在 full 后补跑 `python3 -B scripts/settlement-scenarios.py stress`。浏览器测试和独立专项见[测试策略](docs/testing/TEST_STRATEGY.md)。所有者凭据只用于本地模拟会话。
 
 签名证明谁报告了什么。双方串通隐瞒整个调用、执行方隐瞒独立台账、平台签名密钥泄露都超出保证范围。没有独立锚点时不能发现整库回滚。结论最长有效两秒，后续撤销无法消除已经发生的执行。
 

@@ -19,23 +19,24 @@ spec:
         allowPrivilegeEscalation: false
         capabilities: {drop: ["ALL"]}
       resources:
-        limits: {memory: 1280Mi}
+        limits: {memory: 1088Mi}
       workingDir: /app
       command: ["java", "-Xms128m", "-Xmx640m", "-XX:ActiveProcessorCount=2", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
       env:
         - {name: SPRING_PROFILES_ACTIVE, value: "demo"}
-        - {name: SERVER_ADDRESS, value: "$LISTEN"}
-        - {name: AGENTTRUST_HOST_CADDY, value: "$HOST_CADDY"}
+        - {name: SERVER_ADDRESS, value: "0.0.0.0"}
+        - {name: SERVER_PORT, value: "8080"}
+        - {name: AGENTTRUST_QUERY_DIR, value: "/query"}
+        - {name: AGENTTRUST_CLIENT_DIR, value: "/client"}
         - {name: AGENT_TRUST_DB_PASSWORD, value: "${DEMO_PASSWORD}"}
         - {name: DEMO_DATABASE, value: "${DEMO_DATABASE}"}
-        - {name: DEMO_ORIGIN, value: "${DEMO_ORIGIN}"}
         - {name: AGENTTRUST_CONTAINER_NETWORK, value: "true"}
         - {name: AGENTTRUST_EVIDENCE_PORT, value: "19100"}
         - {name: AGENTTRUST_AGENTS_DIR, value: "/agents"}
         - {name: AGENTTRUST_EXECUTORS_FILE, value: "/config/executors.json"}
       livenessProbe:
         exec:
-          command: ["sh", "-c", "wget -qO- http://$LISTEN:8080/actuator/health | grep -q UP"]
+          command: ["sh", "-c", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
         periodSeconds: 5
         timeoutSeconds: 4
         failureThreshold: 18
@@ -46,9 +47,13 @@ spec:
         - {name: executors, mountPath: /config/executors.json, readOnly: true}
         - {name: reader, mountPath: /secrets/reader, readOnly: true}
         - {name: calendar-reader, mountPath: /secrets/calendar-reader, readOnly: true}
-$SOCKET_MOUNT
+        - {name: client, mountPath: /client, readOnly: true}
+        - {name: query, mountPath: /query, readOnly: true}
   volumes:
-$SOCKET_VOLUME
+    - name: client
+      hostPath: {path: "${ROOT}/private/${PROFILE}/client"}
+    - name: query
+      hostPath: {path: "${ROOT}/private/${PROFILE}/query"}
     - name: jar
       hostPath: {path: "${ROOT}/release/app.jar"}
     - name: keys

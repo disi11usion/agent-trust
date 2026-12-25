@@ -16,7 +16,7 @@ def stage(built):
         print("Building local artifacts only. Run the verification suite separately.", flush=True)
         subprocess.run(["./mvnw", "-DskipTests", "package"], cwd=BASE.parent / "backend", check=True)
         for args in (["install", "--frozen-lockfile"], ["run", "build:demo"]):
-            subprocess.run(["bun", *args], cwd=BASE.parent / "frontend", check=True)
+            subprocess.run(["bun", *args], cwd=BASE.parent / "apps", check=True)
     build.stage()
     build.bundle()
     HOST.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -45,6 +45,11 @@ def stage(built):
             raise RuntimeError("Unexpected socket directory")
         socket_dir.mkdir(exist_ok=True)
         socket_dir.chmod(0o755)
+        trace_dir = ENV.parent / "run-trace"
+        if trace_dir.is_symlink():
+            raise RuntimeError("Unexpected trace gateway path")
+        trace_dir.mkdir(exist_ok=True)
+        trace_dir.chmod(0o755)
         active = HOST / "release"
         if active.exists():
             active.rename(Path(tmp) / "old")

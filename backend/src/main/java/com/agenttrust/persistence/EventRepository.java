@@ -38,7 +38,10 @@ public class EventRepository {
             UUID messageKey,
             byte[] declaration,
             String declared,
-            int revision) {}
+            int revision,
+            UUID clientMessage,
+            String clientKind,
+            byte[] clientRaw) {}
 
     private static final RowMapper<EventRow> EVENT = (rs, i) -> {
         var e = new EvidenceEvent(
@@ -75,7 +78,10 @@ public class EventRepository {
                 rs.getObject("message_key", UUID.class),
                 rs.getBytes("declaration"),
                 rs.getString("declared"),
-                rs.getInt("revision"));
+                rs.getInt("revision"),
+                rs.getObject("client_message", UUID.class),
+                rs.getString("client_kind"),
+                rs.getBytes("client_raw"));
     };
 
     public List<EventRow> history(Collection<UUID> tasks) {
@@ -151,6 +157,19 @@ public class EventRepository {
                     .param("m", id(s.reply(), "mandateId"))
                     .param("r", s.response())
                     .param("id", s.type().equals("AUTHORIZE") ? null : e.parentEventId())
+                    .update();
+        }
+        if (s.client() != null) {
+            var client = s.client();
+            db.sql("""
+                    INSERT INTO client_messages(message_id,task_id,event_id,kind,raw_body)
+                    VALUES (:m,:t,:e,:k,:r)
+                    """)
+                    .param("m", client.messageId())
+                    .param("t", e.taskId())
+                    .param("e", s.id())
+                    .param("k", client.kind())
+                    .param("r", client.raw())
                     .update();
         }
         if (s.raw() != null) {
