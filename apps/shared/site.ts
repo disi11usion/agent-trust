@@ -1,9 +1,15 @@
 import type { Hono } from "hono";
 import { resolve } from "node:path";
 
-// Serve only built assets. Neither the source tree nor any credential path is addressable.
-export function site(app: Hono<any>, base: "app" | "trace") {
-  const root = resolve("dist");
+const immutable = "public, max-age=31536000, immutable";
+const stable = new Set(["theme.js", "mark.svg", "fonts/figtree/latin.woff2"]);
+
+// Only Vite-generated assets have content hashes. Never cache a missing file as a successful SPA route.
+export function site(
+  app: Hono<any>,
+  base: "app" | "trace",
+  root = resolve("dist"),
+) {
   app.get("*", async (c) => {
     const path = c.req.path;
     if (
@@ -12,19 +18,27 @@ export function site(app: Hono<any>, base: "app" | "trace") {
       path.startsWith("/run/")
     )
       return c.notFound();
-    const local = path.slice(base.length + 2);
+
+    const local = path.startsWith("/" + base + "/")
+      ? path.slice(base.length + 2)
+      : "";
+    const hashed = /^assets\/[\w.-]+\.(?:css|js|woff2)$/.test(local);
+    const resource = hashed || stable.has(local);
+    const missing = () =>
+      new Response(null, {
+        status: 404,
+        headers: { "Cache-Control": "no-cache" },
+      });
     if (
-      path.startsWith("/" + base + "/") &&
-      /^(?:assets\/[\w.-]+\.(?:css|js|woff2)|fonts\/figtree\/latin.woff2|theme.js|mark.svg)$/.test(
-        local,
-      )
-    ) {
-      const file = Bun.file(resolve(root, local));
-      return (await file.exists()) ? new Response(file) : c.notFound();
-    }
-    const home = Bun.file(resolve(root, "index.html"));
-    return (await home.exists())
-      ? new Response(home, { headers: { "Cache-Control": "no-store" } })
-      : c.notFound();
+      !resource &&
+      local !== "index.html" &&
+      (/^(assets|fonts)\//.test(local) || local.includes("."))
+    )
+      return missing();
+    const file = Bun.file(resolve(root, resource ? local : "index.html"));
+    if (!(await file.exists())) return missing();
+    return new Response(file, {
+      headers: { "Cache-Control": hashed ? immutable : "no-cache" },
+    });
   });
 }

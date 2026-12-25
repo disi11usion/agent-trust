@@ -77,7 +77,6 @@ https://{$DEMO_HOST} {
 			header_up -Authorization
 			header_up -Cookie
 			header_down -Set-Cookie
-			header_down Cache-Control "private, no-store"
 		}
 	}
 	handle {
@@ -87,7 +86,6 @@ https://{$DEMO_HOST} {
 			header_up -Authorization
 			header_up -Cookie
 			header_down -Set-Cookie
-			header_down Cache-Control "private, no-store"
 		}
 	}
 }

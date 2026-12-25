@@ -79,7 +79,6 @@ agenttrust.qifanwu.me {
 			header_up -Authorization
 			header_up -Cookie
 			header_down -Set-Cookie
-			header_down Cache-Control "private, no-store"
 		}
 	}
 	handle {
@@ -89,7 +88,6 @@ agenttrust.qifanwu.me {
 			header_up -Authorization
 			header_up -Cookie
 			header_down -Set-Cookie
-			header_down Cache-Control "private, no-store"
 		}
 	}
 }

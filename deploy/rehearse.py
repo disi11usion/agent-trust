@@ -1,5 +1,6 @@
 """Run one local Podman check, or the full rehearsal in dependency order."""
 import argparse
+import re
 from concurrent.futures import ThreadPoolExecutor
 import time
 
@@ -8,10 +9,25 @@ from rehearsal.probes import (complete, confirm, connect, dispatch, history, led
                               review, sql, submit, topology, verify_rows, wait_run)
 
 
+def cache_headers():
+    for base, api in (("/app", "/api"), ("/trace", "/trace-api")):
+        html = request(base, cache="no-cache").decode()
+        assets = re.findall(r'(?:src|href)="(' + base + r'/assets/[\w.-]+\.(?:js|css))"', html)
+        assert {asset.rsplit(".", 1)[1] for asset in assets} == {"js", "css"}
+        for asset in assets:
+            assert request(asset, cache="public, max-age=31536000, immutable")
+        for file in ("theme.js", "mark.svg", "fonts/figtree/latin.woff2"):
+            assert request(base + "/" + file, cache="no-cache")
+        request(base + "/assets/missing.js", status=404, cache="no-cache")
+        request(api + "/agents", cache="private, no-store")
+    print("PASS Caddy cache headers for both apps, missing assets and APIs")
+
+
 def https():
     connect()
     restart()
-    assert b"AgentTrust" in request("/")
+    assert b"AgentTrust" in request("/", cache="no-cache")
+    cache_headers()
     for path in ("/actuator/health", "/v1/evidence/calls", "/run/v1/evidence/calls","/run/v1/runs","/v1/query/tasks","/v1/client/requests"):
         request(path, status=404)
     for path, limit in (("/api/tasks", 32768), ("/api/runs", 16384)):

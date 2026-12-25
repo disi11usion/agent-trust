@@ -82,6 +82,16 @@ class PodmanTest(unittest.TestCase):
             for text in ("handle /api/runs {","max_size 16384","header_up -Cookie","header_up -Authorization","handle /run/*","/trace-api/*","/app/*"):
                 self.assertIn(text,config)
 
+    def test_cache_policy_is_owned_by_the_apps_only_for_pages(self):
+        for file in ("Caddyfile", "Caddyfile.origin"):
+            api, pages = (engine.BASE / "host" / file).read_text().split("@business path")
+            self.assertEqual(api.count('header_down Cache-Control "private, no-store"'), 3)
+            self.assertNotIn("Cache-Control", pages)
+            for page in pages.split("reverse_proxy ")[1:]:
+                for rule in ("header_up -Authorization", "header_up -Cookie", "header_down -Set-Cookie"):
+                    self.assertIn(rule, page)
+            self.assertEqual(pages.count("reverse_proxy "), 2)
+
     def test_reject_changed_local_scope_and_duplicate_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             env = Path(directory) / "runtime.env"

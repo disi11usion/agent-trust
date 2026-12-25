@@ -9,7 +9,7 @@
     "trace"
   ],
   "scripts": {
-    "check": "tsc --noEmit && bun test business/*.test.ts trace/*.test.ts",
+    "check": "tsc --noEmit && bun test business/*.test.ts shared/*.test.ts trace/*.test.ts",
     "build": "tsc --noEmit -p tsconfig.ui.json && vite build --mode business && vite build --mode trace",
     "build:demo": "bun run build",
     "test": "vitest run shared/src trace/src business/src",

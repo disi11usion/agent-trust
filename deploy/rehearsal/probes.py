@@ -126,7 +126,7 @@ def sql(statement):
                    "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
 
 
-def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None):
+def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None, cache=None):
     headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
     if cookie:
         headers["Cookie"] = cookie["agent_trust_viewer" if path.startswith("/trace-api/") else "agent_trust_owner"]
@@ -137,6 +137,8 @@ def request(path, data=None, cookie="", origin="https://localhost:8443", status=
         response = conn.getresponse()
         raw = response.read()
         assert response.status == status, (path, status, response.status)
+        if cache is not None:
+            assert response.headers.get_all("Cache-Control") == [cache], (path, response.getheader("Cache-Control"))
         if status == 202:
             assert json.loads(raw) == {"accepted": True}
         if status != 200:
