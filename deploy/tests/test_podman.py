@@ -13,7 +13,7 @@ from rehearsal import runtime as engine
 class PodmanTest(unittest.TestCase):
     def setUp(self):
         self.settings = dict(DEMO_UID=str(os.getuid()), DEMO_GID=str(os.getgid()),
-                             DEMO_HOST="localhost", DEMO_ORIGIN="https://localhost:8443",
+                             DEMO_HOST="localhost", DEMO_TRACE_HOST="trace.localhost", DEMO_TRACE_ORIGIN="https://trace.localhost:8443", DEMO_ORIGIN="https://localhost:8443",
                              DEMO_HTTP="8088", DEMO_HTTPS="8443", DEMO_BIND="127.0.0.1",
                              DEMO_DATABASE="agent_trust_test", DEMO_PRIVATE="./private/rehearsal",
                              DEMO_KEYS="./private/rehearsal/keys", DEMO_ADMIN_PASSWORD="a"*64,
@@ -79,18 +79,21 @@ class PodmanTest(unittest.TestCase):
             config=(engine.BASE / "host" / file).read_text()
             self.assertRegex(config,r"@internal path [^\n]*/v1/evidence[^\n]*\s*handle @internal \{\s*respond 404")
             self.assertNotIn("rewrite * /v1/runs",config)
-            for text in ("handle /api/runs {","max_size 16384","header_up -Cookie","header_up -Authorization","handle /run/*","/trace-api/*","/app/*"):
+            for text in ("handle /api/runs {","max_size 16384","header_up -Cookie","header_up -Authorization","handle /run/*","/trace-api/*","strict-origin","/api/handoff","form-action"):
                 self.assertIn(text,config)
 
     def test_cache_policy_is_owned_by_the_apps_only_for_pages(self):
         for file in ("Caddyfile", "Caddyfile.origin"):
-            api, pages = (engine.BASE / "host" / file).read_text().split("@business path")
-            self.assertEqual(api.count('header_down Cache-Control "private, no-store"'), 3)
-            self.assertNotIn("Cache-Control", pages)
-            for page in pages.split("reverse_proxy ")[1:]:
+            config = (engine.BASE / "host" / file).read_text()
+            self.assertEqual(config.count('header_down Cache-Control "private, no-store"'), 3)
+            business, trace = config.split("# Trace site")
+            for block, other in [(business, "/trace-api/*"), (trace, "/api/*")]:
+                self.assertIn(other, block.split("@internal path")[1])
+                self.assertEqual(block.count("\n\thandle {"), 1)
+                page = block.split("\n\thandle {")[1]
+                self.assertNotIn("Cache-Control", page)
                 for rule in ("header_up -Authorization", "header_up -Cookie", "header_down -Set-Cookie"):
                     self.assertIn(rule, page)
-            self.assertEqual(pages.count("reverse_proxy "), 2)
 
     def test_reject_changed_local_scope_and_duplicate_keys(self):
         with tempfile.TemporaryDirectory() as directory:

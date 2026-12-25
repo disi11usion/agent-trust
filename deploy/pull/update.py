@@ -49,10 +49,11 @@ def preflight():
 
 
 def health():
-    for path in ["/", "/app", "/trace", "/api/tasks", "/api/agents", "/trace-api/agents"]:
+    for host, path in [(HOST, "/"), (engine.TRACE_DOMAIN, "/"), (HOST, "/api/tasks"),
+                       (HOST, "/api/agents"), (engine.TRACE_DOMAIN, "/trace-api/agents")]:
         body = subprocess.check_output([
-            "curl", "--noproxy", "*", "--resolve", HOST + ":443:127.0.0.1", "-H", "CF-Connecting-IP: 192.0.2.1",
-            "-fsS", "--retry", "3", "--retry-connrefused", "--max-time", "10", "https://" + HOST + path])
+            "curl", "--noproxy", "*", "--resolve", host + ":443:127.0.0.1", "-H", "CF-Connecting-IP: 192.0.2.1",
+            "-fsS", "--retry", "3", "--retry-connrefused", "--max-time", "10", "https://" + host + path])
         # Anonymous /api/tasks can be answered locally. Each app must exercise its own query token.
         if path.endswith("/agents"):
             agents = json.loads(body)
@@ -61,7 +62,7 @@ def health():
                 raise RuntimeError("Platform query verification failed: " + path)
             continue
         page = path != "/api/tasks"
-        app = "business" if path=="/app" else "trace"
+        app = "business" if host == HOST else "trace"
         if page and (b"AgentTrust" not in body or body != (ACTIVE / app / "dist/index.html").read_bytes()):
             raise RuntimeError("Origin homepage does not match active release")
         if not page and body.strip() != b"[]":

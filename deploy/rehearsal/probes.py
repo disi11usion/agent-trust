@@ -2,6 +2,9 @@
 from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPSConnection
+import re
+from urllib.parse import urlencode
+import socket
 import hashlib
 import json
 import ssl
@@ -126,12 +129,16 @@ def sql(statement):
                    "-U", "demo_app", "-d", "agent_trust_test", "-c", statement)
 
 
-def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None, cache=None):
+def request(path, data=None, cookie="", origin="https://localhost:8443", status=200, extra=None, cache=None, trace=None):
     headers = {"Content-Type": "application/json", "Origin": origin, **(extra or {})}
     if cookie:
         headers["Cookie"] = cookie["agent_trust_viewer" if path.startswith("/trace-api/") else "agent_trust_owner"]
     body = data if data is None or isinstance(data, bytes) else json.dumps(data).encode()
-    conn = HTTPSConnection("localhost", 8443, context=context, timeout=15)
+    if trace is None:
+        trace = path.startswith("/trace-api/")
+    conn = HTTPSConnection("trace.localhost" if trace else "localhost", 8443, context=context, timeout=15)
+    # Preserve TLS hostname verification without relying on local DNS for *.localhost.
+    conn._create_connection = lambda address, *args: socket.create_connection(("127.0.0.1", 8443), *args)
     try:
         conn.request("GET" if data is None else "POST", path, body=body, headers=headers)
         response = conn.getresponse()
@@ -141,6 +148,13 @@ def request(path, data=None, cookie="", origin="https://localhost:8443", status=
             assert response.headers.get_all("Cache-Control") == [cache], (path, response.getheader("Cache-Control"))
         if status == 202:
             assert json.loads(raw) == {"accepted": True}
+        if status == 303:
+            assert response.getheader("Location") == "/"
+            return checked_cookie(response, "agent_trust_viewer", "/trace-api")
+        if path == "/api/handoff" and status == 200:
+            assert response.getheader("Referrer-Policy") == "strict-origin"
+            assert "no-store" in response.getheader("Cache-Control")
+            return re.search(rb'name="subject" value="([a-f0-9]{64})"', raw)[1]
         if status != 200:
             return
         if path == "/api/runs":
@@ -151,19 +165,21 @@ def request(path, data=None, cookie="", origin="https://localhost:8443", status=
             return raw
         assert "no-store" in response.getheader("Cache-Control", "")
         if path=="/api/tasks" and data is not None:
-            values = response.headers.get_all("Set-Cookie") or []
-            assert len(values)==2
-            cookies={}
-            for value in values:
-                key=value.split("=")[0]
-                scope="/api" if key=="agent_trust_owner" else "/trace-api"
-                assert all(flag in value.lower() for flag in ("secure","httponly","samesite=strict","path="+scope))
-                cookies[key]=value.split(";")[0]
-            assert set(cookies)=={"agent_trust_owner","agent_trust_viewer"}
+            cookies = {"agent_trust_owner": checked_cookie(response, "agent_trust_owner", "/api")}
+            subject = request("/api/handoff", cookie=cookies)
+            cookies["agent_trust_viewer"] = request("/trace-api/session", urlencode({"subject": subject}).encode(),
+                status=303, extra={"Content-Type":"application/x-www-form-urlencoded"})
             return json.loads(raw),cookies
         return json.loads(raw)
     finally:
         conn.close()
+
+
+def checked_cookie(response, name, scope):
+    value, = response.headers.get_all("Set-Cookie") or []
+    assert value.startswith(name + "=") and "domain=" not in value.lower()
+    assert all(flag in value.lower() for flag in ("secure", "httponly", "samesite=strict", "path=" + scope))
+    return value.split(";")[0]
 
 
 def submit(meeting=False):

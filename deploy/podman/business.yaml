@@ -27,6 +27,7 @@ spec:
         - {name: CONTAINER, value: "1"}
         - {name: BUN_CONFIG_DNS_TIME_TO_LIVE_SECONDS, value: "1"}
         - {name: APP_PORT, value: "8080"}
+        - {name: TRACE_ORIGIN, value: "${DEMO_TRACE_ORIGIN}"}
         - {name: APP_ORIGIN, value: "${DEMO_ORIGIN}"}
         - {name: QUERY_URL, value: "http://api:8080"}
         - {name: QUERY_TOKEN, value: "/secrets/query"}

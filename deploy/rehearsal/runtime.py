@@ -12,9 +12,10 @@ BASE = Path(__file__).resolve().parents[1]
 VERSION = "6.2.1"
 DEMO = False
 DOMAIN = "agenttrust.qifanwu.me"
-HOST = BASE / "private/evid76"
+TRACE_DOMAIN = "agenttrust-trace.qifanwu.me"
+HOST = BASE / "private/evid77"
 ENV = HOST / "private/rehearsal/runtime.env"
-PROJECT = "agent-trust-evid76"
+PROJECT = "agent-trust-evid77"
 VOLUME = PROJECT + "_pgdata"
 LABEL = "io.agenttrust.rehearsal"
 CHECKOUT = hashlib.sha256(str(HOST).encode()).hexdigest()[:32]
@@ -91,11 +92,13 @@ def settings():
             raise RuntimeError("Invalid rehearsal configuration")
         values[key] = value
     required = dict(DEMO_DATABASE="agent_trust_test", DEMO_BIND="127.0.0.1", DEMO_HOST="localhost",
+                    DEMO_TRACE_HOST="trace.localhost", DEMO_TRACE_ORIGIN="https://trace.localhost:8443",
                     DEMO_ORIGIN="https://localhost:8443", DEMO_HTTP="8088", DEMO_HTTPS="8443",
                     DEMO_PRIVATE="./private/rehearsal", DEMO_KEYS="./private/rehearsal/keys",
                     DEMO_UID=str(os.getuid()), DEMO_GID=str(os.getgid()))
     if DEMO:
-        required.update(DEMO_DATABASE="agent_trust_demo", DEMO_HOST=DOMAIN, DEMO_ORIGIN="https://" + DOMAIN,
+        required.update(DEMO_DATABASE="agent_trust_demo", DEMO_HOST=DOMAIN,
+                        DEMO_TRACE_HOST=TRACE_DOMAIN, DEMO_TRACE_ORIGIN="https://" + TRACE_DOMAIN, DEMO_ORIGIN="https://" + DOMAIN,
                         DEMO_PRIVATE="./private/demo", DEMO_KEYS="./private/demo/keys")
         del required["DEMO_HTTPS"], required["DEMO_HTTP"], required["DEMO_BIND"]
     passwords = {"DEMO_ADMIN_PASSWORD", "DEMO_PASSWORD"}
