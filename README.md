@@ -145,7 +145,7 @@ python3 -B scripts/local-stack.py start
 2. 在收款回执旁点「查看调用链」，追溯台 <http://127.0.0.1:5174/> 会以这张回执为起点显示调用链。
 3. 再试一次「调高付款金额」，从付款申请进入，查看首次偏移。
 
-更多场景见[演示说明](docs/DEMO_GUIDE.md)。[在线演示](https://agenttrust.qifanwu.me/)跟随 `deploy` 分支发布，可能晚于 `main`。
+更多场景见[演示说明](docs/DEMO_GUIDE.md)。[业务端](https://agenttrust.qifanwu.me/)和[追溯台](https://agenttrust-trace.qifanwu.me/)跟随 `deploy` 分支发布。请先在业务端提交模拟需求，再从申请或回执打开对应调用链。
 
 用完后停止，数据和密钥会保留：
 
