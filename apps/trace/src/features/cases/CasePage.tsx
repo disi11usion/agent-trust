@@ -132,7 +132,7 @@ function Conclude({ view, except }: { view: View; except: CaseKey }) {
       </p>
       <Trail view={view} />
       <p>
-        <Link to={"/trace/" + view.taskId}>在工作台查看全部证据</Link>
+        <Link to={"/trace/" + view.taskId}>在追溯台查看全部证据</Link>
       </p>
       <h2>再看一个案例</h2>
       <CaseCards except={except} />

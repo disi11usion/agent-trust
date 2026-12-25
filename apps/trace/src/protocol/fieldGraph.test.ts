@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { indexFields, type FieldEdge } from "../../../shared/src/fieldGraph";
+import {
+  fieldUrl,
+  indexFields,
+  type FieldEdge,
+} from "../../../shared/src/fieldGraph";
 import type { View } from "../../../shared/src/model";
 
 function fixture() {
@@ -72,4 +76,16 @@ test("unknown roots, malformed references and cycles do not render partial paths
     target: "final",
   } as FieldEdge);
   expect(indexFields(view)).toBeUndefined();
+});
+
+test("field links open the trace app directly and preserve the focus", () => {
+  const url = fieldUrl(
+    { ...fixture(), taskId: "task" },
+    "receipt",
+    "offer",
+    "amountMinor",
+  );
+  expect(url).toBe(
+    "/trace/task?event=receipt&fieldEvent=offer&field=amountMinor",
+  );
 });
