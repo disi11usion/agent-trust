@@ -205,7 +205,11 @@ export type View = {
     digest: string;
   }[];
 };
-export type Permit = { taskId: string; mandate: string };
+export type Permit = {
+  taskId: string;
+  mandate: string;
+  purpose: "DECLARE" | "RUN" | "RECONFIRM";
+};
 export function unbounded(g: Grant, agents: Agent[]) {
   return [
     ...new Set(

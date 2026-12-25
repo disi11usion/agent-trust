@@ -48,7 +48,15 @@ export function Conclusions({ view, note }: { view: View; note?: Judgement }) {
               : "授权已过期"}
           </p>
         )}
-        {view.state === "RUNNING" && <p>正在接收上报…</p>}
+        {view.state === "RUNNING" && (
+          <p>
+            {["AUTHORIZE", "RECONFIRM"].includes(
+              view.events.at(-1)?.eventType ?? "",
+            )
+              ? "凭证已签发，尚未收到本轮编排上报。"
+              : "正在接收上报…"}
+          </p>
+        )}
         {view.state === "INTERRUPTED" && <p>运行中断，执行状态需核对回执。</p>}
         {!view.proposals.length && view.state === "ENDED" && (
           <p>没有执行申请</p>

@@ -60,7 +60,10 @@ function Business() {
       navigate("/app/" + taskId + search, { state: { fixture } }),
     );
   }
-  const latest = view?.declarations.at(-1);
+  const last = view?.events.at(-1);
+  const waitingForDeclaration =
+    last?.eventType === "REQUEST" || last?.eventType === "ROOT";
+  const latest = waitingForDeclaration ? undefined : view?.declarations.at(-1);
   const pending = latest && !latest.authorizationEventId && latest.expands;
   return (
     <>
@@ -80,6 +83,11 @@ function Business() {
         {(error || agents.error) && (
           <p className="notice" role="alert" data-tone="bad">
             {error || agents.error?.message}
+            {task.retry && (
+              <Button variant="outline" isDisabled={busy} onPress={task.retry}>
+                重试转交原凭证
+              </Button>
+            )}
           </p>
         )}
         {!id ? (
@@ -102,7 +110,7 @@ function Business() {
           </>
         ) : view ? (
           <>
-            {!view.version || pending ? (
+            {!view.version || pending || waitingForDeclaration ? (
               <>
                 <h1>核对声明与授权</h1>
                 {latest ? (
@@ -121,7 +129,10 @@ function Business() {
                 ) : (
                   <section className="panel">
                     <p>等待入口声明。凭证过期后可以重新转交。</p>
-                    <Button isDisabled={busy} onPress={() => void task.renew()}>
+                    <Button
+                      isDisabled={busy || !!task.retry}
+                      onPress={() => void task.renew()}
+                    >
                       续发声明凭证
                     </Button>
                   </section>

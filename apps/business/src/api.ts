@@ -29,16 +29,21 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   const raw = await response.text();
   return JSON.parse(raw || "null");
 }
+export class HandoffError extends Error {
+  constructor(public readonly status: number) {
+    super(
+      status === 422
+        ? "入口不支持这条原文。可参考示例修改后重新提交。"
+        : "凭证转交失败，请核对任务记录。",
+    );
+  }
+}
+
 export async function deliver(p: Permit) {
   const response = await fetch("/api/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: Uint8Array.from(atob(p.mandate), (c) => c.charCodeAt(0)),
   });
-  if (!response.ok)
-    throw Error(
-      response.status === 422
-        ? "入口不支持这条原文。可参考示例修改后重新提交。"
-        : "凭证转交失败，请核对任务记录。",
-    );
+  if (!response.ok) throw new HandoffError(response.status);
 }
