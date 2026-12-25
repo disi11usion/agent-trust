@@ -1,5 +1,18 @@
 # 版本 60 验收
 
+## EVID-76 · 两轮审查后的复测
+
+2026-12-25，本机 macOS arm64。使用本项目 PostgreSQL 19 的 agent_trust_test 和隔离的 Podman 演练卷。以下结果与下方原始拆分记录分开统计。
+
+- 在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和 `AGENT_TRUST_DB_PORT=55432`，运行 `./scripts/local-db.sh start` 确认测试库。执行 `(cd backend && ./mvnw spotless:apply)`，全部改动后运行一次 `./scripts/check.sh full`。Java 54 项、Rust 11 项、Bun 14 项、Vitest 9 项、启动器 7 项、部署 33 项通过。另覆盖 14 个采购和 5 个排期场景、原件篡改、未知任务、并发结算和只读重建。
+- 旧实现的多版本结果、字段链接、令牌故障、身份恢复、缓存与发布探针测试先失败。修复后逐项复跑。业务端确认运行后模拟 502，原界面未保留转交失败提示。新增 Chrome 用例分别拦截声明、授权、付款转交，检查原字节相同且不会重复提交业务操作。另用浏览器时钟推进检查运行凭证过期后重试入口消失。
+- 使用下方端口和 `(cd apps && STACK_UI_PORT=31842 bun run test:e2e)` 跑真实栈，15 项通过。保留 /workbench 兼容跳转及其用例。多版本用例增加当前预算断言。打印、迟到回执、真实 JVM 停机清屏三个 Chrome 专项也通过。
+- `python3 -B scripts/upgrade.py .local/e76/baseline.jar` 使用原 V23 JAR 和新 V24 JAR。只有旧会话时追溯请求返回 401，业务端读取原任务一次后，无需新建任务即可打开原执行报告，链头和事件编号不变，授权仍为 PLATFORM_RECORDED。随后只读回退和仅公钥复验通过。
+- 生产模板与本机模板分别从运行时服务清单及网络集合计算。宿主模板为 17 个 Pod、32 个内部网络，本机为 18 个 Pod、35 个网络。对比两份 Caddyfile 的接口段，与审查基线逐字相同。用本机演练 HTTPS 请求两页 HTML、实际哈希 JS 和 CSS、固定名称文件、缺失资源以及两端 /agents，逐个检查实际缓存头。两份路由表的内部路径隔离测试通过。
+- 追加运行 `settlement-scenarios.py stress`、`settlement-scenarios.py reconfirm` 和 `renew.py`。三轮各 32 用户、平台两处和商户四处强退、再次确认自然过期及声明凭证续发通过。
+- 按顺序执行 `python3 -B deploy/local.py start --built`、`python3 -B deploy/pull/payload.py deploy/bundles/agent-trust-demo.tar.gz`、`(cd deploy/bundles && shasum -a 256 -c SHA256SUMS)`、`python3 -B scripts/evidence-edge-test.py`、`python3 -uB deploy/rehearse.py all` 和 `(cd apps && node check-demo.mjs)`。全部通过。内部路由检查启动时两次首次连接尚未就绪，脚本按原逻辑等候后两份配置的 404 断言通过。坏候选包回退重建 17 个非数据库服务两次，数据库容器未换。加密恢复核对 1089 条事件、1089 个签名和 36 张回执，计数包含测试卷原有数据。最终停止演练，保留测试卷。
+- 测试范围不含远程 CI、正式域名、生产环境或实际宿主机安装。宿主发布检查在临时目录模拟查询失败并验证回退；容器入口使用本机 Caddy 实测。没有删除旧站点目录或测试卷。
+
 ## EVID-76 · 分层复测
 
 先用本项目测试集群，命令与下方 EVID-75 顺序相同。full 增加业务端验签、重放、原件篡改、查询令牌和故障演练。独立执行 `python3 -B scripts/renew.py` 等待原声明凭证自然过期。所有跨进程脚本均要求当前 JAR、Rust release、apps 的冻结依赖。检查日志不要复制 Cookie、令牌或私钥。
