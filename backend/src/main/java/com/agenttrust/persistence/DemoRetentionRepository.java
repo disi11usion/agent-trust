@@ -36,7 +36,6 @@ public class DemoRetentionRepository {
             "DELETE FROM evidence_messages WHERE task_id IN (:ids)",
             "DELETE FROM task_mandates WHERE task_id IN (:ids)",
             "DELETE FROM execution_events WHERE task_id IN (:ids)",
-            "DELETE FROM delegations WHERE task_id IN (:ids)",
             "DELETE FROM authorizations WHERE task_id IN (:ids)",
             "DELETE FROM user_intents WHERE task_id IN (:ids)");
 

@@ -1,4 +1,4 @@
-"""V23 to V24, old read-only rollback and forward recovery in a disposable test schema."""
+"""V23 to the current schema, old read-only rollback and forward recovery in a disposable test schema."""
 from pathlib import Path
 from sys import argv
 from scripts.integration.manifest_test import running
@@ -41,7 +41,7 @@ def verify(baseline):
         assert s.sql("select max(version::int) from flyway_schema_history where success")=='23'
         switch(s.candidate)
         s.api=s.new_api
-        assert s.sql("select max(version::int) from flyway_schema_history where success")=='24'
+        assert s.sql("select max(version::int) from flyway_schema_history where success")=='25'
         trace = f"/trace-api/events/{legacy_event}/trace-report"
         exchange(s.base + 18, trace, browser=legacy.browser, expected=401)
         # Read with the old owner cookie only. No new submission may be required.
@@ -70,7 +70,7 @@ def verify(baseline):
         restart_read_only(s)
         assert head(modern)==new_head and head(legacy)==mixed_head
         assert modern.api()['authorizationHistory'][0]['userAction']['evidence']=='CLIENT_SIGNED'
-        print('V23 -> V24 -> V23 read-only -> V24 public-key verification passed')
+        print('V23 -> V25 -> V23 read-only -> V25 public-key verification passed')
 
 
 if __name__=='__main__':

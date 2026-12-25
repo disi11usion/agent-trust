@@ -386,7 +386,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 
 ## 7. 数据库
 
-只追加迁移，不改已应用脚本。协议 60 从 V19 开始，V22 清理旧数据，V24 保存业务端原件，见[数据库设计](database/DATABASE_DESIGN.md)。以下各表随协议 60 加入。
+只追加迁移，不改已应用脚本。协议 60 从 V19 开始，V22 清理旧数据，V24 保存业务端原件，V25 删除未使用的委托表，见[数据库设计](database/DATABASE_DESIGN.md)。以下各表随协议 60 加入。
 
 |表|内容|
 |---|---|
@@ -397,7 +397,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 |`evidence_salts`|任务、事件、字段、随机数|
 
 - `execution_events` 允许 `schema_version=4`，新增事件类型 `REQUEST`、`DECLARE`、`RECONFIRM`。`ROOT`、首次授权前的 `REQUEST` 和 `DECLARE` 可以没有授权版本，其他事件仍必须有。
-- `execution_events` 对 `authorizations`、`delegations` 有外键，`authorizations` 又依赖 `user_intents`，这些表继续使用。任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定。`authorizations` 允许没有动作，以支持仅查询任务。
+- `execution_events` 对 `authorizations` 有外键，`authorizations` 又依赖 `user_intents`，这些表继续使用。任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定。`authorizations` 允许没有动作，以支持仅查询任务。
 - 证据签名的 profile 固定为 `agent-trust-60`。
 - `DemoRetentionRepository` 按期清理过期任务的各张表，契约表不随任务清理。
 

@@ -52,7 +52,7 @@ python3 -B scripts/local-stack.py stop
 |`python3 -B -m scripts.integration.scenarios60`|原有 14 项采购、5 项会议、多轮授权和独立只读重建通过|
 |`(cd apps && STACK_UI_PORT=5173 bun run test:e2e)`|18 项通过。包含 1440、390 像素两种宽度，检查教学页、订单、付款前后交接、字段图、键盘与抽屉、旧地址、跨会话拒绝、转交重试和故障清屏|
 |打印、迟到回执、JVM 中断专项|分别用 `python3 -B -m scripts.integration.unknown_task --browser`、`python3 -B scripts/settlement-scenarios.py late-browser`、`python3 -B -m scripts.integration.isolated_apps --browser` 跑通|
-|`python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar`|用真实 V23 JAR 创建的旧任务，通过原所有者会话交接后可读。V24、V23 只读回退、V24 仅公钥复验均通过|
+|`python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar`|用真实 V23 JAR 创建的旧任务，通过原所有者会话交接后可读。V25、V23 只读回退、V25 仅公钥复验均通过|
 |`python3 -B scripts/settlement-scenarios.py` 分别加 `core`、`stress`、`reconfirm`|同票和异票并发、三轮各 32 用户、平台和商户强退恢复、确认凭证过期后再次确认通过。另跑 `python3 -B -m scripts.integration.renew`，过期声明凭证续发与原件验签通过|
 
 双主机演练按[部署说明](../deployment/DEMO.md)在新 evid77 目录准备测试身份，运行 `python3 -B deploy/local.py start --built`、发布包解包校验、SHA256SUMS、`python3 -B scripts/integration/evidence-edge-test.py`。分别运行 `python3 -B deploy/rehearse.py` 的 https、faults、rollback、backup。打包页面执行 `(cd apps && node check-demo.mjs)`。确认 localhost 和 trace.localhost 的 Cookie 具有各自的主机与路径，互访接口 404，所有 18 个容器的挂载、网络与故障恢复通过。坏包回退重建 17 个非数据库服务两次。五份加密归档还原后记录数、签名数和执行回执数分别为 614、614、23。
@@ -72,7 +72,7 @@ python3 -B scripts/local-stack.py stop
 |5|临时 schema 内修改、两两互换、删除原件，查询均返回 422，恢复后重读通过。|
 |6|upgrade.py 在 V23 真实建单和付款，升级后原授权标为 PLATFORM_RECORDED，撤销标为 CLIENT_SIGNED。ClientAuditTest 验证禁止反向降级。|
 |7|四声明三版授权的第一条撤销为 SUPERSEDED，指向下一条确认摘要。显式撤销为 CLIENT_SIGNED。|
-|8|在临时 schema 回退 V23 只读查看新任务，再以 V24 仅公钥 JVM 复验新旧链头。独立打印和采购另核对完整报告。|
+|8|在临时 schema 回退 V23 只读查看新任务，再以 V25 仅公钥 JVM 复验新旧链头。独立打印和采购另核对完整报告。|
 |9|两令牌各自可查，POST 查询返回 405，无签名消息被拒。另一浏览器的任务查询返回 404。|
 |10|local_stack_test.py 检查应用环境。Podman topology 核对挂载和网络成员，向本项目数据库容器 IP 的 5432 端口实际连接均失败，追溯台也无法连接编排入口。|
 |11|isolated_apps.py 将运行交给编排后强退业务端。追溯台读到订单已执行、付款等待确认。重启业务端确认后可从收款回执反查。|
