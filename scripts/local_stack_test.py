@@ -79,6 +79,32 @@ class LocalStackTest(unittest.TestCase):
             control.stop(self.stack, state)
             db.assert_called_once_with(self.stack, "stop")
 
+    def test_partial_application_restore_never_generates_a_new_signer(self):
+        prepare_keys(self.stack)
+        keys = self.stack.identities
+        for name in ("BusinessApp", "client"):
+            (keys / name).rename(self.stack.state / name)
+        with self.assertRaises(RuntimeError):
+            prepare_keys(self.stack)
+        self.assertFalse((keys / "BusinessApp").exists())
+        (keys / "query").rename(self.stack.state / "query")
+        with self.assertRaises(RuntimeError):
+            prepare_keys(self.stack)
+        self.assertFalse((keys / "client").exists())
+
+    def test_one_time_upgrade_preserves_the_original_identities(self):
+        prepare_keys(self.stack)
+        keys = self.stack.identities
+        for name in ("BusinessApp", "client", "query", ".apps-initialized"):
+            path = keys / name
+            if path.exists():
+                path.rename(self.stack.state / name)
+        old = {p: p.read_bytes() for p in keys.rglob("*") if p.is_file()}
+        prepare_keys(self.stack)
+        self.assertTrue((keys / "BusinessApp/platform.pub").is_file())
+        self.assertTrue((keys / ".apps-initialized").is_file())
+        self.assertEqual(old, {p: p.read_bytes() for p in old})
+
     def test_identities_persist_and_incomplete_keys_are_not_replaced(self):
         ledger = self.stack.state / "Calendar-executions.jsonl"
         ledger.touch()

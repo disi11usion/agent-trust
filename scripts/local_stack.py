@@ -95,23 +95,29 @@ def prepare_keys(stack):
 
 
     business = keys / "BusinessApp"
-    if not business.exists() and not (keys / "client").exists():
+    tokens = keys / "query"
+    marker = keys / ".apps-initialized"
+    # Only a pre-split installation can lack all three application directories.
+    groups = (business, keys / "client", tokens)
+    if not marker.exists() and not any(p.exists() or p.is_symlink() for p in groups):
+        tokens.mkdir(mode=0o700)
+        for name in ("business", "trace"):
+            (tokens / name).write_text(secrets.token_hex(32))
         generate(business)
         public = public_key(business)
         dest = keys / "client/BusinessApp/keys"
         dest.mkdir(parents=True)
         (dest / (sha256(public).hexdigest()+".pub")).write_bytes(public)
+    if any(p.is_symlink() or not p.is_dir() for p in groups):
+        raise RuntimeError("业务端身份或查询令牌缺失，请从备份恢复")
     public = public_key(business)
     if (business / "platform.pub").read_bytes() != public or (
             keys / "client/BusinessApp/keys" / (sha256(public).hexdigest()+".pub")).read_bytes() != public:
         raise RuntimeError("业务端密钥不匹配")
-    tokens = keys / "query"
-    if not tokens.exists():
-        tokens.mkdir(mode=0o700)
-        for name in ("business","trace"):
-            (tokens / name).write_text(secrets.token_hex(32))
     if (tokens / "business").read_bytes() == (tokens / "trace").read_bytes():
         raise RuntimeError("查询令牌必须独立")
+    if not marker.exists():
+        marker.touch(exist_ok=False)
     (keys / "executors.json").write_text(json.dumps([
         dict(agentId=name, host="127.0.0.1", port=stack.base + OFFSETS[name],
              tokenFile=str(keys / name / "reader")) for name in EXECUTORS]))
