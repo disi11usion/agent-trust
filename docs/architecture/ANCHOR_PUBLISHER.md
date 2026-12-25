@@ -17,7 +17,7 @@
 
 ## 独立进程
 
-在 backend 下使用本机 JAR。示例变量分别指向受信公钥目录、工作清单文件和保护目录。此示例连接本机独立实验用测试库，实际回归请直接使用仓库根的 `python3 scripts/anchor-test.py`，脚本为本次实验隔离 schema 和密钥。
+在 backend 下使用本机 JAR。示例变量分别指向受信公钥目录、工作清单文件和保护目录。此示例连接本机测试库。锚点文件的读写与校验由 `AnchorJournalTest` 覆盖，目前没有跨进程的专项脚本。
 
 ```sh
 java -jar target/agent-trust-0.1.0-SNAPSHOT.jar \

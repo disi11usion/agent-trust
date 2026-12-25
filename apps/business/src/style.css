@@ -4,13 +4,6 @@
 @import "../../shared/src/styles/base.css";
 @import "../../shared/src/site.css";
 @import "./features/proof/proof.css";
-.demo-banner {
-  color: var(--accent);
-  background: var(--nav-current);
-  font-size: 14px;
-  font-weight: 600;
-  padding-block: 7px;
-}
 .business {
   display: grid;
   gap: 22px;

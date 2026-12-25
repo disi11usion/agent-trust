@@ -4,7 +4,7 @@
 
 ## 1. 沿请求找到快照
 
-从 [TaskApi](../../backend/src/main/java/com/agenttrust/web/TaskApi.java) 的 trace 开始。控制器读取事件编号、所有者会话和可选的字段。再看 [TaskQueryService](../../backend/src/main/java/com/agenttrust/trace/TaskQueryService.java)。它先定位任务，随后在只读可重复读事务中调用 EvidenceJournal.load。事件 ID 本身不给任何人访问权。
+从 [QueryApi](../../backend/src/main/java/com/agenttrust/web/QueryApi.java) 的 trace 开始。控制器读取事件编号、所有者摘要和可选的字段。再看 [TaskQueryService](../../backend/src/main/java/com/agenttrust/trace/TaskQueryService.java)。它先定位任务，随后在只读可重复读事务中调用 EvidenceJournal.load。事件 ID 本身不给任何人访问权。
 
 同一任务可能正在补报回执。若各条查询使用不同快照，就可能读到补报前的链头和补报后的消息。可重复读让任务头和后续四类结果共用一致视图。报告生成只需要内存中的历史，数据库连接可以先归还连接池。
 

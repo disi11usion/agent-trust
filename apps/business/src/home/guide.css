@@ -1,0 +1,152 @@
+.intro-action,
+.intro-link {
+  font-weight: 610;
+  justify-content: center;
+}
+.intro-action {
+  border-radius: 7px;
+  color: var(--accent-foreground);
+  background: var(--accent);
+  padding: 13px 22px;
+  gap: 15px;
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 10%, transparent);
+  transition: background 0.15s;
+}
+.intro-action:hover {
+  background: var(--nav-accent-hover);
+}
+.intro-link {
+  color: var(--accent);
+  gap: 6px;
+}
+.intro-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.landing h2 {
+  line-height: 1.35;
+  font-size: 32px;
+  letter-spacing: -0.022em;
+  font-weight: 670;
+}
+.learn {
+  border-top: 1px solid var(--border);
+  padding: 55px 0 64px;
+}
+.learn .intro-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 65px;
+}
+.learn h2 + p {
+  color: var(--muted);
+  margin-top: 9px;
+}
+.learn details {
+  border-bottom: 1px solid var(--border);
+}
+.learn details:first-child {
+  border-top: 1px solid var(--border);
+}
+.learn summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+  font-weight: 600;
+  justify-content: space-between;
+  list-style: none;
+  padding: 17px 0;
+}
+.learn summary::-webkit-details-marker {
+  display: none;
+}
+.learn summary:hover,
+.learn details[open] summary {
+  color: var(--accent);
+}
+.learn details[open] svg {
+  transform: rotate(180deg);
+}
+.learn details p {
+  color: var(--muted);
+  padding: 0 24px 20px 0;
+}
+.learn details a {
+  color: var(--accent);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.landing footer {
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--muted);
+  background: var(--background);
+  padding: 23px 0;
+}
+.landing footer .intro-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.landing footer strong {
+  font-size: 17px;
+  color: var(--foreground);
+}
+@media (max-width: 900px) {
+  .learn .intro-wrap {
+    display: block;
+  }
+  .learn h2 + p {
+    margin-bottom: 22px;
+  }
+}
+@media (max-width: 740px) {
+  .learn {
+    padding: 36px 0;
+  }
+  .landing h2 {
+    font-size: 25px;
+  }
+  .landing footer .intro-wrap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .learn summary {
+    font-size: 16px;
+  }
+}
+
+.landing .caption {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 18px;
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+}
+.caption svg {
+  position: relative;
+  top: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .comparison-result tbody tr:nth-child(2),
+  .sample-result > div {
+    animation: show-example 0.2s ease-out;
+  }
+  @keyframes show-example {
+    from {
+      opacity: 0.35;
+      transform: translateY(4px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scenario-switch button,
+  .intro-action {
+    transition: none;
+  }
+}

@@ -163,7 +163,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
           )
         }
       />
-      <Link to="/">再提交一条需求</Link>
+      <Link to="/app">再提交一条需求</Link>
     </>
   );
 }

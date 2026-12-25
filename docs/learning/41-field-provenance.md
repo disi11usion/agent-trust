@@ -36,7 +36,7 @@
 
 **然后看原始来源。** 读 FieldProvenance.index 和 resolve。按事件序逐个存放字段定位。复制与选择要求唯一直接依据；跨事件还要把 inputs 中真正转交的字段与上游签名原值比较。若两次比较均通过，沿用来源指针。遇到计算、生成或外部声明就停在这份结果。没有对多个候选按名称、时间或值做模糊匹配。
 
-**最后看披露和跳转。** ReportFields 统一处理 actual、sources、公开内容和转交差异。Fields.tsx 展示本跳，FieldOrigin.tsx 读取后端分类，TraceDetail.tsx 用事件 ID 切换选中的原证据。浏览器不需要复算来源。案例页的 Trail 继续显示原有直接引用，不能把它当作完整的多路字段图。
+**最后看披露和跳转。** ReportFields 统一处理 actual、sources、公开内容和转交差异。Fields.tsx 展示本跳，FieldOrigin.tsx 读取后端分类，TraceDetail.tsx 用事件 ID 切换选中的原证据。浏览器不需要复算来源。完整的多路字段图见[第 42 篇](42-recursive-field-dependencies.md)。
 
 ## 未知打印任务中的反例
 

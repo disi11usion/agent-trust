@@ -107,7 +107,7 @@ export function Review({
         <Limits grant={g} agents={agents} />
       </details>
       <div className="spread">
-        <Link to="/">修改需求</Link>
+        <Link to="/app">修改需求</Link>
         <Button isDisabled={busy} onPress={confirm}>
           确认授权并运行
         </Button>

@@ -9,19 +9,14 @@ import {
   sentence,
   type Choice,
 } from "./options";
+import { linkedExample, purchase } from "./home/scenarios";
 import { Orders } from "./Orders";
 
 type Draft = { q: Choice; fixture: string };
 const empty: Draft = { q: {}, fixture: "STANDARD" };
 function initial(): Draft {
-  const linked: Record<string, string> = {
-    "#standard": "STANDARD",
-    "#wrong": "WRONG_CHOICE",
-    "#omission": "OMIT_B",
-  };
-  const fixture = linked[location.hash];
-  if (fixture)
-    return { q: { kind: "buy", shops: "3", goal: "low", cap: "500" }, fixture };
+  const example = linkedExample(location.hash);
+  if (example) return { q: purchase, fixture: example.fixture };
   try {
     const saved = JSON.parse(sessionStorage.getItem("request") || "{}");
     const q = requests.find((r) => sentence(r) === saved.text);

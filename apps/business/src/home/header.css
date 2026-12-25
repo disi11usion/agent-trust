@@ -1,0 +1,187 @@
+.business-shell {
+  background: var(--surface);
+  line-height: 1.65;
+  font-size: 16px;
+  color: var(--foreground);
+}
+.business-shell main:focus {
+  outline: none;
+}
+.intro-wrap {
+  width: min(1160px, calc(100% - 96px));
+  margin: auto;
+}
+.demo-banner {
+  color: var(--nav-accent-hover);
+  background: var(--nav-current);
+  padding: 7px 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+.demo-banner p,
+.business-header .site-brand,
+.intro-action,
+.intro-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.business-shell svg,
+.trace-help svg {
+  flex-shrink: 0;
+}
+.business-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.business-header .intro-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.business-header .site-brand {
+  font-size: 25px;
+  font-weight: 760;
+  letter-spacing: -0.8px;
+  line-height: 1.1;
+}
+.business-header .site-nav {
+  margin-right: auto;
+  margin-left: 34px;
+  gap: 34px;
+  overflow: visible;
+}
+.business-header .site-nav a {
+  border-radius: 0;
+  color: var(--nav-text);
+  display: flex;
+  align-items: center;
+  min-height: 74px;
+  font-weight: 540;
+  position: relative;
+  padding: 0;
+}
+.business-header a:hover,
+.business-header .site-nav a[aria-current] {
+  background: none;
+  color: var(--accent);
+}
+.business-header .site-nav a[aria-current] {
+  font-weight: 650;
+}
+.business-header .site-nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  height: 3px;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  background: currentColor;
+}
+.business-header .trace-entry {
+  font-size: 16px;
+  font-weight: 580;
+  gap: 6px;
+  color: var(--accent);
+  padding: 7px 14px;
+  border: 1px solid var(--trace-node);
+  border-radius: 7px;
+  min-height: 42px;
+}
+.business-header .trace-entry:hover {
+  background: var(--background);
+}
+.trace-help {
+  max-width: 470px;
+  line-height: 1.65;
+  color: var(--foreground);
+}
+.trace-help h2 {
+  font-size: 24px;
+  font-weight: 660;
+}
+.trace-help p {
+  color: var(--muted);
+  font-size: 16px;
+}
+.trace-help footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+@media (max-width: 1110px) {
+  .intro-wrap {
+    width: calc(100% - 64px);
+  }
+  .business-header .site-nav {
+    margin-left: 14px;
+    gap: 23px;
+  }
+}
+@media (max-width: 900px) {
+  .intro-wrap {
+    width: calc(100% - 48px);
+  }
+  .business-header .intro-wrap {
+    gap: 14px;
+  }
+  .business-header .site-nav {
+    margin-left: 7px;
+    gap: 15px;
+  }
+  .business-header .site-nav a {
+    font-size: 14px;
+  }
+  .business-header .site-brand {
+    font-size: 21px;
+  }
+  .business-header img {
+    width: 28px;
+  }
+  .business-header .trace-entry {
+    padding: 7px 10px;
+    font-size: 14px;
+  }
+  .intro-action {
+    padding-inline: 17px;
+  }
+}
+@media (max-width: 740px) {
+  .intro-wrap {
+    width: calc(100% - 36px);
+  }
+  .business-header .intro-wrap {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 13px;
+  }
+  .business-header .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    gap: 0;
+    margin: 0;
+    justify-content: space-between;
+  }
+  .business-header .site-nav a {
+    min-height: 50px;
+    font-size: 15px;
+  }
+  .demo-banner p {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .intro-action {
+    padding: 10px 15px;
+    gap: 8px;
+  }
+}
+@media (max-width: 376px) {
+  .business-header .site-nav a,
+  .intro-actions {
+    font-size: 14px;
+  }
+  .demo-banner svg {
+    display: none;
+  }
+}

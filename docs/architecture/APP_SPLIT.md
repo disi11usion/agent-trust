@@ -223,7 +223,7 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 - 业务端证据核验失败或平台不可用时必须明确提示，不能显示“成功”。
 - 业务端只做采购和会议预约两种流程，不做商品目录、购物车、注册登录和真实支付。
 - 业务端的“模拟智能体的表现”按选择筛选，业务判断、追溯规则和防篡改教学都留在业务端。智能体目录和只读调用链归追溯台。详见 [ADR 0062](../adr/0062-two-sites.md)。
-- 两个网站各有自己的 HTML、Vite 和根路径。业务端兼容 /app、/trace、/workbench 和 /agents。旧案例页返回业务端首页。
+- 两个网站各有自己的 HTML、Vite 和根路径。业务端兼容 /app、/trace、/workbench 和 /agents。旧案例页返回业务端首页。首页 `/` 只展示教学示例，`/app` 负责提交需求，`/:id` 核对订单，三个已发布的场景链接仍可预填选项。
 
 ### 两个应用如何认出同一位用户
 
