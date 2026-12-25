@@ -36,7 +36,11 @@ python3 -B scripts/local-stack.py stop
 
 已有项目集群时，先在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，再启动测试库。首次初始化见 [README](../../README.md#本地运行)。检查日志时不要复制 Cookie、令牌或私钥。
 
-## EVID-77 · 最近一次实测
+## EVID-78 · 业务端演示首页
+
+本机使用 agent_trust_test，`./scripts/check.sh full` 通过。在业务端 5173 和追溯台 5174 上运行 `(cd apps && STACK_UI_PORT=5173 bun run test:e2e)`，21 项 Chrome 测试通过。新增的 `apps/external/home.spec.ts` 检查三种比价示例、键盘和焦点、旧链接预填、修改需求、跳转目录和漏用低价的真实 Mock 结果。首页切换示例无 POST 请求。320、390、540、744、820、1024 和 1440 像素宽度均未出现页面横向溢出。
+
+## EVID-77 · 双站实测
 
 本机 macOS arm64。项目集群端口 55432 和 Podman 独立测试卷均使用 agent_trust_test。Chrome 使用正常栈端口 5173、5174。专项浏览器脚本与常规栈分开启动。以下结果只覆盖本地。
 

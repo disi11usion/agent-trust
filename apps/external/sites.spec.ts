@@ -13,7 +13,7 @@ for (const width of [1440, 390])
           animations: "disabled",
         });
       }
-      await page.goto("/");
+      await page.goto("/app");
       await expect(page.locator(".ask")).toBeVisible();
       await capture("start");
       for (const title of ["追溯规则", "防篡改", "我的订单", "提交需求"]) {
@@ -107,7 +107,7 @@ for (const width of [1440, 390])
 test("unreachable options reset before the next declaration", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/app");
   for (const name of ["采购机械键盘", "两家", "买最低价的", "500 元"])
     await page.getByRole("button", { name, exact: true }).click();
   const select = page.getByLabel("模拟智能体的表现");

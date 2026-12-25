@@ -4,8 +4,6 @@ import {
   BrowserRouter,
   Route,
   Routes,
-  Link,
-  NavLink,
   useLocation,
   useNavigate,
   useParams,
@@ -21,10 +19,13 @@ import { Rules } from "./features/rules/Rules";
 import { Proof } from "./features/proof/Proof";
 import { useAgents, useTask } from "./useTask";
 import "./style.css";
+import { Home } from "./home/Home";
+import { Header } from "./home/Header";
+import { linkedExample } from "./home/scenarios";
 
 function Business() {
   const { id } = useParams(),
-    { state } = useLocation(),
+    { state, hash } = useLocation(),
     navigate = useNavigate();
   const task = useTask(id),
     agents = useAgents();
@@ -51,7 +52,7 @@ function Business() {
         </p>
       )}
       {!id ? (
-        <NewTask busy={busy} submit={submit} />
+        <NewTask key={hash} busy={busy} submit={submit} />
       ) : view ? (
         <>
           {(!view.version ||
@@ -100,39 +101,32 @@ function Legacy() {
   return <p>正在打开追溯台…</p>;
 }
 function Site() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const home = pathname === "/";
   useEffect(() => {
+    if (home && hash === "#compare") {
+      document.getElementById("compare")?.scrollIntoView();
+      return;
+    }
     window.scrollTo(0, 0);
     document.querySelector("main")?.focus({ preventScroll: true });
-  }, [pathname]);
+  }, [pathname, home, hash]);
   return (
-    <div className="site">
-      <div className="demo-banner">
-        <p className="site-wrap">
-          演示网站，用来模拟用户怎么使用智能体。商户、付款和日历都是模拟的，不会真的下单或扣款。
-        </p>
-      </div>
-      <header className="site-header">
-        <div className="site-wrap">
-          <Link className="site-brand" to="/">
-            帮办
-          </Link>
-          <nav className="site-nav">
-            {[
-              ["/", "提交需求"],
-              ["/orders", "我的订单"],
-              ["/rules", "追溯规则"],
-              ["/proof", "防篡改"],
-            ].map(([path, label]) => (
-              <NavLink key={path} to={path}>
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-      </header>
-      <main className="site-wrap business" tabIndex={-1}>
+    <div className="business-shell">
+      <Header />
+      <main className={home ? "" : "site site-wrap business"} tabIndex={-1}>
         <Routes>
+          <Route
+            path="/"
+            element={
+              linkedExample(hash) ? (
+                <Navigate to={"/app" + hash} replace />
+              ) : (
+                <Home />
+              )
+            }
+          />
+          <Route path="/app" element={<Business />} />
           <Route
             path="/orders"
             element={
@@ -145,11 +139,11 @@ function Site() {
           <Route path="/rules" element={<Rules />} />
           <Route path="/proof" element={<Proof />} />
           <Route path="/cases/*" element={<Navigate replace to="/" />} />
-          <Route path="/app/:id?" element={<OldOrder />} />
+          <Route path="/app/:id" element={<OldOrder />} />
           {["/trace/:id?", "/workbench/:id?", "/agents"].map((path) => (
             <Route key={path} path={path} element={<Legacy />} />
           ))}
-          <Route path="/:id?" element={<Business />} />
+          <Route path="/:id" element={<Business />} />
           <Route path="*" element={<Navigate replace to="/" />} />
         </Routes>
       </main>
