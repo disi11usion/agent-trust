@@ -77,9 +77,53 @@ for (const width of [1440, 390])
       if (width === 390) await page.keyboard.press("Escape");
       await page.getByLabel("沿字段追溯").selectOption("amountMinor");
       await expect(page.locator(".highlight").first()).toBeVisible();
-      await expect(page.locator(".money")).toContainText("486 元");
-      await expect(page.locator(".money")).toContainText("运费");
+      await expect(page.locator(".field-path")).toContainText("486 元");
+      const source = page.locator(".field-path");
+      await expect(source).toContainText("运费");
+      await expect(source).toContainText("平台未核验计算公式");
+      const field = page.getByLabel("沿字段追溯");
+      const current = await page.getByLabel("追溯起点").inputValue();
+      for (const [key, label, origin] of [
+        ["merchantId", "商户", "签名调用参数"],
+        ["payee", "收款方", "签名调用参数"],
+        ["currency", "币种", "工具签名回执"],
+      ]) {
+        if (width === 390 || key !== "merchantId")
+          await page.getByRole("button", { name: "收起详情" }).click();
+        else
+          await page.locator(".inspect-body").evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+        await field.selectOption(key);
+        await expect(source.getByRole("heading")).toHaveText(
+          label + "从哪里来",
+        );
+        await expect(source).toContainText(origin);
+        await expect(source).not.toContainText("计算公式");
+        await expect(
+          source.getByRole("link", { name: "查看完整" + label + "依赖" }),
+        ).toHaveAttribute(
+          "href",
+          new RegExp(
+            "event=" +
+              current +
+              "&fieldEvent=" +
+              current +
+              "&field=" +
+              key +
+              "$",
+          ),
+        );
+        await expect(page.locator(".inspect-body")).toHaveJSProperty(
+          "scrollTop",
+          0,
+        );
+        await capture("path-" + key);
+      }
       if (width === 390) await page.keyboard.press("Escape");
+      await field.selectOption("");
+      await expect(source).toHaveCount(0);
+      await expect(page.locator(".backward .highlight")).toHaveCount(0);
       await page
         .getByRole("button", { name: "详细", exact: true })
         .press("Enter");
@@ -91,11 +135,15 @@ for (const width of [1440, 390])
         .filter({ hasText: "登记调用" })
         .first()
         .press("Enter");
-      await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
+      await expect(
+        page.locator("#trace-detail .event-title > div"),
+      ).toContainText("登记调用");
       const link = page.url();
       await page.reload();
       await expect(page).toHaveURL(link);
-      await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
+      await expect(
+        page.locator("#trace-detail .event-title > div"),
+      ).toContainText("登记调用");
       await page.getByText(/回到关键执行点/).click();
       await expect(page.locator(".origin")).toContainText("收款");
       await page.getByRole("link", { name: "智能体", exact: true }).click();

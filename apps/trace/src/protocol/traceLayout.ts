@@ -5,7 +5,13 @@ import { traceEdges } from "./traceEdges";
 import type { Evidence, EventReport } from "../../../shared/src/model";
 import { firstChanges } from "../../../shared/src/drift";
 import { drifted } from "./story";
-import { agentName, actionName, headline } from "../../../shared/src/words";
+import {
+  agentName,
+  actionName,
+  headline,
+  valueText,
+  fieldName,
+} from "../../../shared/src/words";
 
 import { groups, role } from "./traceGroups";
 export function traceLayout(
@@ -88,18 +94,18 @@ export function traceLayout(
           ? "提供但未用"
           : side
             ? "旁支"
-            : !chosen && participates
+            : detailed && !chosen && participates
               ? "参与"
               : "",
       retry && "重试",
       chosen && "已选中",
-      decision && !chosen && !participates && "决策",
+      detailed && decision && !chosen && !participates && "决策",
       e.eventType === "EXEC_RESULT" && "回执",
-      e.eventType === "EXEC_REQ" && "申请",
+      detailed && e.eventType === "EXEC_REQ" && "申请",
     ]
       .filter(Boolean)
       .join(" · ");
-    const value =
+    let value =
       e.eventType === "EXEC_RESULT" || e.eventType === "VERDICT"
         ? actionName(e.action)
         : (headline(e) ??
@@ -108,6 +114,18 @@ export function traceLayout(
               (e.effectiveAuthorizationVersion ?? e.authorizationVersion) +
               " 版"
             : agentName(e.agentId)));
+    if (!detailed && decision) {
+      const amount = e.lineage?.find(
+        (l) => l.field === "amountMinor" && !l.sensitive,
+      )?.actual;
+      const sources = e.lineage?.find(
+        (l) => l.field === "sources" && !l.sensitive,
+      )?.actual;
+      if (sources)
+        value = fieldName("sources") + " " + valueText("sources", sources);
+      else if (amount && value !== valueText("amountMinor", amount))
+        value += " · " + valueText("amountMinor", amount);
+    }
     const title =
       "#" +
       e.eventNo +

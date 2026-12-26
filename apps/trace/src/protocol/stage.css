@@ -260,6 +260,9 @@
   background: var(--status-neutral-fill);
   border: 1px solid var(--nav-scroll);
 }
+.path-panel:not(:has(.react-flow__node.next)) .legend span:nth-child(4) {
+  display: none;
+}
 .legend span:nth-child(4):before {
   width: 19px;
   height: 0;

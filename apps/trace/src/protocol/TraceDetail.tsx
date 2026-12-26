@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { EventIcon } from "./EventIcon";
+import { FileJson, Fingerprint, Layers, ListTree } from "lucide-react";
+import { EventHeading } from "./EventHeading";
 import { Signer } from "../features/agents/Agents";
 import { evidenceText } from "../../../shared/src/authorization";
 import { TraceRelations } from "./TraceRelations";
@@ -11,6 +12,7 @@ import { FieldTable } from "./Fields";
 import type { Evidence, EventReport } from "../../../shared/src/model";
 import { isCall, role } from "./traceGroups";
 import {
+  headline,
   actionName,
   agentName,
   callState,
@@ -59,6 +61,8 @@ export function TraceDetail({
   const amount = e.lineage?.find(
     (x) => x.field === "amountMinor" && !x.sensitive,
   )?.actual;
+  const price = amount != null ? valueText("amountMinor", amount) : null;
+  const description = e.eventType === "EXEC_REQ" ? headline(e) : summary(v, e);
   return (
     <section id="trace-detail">
       <h2 className="sr-only" tabIndex={-1}>
@@ -76,42 +80,17 @@ export function TraceDetail({
           )}
         </div>
       )}
-      <div className="event-title">
-        <EventIcon event={e} kind={call?.actionKind} />
-        <div>
-          <b>
-            {e.eventType === "EXEC_RESULT"
-              ? agentName(e.agentId) + actionName(e.action)
-              : e.eventType === "RETURN"
-                ? agentName(e.agentId)
-                : typeText(e.eventType)}
-          </b>
-          <small>
-            #{e.eventNo} · {role(v, e.id)} · {typeText(e.eventType)}
-          </small>
-        </div>
-        <label className="event-picker">
-          查看事件
-          <select
-            aria-label="查看事件"
-            value={e.id}
-            onChange={(ev) => pick(ev.target.value)}
-          >
-            {v.events
-              .filter((x) => visible.includes(x) || x === e)
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {caption(x)}
-                </option>
-              ))}
-          </select>
-        </label>
-      </div>
-      <b className="event-caption">{caption(e)}</b>
-      {amount != null && (
-        <div className="event-price">{valueText("amountMinor", amount)}</div>
-      )}
-      {e.eventType !== "EXEC_RESULT" && <p>{summary(v, e)}</p>}
+      <EventHeading
+        event={e}
+        kind={call?.actionKind}
+        role={role(v, e.id)}
+        visible={visible.includes(e) ? visible : [...visible, e]}
+        pick={pick}
+      />
+      {price && <div className="event-price">{price}</div>}
+      {e.eventType !== "EXEC_RESULT" &&
+        description &&
+        description !== price && <p>{description}</p>}
       <ExecutionBasis view={v} event={e} pick={pick} />
       {e.id !== v.currentEventId && (
         <TraceLink view={v} event={e} from={v.currentEventId} />
@@ -130,20 +109,18 @@ export function TraceDetail({
           <dd>{new Date(e.at).toLocaleString("zh-CN")}</dd>
         </div>
         <div>
-          <dt>消息签名</dt>
+          <dt>
+            {e.messageSigner && !e.userAction
+              ? e.eventType === "VERDICT"
+                ? "查询方"
+                : "报告方"
+              : "消息签名"}
+          </dt>
           <dd>
             {e.userAction ? (
               evidenceText(e.userAction)
             ) : e.messageSigner ? (
-              <>
-                <Signer
-                  id={e.messageSigner}
-                  label={agentName(e.messageSigner)}
-                />
-                {e.eventType === "VERDICT"
-                  ? "查询，平台签发结论"
-                  : "上报，平台签名入链"}
-              </>
+              <Signer id={e.messageSigner} label={agentName(e.messageSigner)} />
             ) : (
               "平台签名记录"
             )}
@@ -152,7 +129,10 @@ export function TraceDetail({
       </dl>
       {e.lineage?.length ? (
         <details className="fact-fold">
-          <summary>字段来源 · {e.lineage.length} 项</summary>
+          <summary>
+            <ListTree aria-hidden="true" />
+            字段来源 · {e.lineage.length} 项
+          </summary>
           <div className="scroll">
             <FieldTable
               view={v}
@@ -165,6 +145,7 @@ export function TraceDetail({
       ) : null}
       <details className="fact-fold">
         <summary>
+          <Fingerprint aria-hidden="true" />
           历史授权 ·{" "}
           {v.authorizationContext.authorizationVersion
             ? "第 " + v.authorizationContext.authorizationVersion + " 版"
@@ -173,7 +154,11 @@ export function TraceDetail({
         {authority}
       </details>
       <details className="fact-fold">
-        <summary>相关证据与调用关系</summary>
+        <summary>
+          <Layers aria-hidden="true" />
+          相关证据与调用关系
+        </summary>
+        <small>使用与选择来自签名声明，无法证明智能体内部的思考过程。</small>
         <p>
           当前起点有 {t.ancestorEventIds.length} 条上游证据。
           {t.gaps.length ? "主路径存在证据缺口。" : "主路径未发现证据缺口。"}
@@ -228,7 +213,19 @@ export function TraceDetail({
         )}
       </details>
       <details className="fact-fold">
-        <summary>原始事件与摘要</summary>
+        <summary>
+          <FileJson aria-hidden="true" />
+          原始事件与摘要
+        </summary>
+        <p>{caption(e)}</p>
+        {e.messageSigner && (
+          <p>
+            {agentName(e.messageSigner)}
+            {e.eventType === "VERDICT"
+              ? "查询，平台签发结论"
+              : "上报，平台签名入链"}
+          </p>
+        )}
         <pre>{JSON.stringify(e, null, 2)}</pre>
         {declaration && <pre>{JSON.stringify(declaration, null, 2)}</pre>}
         <p>任务 {v.taskId}</p>
@@ -236,7 +233,6 @@ export function TraceDetail({
           历史摘要 <code>{v.integrity.historyHash}</code>
         </p>
       </details>
-      <small>使用与选择来自签名声明，无法证明智能体内部的思考过程。</small>
     </section>
   );
 }

@@ -2,6 +2,12 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
+## UI-87 · 调用链摘要与字段来源
+
+- 简略图和证据详情合并重复说明，保留当前评估、回执依据、偏移与缺口。智能体目录、自述和调用节点按职责显示图标。
+- 从调用图选择任一字段，自动打开来源摘要。桌面与手机共用同一份字段依赖，支持进入完整依赖图。
+- [工作台决定](docs/adr/0064-trace-workspace.md) · [操作练习](docs/learning/49-trace-workspace.md) · [验收](docs/testing/TEST_STRATEGY.md#ui-87--调用链摘要与字段来源)
+
 ## EVID-86 · B5 教学案例与真实追溯分开
 
 首页和规则教学保留业务解释。真实订单与追溯工作台只展示签名候选、选择、引用、授权与执行证据。 [ADR 0070](docs/adr/0070-evidence-only-workspace.md) · [练习](docs/learning/54-evidence-only-workspace.md) · [实测](docs/testing/TEST_STRATEGY.md)

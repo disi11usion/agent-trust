@@ -45,6 +45,17 @@ export function focusParams(
     next.delete("path");
   return next;
 }
+export function eventTitle(e: Evidence) {
+  if (e.eventType === "EXEC_RESULT")
+    return agentName(e.agentId) + actionName(e.action);
+  if (e.eventType === "EXEC_REQ" || e.eventType === "RETURN")
+    return agentName(e.agentId);
+  if (e.eventType === "VERDICT") return actionName(e.action) + "结论";
+  return typeText(e.eventType);
+}
+
+export const shortCaption = (e: Evidence) => `#${e.eventNo} ${eventTitle(e)}`;
+
 export const caption = (e: Evidence) =>
   "#" +
   e.eventNo +

@@ -79,11 +79,20 @@ for (const width of [1440, 390])
     await page.keyboard.press("Escape");
     const before = page.url();
     await page.getByRole("link", { name: "智能体", exact: true }).click();
+    const comparison = page.getByRole("button", { name: "比价", exact: true });
+    await expect(comparison.locator("svg").first()).toHaveClass(/lucide-scale/);
+    await expect(
+      page
+        .getByRole("button", { name: "询价 A", exact: true })
+        .locator("svg")
+        .first(),
+    ).toHaveClass(/lucide-store/);
     await page.getByPlaceholder("搜索名称、身份或动作").fill("COMPARE");
     await page.getByRole("button", { name: "比价", exact: true }).click();
     const profile =
       width === 390 ? page.getByRole("dialog") : page.locator(".profile");
     await expect(profile).toContainText("ComparisonAgent");
+    await expect(profile.locator("h2 svg")).toHaveClass(/lucide-scale/);
     await expect(
       profile.getByText("AgentTrust 自描述证据协议（v60）", { exact: true }),
     ).toBeVisible();
