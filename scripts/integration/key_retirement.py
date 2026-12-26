@@ -88,6 +88,18 @@ if __name__ == "__main__":
         if baseline_jar:
             legacy = purchase(stack)
             snapshot = legacy.api()
+            # Account for the additive EVID-85 projection and compare every legacy field unchanged.
+            snapshot["expired"] = False
+            for event in snapshot["events"]:
+                if event["eventType"] == "EXEC_RESULT":
+                    event.update(receivedAfterRevocation=False, reportedExecutionRelativeToRevocation="NOT_REVOKED_AT_RECEIPT")
+            for proposal in snapshot["proposals"]:
+                request = next(e for e in snapshot["events"] if e["id"] == proposal["id"])
+                latest = request["latestVerdictEventId"]
+                signed = next((e["output"] for e in snapshot["events"] if e["id"] == latest), None)
+                proposal.update(executionStatus="RECEIPTED" if proposal["executed"] else "UNKNOWN",
+                                latestVerdictEventId=latest, latestSignedAssessment=signed,
+                                currentAssessment=proposal["assessment"])
             stack.apps["Platform"].command[2] = stack.current
             stack.restart("Platform")
             assert legacy.api() == snapshot

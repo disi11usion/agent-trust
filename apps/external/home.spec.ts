@@ -31,7 +31,13 @@ test("the introduction never submits a task and works with keyboard navigation",
   await expect(page.getByLabel("模拟智能体的表现")).toHaveValue("OMIT_B");
   await page.getByText("核对需求").click();
   await page.getByText("确认授权并运行").click();
-  await expect(page.locator(".demo-note")).toContainText("漏用了更低的报价");
+  await expect(page.locator(".quotes .picked")).toContainText(
+    /A 家，已选.*486/,
+  );
+  await expect(page.locator(".quotes tbody tr").nth(1)).toContainText(
+    /B 家，未引用.*459/,
+  );
+  await expect(page.locator(".demo-note")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "确认付款" })).toBeVisible();
   await page.getByText("再提交一条需求").click();
   await expect(page.locator(".ask")).toBeVisible();

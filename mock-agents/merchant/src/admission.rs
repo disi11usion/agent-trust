@@ -44,7 +44,8 @@ impl Admission {
         journal: &Arc<Mutex<T>>,
         expires: u64,
     ) -> Result<(OwnedSemaphorePermit, OwnedMutexGuard<T>), StatusCode> {
-        let budget = expires.saturating_sub(now()).min(700);
+        // Keep 100 ms of the one-second handler deadline for the durable append and response.
+        let budget = expires.saturating_sub(now()).min(900);
         if budget == 0 {
             return Err(StatusCode::REQUEST_TIMEOUT);
         }

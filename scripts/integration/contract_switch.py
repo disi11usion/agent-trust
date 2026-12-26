@@ -4,6 +4,7 @@ import json
 import time
 
 from scripts.integration.manifest_test import running
+from scripts.integration.key_retirement import retire
 from scripts.integration.scenarios60 import User
 from scripts.integration.unknown_task import install_contracts, uid
 from scripts.integration.wire60 import digest, exchange, sign, verified
@@ -62,13 +63,17 @@ def verify(s):
         path = f"/trace-api/events/{event}/trace-report"
         views.append((user, path, json.loads(exchange(s.base+18, path, browser=user.browser))))
     (directory / "current").write_text(digest(first))
+    # Remove only the disposable second configuration. Replay must parse its database original.
+    (directory / "contracts" / (digest(second) + ".json")).unlink()
     s.restart("Platform")
     publish(second, 403)
     publish(first)
+    # Both revisions must remain independently verifiable after their signing key retires.
+    retire(s, "Source", int(time.time() * 1000))
     restart_read_only(s)
     for user, path, report in views:
         assert json.loads(exchange(s.base+18, path, browser=user.browser)) == report
-    print("Integer and text contract switch, ticket completion, rollback and offline reports passed")
+    print("Integer and text contract switch, ticket completion, rollback, retirement and offline reports passed")
 
 
 if __name__ == "__main__":

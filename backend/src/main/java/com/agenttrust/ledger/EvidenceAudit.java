@@ -39,8 +39,8 @@ record EvidenceAudit(TaskHistory h) {
             Map<Integer, Map<String, String>> originals) {
         var agent = row.agentId();
         var digest = row.digest();
-        require(digest.equals(sha256(row.contract())));
-        var contract = h.frozen.computeIfAbsent(digest, _ -> Contract.parse(row.contract()));
+        var contract = h.store.registry().frozenContract(digest, row.contract());
+        h.frozen.put(digest, contract);
         require(contract.agentId().equals(agent));
         var raw = row.firstBody();
         if (grant.meta().has("manifestDigest")) {

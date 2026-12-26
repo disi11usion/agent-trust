@@ -2,6 +2,12 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
+## EVID-86 · B5 教学案例与真实追溯分开
+
+首页和规则教学保留业务解释。真实订单与追溯工作台只展示签名候选、选择、引用、授权与执行证据。 [ADR 0070](docs/adr/0070-evidence-only-workspace.md) · [练习](docs/learning/54-evidence-only-workspace.md) · [实测](docs/testing/TEST_STRATEGY.md)
+
+综合自审补充了契约切回与退役的联合测试、普通 I/O 分类、原件摘要一致时的契约解析复用和模拟询价超时衔接。无部署或 PR。
+
 ## EVID-85 · B4 授权、执行与对账状态
 
 授权到期和撤销分别记录。签名历史、当前评估、收件顺序与报告执行时间各有来源，缺少回执时执行结果未知。 [ADR 0069](docs/adr/0069-status-semantics.md) · [练习](docs/learning/53-status-semantics.md) · [实测](docs/testing/TEST_STRATEGY.md)

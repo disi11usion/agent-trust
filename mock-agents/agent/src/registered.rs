@@ -11,6 +11,18 @@ use std::{
     time::Duration,
 };
 
+// Let the merchant finish its one-second admission window. Leave time for result intake.
+fn catalog_budget(expires_at: u64, at: u64) -> Duration {
+    Duration::from_millis(expires_at.saturating_sub(at).min(1050))
+}
+
+#[test]
+fn catalog_wait_respects_both_deadlines() {
+    assert_eq!(catalog_budget(3000, 1000), Duration::from_millis(1050));
+    assert_eq!(catalog_budget(1800, 1000), Duration::from_millis(800));
+    assert_eq!(catalog_budget(999, 1000), Duration::ZERO);
+}
+
 pub struct Endpoint {
     service: Arc<Service>,
     evidence: u16,
@@ -50,7 +62,7 @@ impl Endpoint {
                 self.service.merchant_port,
                 "/v1/catalog",
                 body,
-                Duration::from_millis(800),
+                catalog_budget(t.expires_at as u64, now()),
             )
             .await;
             if let Some((StatusCode::OK, bytes)) = response {
@@ -77,6 +89,8 @@ impl Endpoint {
                     Fields::from([("error".into(), quote.status)])
                 }
             } else {
+                let status = response.map_or(0, |(code, _)| code.as_u16());
+                eprintln!("Catalog response unavailable, HTTP status: {status}");
                 Fields::from([("error".into(), "RESULT_UNKNOWN".into())])
             }
         } else {

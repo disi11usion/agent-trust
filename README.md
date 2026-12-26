@@ -106,7 +106,7 @@ flowchart LR
 
 签名能证明谁报告了什么，报告的内容是否属实需要另行核实。
 
-- **业务对错**　不判断是否买到最低价，也不评价时间选得好不好，只列出候选、选择和来源。
+- **业务对错**　实际订单和追溯工作台只列出候选、选择、引用和来源。首页和规则教学单独解释示例中的价差，见[练习 54](docs/learning/54-evidence-only-workspace.md)。
 - **内心过程**　`used` 和 `selected` 来自智能体的声明，无法证明它内部如何决定。
 - **没有上报的事**　双方串通隐瞒整个调用，或执行方隐瞒台账时，平台无从得知。
 - **密钥泄露**　持有平台私钥的人可以伪造历史。业务端私钥泄露后，用户确认也可以被伪造。
@@ -175,11 +175,12 @@ python3 -B scripts/local-stack.py stop
 |---|---|
 |`./scripts/check.sh`|日常检查。单元测试，加上采购、金额偏移和会议预约三个场景|
 |`./scripts/check.sh full`|提交前运行。5 个代表场景，另有篡改、跨进程复验和 32 路同票付款|
+|`python3 -B -m scripts.integration.browser`|使用独立测试身份和临时 schema，在 Chrome 验收两站构建产物|
 |`python3 -B -m scripts.integration.scenarios60`|全部 19 个场景和多版授权|
 |`python3 -B scripts/settlement-scenarios.py stress`|并发与故障恢复|
 |`python3 -B -m scripts.integration.transfer_integrity --browser`|独立签名契约、必要转交缺口和只读重启后的页面|
 
-前两条选一条即可。后三条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
+前两条选一条即可。后四条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
 
 ## 相关研究
 

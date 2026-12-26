@@ -22,7 +22,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     public static String reason(RuntimeException failure) {
-        if (failure instanceof java.io.UncheckedIOException) return "ANCHOR_UNAVAILABLE";
+        if (failure instanceof com.agenttrust.evidence.HistoryAnchors.Unavailable) return "ANCHOR_UNAVAILABLE";
         if (failure instanceof org.springframework.transaction.TransactionException) return "TRANSACTION_UNAVAILABLE";
         if (failure instanceof org.springframework.dao.QueryTimeoutException) return "QUERY_TIMEOUT_UNAVAILABLE";
         if (failure instanceof org.springframework.dao.DataAccessException) return "DATABASE_UNAVAILABLE";

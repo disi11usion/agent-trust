@@ -97,9 +97,12 @@ class RegistryTest {
         assertThrows(IllegalArgumentException.class, () -> new Registry(platform, pins.toString()));
         var digest = Canonical.sha256(first.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Files.writeString(marker, digest);
-        assertEquals(
-                java.util.Set.of(digest),
-                new Registry(platform, pins.toString()).approved().keySet());
+        var registry = new Registry(platform, pins.toString());
+        assertEquals(java.util.Set.of(digest), registry.approved().keySet());
+        var bytes = first.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertSame(registry.approved().get(digest), registry.frozenContract(digest, bytes));
+        bytes[0] ^= 1;
+        assertThrows(IllegalArgumentException.class, () -> registry.frozenContract(digest, bytes));
     }
 
     @Test

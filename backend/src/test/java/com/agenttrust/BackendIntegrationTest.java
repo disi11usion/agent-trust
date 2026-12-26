@@ -29,6 +29,13 @@ class BackendIntegrationTest {
     }
 
     @Test
+    void otherReadFailuresDoNotImplicateTheAnchor() throws Exception {
+        var response = get("/test/io");
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(response.body()).contains("UNAVAILABLE").doesNotContain("ANCHOR", "secret", "trusted");
+    }
+
+    @Test
     void unexpectedFailureReturnsSanitizedProblemDetail() throws Exception {
         var response = get("/test/failure");
         assertThat(response.statusCode()).isEqualTo(500);
@@ -77,6 +84,11 @@ class BackendIntegrationTest {
 
         @GetMapping("/test/anchor")
         void anchor() {
+            throw new com.agenttrust.evidence.HistoryAnchors.Unavailable(new java.io.IOException("secret"));
+        }
+
+        @GetMapping("/test/io")
+        void io() {
             throw new java.io.UncheckedIOException(new java.io.IOException("secret"));
         }
 

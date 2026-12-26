@@ -5,10 +5,10 @@ import { resolve } from "node:path";
 
 const browser = await chromium.launch({ channel: "chrome" });
 try {
-  for (const [width, scenario, decision] of [
-    [1440, "选的就是最低价", "可信"],
-    [390, "没有选最低价", "可信"],
-    [320, "漏用了更低的报价", "可信"],
+  for (const [width, reference, decision] of [
+    [1440, "已引用.*498", "可信"],
+    [390, "已引用.*459", "可信"],
+    [320, "未引用.*459", "可信"],
   ]) {
     const page = await browser.newPage({
       ignoreHTTPSErrors: true,
@@ -46,7 +46,13 @@ try {
     const row = page.locator(".proposal60").first();
     await expect(row).toContainText("执行方已签名报告执行", { timeout: 15000 });
     await expect(row).toContainText(decision);
-    await expect(page.locator(".demo-note")).toContainText(scenario);
+    await expect(page.locator(".quotes .picked")).toContainText(
+      /A 家，已选.*486/,
+    );
+    await expect(page.locator(".quotes tbody tr").nth(1)).toContainText(
+      new RegExp(reference),
+    );
+    await expect(page.locator(".demo-note")).toHaveCount(0);
     await page.getByRole("button", { name: "确认付款" }).click();
     const receipt = page.locator(".receipt-row a").last();
     await expect(page.locator(".receipt-row")).toHaveCount(2);

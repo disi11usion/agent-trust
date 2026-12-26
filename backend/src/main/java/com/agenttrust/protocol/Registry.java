@@ -21,6 +21,7 @@ public final class Registry {
 
     final Map<String, Pin> pins = new HashMap<>();
     final Map<String, Contract> approved = new HashMap<>();
+    private final Map<String, Contract> revisions = new HashMap<>();
 
     Registry(PlatformKeys platform, @Value("${agenttrust.agents.dir:}") String directory) throws Exception {
         if (directory.isBlank()) return;
@@ -62,6 +63,7 @@ public final class Registry {
             require(contract.agentId().equals(name));
             versions.put(sha256(raw), contract);
         }
+        revisions.putAll(versions);
         var marker = agent.resolve("current");
         if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
             require(versions.size() <= 1);
@@ -99,6 +101,13 @@ public final class Registry {
         var raw = Files.readAllBytes(file);
         require(file.getFileName().toString().equals(sha256(raw) + ext));
         return raw;
+    }
+
+    /** Reuse only the parsed syntax of identical bytes. This does not approve a revision. */
+    public Contract frozenContract(String digest, byte[] original) {
+        require(digest.equals(sha256(original)));
+        var parsed = revisions.get(digest);
+        return parsed == null ? Contract.parse(original) : parsed;
     }
 
     public Map<String, Contract> approved() {

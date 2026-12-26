@@ -7,7 +7,7 @@
 |使用时机|命令|覆盖范围|
 |---|---|---|
 |日常开发|`./scripts/check.sh`|Java、应用服务端与页面单测、本地启动器，单个隔离栈跑标准采购、调高金额和正常会议|
-|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、5 个代表场景、独立重建、未知打印、必要转交缺失、篡改、故障拒付和 32 路同票付款|
+|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记、退役与轮换、契约版本切换、对账分类、5 个代表场景、独立重建、未知打印、必要转交缺失、篡改、故障拒付和 32 路同票付款|
 |19 场景和多轮授权专项|`python3 -B -m scripts.integration.scenarios60`|14 组采购、5 组排期、扩权和只读重建|
 |订单和异票结算专项|`python3 -B scripts/settlement-scenarios.py core`|含迟到回执、多次结论及同票异票付款|
 |并发、补报与进程恢复|`python3 -B scripts/settlement-scenarios.py stress`|接在 full 后，只跑三轮各 32 用户及六处强退，避免重复场景与基础结算|
@@ -20,6 +20,9 @@
 
 ```sh
 export AGENT_TRUST_TEST_ONLY=1 AGENT_TRUST_DB_PORT=55432
+./scripts/local-db.sh start
+# 确认返回 agent_trust_test 后继续
+(cd backend && ./mvnw spotless:apply && ./mvnw clean verify)
 ./scripts/check.sh full
 python3 -B -m scripts.integration.scenarios60
 python3 -B scripts/settlement-scenarios.py core
@@ -28,12 +31,12 @@ python3 -B scripts/settlement-scenarios.py reconfirm
 python3 -B -m scripts.integration.unknown_task --browser
 python3 -B -m scripts.integration.transfer_integrity --browser
 python3 -B scripts/settlement-scenarios.py late-browser
-export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
-python3 -B scripts/local-stack.py start --no-build
-(cd apps && STACK_UI_PORT=31842 bun run test:e2e)
-python3 -B scripts/local-stack.py stop
-./scripts/local-db.sh stop
+python3 -B -m scripts.integration.isolated_apps --browser
+python3 -B -m scripts.integration.choices
+python3 -B -m scripts.integration.browser
 ```
+
+浏览器专项复用 full 构建的页面，各用临时身份和测试 schema。不要停止原有服务。跨版本专项另需保留对应历史版本构建的 JAR，路径见本页末尾。旧包和新包仅在临时 schema 中切换。
 
 已有项目集群时，先在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，再启动测试库。首次初始化见 [README](../../README.md#本地运行)。检查日志时不要复制 Cookie、令牌或私钥。
 
@@ -171,4 +174,12 @@ python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar
 
 ## EVID-85 · B4
 
-本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。`./mvnw clean verify` 83 项、Bun 16 项、Vitest 45 项。`scripts.integration.reconciliation` 连接真实平台和本机模拟执行方核对空台账、无配置、停机及错误身份。首次回归发现后续撤销改变旧回执时间标签，修复后原逐行断言通过。Chrome 验证 apps、workspace、authorization、cases、late-browser、未知任务和旧版转交缺口，含 390 像素对账。`python3 -B -m scripts.integration.transfer_integrity .local/e79/base.jar --browser` 验证历史可信和当前不完整并存。`python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar` 完成 V23 → V26 → V23 只读 → V26 公钥复验。自然过期用确定性时间边界测试，未等待一小时。
+本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。`./mvnw clean verify` 83 项、Bun 16 项、Vitest 45 项。`scripts.integration.reconciliation` 连接真实平台和本机模拟执行方核对空台账、无配置、停机及错误身份。首次回归发现后续撤销改变旧回执时间标签，修复后原逐行断言通过。Chrome 验证 apps、workspace、authorization、cases、late-browser、未知任务和旧版转交缺口，含 390 像素对账。`python3 -B -m scripts.integration.transfer_integrity .local/e79/base.jar --browser` 验证历史可信和当前不完整并存。`python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar` 完成 V23 → V26 → V23 只读 → V26 公钥复验。自然过期用确定性时间边界测试，未等待一小时。后续运行 reconfirm 等待实际 60 秒凭证过期，验证续确认只关联新的凭证。
+
+## EVID-86 · B5
+
+本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。最终 clean verify 84 项，零失败、错误、跳过。Bun 16 项、Vitest 44 项，移除已删除业务判断模块的测试并加强真实订单断言。构建与包隔离、Rust 和部署脚本离线测试通过。按本文顶部命令串行验收，19 场景、多版授权、135 种签名组合、核心结算、未知打印、跨进程复验、补报、撤销与应用中断通过。Chrome 全套 27 项，复查桌面和 390 像素订单及历史授权。错选示例保留 459 元已引用，漏用示例保留 459 元未引用，较晚时段显示签名选择。
+
+综合自审发现普通资源读取曾被误标为锚点读取，已按异常类型修正。V25 对比加入 B4 新投影的独立预期，仍对照全部旧字段。V23、V25、旧版转交缺口和当前 V26 均经独立进程复验。契约移出配置后再退役公钥的联合验证通过。额外 clean 命令首次遇到 zsh 括号解析错误，改为在 backend 单独执行后通过。
+
+压力初测第 2 轮出现询价确认数不符，诊断发现 RESULT_UNKNOWN 后重试使个别任务有 5 次确认。按 ADR 0070 衔接模拟询价超时后重建 Rust release，原断言连续通过 3 套 stress，共 9 轮各 32 用户，每人三次询价确认和两笔签名执行。每套包括平台与商户故障恢复。未改变持久化同步、付款、并发量或断言。单机结果不能保证其他负载下无超时。Flyway 对 PostgreSQL 19、Vite 对大包有警告。未做生产升级、双主机 TLS 演练或远端 CI 验收。

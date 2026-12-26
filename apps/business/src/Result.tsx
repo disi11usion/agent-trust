@@ -1,12 +1,11 @@
 import { Button } from "@heroui/react";
 import { Link } from "react-router";
 import { status } from "./Orders";
-import { handoff, Payment, Quotes } from "./Payment";
+import { handoff, Payment, Quotes, Schedules } from "./Payment";
 import { Conclusions } from "../../shared/src/Conclusions";
 import { actionName, valueText } from "../../shared/src/words";
 import type { View, Evidence } from "../../shared/src/model";
 import { versionView } from "../../shared/src/authorization";
-import { judge } from "./demo";
 import type { Task } from "./useTask";
 
 function description(e: Evidence) {
@@ -33,7 +32,6 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
     (e) =>
       e.eventType === "EXEC_RESULT" && e.authorizationVersion === v.version,
   );
-  const opinion = judge(v);
   const pending =
     !v.revoked && !v.expired && v.proposals.findLast((p) => p.canConfirm);
   const failed = v.events.filter((e) => e.eventType === "FAILURE");
@@ -55,6 +53,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
       <div className="outcome">
         <div className="stack">
           <Quotes v={v} />
+          <Schedules v={v} />
           <section>
             <h2>办理进度</h2>
             {v.state === "RUNNING" && (
@@ -154,21 +153,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
           </section>
         </div>
       </div>
-      <Conclusions
-        view={v}
-        note={
-          opinion && (
-            <aside className="notice demo-note">
-              <h2>演示判断</h2>
-              <p className="muted">
-                由业务端按演示规则判断，证据链平台不参与。
-              </p>
-              <strong>{opinion.title}</strong>
-              <p>{opinion.detail}</p>
-            </aside>
-          )
-        }
-      />
+      <Conclusions view={v} />
       <Link to="/app">再提交一条需求</Link>
     </>
   );

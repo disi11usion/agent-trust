@@ -155,6 +155,7 @@ class JournalDatabaseTest {
         assertThat(journal.grants().contracts(List.of(h.task))).hasSize(13).allSatisfy(r -> {
             assertThat(r.digest()).isEqualTo(catalog.get(r.agentId()));
             assertThat(r.frozenManifest()).containsExactly(2);
+            assertThat(r.firstBody()).isNull();
         });
         assertThat(journal.grants().grants(List.of(h.task)))
                 .singleElement()
