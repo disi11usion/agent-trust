@@ -105,6 +105,7 @@ public final class Wire {
     public static String replyKind(String type) {
         return switch (type) {
             case "ROOT", "REQUEST", "AUTHORIZE", "RECONFIRM" -> "mandate";
+            case "SUBGRANT" -> "delegation-credential";
             case "ACCEPT" -> "call-ticket";
             case "RETURN", "EXEC_REQ", "FAILURE" -> "result-receipt";
             case "VERDICT" -> "conclusion";

@@ -31,23 +31,18 @@ final class EvidenceListener {
         }
     }
 
-    private static final Map<String, String> ROUTES = Map.of(
-            "/v1/evidence/declarations",
-            "task-declaration",
-            "/v1/evidence/manifests",
-            "agent-manifest",
-            "/v1/evidence/conclusions",
-            "conclusion-request",
-            "/v1/evidence/executions",
-            "execution-receipt",
-            "/v1/evidence/calls",
-            "call-intent",
-            "/v1/evidence/results",
-            "agent-result",
-            "/v1/evidence/acks",
-            "call-ack",
-            "/v1/evidence/runs/end",
-            "run-end");
+    private static final Map<String, String> ROUTES = Map.ofEntries(
+            Map.entry("/v1/evidence/declarations", "task-declaration"),
+            Map.entry("/v1/evidence/manifests", "agent-manifest"),
+            Map.entry("/v1/evidence/conclusions", "conclusion-request"),
+            Map.entry("/v1/evidence/executions", "execution-receipt"),
+            Map.entry("/v1/evidence/calls", "call-intent"),
+            Map.entry("/v1/evidence/results", "agent-result"),
+            Map.entry("/v1/evidence/acks", "call-ack"),
+            Map.entry("/v1/evidence/runs/end", "run-end"),
+            Map.entry("/v1/evidence/delegations", "delegation-request"),
+            Map.entry("/v1/evidence/inputs", "input-receipt"),
+            Map.entry("/v1/evidence/observations", "context-observation"));
     private final HttpServer server;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Semaphore capacity = new Semaphore(64, true);

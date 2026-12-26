@@ -1,5 +1,6 @@
 package com.agenttrust.trace;
 
+import static com.agenttrust.evidence.TraceTiming.measure;
 import static com.agenttrust.protocol.Registry.guard;
 import static com.agenttrust.protocol.Wire.*;
 
@@ -39,7 +40,11 @@ public class TaskQueryService {
     }
 
     public JsonNode trace(UUID id, String owner, UUID fieldEvent, String field) {
-        var task = journal.taskForEvent(id);
+        return com.agenttrust.evidence.TraceTiming.trace(() -> report(id, owner, fieldEvent, field));
+    }
+
+    private JsonNode report(UUID id, String owner, UUID fieldEvent, String field) {
+        var task = measure("lookup", () -> journal.taskForEvent(id));
         var h = read(task, owner);
         if (field != null || fieldEvent != null) {
             var inspection = h.inspections().get(fieldEvent == null ? id : fieldEvent);

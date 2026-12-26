@@ -31,6 +31,7 @@ export async function fetchTrace(
     v.currentEventId !== focus.id ||
     v.authorizationContext?.focusEventId !== focus.id ||
     v.driftAnalysis?.focusEventId !== focus.id ||
+    (v.completeness && v.completeness.focusEventId !== focus.id) ||
     v.backwardTrace?.focusEventId !== focus.id ||
     v.backwardTrace.focusEventType !== focus.eventType
   )

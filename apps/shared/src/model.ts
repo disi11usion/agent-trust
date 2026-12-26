@@ -55,6 +55,9 @@ export type Lineage = {
   actual: string | null;
 };
 export type Evidence = {
+  inputEvidence?: import("./proofs").Inputs;
+  delegation?: import("./proofs").Delegation;
+  decision?: import("./proofs").Decision;
   userAction?: import("./authorization").UserAction;
   id: string;
   eventNo: number;
@@ -152,6 +155,10 @@ export type RelationKind =
   | "CONFIRMS"
   | "INVOCATION"
   | "RETRY_OF"
+  | "DELEGATION_PARENT"
+  | "CREDENTIAL_USED"
+  | "INPUT_RECEIVED"
+  | "CONTEXT_OBSERVED"
   | "PROVIDED"
   | "UNUSED"
   | "DATA"
@@ -182,6 +189,7 @@ export type EventReport = View & {
   driftAnalysis: DriftAnalysis;
   currentEventId: string;
   backwardTrace: BackwardTrace;
+  completeness?: import("./proofs").Completeness;
   authorizationContext: AuthorityContext;
 };
 export type View = {

@@ -39,6 +39,12 @@ flowchart LR
 - TraceReportBuilder 从一致快照生成报告。只有事件查询会调用 BackwardTraceBuilder，用同一个已复验的 TaskHistory 和已脱敏的事件行派生关系与缺口。BackwardTrace.upstream 沿反向邻接表找上游。工作台只对这一份响应做折叠、分层和选择，详见[事件追溯](TRACE_REPORT.md#事件级反向追溯)。
 - ExecutorReconciliation 在读事务结束后才向配置文件中的执行方查清单，每份回执独立验签。不能根据台账读取失败倒推操作未发生。
 
+## 受限委派、观察与回放
+
+运行方或获准转委派的接收方签署请求，Delegation 逐级核对后由平台签发专属凭证。接收者独立签署后续登记，执行方仍独自查询和记账。输入接收方和指定观察者各自提交原件，平台不会主动读取运行时。演练使用独立 Rust 进程处理实际输入，模拟身份由测试栈管理。
+
+写入沿用任务行锁。只读查询完成原件、委派和观察核验并释放连接后，VerdictReplay 从前缀恢复状态。DecisionEngine 为签发、回放和现行评估提供检查明细。Completeness 合并三种口径，工作台只呈现同份报告。见 [ADR 0071](../adr/0071-evidence-replay.md)。
+
 ## 后端模块与事务
 
 在 `backend/src/main/java/com/agenttrust` 下按平台职责查找实现。旧 remote 包同时承载传输、写入和追溯，已拆开。智能体 API 路径和 AgentTrust 自描述证据协议（v60）保持兼容。

@@ -41,7 +41,7 @@ def verify(baseline):
         assert s.sql("select max(version::int) from flyway_schema_history where success")=='23'
         switch(s.candidate)
         s.api=s.new_api
-        assert s.sql("select max(version::int) from flyway_schema_history where success")=='26'
+        assert s.sql("select max(version::int) from flyway_schema_history where success")=='27'
         trace = f"/trace-api/events/{legacy_event}/trace-report"
         exchange(s.base + 18, trace, browser=legacy.browser, expected=401)
         # Read with the old owner cookie only. No new submission may be required.
@@ -70,7 +70,7 @@ def verify(baseline):
         restart_read_only(s)
         assert head(modern)==new_head and head(legacy)==mixed_head
         assert modern.api()['authorizationHistory'][0]['userAction']['evidence']=='CLIENT_SIGNED'
-        print('V23 -> V26 -> V23 read-only -> V26 public-key verification passed')
+        print('V23 -> V27 -> V23 read-only -> V27 public-key verification passed')
 
 
 if __name__=='__main__':

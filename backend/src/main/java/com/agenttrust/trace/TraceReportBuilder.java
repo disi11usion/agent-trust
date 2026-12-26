@@ -2,10 +2,12 @@ package com.agenttrust.trace;
 
 import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
+import static com.agenttrust.evidence.TraceTiming.measure;
 import static com.agenttrust.protocol.Wire.*;
 
 import com.agenttrust.ledger.Evaluation;
 import com.agenttrust.ledger.TaskHistory;
+import com.agenttrust.ledger.VerdictReplay;
 import com.agenttrust.protocol.EvidenceEvent.Stored;
 import java.util.*;
 import tools.jackson.databind.JsonNode;
@@ -14,7 +16,9 @@ import tools.jackson.databind.node.ObjectNode;
 /** Builds one read-only report from a verified history. Create a new instance for each report. */
 final class TraceReportBuilder {
     private final TaskHistory h;
+    private final long now = System.currentTimeMillis();
     private final ReportFields fields;
+    private final VerdictReplay replay;
     private final AuthorizationHistory history;
     private final List<JsonNode> declarations = new ArrayList<>(),
             events = new ArrayList<>(),
@@ -25,6 +29,7 @@ final class TraceReportBuilder {
         this.h = h;
         this.fields = new ReportFields(h);
         history = new AuthorizationHistory(h);
+        replay = new VerdictReplay(h);
     }
 
     JsonNode report(UUID focus) {
@@ -33,8 +38,8 @@ final class TraceReportBuilder {
 
     JsonNode report(UUID focus, UUID fieldEvent, String field) {
         for (var s : h.all()) events.add(event(s));
-        var graph = fields.graph();
-        var versions = history.snapshot(System.currentTimeMillis());
+        var graph = measure("fields", fields::graph);
+        var versions = history.snapshot(now);
         var current = versions.isEmpty() ? null : versions.getLast();
         var pendingPlan = current == null && h.declaration() != null
                 ? h.declaration().body().get("plan")
@@ -63,12 +68,15 @@ final class TraceReportBuilder {
                 kv("extraAgents", current == null ? List.of() : current.get("extraAgents")),
                 kv("unused", current == null ? List.of() : current.get("unused")));
         if (focus != null) {
-            var trace = new BackwardTraceBuilder(h).build(focus, events);
+            var trace = measure("graph", () -> new BackwardTraceBuilder(h).build(focus, events));
             var context = history.context(focus);
             report.set("authorizationContext", context);
+            report.set("completeness", new Completeness(h, trace, context, now).report());
             report.set(
                     "driftAnalysis",
-                    JSON.valueToTree(new DriftAnalyzer(h, graph, events).analyze(trace, context, fieldEvent, field)));
+                    JSON.valueToTree(measure(
+                            "fields",
+                            () -> new DriftAnalyzer(h, graph, events).analyze(trace, context, fieldEvent, field))));
             report.set("backwardTrace", JSON.valueToTree(trace));
         }
         return report;
@@ -77,7 +85,7 @@ final class TraceReportBuilder {
     private String state() {
         if (h.run() == null) return "PENDING";
         if (h.ended()) return "ENDED";
-        return num(h.run().reply(), "expiresAt") <= System.currentTimeMillis() ? "INTERRUPTED" : "RUNNING";
+        return num(h.run().reply(), "expiresAt") <= now ? "INTERRUPTED" : "RUNNING";
     }
 
     private ObjectNode event(Stored s) {
@@ -111,9 +119,12 @@ final class TraceReportBuilder {
                 declarations.add(declaration);
             }
             case "AUTHORIZE" -> row.set("authorization", s.meta());
+            case "SUBGRANT" -> row.set("delegation", com.agenttrust.ledger.Delegation.summary(s));
             case "ACCEPT" -> call(row, s);
-            case "VERDICT" ->
+            case "VERDICT" -> {
                 row.set("conclusion", JSON.valueToTree(h.bindings().conclusion(s.id())));
+                row.set("decision", measure("replay", () -> replay.project(s)));
+            }
             case "EXEC_RESULT" -> {
                 row.set("executionBinding", JSON.valueToTree(h.bindings().receipt(s.id())));
                 row.put("executedAt", num(s.body(), "executedAt"));
@@ -138,8 +149,9 @@ final class TraceReportBuilder {
     }
 
     private void call(ObjectNode row, Stored s) {
-        String callee = str(s.body(), "callee"), state = Evaluation.status(h, s);
+        String callee = str(s.body(), "callee"), state = Evaluation.status(h, s, now);
         row.put("callee", callee);
+        row.set("inputEvidence", com.agenttrust.ledger.InputEvidence.project(h, s));
         row.put("actionKind", h.action(s).kind());
         row.put("state", state);
         row.set("differences", JSON.valueToTree(fields.differences(s)));
@@ -150,7 +162,7 @@ final class TraceReportBuilder {
     }
 
     private ObjectNode content(ObjectNode row, Stored s) {
-        var visible = fields.project(row, s);
+        var visible = measure("fields", () -> fields.project(row, s));
         var call = h.inspections().get(s.id()).call();
         row.set("used", s.meta().get("used"));
         row.set("selected", s.meta().get("selected"));
@@ -163,7 +175,7 @@ final class TraceReportBuilder {
 
     private JsonNode proposal(Stored s, ObjectNode visible) {
         boolean executed = h.execution(s.id()) != null;
-        var assessment = Evaluation.assess(h, s, null);
+        var assessment = Evaluation.evaluate(h, s, null, now).outcome();
         var verdict = h.byId().get(h.bindings().latest(s.id()));
         boolean decided = verdict != null && h.find("CONFLICT", s.id()) == null;
         return obj(

@@ -37,6 +37,7 @@ export const reasons: Data = {
   NOT_AUTHORIZED: "你没有授权这个动作",
   UNDECLARED_UPSTREAM: "使用了契约没有声明的上游",
   LIMIT_EXCEEDED: "超出你授权的上限",
+  DELEGATION_LIMIT: "超出委派范围或凭证已过期",
   EXECUTION_LIMIT: "超出你授权的执行次数",
   INCOMPLETE: "调用、字段来源或转交记录不完整",
 };
@@ -95,6 +96,7 @@ const fieldStates: Record<string, Label> = {
   MISSING: label("bad", "来源缺失"),
 };
 const callStates: Record<string, Label> = {
+  INPUT_PROOF: label("bad", "缺少或未匹配契约要求的输入证明"),
   MATCHED: label("good", "一致"),
   EXECUTED: label("good", "本次已交回执"),
   REQUEST_RECEIPTED: label("neutral", "其他尝试已有回执，本次无独立回执"),

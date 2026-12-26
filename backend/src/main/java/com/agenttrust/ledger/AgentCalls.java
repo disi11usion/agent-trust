@@ -22,16 +22,19 @@ record AgentCalls(MandateService mandates, TaskHistory h, Signed signed) {
         guard(digest.equals(a.digest()) && actor.equals(a.agentId()), 403, "CONTRACT_CHANGED");
     }
 
+    byte[] delegate(UUID key) {
+        var child = str(signed.data(), "delegatee");
+        var actors = new LinkedHashSet<>(List.of(child, signed.actor()));
+        var bodies = mandates.manifests().participants(actors);
+        for (var actor : actors) active(actor, bodies);
+        return Delegation.issue(h, signed, key);
+    }
+
     byte[] register(UUID attempt) {
         var n = signed.data();
         keys(n, "taskId attemptId mandate callee action parameters inputs retryOf");
         var mandate = h.run.reply();
-        guard(
-                Arrays.equals(h.run.response(), decode(str(n, "mandate")))
-                        && signed.actor().equals(str(mandate, "audience"))
-                        && !h.ended(),
-                403,
-                "MANDATE");
+        var credential = Delegation.credential(h, signed.actor(), n, System.currentTimeMillis());
         String callee = str(n, "callee"), action = str(n, "action");
         var contract = h.catalogs.get(h.version).containsKey(callee) ? h.contract(h.version, callee) : null;
         var a = contract == null ? null : contract.actions().get(action);
@@ -92,7 +95,7 @@ record AgentCalls(MandateService mandates, TaskHistory h, Signed signed) {
                 retry == null ? "DELEGATE" : "RETRY",
                 signed.actor(),
                 action,
-                h.run.id(),
+                credential.id(),
                 attempt,
                 obj(kv("callee", callee), kv("retryOf", retry)),
                 obj(),
@@ -107,7 +110,7 @@ record AgentCalls(MandateService mandates, TaskHistory h, Signed signed) {
                             expires =
                                     Math.min(
                                             Math.min(
-                                                    num(mandate, "expiresAt"),
+                                                    num(credential.reply(), "expiresAt"),
                                                     num(h.authorization.meta(), "expiresAt")),
                                             now + a.timeoutMs());
                     guard(now < expires, 410, "EXPIRED");

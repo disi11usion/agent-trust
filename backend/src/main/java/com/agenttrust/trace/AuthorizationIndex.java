@@ -125,13 +125,13 @@ final class AuthorizationIndex {
         var version = call.event().authorizationVersion();
         var grant = versions.get(version);
         require(run != null
-                && run == parent(start)
+                && run.id().equals(com.agenttrust.ledger.Delegation.runId(parent(start)))
                 && run.version(version)
                 && start.type().matches("DELEGATE|RETRY")
                 && start.attempt().equals(call.attempt())
                 && start.version(version)
-                && Arrays.equals(run.response(), decode(str(call.body(), "mandate")))
-                && call.agent().equals(str(run.reply(), "audience"))
+                && Arrays.equals(parent(start).response(), decode(str(call.body(), "mandate")))
+                && call.agent().equals(str(parent(start).reply(), "audience"))
                 && call.agent().equals(str(ticket, "caller"))
                 && str(ticket, "callee").equals(str(call.body(), "callee"))
                 && grant != null

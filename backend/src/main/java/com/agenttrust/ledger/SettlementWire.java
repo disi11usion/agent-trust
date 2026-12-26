@@ -3,6 +3,8 @@ package com.agenttrust.ledger;
 import java.util.*;
 
 final class SettlementWire {
+    static final long TTL_MILLIS = 2000;
+
     private SettlementWire() {}
 
     record Conclusion(

@@ -6,6 +6,8 @@ import java.util.*;
 import tools.jackson.databind.JsonNode;
 
 public record Scope(List<String> actions, JsonNode limits, List<String> reconfirm, JsonNode maxExecutions) {
+    public static final int DEFAULT_CAP = 1;
+
     public static Field field(Collection<Contract> catalog, String ref, boolean restricted) {
         String[] parts = ref.split("\\.", -1);
         require(parts.length == 2);
@@ -31,7 +33,7 @@ public record Scope(List<String> actions, JsonNode limits, List<String> reconfir
             require(catalog.stream()
                     .anyMatch(c -> c.actions().containsKey(name)
                             && c.actions().get(name).kind().equals("propose")));
-            number(max, name, 1, Integer.MAX_VALUE, 1);
+            number(max, name, 1, Integer.MAX_VALUE, DEFAULT_CAP);
         }
         for (String key : limits.propertyNames()) {
             var type = field(catalog, key, true).type();
@@ -54,7 +56,7 @@ public record Scope(List<String> actions, JsonNode limits, List<String> reconfir
     }
 
     public int cap(String name) {
-        return maxExecutions.path(name).asInt(1);
+        return maxExecutions.path(name).asInt(DEFAULT_CAP);
     }
 
     public boolean allows(Action action, Map<String, String> values) {
