@@ -2,6 +2,16 @@ use crate::{Engine, Envelope, STANDARD, SigningKey, transport};
 use serde_json::json;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+const LIFETIME_MS: u64 = 600_000;
+const RENEW_AFTER: Duration = Duration::from_millis(LIFETIME_MS / 2);
+
+// The platform checks wall time. A long runtime timer can pause during host sleep.
+// Short checks are local only and never trigger an early network request.
+fn next_check(issued: SystemTime, now: SystemTime) -> Option<Duration> {
+    let age = now.duration_since(issued).unwrap_or_default();
+    (age < RENEW_AFTER).then(|| (RENEW_AFTER - age).min(Duration::from_secs(2)))
+}
+
 // Retry independently of request admission and executor recovery.
 pub fn announce(agent: &str, signer: &SigningKey) -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::var("AGENT_CONTRACT")?;
@@ -35,13 +45,14 @@ pub fn announce(agent: &str, signer: &SigningKey) -> Result<(), Box<dyn std::err
     tokio::spawn(async move {
         let mut retry = 1;
         loop {
-            let now = SystemTime::now()
+            let issued = SystemTime::now();
+            let now = issued
                 .duration_since(UNIX_EPOCH)
                 .expect("clock")
                 .as_millis() as u64;
             let mut payload = json!({
                 "manifestVersion":1, "agentId":agent, "protocolVersions":[60],
-                "issuedAt":now, "expiresAt":now+600000,
+                "issuedAt":now, "expiresAt":now+LIFETIME_MS,
                 "contract":STANDARD.encode(&contract), "softwareVersion":env!("CARGO_PKG_VERSION")
             });
             // These optional claims are signed without changing the approved contract bytes.
@@ -63,16 +74,47 @@ pub fn announce(agent: &str, signer: &SigningKey) -> Result<(), Box<dyn std::err
             )
             .await
             .is_some_and(|(status, _)| status.is_success());
-            let delay = if ok {
+            if ok {
                 retry = 1;
-                300
+                while let Some(delay) = next_check(issued, SystemTime::now()) {
+                    tokio::time::sleep(delay).await;
+                }
             } else {
-                let wait = retry;
+                tokio::time::sleep(Duration::from_secs(retry)).await;
                 retry = (retry * 2).min(30);
-                wait
-            };
-            tokio::time::sleep(Duration::from_secs(delay)).await;
+            }
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normal_renewal_still_waits_five_minutes() {
+        let issued = UNIX_EPOCH;
+        let mut now = issued;
+        while let Some(delay) = next_check(issued, now) {
+            assert!(!delay.is_zero() && delay <= Duration::from_secs(2));
+            now += delay;
+        }
+        assert_eq!(now, issued + Duration::from_secs(300));
+        assert_eq!(
+            next_check(issued, issued + Duration::from_millis(299_900)),
+            Some(Duration::from_millis(100))
+        );
+    }
+
+    #[test]
+    fn resume_after_expiry_renews_at_the_next_check() {
+        let issued = UNIX_EPOCH + Duration::from_secs(60);
+        assert_eq!(
+            next_check(issued, issued + Duration::from_secs(20)),
+            Some(Duration::from_secs(2))
+        );
+        assert_eq!(next_check(issued, issued + Duration::from_secs(1168)), None);
+        assert_eq!(next_check(issued, UNIX_EPOCH), Some(Duration::from_secs(2)));
+    }
 }

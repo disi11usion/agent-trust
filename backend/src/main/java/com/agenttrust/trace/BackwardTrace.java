@@ -1,5 +1,6 @@
 package com.agenttrust.trace;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.*;
 
 /** A projection over report event IDs. Relations point downstream, including contextual links. */
@@ -11,7 +12,12 @@ record BackwardTrace(
         List<UUID> sideBranchEventIds,
         List<Relation> relations,
         List<Gap> gaps) {
-    record Gap(UUID eventId, String reason) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Gap(UUID eventId, String reason, UUID callEventId, UUID sourceEventId, String field, String reference) {
+        Gap(UUID eventId, String reason) {
+            this(eventId, reason, null, null, null, null);
+        }
+    }
 
     record Relation(UUID source, UUID target, Kind kind) {}
 

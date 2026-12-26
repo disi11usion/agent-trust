@@ -1,7 +1,13 @@
+import { Route, ChevronDown } from "lucide-react";
 import { Link } from "react-router";
 import { fieldUrl, indexFields } from "../../../shared/src/fieldGraph";
 import type { Evidence, EventReport } from "../../../shared/src/model";
-import { fieldName, valueText, agentName } from "../../../shared/src/words";
+import {
+  byImportance,
+  fieldName,
+  valueText,
+  agentName,
+} from "../../../shared/src/words";
 import { traceUrl } from "./ExecutionPoints";
 
 export function findPath(v: EventReport, field: string) {
@@ -57,28 +63,25 @@ export function Money({ v }: { v: EventReport }) {
   );
 }
 export function PathTools({
-  v,
   focus,
   mode,
   field,
   change,
 }: {
-  v: EventReport;
   focus: Evidence;
   mode: boolean;
   field: string;
   change: (key: string, value: string) => void;
 }) {
-  const keys = ["amountMinor", "payee", "start"].filter((k) =>
-    focus.lineage?.some((l) => l.field === k),
+  const keys = byImportance(focus.lineage ?? [], (l) => l.field).map(
+    (l) => l.field,
   );
   return (
-    <div className="button-row tools">
-      <div role="group" aria-label="图的详细程度">
+    <>
+      <div role="group" aria-label="图的详细程度" className="modes">
         {["简略", "详细"].map((x, i) => (
           <button
             key={x}
-            className="choice"
             aria-pressed={!!i === mode}
             onClick={() => change("detail", i ? "1" : "")}
           >
@@ -87,23 +90,24 @@ export function PathTools({
         ))}
       </div>
       {!!keys.length && (
-        <div role="group" aria-label="沿字段追">
-          沿字段追{" "}
-          {keys.map((k) => (
-            <button
-              className="choice"
-              key={k}
-              aria-pressed={field === k}
-              onClick={() => change("path", k === field ? "" : k)}
-            >
-              {k === "start" ? "开始时间" : fieldName(k)}
-            </button>
-          ))}
-        </div>
+        <label className="field-picker">
+          <Route />
+          {field ? fieldName(field) : "字段追溯"}
+          <ChevronDown />
+          <select
+            aria-label="沿字段追溯"
+            value={field}
+            onChange={(e) => change("path", e.target.value)}
+          >
+            <option value="">全部字段</option>
+            {keys.map((k) => (
+              <option key={k} value={k}>
+                {fieldName(k)}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
-      <small>
-        箭头表示处理顺序。点任意一步重新追溯，灰色表示未引用，虚线表示下一步。
-      </small>
-    </div>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import type { Evidence, View } from "./model";
+import type { EventReport, Evidence, View } from "./model";
 
 export type UserAction = {
   evidence: "CLIENT_SIGNED" | "PLATFORM_RECORDED" | "SUPERSEDED";
@@ -109,6 +109,22 @@ export const byVersion = (view: View, e: Evidence) =>
   view.authorizationHistory.find(
     (g) => g.authorizationVersion === e.effectiveAuthorizationVersion,
   );
+
+// Event reports retain the entire timeline. A raw version on a new declaration can be stale.
+export function focusGrant(v: EventReport) {
+  const { authorizationEventId, authorizationVersion } = v.authorizationContext;
+  if (authorizationEventId)
+    return v.authorizationHistory.find(
+      (g) => g.authorizationEventId === authorizationEventId,
+    );
+  if (authorizationVersion)
+    return v.authorizationHistory.find(
+      (g) => g.authorizationVersion === authorizationVersion,
+    );
+  const focus = v.events.find((e) => e.id === v.currentEventId);
+  if (focus && !["ROOT", "REQUEST", "DECLARE"].includes(focus.eventType))
+    return byVersion(v, focus);
+}
 
 // Historical browsing never projects current proposals or their action flags onto an old grant.
 export function versionView(v: View, g: GrantHistory): View {

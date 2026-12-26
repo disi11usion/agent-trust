@@ -1,8 +1,9 @@
+import { Link2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { typeText } from "./Evidence";
-import type { Evidence, View } from "../../../shared/src/model";
+import type { Evidence, View, EventReport } from "../../../shared/src/model";
 import {
   actionName,
   agentName,
@@ -17,6 +18,33 @@ export const points = (v: View) =>
   v.events.filter((e) =>
     ["EXEC_REQ", "EXEC_RESULT", "VERDICT"].includes(e.eventType),
   );
+// Keep the initial execution point as a way back through multiple upstream hops.
+export function focusParams(
+  v: EventReport,
+  params: URLSearchParams,
+  id: string,
+  side: boolean,
+) {
+  const field = params.get("path");
+  const anchors = points(v);
+  const from =
+    anchors.find((e) => e.id === params.get("from")) ??
+    anchors.find((e) => e.id === v.currentEventId);
+  const next = new URLSearchParams(params);
+  next.set("event", id);
+  next.delete("inspect");
+
+  if (from && from.id !== id) next.set("from", from.id);
+  else next.delete("from");
+  if (side) next.set("side", "1");
+  else next.delete("side");
+  if (
+    field &&
+    !v.events.find((e) => e.id === id)?.lineage?.some((l) => l.field === field)
+  )
+    next.delete("path");
+  return next;
+}
 export const caption = (e: Evidence) =>
   "#" +
   e.eventNo +
@@ -48,9 +76,20 @@ export function summary(v: View, e: Evidence) {
   return [headline(e), status].filter(Boolean).join(" · ");
 }
 
-export function TraceLink({ view, event }: { view: View; event: Evidence }) {
+export function TraceLink({
+  view,
+  event,
+  from,
+}: {
+  view: View;
+  event: Evidence;
+  from?: string;
+}) {
   return (
-    <Link className="trace-link" to={traceUrl(view, event.id)}>
+    <Link
+      className="trace-link"
+      to={traceUrl(view, event.id) + (from ? "&from=" + from : "")}
+    >
       反向追溯 #{event.eventNo}
     </Link>
   );
@@ -79,6 +118,8 @@ export function CopyTraceLink() {
   const [copied, copy] = useState("");
   return (
     <Button
+      className="copy-link"
+      aria-label={copied || "复制追溯链接"}
       variant="outline"
       onPress={async () => {
         try {
@@ -89,7 +130,8 @@ export function CopyTraceLink() {
         }
       }}
     >
-      {copied || "复制追溯链接"}
+      <Link2 />
+      <span>{copied || "复制追溯链接"}</span>
     </Button>
   );
 }

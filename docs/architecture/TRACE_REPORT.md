@@ -29,7 +29,7 @@
 - `backwardTrace.focusEventId` 等于 `currentEventId`，类型见 `focusEventType`。每个 ID 都能在同份 `events` 中找到。
 - `ancestorEventIds` 只含经语义边反向可达的上游，不含起点。`supportingEventIds` 是同次登记的其他确认、查询、结果、采集记录或相关冲突，可晚于起点。`sideBranchEventIds` 是其余事件，包含未采用的输入、其他授权下的调用、后续操作和运行结束等。三组按事件序排列，与起点互斥且覆盖全历史。
 - `relations[]` 为支持切换旁支展示，覆盖该快照所有语义边。每条用 `source`、`target`、`kind` 表示，方向为上游到下游。同一对事件可有多种关系。只看主链时限于起点与祖先，不能把全部关系当作目标的原因。顶层 `edges` 保留任务视图的父边等旧语义。
-- `backwardTrace.gaps[]` 按 `eventId` 与 `reason` 列出主路径及起点当前的未解决登记和 MISSING 来源。未响应到期后 PENDING 会变为 UNKNOWN。若该路径采用了合法重试的成功返回，不再将此前沉默计入路径缺口。已确认的失败和未使用结果本身都不算缺口。顶层 gaps 使用当前授权的登记口径。两者都不代替原申请评估。
+- `backwardTrace.gaps[]` 按 `eventId` 与 `reason` 列出主路径及起点当前的未解决登记、MISSING 来源和必要转交缺失。未响应到期后 PENDING 会变为 UNKNOWN。若该路径采用了合法重试的成功返回，不再将此前沉默计入路径缺口。已确认的失败和未使用结果本身都不算缺口。顶层 gaps 使用当前授权的登记口径。两者都不代替原申请评估。
 - 事件行补充 `messageSigner`（已核验的原始消息主体，无独立原件则为空）、声明的 `declarationDigest` 和登记的 `actionKind`。每个事件另有平台签名保护。VERDICT 上的智能体签名的是查询，结论由平台签发。按原规则隐藏敏感字段。历史授权从路径上的 AUTHORIZE 查看，顶层授权和 proposals 保持现有当前版本口径。
 
 |关系|依据和遍历规则|
@@ -106,7 +106,7 @@
 
 - origin 来自该次授权冻结的动作契约，保留 copied、selected、witnessed、generated、computed 和 external。可省略来源的查询或决策字段用 undeclared。
 - state 沿用 Review.Finding。VERIFIED 仅说明本跳与直接依据一致，其他结果仍是 DECLARED、PARAMETER_DRIFT、EXTERNAL_UNTRUSTED 或 MISSING。sources 保留直接引用，不能用它替代原始来源。
-- transfer 只用于有唯一跨事件字段依据的复制或选择。MATCHED 表示签名调用中实际转交的对应字段等于上游原值，DRIFT 表示不同，MISSING 表示未转交该字段。不适用时为空。该项不改变原有登记 drift、differences 或执行判定。
+- transfer 只用于有唯一跨事件字段依据的复制或选择。MATCHED 表示签名调用中实际转交的对应字段等于上游原值，DRIFT 表示不同，MISSING 表示未转交该字段。不适用时为空。登记 drift 和 differences 保留已有语义。新评估的完整性规则见下文。
 - provenance 指实际值的来源。无法确认时 kind 为 UNRESOLVED，主体、事件和字段均为空。因偏移或转交缺失中断且已知预期来源时，另用 expectedProvenance 表示。后续逐字复制仍不能为来源中断的值恢复证明。
 
 |kind|agentId 与 eventId 的含义|
@@ -119,6 +119,16 @@
 |UNRESOLVED|来源不唯一、没有声明、缺少转交或发生偏移等情况，不指定原始主体|
 
 来源元数据不含值、原件和凭证。敏感字段 actual 为空，直接引用值掩码为 `***`，即使通过明确的复制关系改名也继续隐藏。事件的签名主体仍看 messageSigner，例如询价智能体签名的结果里可以包含另一主体签名的工具回执。原件复验失败仍拒绝整份报告。[ADR 0055](../adr/0055-field-provenance.md)
+
+## 必要转交与历史投影（EVID-79）
+
+[ADR 0063](../adr/0063-transfer-integrity-and-historical-projection.md) 修订 ADR 0055。一次复制可同时满足 state=VERIFIED、transfer=MISSING、provenance.kind=UNRESOLVED。缺失本身不生成偏移。若结果确实改变，RESULT_DRIFT 和缺口并存，执行评估保留 PARAMETER_DRIFT 的优先级。计算输入逐边检查，计算主体和公式未经核验的边界不变。
+
+- 事件报告的 backwardTrace.gaps 中，MISSING_TRANSFER 的 eventId 指产生该字段的结果，callEventId 指登记，sourceEventId 指上游，field 是目标字段，reference 是契约中的源引用。不同字段可以属于同一次登记。没有附带三值。fieldGraph.issues 按字段列出问题，driftAnalysis.boundaries 只含分析范围内的边界。
+- 任务顶层 gaps 和各版本 gaps 仍只统计待核对的调用。完整任务页在所选版本内另计转交缺口。旧 TRUSTED 及回执绑定只读保留，当前重建可以同时显示缺口。新评估沿实际依赖逐项检查，不能从无关字段或旁支推断申请不完整。
+- 事件追溯页保留完整时间线，依据 authorizationContext 和 effectiveAuthorizationVersion 找到对应的 authorizationHistory。授权节点按 authorizationEventId 分组，声明和请求仅在绑定唯一且同属主路径或同属旁支时折叠。无授权时不套用最新版统计。
+- unused 属于指定版本。UNUSED 只指某个接收结果没有声明使用该输入。图中额外保留明确未用的输入，以及与主路径中同动作结果共享实际数据输入的本版未引用结果。两者都不扩大祖先集合或偏移传播。完整任务切换版本时仍使用 versionView。
+- [ADR 0064](../adr/0064-trace-workspace.md) 更新 ADR 0063 的第 7 条。点击节点或在节点上按 Enter、空格，都会更新 event 并向平台请求新的反向追溯报告。详情中的查看事件和 inspect 只定位原件。同一任务内切换已知事件时，当前画布保留到新快照复验完成，等待较久时显示提示。图、详情、授权和偏移取自同一份报告。新开链接、切换任务、进入字段页和复验失败时不复用旧画面。
 
 ## 递归字段依赖（EVID-71）
 
@@ -157,7 +167,7 @@
 |MISSING_TRANSFER / TRANSFER_DRIFT|未转交字段 / 转交值偏移|
 |RESULT_DRIFT|结果与直接预期不符|
 
-在工作台 `/workbench/{taskId}?event=…&fieldEvent=…&field=…&node=…` 中，event 保留关键执行点，fieldEvent 与 field 选择结果根字段，node 是当前查看的可达节点。字段缺失、无效引用、环或复验失败不会沿用旧图。案例和工作台均使用后端的关系，界面只筛选、分层和定位。图的可达 issues 为空只表示没有发现所列缺口，不能证明计算、业务或未上报的过程。
+在追溯台 `/{taskId}?event=…&fieldEvent=…&field=…&node=…` 中，event 保留关键执行点，fieldEvent 与 field 选择结果根字段，node 是当前查看的可达节点。字段缺失、无效引用、环或复验失败不会沿用旧图。案例和工作台均使用后端的关系，界面只筛选、分层和定位。图的可达 issues 为空只表示没有发现所列缺口，不能证明计算、业务或未上报的过程。
 
 ## 多轮授权与关键执行点（EVID-72）
 

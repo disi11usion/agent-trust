@@ -1,17 +1,18 @@
-import { actionName } from "../../../shared/src/words";
-import { PathTools, findPath, Money } from "./PathTools";
+import { GraphTools } from "./GraphTools";
+import { findPath, Money } from "./PathTools";
 import { unusedPeers } from "./steps";
 import { flushSync } from "react-dom";
 import { Button } from "@heroui/react";
 import { useTrace } from "./useTrace";
 import { useEffect, useState } from "react";
 import { FieldExplorer } from "./FieldExplorer";
-import { Link, useNavigate, useSearchParams } from "react-router";
-import { History } from "../app/History";
+import { useSearchParams } from "react-router";
+import { HistoryDrawer } from "../app/HistoryDrawer";
+import { Inspector } from "./Inspector";
 import { type EventReport } from "../../../shared/src/model";
 import { BranchTools } from "./BranchTools";
 import { TraceHeading } from "./TraceHeading";
-import { points, traceUrl } from "./ExecutionPoints";
+import { focusParams } from "./ExecutionPoints";
 import { TraceCanvas } from "./TraceCanvas";
 import { DriftPanel } from "./DriftPanel";
 import { TraceAuthority } from "./TraceAuthority";
@@ -24,30 +25,33 @@ export function TracePage({
   eventId: string;
 }) {
   const [params] = useSearchParams();
-  const query = useTrace(
+  const { view, switching, fieldView, error, reload } = useTrace(
     eventId,
     taskId,
     params.get("fieldEvent"),
     params.get("field"),
   );
   const inspect = params.get("inspect");
-  // Do not render an earlier owner's snapshot while rechecking a deep link.
-  const view =
-    query.isFetchedAfterMount && !query.isError ? query.data : undefined;
-  const reload = () => void query.refetch();
   return (
-    <div className="desk60">
-      <History id={view?.taskId} view={view} />
+    <div
+      className={fieldView ? "desk60 trace-field" : "desk60 trace-workspace"}
+    >
+      <HistoryDrawer view={view} />
       <div className="reading">
-        {query.error ? (
+        {switching && (
+          <span className="trace-pending" role="status">
+            正在核验新起点，当前仍显示原路径
+          </span>
+        )}
+        {error ? (
           <>
             <p role="alert" className="notice" data-tone="bad">
-              {query.error.message}
+              {error.message}
             </p>
             <Button onPress={reload}>重新核验</Button>
           </>
         ) : view ? (
-          params.has("field") || params.has("fieldEvent") ? (
+          fieldView ? (
             <FieldExplorer
               view={view}
               key={
@@ -58,12 +62,7 @@ export function TracePage({
               reload={reload}
             />
           ) : (
-            <Trace
-              key={view.integrity.historyHash + inspect}
-              v={view}
-              reload={reload}
-              initial={inspect}
-            />
+            <Trace v={view} reload={reload} initial={inspect} />
           )
         ) : (
           <p role="status">正在复验任务证据…</p>
@@ -82,8 +81,19 @@ function Trace({
   reload: () => void;
   initial: string | null;
 }) {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [wide, expand] = useState(false);
+  const [panel, panelMode] = useState<"auto" | "open" | "closed">(
+    initial ? "open" : "auto",
+  );
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]"))
+        expand(false);
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
   const detailed = params.get("detail") === "1";
   const field = params.get("path") ?? "";
   const highlight = new Set(
@@ -91,16 +101,21 @@ function Trace({
   );
   const t = v.backwardTrace;
   const focus = v.events.find((e) => e.id === t.focusEventId)!;
-  const [picked, pick] = useState(
-    initial && v.events.some((e) => e.id === initial) ? initial : focus.id,
-  );
-  const [side, showSide] = useState(false);
-  const [extra, showExtra] = useState(false);
-
-  const selected = v.events.find((e) => e.id === picked)!;
+  const [selection, select] = useState({ focus: focus.id, id: initial });
+  if (selection.focus !== focus.id) select({ focus: focus.id, id: initial });
+  const selected = v.events.find((e) => e.id === selection.id) ?? focus;
+  const picked = selected.id;
   const peers = unusedPeers(
     v,
     v.events.filter((e) => e === focus || t.ancestorEventIds.includes(e.id)),
+  );
+  const [side, showSide] = useState(
+    () =>
+      params.has("side") ||
+      (t.sideBranchEventIds.includes(picked) && !peers.includes(selected)),
+  );
+  const [extra, showExtra] = useState(() =>
+    t.supportingEventIds.includes(picked),
   );
   const visible = v.events.filter(
     (e) =>
@@ -115,83 +130,95 @@ function Trace({
     document
       .querySelector<HTMLElement>(".reading h1")
       ?.focus({ preventScroll: true });
-  }, [focus.id]);
+  }, []);
+  function pick(id: string) {
+    select({ focus: focus.id, id });
+    if (!params.has("inspect")) return;
+    const next = new URLSearchParams(params);
+    if (id === focus.id) next.delete("inspect");
+    else next.set("inspect", id);
+    setParams(next, { replace: true, preventScrollReset: true });
+  }
   function locate(id: string) {
     // Commit the detail before focusing it so a later key press keeps its target.
-    flushSync(() => pick(id));
+    flushSync(() => {
+      expand(false);
+      panelMode("open");
+      pick(id);
+    });
     document
       .querySelector<HTMLElement>("#trace-detail h2")
       ?.focus({ preventScroll: true });
     document.getElementById("trace-detail")?.scrollIntoView({ block: "start" });
   }
-  const anchor =
-    points(v).find((e) => e.id === params.get("from")) ??
-    points(v).find((e) => e === focus) ??
-    points(v).at(-1);
-  function select(id: string) {
-    if (id === focus.id) return locate(id);
-    const dest = new URLSearchParams({ event: id });
-    if (anchor && anchor.id !== id) dest.set("from", anchor.id);
-    if (detailed) dest.set("detail", "1");
-    navigate("/" + v.taskId + "?" + dest);
-  }
+  const toggle = () => expand(!wide);
   return (
-    <>
+    <div className={"trace-room" + (wide ? " immersive" : "")}>
       <TraceHeading v={v} focus={focus} reload={reload} />
-      {anchor && anchor !== focus && (
-        <Link to={traceUrl(v, anchor.id)}>
-          回到关键执行点 #{anchor.eventNo} {actionName(anchor.action)}
-        </Link>
-      )}
-      <PathTools
-        v={v}
-        focus={focus}
-        field={field}
-        mode={detailed}
-        change={(key, value) => {
-          if (value) params.set(key, value);
-          else params.delete(key);
-          setParams(params, { replace: true });
-        }}
-      />
-      <DriftPanel view={v} inspect={locate} />
-
-      <BranchTools
-        {...{ v, visible, side, extra, showSide, showExtra, locate, pick }}
-      />
-      <div className="trace-pair">
-        <section className="panel">
-          <div className="head60">
-            <h2>执行路径</h2>
-            <button
-              className="jump"
-              onClick={() => {
-                pick(focus.id);
-                const node =
-                  document.querySelector<HTMLElement>(".backward .origin");
-                node?.focus({ preventScroll: true });
-                node?.scrollIntoView({ block: "center" });
-              }}
-            >
-              定位起点 #{focus.eventNo}
-            </button>
-          </div>
-
+      <div className="findings">
+        <DriftPanel view={v} inspect={locate} />
+        <BranchTools {...{ v, visible, extra, locate }} />
+      </div>
+      <div className="workspace-grid">
+        <section className="path-panel" aria-label="执行路径">
+          <GraphTools
+            {...{
+              v,
+              focus,
+              side,
+              extra,
+              showSide,
+              showExtra,
+              wide,
+              toggle,
+              pick,
+            }}
+            showDetails={() => {
+              expand(false);
+              panelMode("open");
+            }}
+          />
           <TraceCanvas
             v={v}
             visible={visible}
+            branches={side}
             picked={picked}
-            select={select}
+            select={(id) => {
+              if (id === focus.id && params.get("event") === id)
+                return pick(id);
+              setParams(focusParams(v, params, id, side), {
+                preventScrollReset: true,
+              });
+            }}
             detailed={detailed}
             highlight={highlight}
           />
+          <div className="legend">
+            <span>追溯起点</span>
+            <span>已选中</span>
+            <span>未引用</span>
+            <span>下一步</span>
+            <small>
+              上游 {t.ancestorEventIds.length} 条 · 点击节点切换起点
+            </small>
+          </div>
         </section>
-        <div>
+        <Inspector
+          event={selected}
+          wide={wide}
+          mode={panel}
+          setMode={panelMode}
+        >
           {field === "amountMinor" && <Money v={v} />}
-          <TraceDetail v={v} event={selected} visible={visible} pick={pick} />
-        </div>
+          <TraceDetail
+            v={v}
+            event={selected}
+            visible={visible}
+            pick={pick}
+            authority={<TraceAuthority view={v} inspect={locate} />}
+          />
+        </Inspector>
       </div>
-      <TraceAuthority view={v} inspect={locate} />
-    </>
+    </div>
   );
 }

@@ -10,7 +10,7 @@ export function Workbench() {
   return event === null ? (
     <TaskPage id={id} />
   ) : (
-    <TracePage key={JSON.stringify([id, event])} taskId={id} eventId={event} />
+    <TracePage key={id} taskId={id} eventId={event} />
   );
 }
 function TaskPage({ id }: { id?: string }) {

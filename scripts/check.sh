@@ -46,6 +46,7 @@ case "$suite" in
     python3 -B -m scripts.integration.client_messages
     python3 -B -m scripts.integration.isolated_apps
     python3 -B -m scripts.integration.unknown_task
+    python3 -B -m scripts.integration.transfer_integrity
     python3 -B scripts/settlement-scenarios.py demo
     ;;
   frontend)

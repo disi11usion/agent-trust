@@ -1,5 +1,5 @@
 import { AuthorizationPanel, GrantHeading } from "./AuthorizationPanel";
-import { title, status } from "../../../shared/src/authorization";
+import { title, status, focusGrant } from "../../../shared/src/authorization";
 import { timestamp } from "./ExecutionBasis";
 import type { EventReport } from "../../../shared/src/model";
 import { actionName } from "../../../shared/src/words";
@@ -12,9 +12,7 @@ export function TraceAuthority({
   inspect: (id: string) => void;
 }) {
   const c = v.authorizationContext;
-  const g = v.authorizationHistory.find(
-    (x) => x.authorizationEventId === c.authorizationEventId,
-  );
+  const g = focusGrant(v);
   const current = v.authorizationHistory.at(-1);
   const get = (id?: string | null) => v.events.find((e) => e.id === id);
   const run = get(c.mandateEventId);

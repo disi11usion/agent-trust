@@ -26,9 +26,11 @@ export function Site() {
       <header className="site-header">
         <div className="site-wrap">
           <Link to="/" className="site-brand">
+            <img width="30" height="30" src="/mark.svg" alt="" />
             追溯台
           </Link>
           <SiteNav />
+          <div id="history-slot" />
         </div>
       </header>
       <main ref={main}>

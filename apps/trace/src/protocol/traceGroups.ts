@@ -23,28 +23,56 @@ export const isCall = (e: Evidence) =>
     "VERDICT",
   ].includes(e.eventType);
 
-// Collapse only protocol records belonging to one attempt. Keep every ID in the inspector.
+// Fold only a unique request -> declaration -> grant chain, within one visible role.
+// A shared root must not make an earlier authorization the parent of a later request.
+function contexts(v: EventReport, visible: Evidence[]) {
+  const owners = new Map<string, string>();
+  const ids = new Set(visible.map((e) => e.id));
+  const outgoing = new Map<string, Set<string>>();
+  for (const { kind, source, target } of v.backwardTrace.relations) {
+    if (kind !== "AUTHORIZATION" && kind !== "REQUEST_CONTEXT") continue;
+    const links = outgoing.get(source) ?? new Set<string>();
+    links.add(target);
+    outgoing.set(source, links);
+  }
+  const unique = (a: string, b: string) =>
+    outgoing.get(a)?.size === 1 && outgoing.get(a)?.has(b);
+  for (const g of v.authorizationHistory) {
+    const {
+      authorizationEventId: grant,
+      declarationEventId: decl,
+      userRequestEventId: request,
+    } = g;
+    const sameBranch = (id: string) =>
+      ids.has(id) &&
+      id !== v.currentEventId &&
+      (role(v, id) === "旁支") === (role(v, grant) === "旁支");
+    if (!ids.has(grant) || !sameBranch(decl) || !unique(decl, grant)) continue;
+    owners.set(decl, grant);
+    if (sameBranch(request) && unique(request, decl))
+      owners.set(request, grant);
+  }
+  return owners;
+}
+
 export function groups(v: EventReport, visible: Evidence[], detailed: boolean) {
   const bases = new Set(
     v.backwardTrace.relations
       .filter((r) => r.kind === "EXECUTION_BASIS")
       .map((r) => r.source),
   );
+  const context = detailed ? new Map<string, string>() : contexts(v, visible);
   const buckets = new Map<string, Evidence[]>();
   for (const e of visible) {
     if (role(v, e.id) === "辅助") continue;
     // Keep the signed basis and the receipt in separate, addressable nodes.
     const separate =
-      !detailed &&
-      (e.eventType === "EXEC_RESULT" ||
-        (e.eventType === "VERDICT" && !bases.has(e.id)));
+      e.eventType === "EXEC_RESULT" ||
+      (e.eventType === "VERDICT" && !bases.has(e.id));
     const key =
-      !detailed &&
-      ["ROOT", "REQUEST", "DECLARE", "AUTHORIZE"].includes(e.eventType)
-        ? "context"
-        : isCall(e) && !separate
-          ? "call:" + e.attemptId + (role(v, e.id) === "旁支" ? "-side" : "")
-          : e.id;
+      isCall(e) && !separate
+        ? "call:" + e.attemptId + (role(v, e.id) === "旁支" ? "-side" : "")
+        : (context.get(e.id) ?? e.id);
     const group = buckets.get(key) ?? [];
     group.push(e);
     buckets.set(key, group);

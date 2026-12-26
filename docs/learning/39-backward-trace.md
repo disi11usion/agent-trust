@@ -72,7 +72,7 @@ ACK 是另一个方向的问题。它和结果属于同一次尝试，但回执�
 2. 读 AgentCalls.register 与 MandateService.again。#44 前的委托 #43 绑定 #42 再次确认。它直接确认 #39，同时关联 #3 的授权。如果换价后另发起申请，同一运行凭证不能自动证明用户确认了新金额。
 3. 从 #39 追到 #36 接单回执，找出 #35 接单签名结论，再到 #31 下单申请和 #27 比价结果。读 CallResults.inspect 和 contract/Review，核对 #27 引用的三份报价和选中的 A。再往上，三路都引用了 #7 规划结果。
 4. 读 TaskDeclarations 和 EvidenceAudit.grants。#3 的授权连到 #2 入口声明及 #1 用户原文。使用该次授权冻结的契约，不读取当前在线智能体来替换历史身份。
-5. 查看 `apps/trace/src/protocol/useTrace.ts`、TracePage、traceLayout、TraceDetail。查询键区分任务和事件，返回的任务编号、起点、类型必须匹配。组件按 historyHash 重置，画布仅折叠后端已分组的同次尝试。选择节点会打开详情，换起点才发起另一份追溯。试着展开原始事件，对照摘要、签名主体和脱敏字段。
+5. 查看 `apps/trace/src/protocol/useTrace.ts`、TracePage、traceLayout、TraceDetail。查询键区分任务和事件，返回的任务编号、起点、类型必须匹配。点击节点切换起点并查询新报告，同一任务的画布保持挂载。详情里的查看事件只切换原件。试着展开原始事件，对照摘要、签名主体和脱敏字段。
 
 ## 面试演示与自测
 

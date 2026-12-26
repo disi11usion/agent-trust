@@ -133,7 +133,7 @@ function VersionReport({
         <section className="panel">
           <h2>调用图</h2>
           <p className="muted">
-            点节点，以这一步为终点查看上游证据。灰色表示未引用。
+            点击节点从该事件反向追溯。灰色表示未引用或失败。
           </p>
           <Graph
             view={v}
@@ -144,7 +144,8 @@ function VersionReport({
                 id === YOU
                   ? v.events.find((e) => e.eventType === "AUTHORIZE")?.id
                   : id;
-              if (event) navigate(traceUrl(v, event));
+              if (event)
+                navigate(traceUrl(v, event), { preventScrollReset: true });
             }}
             controls
           />

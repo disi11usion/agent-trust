@@ -27,7 +27,7 @@ try {
       const message = page.getByRole("alert").first();
       if (!(await message.isVisible()))
         await page
-          .getByText(button, { exact: true })
+          .getByRole("button", { name: button, exact: true })
           .first()
           .click({ timeout: 1500 });
       await expect(message).toContainText("不可用", { timeout: 2000 });

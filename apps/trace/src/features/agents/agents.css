@@ -87,3 +87,193 @@ body:has(dialog[open]) {
     padding: 16px;
   }
 }
+.site .directory {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 62px);
+  min-height: 480px;
+  padding-bottom: 24px;
+}
+.catalog-title,
+.catalog-title a,
+.roster label,
+.roster .signer,
+.profile h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.catalog-title {
+  min-height: 100px;
+  justify-content: space-between;
+}
+.catalog-title p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.catalog-title a {
+  font-size: 14px;
+  flex: none;
+}
+.directory h1 small {
+  display: inline-block;
+  font-weight: 500;
+  border-radius: 5px;
+  background: var(--nav-current);
+  padding: 3px 9px;
+  color: var(--trace);
+  vertical-align: middle;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: minmax(260px, 26%) 1fr;
+  gap: 20px;
+  min-height: 0;
+  flex: 1;
+}
+.roster,
+.profile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: auto;
+  padding: 18px;
+  scrollbar-width: thin;
+}
+.roster {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px;
+}
+.roster > div {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.roster svg,
+.catalog-title svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.roster label {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.roster input {
+  min-width: 0;
+  width: 100%;
+  outline: none;
+}
+.roster label:focus-within {
+  border-color: var(--trace);
+}
+.roster .signer {
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  border-radius: 9px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.roster .signer svg:last-child {
+  margin-left: auto;
+  width: 14px;
+}
+.roster .signer:hover,
+.roster .signer[aria-pressed="true"] {
+  background: var(--nav-current);
+  color: var(--trace);
+}
+.roster .signer svg:first-child,
+.profile h2 svg {
+  padding: 8px;
+  border-radius: 8px;
+  width: 35px;
+  height: 35px;
+  background: var(--surface-secondary);
+  color: var(--nav-text);
+}
+.roster .signer[aria-pressed="true"] svg:first-child,
+.profile h2 svg {
+  background: var(--trace);
+  color: var(--surface);
+}
+.roster .signer small {
+  font-size: 12px;
+}
+.roster .signer .self-description {
+  display: none;
+}
+.roster h3 {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px;
+}
+.directory .profile .panel {
+  padding: 4px 8px;
+  border: 0;
+}
+.profile {
+  overflow-wrap: anywhere;
+}
+.profile h2 {
+  flex-wrap: wrap;
+}
+.profile h2 small {
+  font-weight: 500;
+}
+.profile h3 {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.profile .fields {
+  font-size: 14px;
+}
+.profile .fields small {
+  font-size: 12px;
+}
+.directory .profile th:first-child {
+  width: 27%;
+}
+.profile summary {
+  color: var(--trace);
+  font-weight: 600;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.profile pre {
+  white-space: pre-wrap;
+}
+@media (max-width: 949px) {
+  .catalog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile {
+    display: none;
+  }
+  .roster .signer .self-description {
+    display: block;
+  }
+  .catalog-title {
+    padding-block: 12px;
+  }
+  .catalog-title p {
+    font-size: 12px;
+  }
+  .catalog-title a {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .site .catalog-title h1 {
+    font-size: 18px;
+  }
+  .roster .signer[aria-pressed="true"] {
+    background: transparent;
+    color: var(--foreground);
+  }
+}

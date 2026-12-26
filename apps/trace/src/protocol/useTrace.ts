@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { api } from "./api";
 import { useQuery } from "@tanstack/react-query";
 import { type EventReport } from "../../../shared/src/model";
@@ -43,7 +44,7 @@ export function useTrace(
   fieldEvent?: string | null,
   field?: string | null,
 ) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["trace", taskId, eventId, fieldEvent, field],
     queryFn: () => fetchTrace(eventId, taskId, fieldEvent, field),
     refetchOnMount: "always",
@@ -51,4 +52,27 @@ export function useTrace(
     refetchInterval: ({ state }) =>
       state.data?.state === "RUNNING" && !state.error ? 1500 : 10000,
   });
+  // Do not render an earlier owner's snapshot while rechecking a deep link.
+  const verified =
+    query.isFetchedAfterMount && !query.isError ? query.data : undefined;
+  const fieldView = field != null || fieldEvent != null;
+  const [previous, remember] = useState<EventReport>();
+  // Only keep a verified view from this mounted task while another known event loads.
+  const switching =
+    !verified &&
+    !fieldView &&
+    query.isFetching &&
+    !query.isError &&
+    previous?.events.some((e) => e.id === eventId);
+  const view = switching ? previous : verified;
+  useEffect(() => {
+    if (!switching) remember(fieldView ? undefined : verified);
+  }, [fieldView, verified, switching]);
+  return {
+    view,
+    switching,
+    fieldView,
+    error: query.error,
+    reload: () => void query.refetch(),
+  };
 }
