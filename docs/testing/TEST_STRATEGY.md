@@ -93,6 +93,16 @@ python3 -B scripts/local-stack.py stop
 
 本机使用 agent_trust_test，`./scripts/check.sh full` 通过。在业务端 5173 和追溯台 5174 上运行 `(cd apps && STACK_UI_PORT=5173 bun run test:e2e)`，21 项 Chrome 测试通过。新增的 `apps/external/home.spec.ts` 检查三种比价示例、键盘和焦点、旧链接预填、修改需求、跳转目录和漏用低价的真实 Mock 结果。首页切换示例无 POST 请求。320、390、540、744、820、1024 和 1440 像素宽度均未出现页面横向溢出。
 
+## EVID-81 · 链头验签
+
+确认测试库为 `agent_trust_test` 后，在 backend 执行 `./mvnw -Dtest=VerifiedHeadsTest,VerifiedHeadsDatabaseTest test`。本机 PostgreSQL 19.0 上 7 项通过，无跳过。
+
+- `VerifiedHeadsTest` 核对三项完整匹配、失败不缓存、按最近访问淘汰、公钥表实例隔离及验签期间其他线程仍可查询。
+- `VerifiedHeadsDatabaseTest` 在回滚事务中加载根事件，追加请求后再加载两次。实际验签 2 次，锚点检查 3 次。逐一改动首条事件的内容、签名或公钥编号，均返回 `UNTRUSTED_EVIDENCE`，恢复原值后能重新加载。同步改写末条事件内容、事件摘要、历史摘要和任务头后，两次读取都重新验签并拒绝。
+- 反向检查已还原。忽略缓存键中的签名时，两个测试类各失败 1 项。回放改为直接调用 `verify` 时，次数断言失败，实测 5 次。还原后 7 项再次通过。
+
+本次 `./scripts/check.sh full` 通过。Java 62 项通过，无跳过。Rust、应用构建与测试、部署脚本测试、未知任务、跨进程重建、篡改拒绝和 32 路同票付款均通过。随后串行执行 `python3 -B -m scripts.integration.scenarios60` 和 `python3 -B scripts/settlement-scenarios.py crashes`，14 个采购和 5 个排期场景、多版授权、离线只读复验、平台两处和商户四处强退恢复均通过。
+
 ## EVID-77 · 双站实测
 
 本机 macOS arm64。项目集群端口 55432 和 Podman 独立测试卷均使用 agent_trust_test。Chrome 使用正常栈端口 5173、5174。专项浏览器脚本与常规栈分开启动。以下结果只覆盖本地。

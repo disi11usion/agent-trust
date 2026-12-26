@@ -101,7 +101,7 @@ public record EvidenceJournal(
                 && row.status().equals("RECORDED")
                 && hash.equals(row.hash())
                 && head.equals(row.head())
-                && keys.verify(row.keyId(), head, row.signature()));
+                && keys.verifyHead(row.keyId(), head, row.signature()));
         require(row.root().equals(i == 0 ? e.id() : h.all.getFirst().id()));
         var kind = row.kind();
         byte[] raw = row.raw();

@@ -24,7 +24,15 @@
 
 [EvidenceJournal](../../backend/src/main/java/com/agenttrust/ledger/EvidenceJournal.java) 的 replay 先核对序号、事件摘要、链头、平台签名和根事件，再打开消息、声明或票据。[EvidenceAudit](../../backend/src/main/java/com/agenttrust/ledger/EvidenceAudit.java) 逐版本对照签名授权、契约和结果，ExecutionBindings 精确核对回执引用的签名结论。最后检查外部锚点。任何一步失败都不能拿部分结果继续画图。
 
-观察两个容易混淆的缓存。Sql 只缓存固定的查询文本。VerifiedEnvelopes 只复用已成功验证的相同信封。二者都不能替代本次任务快照的读取和摘要链重算。
+区分三个缓存，可以先看它们各自省掉了哪一步。
+
+|缓存|命中时省掉的工作|仍需执行的工作|
+|---|---|---|
+|Sql|从资源文件重新读取固定 SQL 文本|绑定参数并查询当前快照|
+|VerifiedEnvelopes|对同一验证方、消息类型和原始信封再次验签|核对消息与当前事件的归属|
+|[VerifiedHeads](../../backend/src/main/java/com/agenttrust/evidence/VerifiedHeads.java)|对同一公钥编号、重算链头和签名再次验签|重算每条摘要和链头，与库中记录比对，最后检查锚点|
+
+在 [VerifiedHeadsDatabaseTest](../../backend/src/test/java/com/agenttrust/ledger/VerifiedHeadsDatabaseTest.java) 中，先加载根事件，再追加一条请求并连续加载两次。三次分别读取 1、2、2 条事件，实际链头验签次数依次是 1、1、0。把第一条签名替换为第二条的签名，下一次加载仍会拒绝整份历史。
 
 ## 4. 为什么两个并发请求不会各自追加同一条回执
 
@@ -36,4 +44,4 @@
 
 日常修改仓库类时，运行 `./scripts/check.sh` 即可验证上述数据库约束、锁和查询次数。修改可重复读快照或原件映射时，运行 `./scripts/check.sh full`，再看独立 JVM 能否恢复相同历史。
 
-向面试官解释性能时，把数据库往返、单条查询执行计划和 Java 验签成本分开。减少往返后，逐事件验签和跨表对照仍然保留。对照[数据库计划](../database/DATABASE_DESIGN.md#本机实测)和[回归记录](../testing/TEST_STRATEGY.md)阅读。
+向面试官解释性能时，把数据库往返、单条查询执行计划和 Java 验签成本分开。减少往返后，逐事件重算摘要和跨表对照仍然保留。对照[数据库计划](../database/DATABASE_DESIGN.md#本机实测)和[回归记录](../testing/TEST_STRATEGY.md)阅读。

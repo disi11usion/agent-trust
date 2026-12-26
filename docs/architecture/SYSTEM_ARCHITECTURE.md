@@ -31,7 +31,8 @@ flowchart LR
 
 - 业务端维护 HttpOnly 会话，追溯台只持有查看摘要。QueryApi 核对所有者，QueryAccess 检查令牌。EvidenceListener 是独立端口，只认已登记公钥的签名信封。平台不抓取自描述，不向入口发请求。
 - Registry 读取公钥与批准件。ManifestService 串行更新同一身份。TaskDeclarations 保存原文和声明。MandateService 管理授权、撤销和凭证签发，AuthorizationRepository 保存授权及其契约快照。
-- AgentProtocol 先验签，再在短事务中锁定任务并分派消息。EvidenceJournal 从 PostgreSQL 读取 EvidenceEvent，逐条核验签名链和原件，重建 TaskHistory。EvidenceAudit 对照已签事件复核契约、盐、授权和结果。验签缓存只复用同一公钥、同一消息类型、同一原始信封的成功核验。事件链与外部锚点每次重查。
+- AgentProtocol 先验签，再在短事务中锁定任务并分派消息。EvidenceJournal 从 PostgreSQL 读取 EvidenceEvent，逐条核验签名链和原件，重建 TaskHistory。EvidenceAudit 对照已签事件复核契约、盐、授权和结果。每次加载都重读完整历史，重算每条事件的摘要和链头，核对外部锚点。
+- VerifiedEnvelopes 按验证方、消息类型和原始信封复用成功验签。VerifiedHeads 只在同一 PlatformKeys 实例内，按公钥编号、本次重算的链头和签名复用成功验签。详见 [ADR 0065](../adr/0065-verified-heads.md)。
 - AgentCalls 处理调用登记、确认和运行结束。CallRetryPolicy 检查重试资格。CallResults 校验并记录结果、见证、来源和敏感字段。
 - Evaluation 同时用于历史评估和执行方查询。ExecutionSettlement 留存签名查询、答复和执行回执。证据受损时，UntrustedEvidenceResponse 只对仍可核实绑定关系的调用凭证签发否定答复。执行由独立进程在本地模拟，崩溃后按原字节补报。
 - 每份 TaskHistory 带一个 ExecutionBindings 索引。EvidenceAudit 在原件验签、契约与授权复核后，顺序核对每次查询、平台结论、签发前链头和回执。写入端 ExecutionSettlement 与读取端共享 resolve，只有写入端拒绝未来的执行时间。仅公钥复验无需执行方在线。[ADR 0054](../adr/0054-execution-verdict-binding.md)
