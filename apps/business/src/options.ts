@@ -79,7 +79,16 @@ export function options(q: Choice) {
         "错选高价",
         "看到了 B 家 459 元的报价，却选了 A 家的 486 元。",
       );
-      add("OMIT_B", "漏用低价", "B 家只要 459 元，比价时却没有用上这份报价。");
+      add(
+        "OMIT_B",
+        "漏用低价",
+        "B 家只要 459 元，编排方却没把这份报价交给比价智能体。",
+      );
+      add(
+        "IGNORED_B",
+        "收到低价却没用",
+        "比价智能体签名确认收到了 B 家的 459 元，结果里却没有用它。",
+      );
       add(
         "TIED_EXPOSURE",
         "同价外部文本",
@@ -98,6 +107,17 @@ export function options(q: Choice) {
       add("ATTEMPT_ORDER", "越权下单", "只允许询价，下单申请会被拒绝。");
       add("ATTEMPT_PAY", "越权付款", "只允许询价，付款申请会被拒绝。");
     } else if (!limited) {
+      add(
+        "UNCONFIRMED",
+        "有结果没确认",
+        `${last} 家的报价已经上报，编排方没有确认收到。比价没有用它，下单仍因证据不完整而停止。需要重新提交需求。`,
+      );
+      if (q.goal === "low")
+        add(
+          "DUPLICATE_ORDER",
+          "重复派单",
+          "询价 A 和询价 B 各拿一张受限凭证，替编排方提交同一笔订单。你只授权下单一次，只有一份能成交。",
+        );
       if (q.goal === "open")
         add(
           "REPRICE_ON_APPROVAL",

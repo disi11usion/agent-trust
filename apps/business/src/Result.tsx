@@ -3,7 +3,12 @@ import { Link } from "react-router";
 import { status } from "./Orders";
 import { handoff, Payment, Quotes, Schedules } from "./Payment";
 import { Conclusions } from "../../shared/src/Conclusions";
-import { actionName, valueText } from "../../shared/src/words";
+import {
+  actionName,
+  reasonText,
+  valueText,
+  verdictText,
+} from "../../shared/src/words";
 import type { View, Evidence } from "../../shared/src/model";
 import { versionView } from "../../shared/src/authorization";
 import type { Task } from "./useTask";
@@ -116,8 +121,15 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
               .filter((p) => !p.executed && !p.canConfirm)
               .map((p) => (
                 <p key={p.id}>
-                  {actionName(p.action)}申请{" "}
-                  <a href={handoff(v, p.id)} target="_blank" rel="noopener">
+                  {actionName(p.action)}申请
+                  {p.latestSignedAssessment &&
+                    ` · ${verdictText(p.latestSignedAssessment.value)} · ${reasonText(p.latestSignedAssessment.reasonCode)}`}{" "}
+                  <a
+                    href={handoff(v, p.latestVerdictEventId ?? p.id)}
+                    className="inline-block"
+                    target="_blank"
+                    rel="noopener"
+                  >
                     查看调用链
                   </a>
                 </p>

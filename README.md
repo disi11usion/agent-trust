@@ -1,12 +1,30 @@
-# AgentTrust
+<h1 align="center">AgentTrust</h1>
 
-**从任意关键执行点，反向重建多智能体调用链。**
+<p align="center"><strong>从任意关键执行点，反向重建多智能体调用链。</strong></p>
 
-多个智能体协作完成一次付款或预订后，留下来的往往只有结果。AgentTrust 是一个独立的证据平台，用 Java 和 PostgreSQL 实现。它在协作过程中收集各方签名的证据，事后给它一张收款回执，就能查出这笔钱是谁申请付的、当时依据哪一版授权，以及金额从哪里来、在哪一步变过。
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-25-0b6e6e" alt="Java 25">
+  <img src="https://img.shields.io/badge/Spring_Boot-4.2-0b6e6e" alt="Spring Boot 4.2">
+  <img src="https://img.shields.io/badge/PostgreSQL-19-0b6e6e" alt="PostgreSQL 19">
+  <img src="https://img.shields.io/badge/%E7%AD%BE%E5%90%8D-Ed25519-10263b" alt="Ed25519 签名">
+</p>
+
+<p align="center">
+  <a href="https://agenttrust.qifanwu.me/">在线演示</a> ·
+  <a href="docs/README.md">文档目录</a> ·
+  <a href="docs/architecture/SYSTEM_ARCHITECTURE.md">系统架构</a> ·
+  <a href="docs/protocol/SELF_DESCRIPTION.md">协议</a> ·
+  <a href="docs/protocol/TRACE_REPORT.md">追溯报告</a> ·
+  <a href="#本地运行">本地运行</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="从付款申请 #39 往回查到用户原文 #1 的追溯路径，收款方在 #39 第一次改变" width="100%">
+</p>
+
+多个智能体协作完成一次付款或预订后，留下来的往往只有结果。AgentTrust 是一个独立的证据平台，用 Java 和 PostgreSQL 实现。它在协作过程中收集各方签名的证据，事后给它一张收款回执，就能查出这笔钱是谁申请付的，当时依据哪一版授权。金额从哪里来，在哪一步变过，也能一路查到源头。
 
 平台只处理证据，不判断业务。它不认识“采购”或“会议”，也不评价智能体选得好不好。接入新的智能体或场景时，由管理员批准公钥和契约，平台代码不用改。
-
-[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [AgentTrust 自描述证据协议（v60）](docs/SELF_DESCRIPTION.md) · [追溯报告](docs/architecture/TRACE_REPORT.md) · [测试记录](docs/testing/TEST_STRATEGY.md) · [学习路线](docs/learning/README.md)
 
 ## 从一个执行点能查到什么
 
@@ -22,45 +40,48 @@
 
 ## 证据平台怎么工作
 
-```mermaid
-flowchart LR
-    S[用户操作、智能体上报、执行回执] -->|签名信封| V[验签与契约核对]
-    V --> J[追加事件并签名链头]
-    J --> D[(PostgreSQL)]
-    D -->|一致快照| R[复验完整历史]
-    R --> G[重建调用关系]
-    G --> B[反向追溯]
-    G --> F[字段依赖与偏移]
-    R --> C[签名结论]
-    C -->|执行方查询| X[执行方自行决定]
-```
+<p align="center">
+  <img src="docs/images/architecture.png" alt="业务端、追溯台、证据平台、智能体与执行方之间的签名写入和只读查询关系" width="100%">
+</p>
+
+业务端和智能体把签名消息写入平台，追溯台只能读取。平台独占数据库和平台私钥，执行方拿到结论后自行决定是否执行。业务端也凭查询令牌读取结果，并把运行凭证转交给编排智能体，图中省略了这两条线。
 
 ### 1. 采集：每一方为自己说的话签名
 
 - 编排方登记每次调用，被调用方签名上报结果，编排方再确认收到。两边都留下记录，因此能发现漏报和前后不一致。
-- 平台先对原始字节验证 Ed25519 签名，通过后才解析内容。不同类型的消息使用不同的签名域，不能互相冒充。
-- 智能体用契约说明自己的动作、输出字段和字段来源。契约须经管理员批准，用户授权时冻结当时的版本。以后契约更新，旧任务仍按旧版本核对。
+- 平台先核验原始字节的 Ed25519 签名，通过后才解析内容。不同类型的消息使用不同的签名域，不能互相冒充。
+- 智能体用契约说明自己的动作、输出字段和字段来源。契约要经过管理员批准，用户授权时冻结当时的版本。以后契约更新，旧任务仍按旧版本核对。
 
 ### 2. 保存：历史改动后能被发现
 
 每条事件都接在前一条之后，平台对新的链头签名：
+
+<p align="center">
+  <img src="docs/images/hash-chain.png" alt="每个事件的链头包含前一个链头、本事件摘要和平台答复摘要" width="100%">
+</p>
 
 ```text
 链头ₙ = SHA-256( 链头ₙ₋₁ ‖ 事件摘要ₙ ‖ SHA-256(平台答复ₙ) )
 签名ₙ = Ed25519( 平台私钥, 链头ₙ )
 ```
 
-事件摘要里包含原始消息的摘要，签名原件也一并保存。改动、删除或调换中间的任何一条，复验都会失败。数据库被整体回滚到旧状态时，链条本身看不出问题，需要另外配置[独立锚点](docs/architecture/ANCHOR_PUBLISHER.md)来发现。
+事件摘要里包含原始消息的摘要，签名原件也一并保存。中间任何一条被改动、删除或调换位置，复验都会失败。数据库被整体回滚到旧状态时，链条本身看不出问题，需要另外配置[独立锚点](docs/deployment/ANCHOR_PUBLISHER.md)来发现。
 
 ### 3. 重建：每次查询都从数据库重新核验
 
 平台在只读的可重复读事务中取出完整任务历史，逐条核对摘要、链头和签名，再核对契约、授权与结论绑定。原来的智能体不必在线，只有公钥的独立进程也能完成复验。
 
-任何一项不通过，整份报告都会被拒绝，返回 `422 UNTRUSTED_EVIDENCE`，不会给出部分结果。检查类别和可定位的事件随错误返回。数据库、事务或锚点读取失败单独返回 `503`，不会被当成证据受损。
+任何一项不通过，整份报告都会被拒绝，返回 `422 UNTRUSTED_EVIDENCE`，不会给出部分结果。错误中会说明哪项检查失败，能定位时附带事件号。数据库或锚点暂时读不到时返回 `503`，不会被当成证据受损。
 
 ### 4. 反向追溯：只沿真正的依赖往回走
 
-平台按调用、授权、数据使用和执行依据等 20 种关系连接事件，再从选中的执行点出发，用广度优先遍历找出上游。结果分成三组：
+平台用 20 种关系连接事件，例如调用、使用和执行依据。它从选中的执行点出发，按广度优先遍历找出上游。
+
+<p align="center">
+  <img src="docs/images/backward-trace.png" alt="从付款回执 #46 往回查到规划 #7，询价 B 提供了却没有被引用" width="100%">
+</p>
+
+图中从付款回执 #46 向左查找。全部事件分成三组：
 
 |分组|内容|
 |---|---|
@@ -72,7 +93,11 @@ flowchart LR
 
 同一任务换一个起点，得到的调用链也不同。从接单回执往回查时，后来的付款只会出现在旁支里。
 
-点击调用图节点即可从该事件反向追溯。在同一任务的事件图里切换起点时，画布保持打开，新报告核验通过后原地更新。只想核对原件时，可在详情里选择「查看事件」。蓝色虚线显示直接下一步，点连线旁的加号可展开中间步骤。手机上从底部打开证据详情，任务历史可在右上角查看。展开旁支仍按当时的授权分组。某版授权没有引用的结果与某个调用收到却未使用的输入分别展示。详见[调用链工作台](docs/learning/49-trace-workspace.md)。
+在追溯台点击调用图上的任一节点，就能从该事件重新追溯。下图是一次“调高付款金额”的模拟，金额在付款申请 #39 首次偏移。画布会在新报告核验通过后原地更新，展开的旁支仍按当时的授权分组。页面怎样使用这份报告，见[追溯报告](docs/protocol/TRACE_REPORT.md#页面怎样使用报告)。
+
+<p align="center">
+  <img src="docs/images/trace-workspace.png" alt="追溯台的调用链工作台，左侧是调用图，右侧是付款申请的证据详情" width="100%">
+</p>
 
 ### 5. 字段来源与偏移：精确到每个值
 
@@ -85,9 +110,13 @@ flowchart LR
 |`computed`|列出声明用到的输入，不复算公式|
 |`external`、`generated`|标明是外部文本或自行产生，不当作已核验|
 
+<p align="center">
+  <img src="docs/images/field-drift.png" alt="收款方从接单回执到编排登记都是 A，在付款申请 #39 变成 B" width="100%">
+</p>
+
 字段之间的依赖会递归展开成一张图。发现偏移时，平台指出最早能观察到变化的位置，并列出受影响的下游字段、调用和执行申请。来源一旦中断，后面再怎么原样复制，也不会重新变成可信来源。
 
-即使上游和结果都签了 2，若登记没有记录必需字段的转交，平台仍会指出缺口。新查询按现行规则评估，历史签名结论及回执引用保持原样。见[转交与历史追溯](docs/learning/48-transfer-integrity-and-historical-projection.md)。
+上游和结果的值相同，也不代表来源完整。如果登记时没有记录必需字段的转交，平台仍会指出这个缺口。新查询按现行规则评估，历史签名结论和回执引用保持原样。见[必要转交](docs/protocol/TRACE_REPORT.md#必要转交)。
 
 ### 6. 签名结论：执行前可以查询
 
@@ -98,21 +127,39 @@ flowchart LR
 |`TRUSTED`|证据完整，操作在授权范围内|
 |`NEEDS_APPROVAL`|需要用户对这份申请再次确认|
 |`INCOMPLETE`|调用、字段来源或必要转交记录不完整|
-|`DEVIATION`|出现偏移、越权、撤销等情况，附带原因代码|
+|`DEVIATION`|出现偏移或越权，或授权已撤销，附带原因代码|
 
 是否执行由执行方决定。执行后，它提交签名回执并注明依据的结论。以后从回执往回查时，平台沿这份绑定找到当时那份结论，不会错用同一申请的其他查询。
 
 ### 7. 从回执核对委派、输入和判定
 
-在追溯台展开「证据详情」。委派链沿本次调用实际使用的凭证逐级回查。输入证据分别显示提供、签收、运行时可见、声明使用和选择。判定依据把原始签名结论、签发前回放和现行评估分开。主路径完整时，同版授权下另一笔未确认调用仍可能阻塞执行。
+一份报告还会回答三个更细的问题：
 
-专项演示让两个子智能体并发申请同一执行名额。保留一张真实模拟回执和一份被拒申请，停掉智能体后使用独立公钥进程重建。先运行下方 `full`，再执行 `python3 -B -m scripts.experiments.evidence --browser`。常规采购和会议仍使用原有单层调用。[协议扩展](docs/SELF_DESCRIPTION.md#受限委派和输入证据) · [实验报告](docs/experiments/README.md) · [五篇练习](docs/learning/README.md)
+|问题|怎样查|
+|---|---|
+|调用权是谁转交的|沿本次调用实际使用的凭证逐级回查委派链|
+|智能体收到了哪些输入|分别列出提供、签收、运行时可见、声明使用和选择|
+|结论当时为什么这样判|对照原始签名结论、签发前回放和现行评估|
+
+主路径完整时，执行仍可能被同版授权下另一笔未确认的调用阻塞，报告会单独指出。
+
+专项演示让两个子智能体争用同一个执行名额，留下一张模拟回执和一份被拒申请，再停掉全部智能体，由独立的公钥进程重建。先运行下方的 `full`，再执行 `python3 -B -m scripts.experiments.evidence --browser`。在业务端选[重复派单](docs/DEMO_GUIDE.md#从业务端追查三种情况)也能对照两条一级委派链。其他采购和会议仍使用单层调用。见[协议](docs/protocol/SELF_DESCRIPTION.md#6-受限委派和输入证据)和[重建实验](docs/experiments/README.md)。
+
+## 追溯准不准
+
+重建实验让五种方法从同样的 1,308 个起点往回查，再与预先定好的答案比较。只有区分每种关系的语义遍历全部找对。
+
+<p align="center">
+  <img src="docs/images/methods.png" alt="五种追溯方法完全正确的比例：时间线 1.2%，父级调用 16.5%，全部关系 10.6%，模拟 Span Links 77.0%，本项目 100%" width="760">
+</p>
+
+图和答案都是为实验构造的，这个比例不能当作线上准确率。Span Links 是按它的信息条件模拟的。方法、原始数据和耗时见[重建实验](docs/experiments/README.md)。
 
 ## 平台证明不了什么
 
 签名能证明谁报告了什么，报告的内容是否属实需要另行核实。
 
-- **业务对错**　实际订单和追溯工作台只列出候选、选择、引用和来源。首页和规则教学单独解释示例中的价差，见[练习 54](docs/learning/54-evidence-only-workspace.md)。
+- **业务对错**　实际订单和追溯台只列出候选、选择和引用，不评价选得好不好。示例中的价差由首页和规则教学单独解释。
 - **内心过程**　`used` 和 `selected` 来自智能体的声明，无法证明它内部如何决定。
 - **没有上报的事**　双方串通隐瞒整个调用，或执行方隐瞒台账时，平台无从得知。
 - **密钥泄露**　持有平台私钥的人可以伪造历史。业务端私钥泄露后，用户确认也可以被伪造。
@@ -133,7 +180,7 @@ flowchart LR
 
 写入口只接受签名消息，查询口只读，并要求单独的令牌。主要的查询接口是 `GET /v1/query/events/{id}/trace-report`，返回以该事件为起点的完整报告。
 
-想读源码，可以从[一张回执的反向追溯](docs/learning/39-backward-trace.md)开始，再看[字段依赖](docs/learning/42-recursive-field-dependencies.md)、[历史授权](docs/learning/43-historical-authorization-context.md)和[偏移定位](docs/learning/44-drift-analysis.md)。数据库部分见[访问层说明](docs/learning/45-postgres-reconstruction.md)。
+想读源码，可以从 `QueryApi.trace` 开始，沿[读取与复验](docs/architecture/SYSTEM_ARCHITECTURE.md#读取与复验)列出的路径往下看。数据库部分见[数据库设计](docs/architecture/DATABASE_DESIGN.md)。
 
 ## 本地运行
 
@@ -141,7 +188,7 @@ flowchart LR
 
 需要 Java 25、PostgreSQL 19、Rust、Bun、Node.js、OpenSSL 3 和 Python 3.11+。
 
-> **升级警告**　不要连接已有的开发库或线上库。新程序启动时会自动执行 Flyway 迁移，其中 V22 会删除旧协议的任务和业务表，不能撤回。已有数据请先阅读[清理说明与只读计数 SQL](docs/database/DATABASE_DESIGN.md)并完成备份。
+> **升级警告**　不要连接已有的开发库或线上库。新程序启动时会自动执行 Flyway 迁移，其中 V22 会删除旧协议的任务和业务表，不能撤回。已有数据请先阅读[清理说明与只读计数 SQL](docs/architecture/DATABASE_DESIGN.md#不可逆的迁移)并完成备份。
 
 第一次运行请使用新的工作目录。在项目根执行：
 
@@ -151,11 +198,11 @@ export AGENT_TRUST_TEST_ONLY=1
 python3 -B scripts/local-stack.py start
 ```
 
-1. 打开业务端 <http://127.0.0.1:5173/>，在首页对照三种比价示例。点「开始模拟采购」或「体验漏用低价」，核对需求、确认授权并付款。也可以从「提交需求」自行选择采购或会议。
-2. 在收款回执旁点「查看调用链」，追溯台 <http://127.0.0.1:5174/> 会以这张回执为起点显示调用链。
-3. 再试一次「调高付款金额」，从付款申请进入，查看首次偏移。
+1. 打开业务端 <http://127.0.0.1:5173/>，在首页对照三种比价示例。点“开始模拟采购”或“体验漏用低价”，核对需求后确认授权并付款。也可以从“提交需求”自行选择采购或会议。
+2. 在收款回执旁点“查看调用链”，追溯台 <http://127.0.0.1:5174/> 会以这张回执为起点显示调用链。
+3. 再试一次“调高付款金额”，从付款申请进入，查看首次偏移。
 
-更多场景见[演示说明](docs/DEMO_GUIDE.md)。[业务端](https://agenttrust.qifanwu.me/)和[追溯台](https://agenttrust-trace.qifanwu.me/)跟随 `deploy` 分支发布。请先在业务端提交模拟需求，再从申请或回执打开对应调用链。
+更多场景见[演示指南](docs/DEMO_GUIDE.md)。不想在本机运行，可以直接用线上的[业务端](https://agenttrust.qifanwu.me/)提交模拟需求，再从申请或回执打开[追溯台](https://agenttrust-trace.qifanwu.me/)。
 
 用完后停止，数据和密钥会保留：
 
@@ -171,7 +218,7 @@ python3 -B scripts/local-stack.py stop
 - `AGENT_TRUST_TEST_ONLY=1` 让演示只使用测试库 `agent_trust_test`。开新终端后要重新设置，否则会连到开发库。
 - 数据库默认端口是 55432。端口被占用时，在第一条命令之前设置 `AGENT_TRUST_DB_PORT`，之后的终端也要保持一致。其他端口见 `python3 -B scripts/local-stack.py --help`。
 - 密钥和台账都在本目录的 `.local` 中，不要提交，也不要从其他工作目录复制。
-- 本地启动器会自动批准仓库里的智能体契约，正式部署需要管理员审核，见[部署说明](docs/deployment/DEMO.md)。
+- 本地启动器会自动批准仓库里的智能体契约，正式部署需要管理员审核，见[部署说明](docs/deployment/DEPLOYMENT.md#批准身份与契约)。
 
 </details>
 
@@ -186,7 +233,7 @@ python3 -B scripts/local-stack.py stop
 |`python3 -B scripts/settlement-scenarios.py stress`|并发与故障恢复|
 |`python3 -B -m scripts.integration.transfer_integrity --browser`|独立签名契约、必要转交缺口和只读重启后的页面|
 
-前两条选一条即可。后四条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
+前两条选一条即可。后四条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项见[测试策略](docs/testing/TEST_STRATEGY.md)，最近结果见[验收记录](docs/testing/TEST_RECORDS.md)。参与开发请先读[开发约定](AGENTS.md)。
 
 ## 相关研究
 

@@ -32,6 +32,8 @@ fn compose_host(port: u16, path: &str) -> Option<&'static str> {
             19100,
             "/v1/evidence/declarations"
             | "/v1/evidence/manifests"
+            | "/v1/evidence/delegations"
+            | "/v1/evidence/inputs"
             | "/v1/evidence/calls"
             | "/v1/evidence/results"
             | "/v1/evidence/acks"
@@ -41,6 +43,7 @@ fn compose_host(port: u16, path: &str) -> Option<&'static str> {
         ) => Some("api"),
         (19084, "/v1/catalog" | "/v1/execute") => Some("merchant"),
         (19097, "/v1/execute") => Some("calendar"),
+        (19081 | 19082, "/v1/orders") => AGENTS.iter().find(|a| a.1 == port).map(|a| a.2),
         (_, "/v1/calls") => AGENTS.iter().find(|a| a.1 == port).map(|a| a.2),
         _ => None,
     }
@@ -116,6 +119,10 @@ impl Admission {
 fn compose_routes_require_matching_path_and_port() {
     for (port, path, host) in [
         (19100, "/v1/evidence/calls", "api"),
+        (19100, "/v1/evidence/delegations", "api"),
+        (19100, "/v1/evidence/inputs", "api"),
+        (19081, "/v1/orders", "searchagent-a"),
+        (19082, "/v1/orders", "searchagent-b"),
         (19084, "/v1/catalog", "merchant"),
         (19084, "/v1/execute", "merchant"),
         (19097, "/v1/execute", "calendar"),
@@ -125,7 +132,17 @@ fn compose_routes_require_matching_path_and_port() {
     ] {
         assert_eq!(compose_host(port, path), Some(host));
     }
+    for &(role, port, _, _) in AGENTS {
+        if !crate::delegation::CARRIERS.contains(&role) {
+            assert_eq!(compose_host(port, "/v1/orders"), None);
+        }
+    }
     for (port, path) in [
+        (19100, "/v1/orders"),
+        (19100, "/v1/evidence/observations"),
+        (19081, "/v1/orders/"),
+        (19081, "/v1/evidence/delegations"),
+        (19082, "/v1/evidence/inputs"),
         (19100, "/v1/evidence/../admin"),
         (19084, "/v1/calls"),
         (19097, "/v1/catalog"),

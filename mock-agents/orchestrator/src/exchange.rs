@@ -35,7 +35,7 @@ async fn deliver(port: u16, body: Bytes, expires_at: i64) -> Option<(StatusCode,
 }
 
 impl Run {
-    async fn submit(
+    pub(crate) async fn submit(
         &self,
         path: &str,
         kind: &str,
@@ -172,7 +172,14 @@ impl Run {
             let (output, ack) =
                 verify::delivery(service, peer, &ticket, &digest(&raw), &parameters, &bytes)
                     .ok_or("INVALID_DELIVERY")?;
-            self.submit("/v1/evidence/acks", "call-ack", &ack).await?;
+            // This fixture keeps the signed quote but never confirms receiving it.
+            let withheld = action == "SEARCH"
+                && role
+                    .strip_prefix("SearchAgent-")
+                    .is_some_and(|shop| self.withhold_quote(shop));
+            if !withheld {
+                self.submit("/v1/evidence/acks", "call-ack", &ack).await?;
+            }
             if action == "SEARCH"
                 && output
                     .content

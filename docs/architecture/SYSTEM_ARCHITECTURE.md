@@ -1,10 +1,8 @@
-# 自描述证据平台
+# 系统架构
 
-## EVID-76 · 当前请求路径
+这篇说明一次操作怎样经过各个应用，以及证据平台内部怎样划分。应用之间的分工见[业务端与追溯台](APPLICATIONS.md)，信封和接口格式见[协议](../protocol/SELF_DESCRIPTION.md)。
 
-浏览器将操作交给业务端。业务端生成消息编号并签名，在采集端口提交到 `/v1/client`。平台事务结束后，业务端才将凭证交给编排方。智能体仍直接向平台上报 AgentTrust 自描述证据协议（v60）的签名信封。平台只在读取对账清单时主动连接执行方。只读 MVC 入口 `/v1/query` 要求单独的查询令牌和用户摘要，健康检查独立。历史原件保存与报告见 [ADR 0061](../adr/0061-app-split.md)。三个应用的分工见[拆分设计](APP_SPLIT.md)。
-
-AgentTrust 自描述证据协议（v60）的实现入口见 [协议设计](../SELF_DESCRIPTION.md) 与 [ADR 0047](../adr/0047-protocol.md)。旧流程、历史生产程序与业务规则已退役。
+## 请求路径
 
 ```mermaid
 flowchart LR
@@ -27,42 +25,82 @@ flowchart LR
     R --> D[(PostgreSQL)]
 ```
 
-## 边界
+1. 浏览器把操作交给业务端。业务端生成消息编号并签名，提交到采集端口的 `/v1/client`。
+2. 平台事务结束后，业务端才把凭证交给编排方。
+3. 智能体用自己的密钥签署信封，直接向平台上报。
+4. 执行方先向平台查询结论，得到放行后才执行，然后提交回执。
+5. 用户从业务端打开追溯台，追溯台通过 `/v1/query` 读取报告。
 
-- 业务端维护 HttpOnly 会话，追溯台只持有查看摘要。QueryApi 核对所有者，QueryAccess 检查令牌。EvidenceListener 是独立端口，只认已登记公钥的签名信封。平台不抓取自描述，不向入口发请求。
-- Registry 读取公钥与批准件。ManifestService 串行更新同一身份。TaskDeclarations 保存原文和声明。MandateService 管理授权、撤销和凭证签发，AuthorizationRepository 保存授权及其契约快照。
-- AgentProtocol 先验签，再在短事务中锁定任务并分派消息。EvidenceJournal 从 PostgreSQL 读取 EvidenceEvent，逐条核验签名链和原件，重建 TaskHistory。EvidenceAudit 对照已签事件复核契约、盐、授权和结果。每次加载都重读完整历史，重算每条事件的摘要和链头，核对外部锚点。
-- VerifiedEnvelopes 按验证方、消息类型和原始信封复用成功验签。VerifiedHeads 只在同一 PlatformKeys 实例内，按公钥编号、本次重算的链头和签名复用成功验签。详见 [ADR 0065](../adr/0065-verified-heads.md)。
-- AgentCalls 处理调用登记、确认和运行结束。CallRetryPolicy 检查重试资格。CallResults 校验并记录结果、见证、来源和敏感字段。
-- Evaluation 同时用于历史评估和执行方查询。ExecutionSettlement 留存签名查询、答复和执行回执。证据受损时，UntrustedEvidenceResponse 只对仍可核实绑定关系的调用凭证签发否定答复。执行由独立进程在本地模拟，崩溃后按原字节补报。
-- 每份 TaskHistory 带一个 ExecutionBindings 索引。EvidenceAudit 在原件验签、契约与授权复核后，顺序核对每次查询、平台结论、签发前链头和回执。写入端 ExecutionSettlement 与读取端共享 resolve，只有写入端拒绝未来的执行时间。仅公钥复验无需执行方在线。[ADR 0054](../adr/0054-execution-verdict-binding.md)
-- TraceReportBuilder 从一致快照生成报告。只有事件查询会调用 BackwardTraceBuilder，用同一个已复验的 TaskHistory 和已脱敏的事件行派生关系与缺口。BackwardTrace.upstream 沿反向邻接表找上游。工作台只对这一份响应做折叠、分层和选择，详见[事件追溯](TRACE_REPORT.md#事件级反向追溯)。
-- ExecutorReconciliation 在读事务结束后才向配置文件中的执行方查清单，每份回执独立验签。不能根据台账读取失败倒推操作未发生。
+平台只在读取对账清单时主动连接执行方。它不抓取智能体的自描述，也不向入口智能体发请求。
 
-## 受限委派、观察与回放
+采集和查询使用两个端口。采集端口只认已登记公钥的签名信封。查询端口核对查询令牌和用户摘要，健康检查另走一个入口。
 
-运行方或获准转委派的接收方签署请求，Delegation 逐级核对后由平台签发专属凭证。接收者独立签署后续登记，执行方仍独自查询和记账。输入接收方和指定观察者各自提交原件，平台不会主动读取运行时。演练使用独立 Rust 进程处理实际输入，模拟身份由测试栈管理。
+## 平台模块
 
-写入沿用任务行锁。只读查询完成原件、委派和观察核验并释放连接后，VerdictReplay 从前缀恢复状态。DecisionEngine 为签发、回放和现行评估提供检查明细。Completeness 合并三种口径，工作台只呈现同份报告。见 [ADR 0071](../adr/0071-evidence-replay.md)。
-
-## 后端模块与事务
-
-在 `backend/src/main/java/com/agenttrust` 下按平台职责查找实现。旧 remote 包同时承载传输、写入和追溯，已拆开。智能体 API 路径和 AgentTrust 自描述证据协议（v60）保持兼容。
+代码在 `backend/src/main/java/com/agenttrust` 下，按职责分包：
 
 |目录|入口与职责|
 |---|---|
-|web|QueryAccess、QueryApi 和 AgentApi 处理只读查询，独立端口 EvidenceListener 接收签名原件|
-|protocol、contract、evidence|信封和身份批准目录、契约与字段规则、平台密钥和锚点|
-|directory|ManifestService 验签，在事务内按身份取得 PostgreSQL 事务级咨询锁，处理重复和轮换|
-|ledger|ClientProtocol 与 AgentProtocol 控制写事务，TaskDeclarations 和 MandateService 写入声明与授权，EvidenceJournal 与 EvidenceAudit 复验并重建 TaskHistory。HistoryWitness 负责锚点巡检的只读事务|
-|trace|TaskQueryService 控制读取快照，TraceReportBuilder 及反向追溯、字段依赖、历史授权、偏移分析使用同一份内存历史。ExecutorReconciliation 在事务外对账|
-|persistence|Task、Event、Authorization、Manifest、Client、DemoRetention 六个 Repository 与 Sql 加载器。仅此包操作 JDBC|
-|retention|DemoExpiry 在 demo 配置下定时清理，保留角色检查、锚点与只读互斥、15 秒事务超时和跳锁|
+|web|`QueryAccess`、`QueryApi` 和 `AgentApi` 处理只读查询，`EvidenceListener` 在独立端口接收签名原件|
+|protocol、contract、evidence|信封与公钥目录，契约与字段规则，平台密钥与锚点|
+|directory|`ManifestService` 核验自描述，在事务内按身份取得咨询锁，处理重复登记和轮换|
+|ledger|`ClientProtocol` 与 `AgentProtocol` 控制写事务，`TaskDeclarations` 写声明，`MandateService` 管理授权和凭证。`EvidenceJournal` 与 `EvidenceAudit` 复验并重建历史|
+|trace|`TaskQueryService` 控制读取快照，`TraceReportBuilder` 生成报告，`ExecutorReconciliation` 在事务外对账|
+|persistence|六个 Repository 与 SQL 加载器，只有这个包操作 JDBC|
+|retention|`DemoExpiry` 在 demo 配置下定时清理过期任务|
 
-事件编号先定位任务。读取服务在可重复读事务中核对任务所有者、复验历史，释放连接后构造报告。任务列表只返回当前所有者的摘要。写服务继续通过行锁串行化同一任务的追加，拒收记录和签名冲突沿用各自原有的提交边界。[设计取舍](../adr/0059-jdbc-boundaries.md)
+访问数据库的写法和边界见 [ADR 0059](../adr/0059-jdbc-boundaries.md)。
 
-## 接入与局限
+## 写入
 
-新身份需要管理员核验公钥和契约，按 agenttrust.agents.dir 下的身份目录放置 keys 与 contracts。执行方还需在 agenttrust.executors.file 手工配置。签名与字节约定见 mock-agents/protocol/v60.json。新增业务规则只放在入口、模拟执行方或独立演示模块。
+`AgentProtocol` 先验签，再在短事务中锁定任务并分派消息：
 
-真实流程可观察的边界是收到的签名声明。平台不能证明意图理解正确、字段计算正确，不能检测双方串通隐瞒或在没有独立下界时检测整库回滚。只读进程需同时关迁移，配置验证公钥与原批准目录，建议数据库角色只授予 SELECT。
+- `AgentCalls` 处理调用登记、收到确认和运行结束，`CallRetryPolicy` 检查能否重试。
+- `CallResults` 校验结果，记录见证、来源和敏感字段。
+- `ExecutionSettlement` 保存签名查询、平台答复和执行回执。
+- `Delegation` 逐级核对受限委派，通过后由平台签发专属凭证。
+- `InputEvidence` 核对输入接收方和观察者各自提交的原件。
+
+同一任务的追加由任务行锁串行化。同一身份的登记由 `ManifestService` 串行处理。
+
+`DecisionEngine` 按[固定顺序](../protocol/SELF_DESCRIPTION.md#54-结论)给出结论，执行方查询、历史评估和回放共用这一份规则。证据受损时，`UntrustedEvidenceResponse` 只对仍可核实绑定关系的调用凭证签发否定答复。
+
+## 读取与复验
+
+想从源码理解追溯，可以按这条路径读：
+
+```text
+QueryApi.trace
+  → TaskQueryService.trace       可重复读事务，核对所有者
+  → EvidenceJournal.load         读取事件和原件，核对链、签名与锚点
+  → EvidenceAudit                对照已签事件复核契约、授权和结果
+  → ExecutionBindings            关联每次查询、结论和回执
+  → TraceReportBuilder           从同一份快照生成报告
+  → BackwardTraceBuilder         只在按事件查询时派生关系与缺口
+```
+
+平台每次加载都重读完整历史，重算每条事件的摘要和链头，再核对外部锚点。核验完成并释放连接后才构造报告。`BackwardTrace.upstream` 沿反向邻接表查找上游，`VerdictReplay` 从历史前缀恢复状态并重放判定，`Completeness` 合并完整度。工作台只对返回的报告做折叠、分层和选择。报告内容见[事件追溯报告](../protocol/TRACE_REPORT.md)。
+
+`ExecutionBindings` 核对每次查询、平台结论、签发前链头和回执。写入端与读取端共用同一套关联规则，只有写入端会拒绝未来的执行时间。复验只需要公钥，不要求执行方在线。见 [ADR 0054](../adr/0054-execution-verdict-binding.md)。
+
+`ExecutorReconciliation` 在读事务结束后，才向配置文件中的执行方查询清单，并逐份核验回执签名。读不到台账时，不能据此认为操作没有发生。
+
+### 缓存
+
+三种进程内缓存只减少重复工作，不改变核验范围：
+
+|缓存|命中时省掉|每次仍执行|
+|---|---|---|
+|`Sql`|重新读取 SQL 文件|绑定参数并查询当前快照|
+|`VerifiedEnvelopes`|同一验证方、消息类型和原始信封的验签|核对消息属于当前事件|
+|`VerifiedHeads`|同一公钥编号、链头和签名的验签|重算摘要和链头，与库中记录比对，再检查锚点|
+
+为什么命中缓存仍不能跳过历史核验，见 [ADR 0065](../adr/0065-verified-heads.md)。
+
+## 部署只读进程
+
+只读进程要同时关闭迁移，配置验证公钥和原批准目录。建议给它的数据库角色只授予 SELECT。
+
+接入新智能体时，由管理员核验公钥和契约，并放到 `agenttrust.agents.dir` 下的身份目录。执行方还要写入 `agenttrust.executors.file`。签名与字节约定见 [`mock-agents/protocol/v60.json`](../../mock-agents/protocol/v60.json)。业务规则放在入口智能体、模拟执行方或独立演示模块中，不进入平台。
+
+平台看不到什么，见[信任模型](TRUST_MODEL.md)。
