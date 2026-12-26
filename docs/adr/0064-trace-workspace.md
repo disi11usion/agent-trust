@@ -1,6 +1,6 @@
 # 0064 · 在同一画布中切换追溯起点
 
-EVID-80，已实施。更新 [0063](0063-transfer-integrity-and-historical-projection.md) 的第 7 条交互决定。沿用协议 60 与 V25。
+EVID-80，已实施。更新 [0063](0063-transfer-integrity-and-historical-projection.md) 的第 7 条交互决定。沿用 AgentTrust 自描述证据协议（v60）与 V25。
 
 ## 使用场景
 

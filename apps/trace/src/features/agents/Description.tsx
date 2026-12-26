@@ -30,8 +30,17 @@ export function Description({ agent }: { agent: Agent }) {
       </h2>
       <p>{agent.description || "未填写"}</p>
       <p className="muted">
-        软件版本 {agent.softwareVersion || "未声明"} · 协议{" "}
-        {agent.protocolVersions?.join("、") || "未提供"} · 契约{" "}
+        <span>
+          {agent.protocolVersions
+            ?.map((version) =>
+              version === 60
+                ? "AgentTrust 自描述证据协议（v60）"
+                : `协议 v${version}`,
+            )
+            .join("、") || "协议版本未提供"}
+        </span>
+        <br />
+        软件版本 {agent.softwareVersion || "未声明"} · 契约{" "}
         {agent.contractVersion ? "v" + agent.contractVersion : "未提供"}
         <br />
         {agent.reporter === "adapter" ? "由适配程序代报" : "自行上报"}，

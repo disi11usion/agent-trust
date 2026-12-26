@@ -84,7 +84,10 @@ for (const width of [1440, 390])
     const profile =
       width === 390 ? page.getByRole("dialog") : page.locator(".profile");
     await expect(profile).toContainText("ComparisonAgent");
-    await expect(profile).toContainText("协议 60 · 契约 v1");
+    await expect(
+      profile.getByText("AgentTrust 自描述证据协议（v60）", { exact: true }),
+    ).toBeVisible();
+    await expect(profile).toContainText("契约 v1");
     await expect(profile).toContainText("SEARCH.amountMinor");
     await shot(page, "profile-" + width);
     if (width === 390) await page.keyboard.press("Escape");

@@ -48,7 +48,7 @@
 
 ## EVID-77 · 业务端与追溯台独立站点
 
-- 两站各自从根路径加载。业务端 5173、追溯台 5174。交接页将只读摘要通过表单送往追溯台，校验来源后由追溯台签发自己的 Cookie。协议 60、Java 平台和迁移不变。
+- 两站各自从根路径加载。业务端 5173、追溯台 5174。交接页将只读摘要通过表单送往追溯台，校验来源后由追溯台签发自己的 Cookie。AgentTrust 自描述证据协议（v60）、Java 平台和迁移不变。
 - 业务端按选择核对签名声明、申请与回执。追溯台按事件重建图、按字段定位来源、查看签名者自报的清单。完整任务保留历史授权和对账。详见 [ADR 0062](docs/adr/0062-two-sites.md) 和[演示说明](docs/DEMO_GUIDE.md)。
 - [本机实测](docs/testing/TEST_STRATEGY.md)通过全量检查、原 19 个场景、135 种组合、18 项 Chrome、三项独立浏览器专项、旧任务复验和双主机 HTTPS 演练。操作练习见[学习资料 47](docs/learning/47-two-sites.md)。
 - 2026-12-25 已上线 [业务端](https://agenttrust.qifanwu.me/) 和 [追溯台](https://agenttrust-trace.qifanwu.me/)。发布版本 `68a0860`，随 EVID-76 完成 V23 → V24 升级。原有 6 个任务、240 条签名事件和 5 张回执均保留，历史复验、公网 Mock 采购和隔离检查通过。两个定时器已恢复，临时 SSH 规则已撤销。[正式部署记录](docs/deployment/DEMO.md#evid-77-正式部署)
@@ -64,7 +64,7 @@
 
 |编号|内容|设计|
 |---|---|---|
-|EVID-61 至 63|自描述契约、签名登记、协议 60|[0045](docs/adr/0045-contract.md) · [0046](docs/adr/0046-manifests.md) · [0047](docs/adr/0047-protocol.md)|
+|EVID-61 至 63|自描述契约、签名登记、AgentTrust 自描述证据协议（v60）|[0045](docs/adr/0045-contract.md) · [0046](docs/adr/0046-manifests.md) · [0047](docs/adr/0047-protocol.md)|
 |EVID-65、66|清除旧协议与旧任务，审查修复|[0049](docs/adr/0049-retirement.md) · [0050](docs/adr/0050-review.md)|
 |EVID-67|按职责命名|[0052](docs/adr/0052-responsibility-names.md)|
 |EVID-68|从执行点反向追溯|[0053](docs/adr/0053-backward-trace-reconstruction.md)|

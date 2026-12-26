@@ -1,4 +1,4 @@
-# 协议 60 的 TraceReport
+# AgentTrust 自描述证据协议（v60）的 TraceReport
 
 ## 业务端签名确认
 

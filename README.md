@@ -6,7 +6,7 @@
 
 平台只处理证据，不判断业务。它不认识“采购”或“会议”，也不评价智能体选得好不好。接入新的智能体或场景时，由管理员批准公钥和契约，平台代码不用改。
 
-[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [协议设计](docs/SELF_DESCRIPTION.md) · [追溯报告](docs/architecture/TRACE_REPORT.md) · [测试记录](docs/testing/TEST_STRATEGY.md) · [学习路线](docs/learning/README.md)
+[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [AgentTrust 自描述证据协议（v60）](docs/SELF_DESCRIPTION.md) · [追溯报告](docs/architecture/TRACE_REPORT.md) · [测试记录](docs/testing/TEST_STRATEGY.md) · [学习路线](docs/learning/README.md)
 
 ## 从一个执行点能查到什么
 
