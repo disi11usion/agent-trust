@@ -4,6 +4,7 @@ import {
   actionName,
   agentName,
   callState,
+  verdictText,
   fieldName,
 } from "../../../shared/src/words";
 import { traceUrl } from "./ExecutionPoints";
@@ -90,7 +91,7 @@ export function DriftImpact({
               ))}
               {app.verdictEventIds.map((id) => (
                 <span key={id}>
-                  {jump(id, "查询 " + event(id).output.value)}
+                  {jump(id, "查询 " + verdictText(event(id).output.value))}
                 </span>
               ))}
               {!app.verdictEventIds.length && <span>未找到签名结论</span>}

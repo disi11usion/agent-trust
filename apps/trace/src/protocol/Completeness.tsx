@@ -1,12 +1,9 @@
-import { api } from "./api";
-import { useQuery } from "@tanstack/react-query";
 import { type Evidence, type View } from "../../../shared/src/model";
 import { State, Tag } from "../../../shared/src/Raw";
 import { notices } from "./trace";
 import {
   actionName,
   agentName,
-  auditState,
   callState,
   fieldName,
   headline,
@@ -75,7 +72,14 @@ export function Calls({ view }: { view: View }) {
 }
 
 export function Gaps({ view }: { view: View }) {
-  const failed = view.events.filter((e) => e.eventType === "FAILURE");
+  const confirmed = new Set(
+    view.events
+      .filter((e) => e.eventType === "ACCEPT" && e.state === "MATCHED")
+      .map((e) => e.attemptId),
+  );
+  const failed = view.events.filter(
+    (e) => e.eventType === "FAILURE" && confirmed.has(e.attemptId),
+  );
   const members = new Set(view.events.map((e) => e.id));
   const outputs = new Set(
     view.fieldGraph.nodes
@@ -89,7 +93,7 @@ export function Gaps({ view }: { view: View }) {
     return (
       <p>
         {!!view.gaps.length && (
-          <b>有 {view.gaps.length} 次调用还没有交代清楚。</b>
+          <b>有 {view.gaps.length} 次调用缺少结果、确认或回执，或记录冲突。</b>
         )}
         {!!missing.length && (
           <b>
@@ -103,7 +107,7 @@ export function Gaps({ view }: { view: View }) {
     <p>
       <b>当前授权下没有待核对的调用。</b>
       {failed.length > 0 &&
-        `${[...new Set(failed.map((e) => agentName(e.agentId)))].join("、")}失败了，但自己签名承认了，所以不算缺口。`}
+        `${[...new Set(failed.map((e) => agentName(e.agentId)))].join("、")}已签名上报失败，调用方已确认，不计为证据缺口。`}
     </p>
   );
 }
@@ -175,34 +179,5 @@ export function Notices({ view }: { view: View }) {
         证据链平台只列出事实。它们重不重要，由使用证据的人决定。
       </p>
     </>
-  );
-}
-
-type Entry = { agentId: string; status: string; digest?: string };
-
-/** Compare received receipts with the executors' own signed ledgers. */
-export function Audit({ view }: { view: View }) {
-  const audit = useQuery({
-    queryKey: ["audit", view.taskId, view.events.length],
-    queryFn: () =>
-      api<{ entries: Entry[] }>("tasks/" + view.taskId + "/reconciliation"),
-  });
-  if (audit.isError) return <p role="alert">对账服务不可用</p>;
-  if (!audit.data) return <p>正在读取对方的账本…</p>;
-  if (!audit.data.entries.length) return <p>没有需要对账的回执。</p>;
-  return (
-    <ul className="checks">
-      {audit.data.entries.map((x, i) => (
-        <li key={i}>
-          <span>
-            {agentName(x.agentId)}签名的回执
-            <small>
-              <code>{x.digest?.slice(0, 16)}…</code>
-            </small>
-          </span>
-          <State code={x.status} state={auditState(x.status)} />
-        </li>
-      ))}
-    </ul>
   );
 }

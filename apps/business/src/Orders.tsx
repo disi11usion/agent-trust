@@ -9,16 +9,19 @@ import { valueText } from "../../shared/src/words";
 export function status(v: View) {
   const receipt = v.events.findLast((e) => e.eventType === "EXEC_RESULT");
   const pending = v.proposals.findLast((p) => p.canConfirm);
-  if (pending && !v.revoked)
+  if (pending && !v.revoked && !v.expired)
     return pending.action === "PAY" ? "待确认付款" : "待确认下单";
+  if (v.proposals.some((p) => p.executionStatus === "CONFLICT"))
+    return "回执冲突，执行结果未知";
   if (receipt?.action === "EXEC_PAY") return "已付款";
   if (receipt?.action === "EXEC_BOOK") return "已预约";
-  if (v.revoked) return "授权已失效";
+  if (v.revoked) return "授权已撤销";
+  if (v.expired) return "授权已过期";
   if (!v.version) return "待授权";
   if (v.state !== "ENDED")
     return v.state === "INTERRUPTED" ? "办理中断" : "办理中";
-  if (receipt) return "已接单，未付款";
-  if (v.proposals.length) return "未执行";
+  if (receipt) return "已接单，未见付款回执";
+  if (v.proposals.length) return "未见回执，执行结果未知";
   return v.events.at(-1)?.output.status === "FAILED" ? "办理失败" : "已查询";
 }
 function Row({ id, text }: { id: string; text: string }) {

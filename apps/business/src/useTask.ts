@@ -47,6 +47,7 @@ export function useTask(id?: string) {
     (failed.permit.purpose === "DECLARE"
       ? ["ROOT", "REQUEST"].includes(last.eventType)
       : !view.revoked &&
+        !view.expired &&
         last.eventType ===
           (failed.permit.purpose === "RUN" ? "AUTHORIZE" : "RECONFIRM"))
       ? failed

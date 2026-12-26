@@ -73,6 +73,11 @@ export function FieldInfo({
                 : raw
                   ? item.value
                   : valueText(item.field, item.value)}
+              {item.position === "FAILURE" && !item.sensitive && !raw && (
+                <small>
+                  签名原码 <code>{item.value}</code>
+                </small>
+              )}
             </dd>
           </div>
           <div>

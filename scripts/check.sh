@@ -43,6 +43,7 @@ case "$suite" in
       exec python3 -B scripts/settlement-scenarios.py smoke
     fi
     python3 -B -m scripts.integration.manifest_test
+    python3 -B -m scripts.integration.reconciliation
     python3 -B -m scripts.integration.contract_switch
     python3 -B -m scripts.integration.key_retirement
     python3 -B -m scripts.integration.client_messages

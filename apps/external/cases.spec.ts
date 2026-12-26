@@ -13,11 +13,11 @@ test("a trusted purchase is paid only after confirmation", async ({ page }) => {
 
   await expect(pay).toHaveCount(0);
 
-  await expect(page.getByText("已执行，有签名回执")).toHaveCount(2);
+  await expect(page.getByText("执行方已签名报告执行")).toHaveCount(2);
   await expect(page.locator(".demo-note")).toContainText("选的就是最低价");
   await page.getByText("查看全部证据").click();
   await expect(page.locator(".diagram")).toContainText("已收款");
-  await expect(page.getByText("已执行，有签名回执")).toHaveCount(2);
+  await expect(page.getByText("执行方已签名报告执行")).toHaveCount(2);
   await page.reload();
   await expect(page.locator(".grant-panel")).toContainText("授权 v1");
 });

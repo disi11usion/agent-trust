@@ -75,6 +75,7 @@ export function TraceCanvas({
   }
   if (
     !v.revoked &&
+    !v.expired &&
     v.proposals.some((p) => p.id === v.currentEventId && p.canConfirm)
   )
     missing.push("waiting");

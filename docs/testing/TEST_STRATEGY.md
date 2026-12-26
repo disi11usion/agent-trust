@@ -168,3 +168,7 @@ python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar
 ## EVID-84 · B3
 
 本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。另跑 `./mvnw clean verify`，Java 82 项通过。`python3 -B -m scripts.integration.contract_switch` 覆盖同身份整数和文本共存、旧清单拒绝、新授权绑定、旧票据拒绝错误类型并正常收尾、切回后跨进程逐份报告比对。未引入热更新。
+
+## EVID-85 · B4
+
+本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。`./mvnw clean verify` 83 项、Bun 16 项、Vitest 45 项。`scripts.integration.reconciliation` 连接真实平台和本机模拟执行方核对空台账、无配置、停机及错误身份。首次回归发现后续撤销改变旧回执时间标签，修复后原逐行断言通过。Chrome 验证 apps、workspace、authorization、cases、late-browser、未知任务和旧版转交缺口，含 390 像素对账。`python3 -B -m scripts.integration.transfer_integrity .local/e79/base.jar --browser` 验证历史可信和当前不完整并存。`python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar` 完成 V23 → V26 → V23 只读 → V26 公钥复验。自然过期用确定性时间边界测试，未等待一小时。

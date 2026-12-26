@@ -9,7 +9,7 @@ import {
   agentName,
   conclusion,
   headline,
-  reasons,
+  reasonText,
 } from "../../../shared/src/words";
 
 export const traceUrl = (view: View, id: string) =>
@@ -57,16 +57,21 @@ export const caption = (e: Evidence) =>
 export function summary(v: View, e: Evidence) {
   if (e.eventType === "VERDICT")
     return (
-      (reasons[e.output.reasonCode] ?? e.output.value) +
+      reasonText(e.output.reasonCode) +
       (v.events.some((r) => r.executionBinding?.verdictEventId === e.id)
         ? " · 回执已引用"
         : " · 未见回执引用")
     );
   const proposal = v.proposals.find((p) => p.id === e.id);
   const status = proposal
-    ? conclusion(proposal).label +
+    ? "当前评估 · " +
+      conclusion(proposal).label +
       " · " +
-      (proposal.executed ? "有回执" : "未收到回执")
+      (proposal.executionStatus === "CONFLICT"
+        ? "回执冲突"
+        : proposal.executed
+          ? "有回执"
+          : "未收到回执")
     : e.eventType === "EXEC_RESULT"
       ? "已收到签名回执"
       : e.application

@@ -44,7 +44,7 @@ try {
     await page.getByRole("button", { name: "核对需求" }).click();
     await page.getByRole("button", { name: "确认授权并运行" }).click();
     const row = page.locator(".proposal60").first();
-    await expect(row).toContainText("已执行", { timeout: 15000 });
+    await expect(row).toContainText("执行方已签名报告执行", { timeout: 15000 });
     await expect(row).toContainText(decision);
     await expect(page.locator(".demo-note")).toContainText(scenario);
     await page.getByRole("button", { name: "确认付款" }).click();

@@ -34,7 +34,8 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
       e.eventType === "EXEC_RESULT" && e.authorizationVersion === v.version,
   );
   const opinion = judge(v);
-  const pending = !v.revoked && v.proposals.findLast((p) => p.canConfirm);
+  const pending =
+    !v.revoked && !v.expired && v.proposals.findLast((p) => p.canConfirm);
   const failed = v.events.filter((e) => e.eventType === "FAILURE");
   return (
     <>
@@ -67,7 +68,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
                   ))}
               </ol>
             )}
-            {!receipts.length && <p>尚未收到执行回执</p>}
+            {!receipts.length && <p>尚未收到执行回执，执行结果未知。</p>}
             {v.events
               .filter(
                 (e) =>
@@ -92,7 +93,12 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
                 <div>
                   <strong>{actionName(e.action)} · 已收到回执</strong>
                   <p>{description(e)}</p>
-                  <small>{new Date(e.at).toLocaleTimeString("zh-CN")}</small>
+                  <small>
+                    平台收件 {new Date(e.at).toLocaleTimeString("zh-CN")}
+                  </small>
+                  {e.receivedAfterRevocation && (
+                    <p>撤销后收到回执，实际执行先后未知。</p>
+                  )}
                 </div>
                 <a href={handoff(v, e.id)} target="_blank" rel="noopener">
                   查看调用链
@@ -136,7 +142,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
                 {new Date(v.authorization.expiresAt).toLocaleString("zh-CN")}
               </small>
             )}
-            {!v.revoked && (
+            {!v.revoked && !v.expired && (
               <Button
                 variant="outline"
                 isDisabled={task.busy}

@@ -2,6 +2,10 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
+## EVID-85 · B4 授权、执行与对账状态
+
+授权到期和撤销分别记录。签名历史、当前评估、收件顺序与报告执行时间各有来源，缺少回执时执行结果未知。 [ADR 0069](docs/adr/0069-status-semantics.md) · [练习](docs/learning/53-status-semantics.md) · [实测](docs/testing/TEST_STRATEGY.md)
+
 ## EVID-84 · B3 当前契约与历史契约
 
 每个身份只批准一个当前摘要。历史任务从授权绑定的数据库原件重建，独立核对每版字段类型。 [ADR 0068](docs/adr/0068-contract-revisions.md) · [练习](docs/learning/52-contract-revisions.md) · [实测](docs/testing/TEST_STRATEGY.md)

@@ -2,15 +2,25 @@ import { useContext } from "react";
 import type { Proposal, View } from "./model";
 import type { ReactNode } from "react";
 import { Raw, Tag, Term } from "./Raw";
-import { actionName, conclusion, fieldName, reasons, valueText } from "./words";
+import {
+  actionName,
+  conclusion,
+  fieldName,
+  reasonText,
+  verdictText,
+  valueText,
+} from "./words";
 
 /** Say which value changed where, instead of only naming the rule. */
-function detail(view: View, { id, action, assessment }: Proposal) {
+function detail(
+  view: View,
+  { id, action, currentAssessment: assessment }: Proposal,
+) {
   const drift = view.events
     .find((e) => e.id === id)
     ?.lineage?.find((l) => l.state === "PARAMETER_DRIFT");
   if (assessment.reasonCode !== "PARAMETER_DRIFT" || !drift)
-    return reasons[assessment.reasonCode] ?? assessment.reasonCode;
+    return reasonText(assessment.reasonCode);
   const [before] = Object.values(drift.sources);
   return `发生偏移 · ${fieldName(drift.field)}在${actionName(action)}这一步从 ${valueText(drift.field, before)} 变成了 ${valueText(drift.field, drift.actual)}`;
 }
@@ -21,7 +31,7 @@ export function Conclusions({ view, note }: { view: View; note?: ReactNode }) {
 
   const tones = view.proposals.map((p) => conclusion(p).tone);
   const tone =
-    view.revoked || tones.includes("bad")
+    view.revoked || view.expired || tones.includes("bad")
       ? "bad"
       : tones.includes("good")
         ? "good"
@@ -31,15 +41,8 @@ export function Conclusions({ view, note }: { view: View; note?: ReactNode }) {
       <section className="notice verdict" data-tone={tone} aria-live="polite">
         <h2>调用链追溯结论</h2>
         <p className="muted">只说明调用链是否完整、可查、未越权，不评价业务</p>
-        {view.revoked && (
-          <p>
-            {view.authorizationHistory.find(
-              (g) => g.authorizationVersion === view.version,
-            )?.revocationEventId
-              ? "授权已撤销"
-              : "授权已过期"}
-          </p>
-        )}
+        {view.revoked && <p>授权已撤销</p>}
+        {view.expired && <p>授权已过期</p>}
         {view.state === "RUNNING" && (
           <p>
             {["AUTHORIZE", "RECONFIRM"].includes(
@@ -60,17 +63,25 @@ export function Conclusions({ view, note }: { view: View; note?: ReactNode }) {
               <b>
                 <Term text={actionName(p.action)} raw={p.action} />
               </b>
-              <Tag tone={tone + " solid"} label={label} />
-              <p>{detail(view, p)}</p>
-              <small>
-                {p.assessmentSource === "SIGNED_QUERY"
-                  ? "最近签名查询"
-                  : "当前申请评估（只读推导）"}
-              </small>
-              <p className="muted">
-                {p.executed ? "已执行，有签名回执" : "没有收到执行回执"}
+              <p>
+                当前申请评估（只读推导）{" "}
+                <Tag tone={tone + " solid"} label={label} />
               </p>
-              {raw && <code>{p.assessment.reasonCode}</code>}
+              <p>{detail(view, p)}</p>
+              {p.latestSignedAssessment && (
+                <p>
+                  最近签名查询 · {verdictText(p.latestSignedAssessment.value)} ·{" "}
+                  {reasonText(p.latestSignedAssessment.reasonCode)}
+                </p>
+              )}
+              <p className="muted">
+                {p.executionStatus === "CONFLICT"
+                  ? "回执冲突，执行结果未知"
+                  : p.executed
+                    ? "执行方已签名报告执行"
+                    : "未收到执行回执，执行结果未知"}
+              </p>
+              {raw && <code>{p.currentAssessment.reasonCode}</code>}
             </article>
           );
         })}

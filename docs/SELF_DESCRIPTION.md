@@ -356,7 +356,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 |顺序|条件|结论 / 原因|
 |---|---|---|
 |1|签名、事件链或契约绑定无效|`DEVIATION / UNTRUSTED_EVIDENCE`|
-|2|授权已撤销或过期|`DEVIATION / REVOKED`|
+|2|授权被撤销、自然过期或已换版|`DEVIATION`，原因分别为 `REVOKED`、`EXPIRED`、`SUPERSEDED`|
 |3|本次运行已结束|`DEVIATION / ENDED`|
 |4|执行回执冲突|`DEVIATION / EXECUTION_CONFLICT`|
 |5|执行参数与申请不同，或执行方不负责该动作|`DEVIATION / PARAMETER_DRIFT`|

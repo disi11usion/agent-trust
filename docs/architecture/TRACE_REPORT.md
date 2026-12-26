@@ -199,6 +199,9 @@
 |ACCEPT 的 ticket|mandateId、mandateEventId、issuedAt、expiresAt。登记行已有 attemptId、调用方、接收方及状态|
 |EXEC_REQ 的 application|proposalCallEventId 是提出申请的登记。executionCallEventIds、verdictEventIds、confirmationEventIds、conflictEventIds 保留各次事实，receiptEventId 与 basisEventId 只来自已核验回执。申请摘要是该行 eventHash|
 |authorizationContext|焦点的授权、声明、用户请求、登记、运行凭证与执行引用。用户原文用 userRequestEventId，执行申请用 executionRequestEventId。没有授权时只返回可确定的请求、声明和焦点引用|
+|proposals[].currentAssessment|当前授权按现行规则的只读评估，不是签名或执行凭证|
+|proposals[].latestSignedAssessment|最新签发的结论，可能为空，按 latestVerdictEventId 定位。回执依据单独看 executionBinding|
+|proposals[].executionStatus|有签名回执、冲突或结果未知，executed 仅兼容表示存在回执|
 |proposals[].assessmentSource|SIGNED_QUERY 表示沿用最近查询，CURRENT_EVALUATION 表示当前申请的只读评估。旧版申请不调用当前评估器，查看 application 中实际存在的证据|
 
 从回执进入，verdictEventId 来自 A2。以某份结论为起点时，仅明确引用它的回执才出现在上下文中；同申请的其他查询通过 application 查阅。以申请为起点时，callEventId 和 mandateEventId 解释提出申请时的调用，后续各次执行登记另列。directConfirmationEventId 只在该运行凭证直接确认当前申请时填写，其他确认记录见申请上的列表。
@@ -261,3 +264,7 @@
 outcome 区分结果单独改变 CHANGED、转交改变后沿用 REPEATED、恢复原值 RESTORED、结果又一次改变 CHANGED_AGAIN、仅有计算声明 COMPUTED 和只观察到执行登记 REGISTRATION_ONLY。三值只是原件的可披露投影，敏感比较在脱敏前完成。
 
 R8 修正了 RECONFIRM 焦点的直接执行引用。若回执的实际执行票据来自另一张凭证，当前确认的 callEventId、verdictEventId 和 receiptEventId 为空。同一申请的全部 confirmationEventIds 及其执行记录不变。
+
+## EVID-85 · 授权、执行与对账状态
+
+授权到期和撤销分别记录。签名历史、当前评估、收件顺序与报告执行时间各有来源，缺少回执时执行结果未知。 详见 [ADR 0069](../adr/0069-status-semantics.md)。

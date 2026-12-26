@@ -174,6 +174,8 @@ def test(s):
     assert v2["conclusion"]["nonce"] == conclusion["nonce"]
     assert v2["conclusion"]["expiresAt"] < int(time.time()*1000)
     assert report["proposals"][0]["assessment"]["reasonCode"] == "EXECUTION_CONFLICT"
+    assert report["proposals"][0]["executionStatus"] == "CONFLICT"
+    assert report["proposals"][0]["currentAssessment"]["reasonCode"] == "EXECUTION_CONFLICT"
     assert any(e["eventType"] == "CONFLICT" and e["id"] in saved["supportingEventIds"] for e in report["events"])
     print("Print verdicts", [(e["eventNo"], e["output"]["reasonCode"]) for e in (v1,v2,v3)], "bound",v2["eventNo"])
     assert dict(source=request, target=execution, kind="DATA") in saved["relations"]

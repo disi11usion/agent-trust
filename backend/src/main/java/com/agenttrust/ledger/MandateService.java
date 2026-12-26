@@ -62,14 +62,14 @@ public record MandateService(EvidenceJournal journal, ManifestService manifests)
                 "STALE");
         if (h.authorization != null && sha256(d.raw()).equals(str(h.authorization.meta(), "declarationDigest"))) {
             guard(
-                    !h.revoked()
+                    h.inactiveReason() == null
                             && orchestrator.equals(str(h.authorization.reply(), "audience"))
                             && fixture.equals(str(h.authorization.reply(), "fixture")),
                     409,
                     "CONFLICT");
             return permit(h, h.authorization);
         }
-        guard(h.revoked() || d.meta().get("expands").asBoolean(), 409, "ALREADY_AUTHORIZED");
+        guard(h.inactiveReason() != null || d.meta().get("expands").asBoolean(), 409, "ALREADY_AUTHORIZED");
         var snapshot = manifests.snapshot();
         var catalog = snapshot.catalog();
         guard(
@@ -83,8 +83,7 @@ public record MandateService(EvidenceJournal journal, ManifestService manifests)
                 catalog.values().stream()
                         .map(journal.registry().approved()::get)
                         .toList());
-        if (h.authorization != null
-                && h.current().stream().noneMatch(s -> s.type().equals("REVOKE"))) revoke(h);
+        if (h.inactiveReason() == null) revoke(h);
         h.version++;
         var auth = UUID.randomUUID();
         var expires = System.currentTimeMillis() + 3600000;
@@ -137,7 +136,9 @@ public record MandateService(EvidenceJournal journal, ManifestService manifests)
     }
 
     void cancel(TaskHistory h, int version) {
-        guard(!h.revoked() && version == h.version, 409, "REVOKED");
+        guard(version == h.version, 409, "STALE");
+        var reason = h.inactiveReason();
+        if (reason != null) throw new Denied(409, reason);
         revoke(h);
     }
 
@@ -147,7 +148,7 @@ public record MandateService(EvidenceJournal journal, ManifestService manifests)
                 s.type().equals("EXEC_REQ")
                         && s.version(h.version)
                         && s.eventHash().equals(str(input, "requestHash"))
-                        && !h.revoked(),
+                        && h.inactiveReason() == null,
                 409,
                 "STALE");
         guard(h.execution(request) == null, 409, "EXECUTED");

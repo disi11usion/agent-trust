@@ -102,7 +102,7 @@ public record TaskDeclarations(MandateService mandates) {
         var meta = obj(
                 kv("version", v),
                 kv("kind", "task-declaration"),
-                kv("expands", h.revoked() || changed || next.expands(h.scope)));
+                kv("expands", h.inactiveReason() != null || changed || next.expands(h.scope)));
         return h.append(
                         "DECLARE",
                         signed.actor(),

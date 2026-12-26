@@ -104,9 +104,15 @@ test("historical purchase keeps its signed grant on a phone", async ({
   await fits(page);
   await page.getByRole("link", { name: "返回完整任务" }).click();
   await selector.selectOption("2");
+  await page.getByRole("button", { name: "读取对账清单" }).click();
+  await expect(page.getByText("双方均未发现回执")).toBeVisible();
+  await expect(page.getByText("已完成比对")).toBeVisible();
+  await fits(page);
   await page.getByText("去业务端管理授权").click();
   await page.getByRole("button", { name: "撤销授权", exact: true }).click();
   await expect(page.locator(".verdict")).toContainText("授权已撤销");
+  await expect(page.locator(".verdict")).toContainText("最近签名查询 · 可信");
+  await expect(page.locator(".verdict")).toContainText("执行结果未知");
   await page.getByText("查看全部证据").click();
   await page.locator('[data-kind="EXEC_RESULT"] a').first().click();
   await expect(grant).toContainText("授权 v2 · 声明 v3");

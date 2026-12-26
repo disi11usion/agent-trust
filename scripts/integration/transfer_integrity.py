@@ -97,6 +97,20 @@ def test(s, legacy, chrome):
         receipt, = receipts
         before = read(receipt["id"])
         s.apps["Platform"].command[2] = s.candidate
+        # Upgrade the disposable schema before disabling Flyway on the verifier.
+        s.restart("Platform")
+        upgraded = read(receipt["id"])
+        assert upgraded["integrity"] == before["integrity"]
+        # Every legacy field must survive, including both original receipt timestamps.
+        for previous, current in zip(before["events"], upgraded["events"], strict=True):
+            if previous["eventType"] == "EXEC_RESULT":
+                assert current == previous | dict(receivedAfterRevocation=False,
+                    reportedExecutionRelativeToRevocation="NOT_REVOKED_AT_RECEIPT")
+            else:
+                assert current == previous
+        for key in ("authorizationHistory", "authorizationContext", "fieldGraph", "driftAnalysis"):
+            assert upgraded[key] == before[key], key
+        before = upgraded
     else:
         assert proposal["assessment"] == dict(value="INCOMPLETE", reasonCode="INCOMPLETE")
         assert verdict["value"] == verdict["reasonCode"] == "INCOMPLETE" and not receipts
@@ -107,6 +121,8 @@ def test(s, legacy, chrome):
         assert before[key] == after[key], key
     if legacy:
         assert after["proposals"][0]["assessment"]["value"] == "TRUSTED"
+        assert after["proposals"][0]["latestSignedAssessment"]["value"] == "TRUSTED"
+        assert after["proposals"][0]["currentAssessment"]["value"] == "INCOMPLETE"
         assert receipt["executionBinding"]["conclusionDigest"] == digest(answer)
     else:
         assert before["backwardTrace"] == after["backwardTrace"]

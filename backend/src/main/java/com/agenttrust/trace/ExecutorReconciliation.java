@@ -14,18 +14,28 @@ import tools.jackson.databind.JsonNode;
 record ExecutorReconciliation(ExecutorClient client, Registry registry) {
     JsonNode compare(TaskHistory h) {
         var entries = new ArrayList<JsonNode>();
+        var executors = new ArrayList<JsonNode>();
+        var pending = new TreeMap<String, Map<String, Long>>();
+        for (var s : h.all()) {
+            if (s.type().equals("EXEC_RESULT"))
+                pending.computeIfAbsent(s.agent(), _ -> new TreeMap<>())
+                        .put(sha256(s.raw()), s.event().at());
+            if (s.type().equals("ACCEPT") && h.action(s).kind().equals("execute"))
+                pending.computeIfAbsent(str(s.body(), "callee"), _ -> new TreeMap<>());
+            if (s.body() != null && s.body().hasNonNull("witness")) {
+                var name = h.action(h.call(s)).witness();
+                pending.computeIfAbsent(name, _ -> new TreeMap<>())
+                        .put(sha256(decode(str(s.body(), "witness"))), s.event().at());
+            }
+        }
+        boolean failed = false;
         for (var endpoint : client.endpoints) {
             var name = endpoint.agentId();
-            var expected = new HashMap<String, Long>();
-            for (var s : h.all()) {
-                if (s.type().equals("EXEC_RESULT") && name.equals(s.agent()))
-                    expected.put(sha256(s.raw()), s.event().at());
-                if (s.body() != null
-                        && s.body().hasNonNull("witness")
-                        && name.equals(h.action(h.call(s)).witness()))
-                    expected.put(
-                            sha256(decode(str(s.body(), "witness"))), s.event().at());
-            }
+            var expected = pending.remove(name);
+            if (expected == null) expected = new TreeMap<>();
+            // Publish no partial matches when a later item from this executor fails verification.
+            var checked = new ArrayList<JsonNode>();
+            String status;
             try {
                 var nonce = UUID.randomUUID();
                 var signed = registry.open("executor-calls", client.get(endpoint, h.task(), nonce));
@@ -45,20 +55,33 @@ record ExecutorReconciliation(ExecutorClient client, Registry registry) {
                                 : registry.historical(kind, raw, collected);
                         require(name.equals(item.actor()) && h.task().equals(id(item.data(), "taskId")));
                         String digest = sha256(raw);
-                        entries.add(obj(
+                        checked.add(obj(
                                 kv("agentId", name),
                                 kv("digest", digest),
                                 kv("status", expected.remove(digest) != null ? "MATCH" : "EXTRA")));
                     }
                 }
                 for (var digest : expected.keySet())
-                    entries.add(obj(kv("agentId", name), kv("digest", digest), kv("status", "MISSING")));
+                    checked.add(obj(kv("agentId", name), kv("digest", digest), kv("status", "MISSING")));
+                entries.addAll(checked);
+                status = checked.isEmpty() ? "EMPTY" : "COMPARED";
             } catch (Exception failure) {
                 if (failure instanceof InterruptedException)
                     Thread.currentThread().interrupt();
-                entries.add(obj(kv("agentId", name), kv("status", "UNAVAILABLE")));
+                failed = true;
+                status = failure instanceof java.io.IOException
+                                || failure instanceof InterruptedException
+                                || failure instanceof java.util.concurrent.ExecutionException
+                                || failure instanceof java.util.concurrent.TimeoutException
+                        ? "UNAVAILABLE"
+                        : "FAILED";
             }
+            executors.add(obj(kv("agentId", name), kv("status", status)));
         }
-        return obj(kv("entries", entries));
+        for (var name : pending.keySet()) executors.add(obj(kv("agentId", name), kv("status", "NOT_CONFIGURED")));
+        var status = client.endpoints.isEmpty()
+                ? "NOT_CONFIGURED"
+                : failed || !pending.isEmpty() ? "INCOMPLETE" : entries.isEmpty() ? "EMPTY" : "COMPARED";
+        return obj(kv("status", status), kv("executors", executors), kv("entries", entries));
     }
 }

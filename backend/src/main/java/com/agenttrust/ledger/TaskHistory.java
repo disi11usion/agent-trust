@@ -142,10 +142,10 @@ public final class TaskHistory {
         return requests;
     }
 
-    boolean revoked() {
-        return authorization == null
-                || current().stream().anyMatch(s -> s.type().equals("REVOKE"))
-                || num(authorization.meta(), "expiresAt") <= System.currentTimeMillis();
+    String inactiveReason() {
+        if (authorization == null) return "NOT_AUTHORIZED";
+        if (current().stream().anyMatch(s -> s.type().equals("REVOKE"))) return "REVOKED";
+        return num(authorization.meta(), "expiresAt") <= System.currentTimeMillis() ? "EXPIRED" : null;
     }
 
     public boolean ended() {
