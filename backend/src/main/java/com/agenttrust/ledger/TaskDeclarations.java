@@ -92,11 +92,17 @@ public record TaskDeclarations(MandateService mandates) {
         require(facts.size() <= 16 && facts.values().stream().allMatch(x -> x.length() <= 256));
         var refs = strings(n.path("keyFields"), ".+");
         require(refs.size() <= 16);
-        var catalog = mandates.journal().registry().approved().values();
+        var approved = mandates.journal().registry().approved();
+        var catalog = approved.values();
+        // Comparing predicates across different field types cannot establish a narrower grant.
+        boolean changed = h.authorization != null
+                && !approved.keySet().containsAll(h.catalogs.get(h.version).values());
         for (var ref : refs) Scope.field(catalog, ref, false);
         var next = Scope.read(n.path("requestedGrant"), catalog);
         var meta = obj(
-                kv("version", v), kv("kind", "task-declaration"), kv("expands", h.revoked() || next.expands(h.scope)));
+                kv("version", v),
+                kv("kind", "task-declaration"),
+                kv("expands", h.revoked() || changed || next.expands(h.scope)));
         return h.append(
                         "DECLARE",
                         signed.actor(),

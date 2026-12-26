@@ -2,6 +2,10 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
+## EVID-84 · B3 当前契约与历史契约
+
+每个身份只批准一个当前摘要。历史任务从授权绑定的数据库原件重建，独立核对每版字段类型。 [ADR 0068](docs/adr/0068-contract-revisions.md) · [练习](docs/learning/52-contract-revisions.md) · [实测](docs/testing/TEST_STRATEGY.md)
+
 ## EVID-83 · B2 智能体公钥退役与复验
 
 新消息仅接受在用公钥，退役公钥只能复验平台在退役前采集的历史原件。 [ADR 0067](docs/adr/0067-key-retirement.md) · [练习](docs/learning/51-key-retirement.md) · [实测](docs/testing/TEST_STRATEGY.md)

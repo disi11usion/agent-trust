@@ -16,6 +16,7 @@ record AgentCalls(MandateService mandates, TaskHistory h, Signed signed) {
     private void active(String actor, Map<String, byte[]> bodies) {
         var digest = h.catalogs.get(h.version).get(actor);
         guard(digest != null && bodies.containsKey(actor), 403, "UNKNOWN_AGENT");
+        guard(h.store.registry().approved().containsKey(digest), 403, "CONTRACT_CHANGED");
         var a = mandates.manifests().decode(bodies.get(actor));
         guard(a.expiresAt() > System.currentTimeMillis(), 403, "MANIFEST_EXPIRED");
         guard(digest.equals(a.digest()) && actor.equals(a.agentId()), 403, "CONTRACT_CHANGED");

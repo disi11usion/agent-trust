@@ -82,6 +82,27 @@ class RegistryTest {
     }
 
     @Test
+    void multipleRevisionsRequireAnExplicitCurrentDigest(@TempDir Path pins) throws Exception {
+        var platform = new PlatformKeys("ephemeral-test", false);
+        var dir = pins.resolve("PlannerAgent");
+        var folder = Files.createDirectories(dir.resolve("contracts"));
+        Files.createDirectory(dir.resolve("keys"));
+        var first = Files.readString(Path.of("../mock-agents/contracts/PlannerAgent.json"));
+        for (var revision : java.util.List.of(first, first.replace("text", "integer"))) {
+            var raw = revision.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            Files.write(folder.resolve(Canonical.sha256(raw) + ".json"), raw);
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Registry(platform, pins.toString()));
+        var marker = Files.writeString(dir.resolve("current"), "0".repeat(64));
+        assertThrows(IllegalArgumentException.class, () -> new Registry(platform, pins.toString()));
+        var digest = Canonical.sha256(first.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Files.writeString(marker, digest);
+        assertEquals(
+                java.util.Set.of(digest),
+                new Registry(platform, pins.toString()).approved().keySet());
+    }
+
+    @Test
     void contractsAreNeitherLinkedNorRenamed(@TempDir Path pins) throws Exception {
         var platform = new PlatformKeys("ephemeral-test", false);
         var folder = Files.createDirectories(pins.resolve("PlannerAgent/contracts"));

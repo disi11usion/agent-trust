@@ -194,10 +194,11 @@ sequenceDiagram
 <agenttrust.agents.dir>/<agentId>/keys/<keyId>.pub
 <agenttrust.agents.dir>/<agentId>/retired/<retiredAtMillis>/<keyId>.pub
 <agenttrust.agents.dir>/<agentId>/contracts/<sha256>.json
+<agenttrust.agents.dir>/<agentId>/current
 ```
 
 - 平台启动时扫描目录，身份列表来自目录名，不再来自代码。沿用现有检查：拒绝符号链接、重复公钥、与平台公钥重叠、文件名与摘要不符。
-- 只有摘要已在目录中的契约才算批准。未批准的上报返回 403 `CONTRACT_NOT_APPROVED`，并留存拒绝记录。
+- 同一身份有多份契约时必须用 current 文件指定唯一批准的摘要，仅一份时可省略该文件。未批准的上报返回 403 `CONTRACT_NOT_APPROVED`，并留存拒绝记录。
 - 改软件版本可以直接续报。契约文件任何字节变化都需要重新批准。
 - 本地脚本 `scripts/local-stack.py` 自动批准仓库内的契约文件。部署脚本必须由管理员显式复制，不能自动批准。
 
@@ -486,3 +487,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 ## EVID-83 · 智能体公钥退役与复验
 
 新消息仅接受在用公钥，退役公钥只能复验平台在退役前采集的历史原件。 详见 [ADR 0067](adr/0067-key-retirement.md)。
+
+## EVID-84 · 当前契约与历史契约
+
+每个身份只批准一个当前摘要。历史任务从授权绑定的数据库原件重建，独立核对每版字段类型。 详见 [ADR 0068](adr/0068-contract-revisions.md)。

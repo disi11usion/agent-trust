@@ -39,8 +39,9 @@ record EvidenceAudit(TaskHistory h) {
             Map<Integer, Map<String, String>> originals) {
         var agent = row.agentId();
         var digest = row.digest();
-        require(digest.equals(sha256(row.contract()))
-                && h.store.registry().approved().get(digest).agentId().equals(agent));
+        require(digest.equals(sha256(row.contract())));
+        var contract = h.frozen.computeIfAbsent(digest, _ -> Contract.parse(row.contract()));
+        require(contract.agentId().equals(agent));
         var raw = row.firstBody();
         if (grant.meta().has("manifestDigest")) {
             raw = row.frozenManifest();
@@ -87,11 +88,9 @@ record EvidenceAudit(TaskHistory h) {
             require(str(meta, "declarationDigest").equals(row.declaration())
                     && digest(JSON.valueToTree(catalog)).equals(str(meta, "catalogDigest")));
             require(canonical(g).equals(str(JSON.readTree(row.limits()), "grant")));
-            h.scope = Scope.read(
-                    g,
-                    catalog.values().stream()
-                            .map(h.store.registry().approved()::get)
-                            .toList());
+            var frozen = catalog.values().stream().map(h.frozen::get).toList();
+            compatible(frozen);
+            h.scope = Scope.read(g, frozen);
             require(h.scope.actions().equals(row.actions()));
             require(row.revoked() == revoked.contains(v));
         }

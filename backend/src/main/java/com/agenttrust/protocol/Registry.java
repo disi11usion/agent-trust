@@ -41,12 +41,7 @@ public final class Registry {
                     loadKeys(platform, name, group, cutoff);
                 }
             }
-            for (var file : list(agent.resolve("contracts"))) {
-                var raw = read(file, ".json");
-                var c = Contract.parse(raw);
-                require(c.agentId().equals(name));
-                approved.put(sha256(raw), c);
-            }
+            approve(agent, name);
         }
         compatible(approved.values());
         for (var contract : approved.values())
@@ -56,6 +51,27 @@ public final class Registry {
                             .anyMatch(c -> c.actions().containsKey(action.executes())
                                     && c.actions().get(action.executes()).kind().equals("propose")));
             }
+    }
+
+    // The format version describes the grammar. The digest identifies an exact revision.
+    private void approve(Path agent, String name) throws Exception {
+        var versions = new HashMap<String, Contract>();
+        for (var file : list(agent.resolve("contracts"))) {
+            var raw = read(file, ".json");
+            var contract = Contract.parse(raw);
+            require(contract.agentId().equals(name));
+            versions.put(sha256(raw), contract);
+        }
+        var marker = agent.resolve("current");
+        if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            require(versions.size() <= 1);
+            approved.putAll(versions);
+            return;
+        }
+        require(Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS) && Files.size(marker) <= 66);
+        var digest = Files.readString(marker).strip();
+        require(versions.containsKey(digest));
+        approved.put(digest, versions.get(digest));
     }
 
     private void loadKeys(PlatformKeys platform, String name, Path folder, Long cutoff) throws Exception {

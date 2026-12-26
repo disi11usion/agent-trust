@@ -164,3 +164,7 @@ python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar
 ## EVID-83 · B2
 
 本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。另跑 `./mvnw clean verify`，Java 81 项全过。`python3 -B -m scripts.integration.key_retirement .local/b1-base.jar` 使用 96e8718 的 V25 JAR 写旧采购，升级 V26 后轮换查询方、退役商户、只读重启并比对三份报告。覆盖十个签名域缓存、边界相等拒绝、清单缺失和八种 HTTP 写入。授权批量写入仍为 4 条 SQL，13 条清单原件映射与回滚通过。EXPLAIN ANALYZE 读 13 行，task_contracts_pkey 位图扫描与 agent_contracts 哈希连接，单次 0.060 ms。未执行更早的 V23 专项。
+
+## EVID-84 · B3
+
+本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。另跑 `./mvnw clean verify`，Java 82 项通过。`python3 -B -m scripts.integration.contract_switch` 覆盖同身份整数和文本共存、旧清单拒绝、新授权绑定、旧票据拒绝错误类型并正常收尾、切回后跨进程逐份报告比对。未引入热更新。
