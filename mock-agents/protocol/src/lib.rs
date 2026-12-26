@@ -91,6 +91,7 @@ mod tests {
     }
 }
 pub mod binding;
+pub mod delegation;
 pub mod external;
 pub mod intake;
 pub mod manifest;

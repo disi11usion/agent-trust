@@ -24,8 +24,8 @@ fn catalog_wait_respects_both_deadlines() {
 }
 
 pub struct Endpoint {
-    service: Arc<Service>,
-    evidence: u16,
+    pub(crate) service: Arc<Service>,
+    pub(crate) evidence: u16,
     // Reuse the exact signed bytes when a delivery or platform receipt is lost.
     reports: Mutex<Results>,
 }
@@ -55,6 +55,9 @@ impl Endpoint {
     ) -> Result<Bytes, StatusCode> {
         if let Some(result) = self.cached(t, hash)? {
             return Ok(result);
+        }
+        if t.action == "COMPARE" {
+            crate::intake::acknowledge(self, t, hash, rows).await;
         }
         let mut merchant_receipt = None;
         let mut content = if t.action == "SEARCH" {
@@ -112,7 +115,7 @@ impl Endpoint {
             task_id: t.task_id,
             attempt_id: t.attempt_id,
             ticket_digest: hash.into(),
-            used: t.upstream.clone(),
+            used: protocol::binding::used(&t.scenario, &t.action, &t.upstream, rows),
             content,
             selected,
             witness: merchant_receipt.map(|w| encode(&serde_json::to_vec(&w).expect("receipt"))),
@@ -161,8 +164,11 @@ pub async fn execute(State(endpoint): State<Arc<Endpoint>>, body: Bytes) -> Repl
 
 pub fn routes(service: Arc<Service>, port: u16) -> Router {
     let queue = Admission::new(32);
-    Router::new()
-        .route("/v1/calls", post(execute))
+    let mut router = Router::new().route("/v1/calls", post(execute));
+    if protocol::delegation::CARRIERS.contains(&service.role.as_str()) {
+        router = router.route("/v1/orders", post(crate::carrier::carry));
+    }
+    router
         .layer(DefaultBodyLimit::max(16384))
         .layer(middleware::from_fn(move |req, next| {
             queue.clone().serve(req, next)

@@ -45,6 +45,7 @@
 |[0062](0062-two-sites.md)|业务端与追溯台使用两个来源|
 |[0064](0064-trace-workspace.md)|在同一画布中切换追溯起点|
 |[0070](0070-evidence-only-workspace.md)|教学案例与真实追溯分开|
+|[0072](0072-purchase-evidence-demos.md)|用采购任务演示委派、签收和未确认的调用|
 
 ## 代码与测试
 

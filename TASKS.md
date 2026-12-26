@@ -13,6 +13,7 @@
 
 |编号|结果|设计|
 |---|---|---|
+|EVID-93|采购页增加重复派单、收到低价却没用、有结果没确认，可从回执和未通过的签名结论分别反查|[0072](docs/adr/0072-purchase-evidence-demos.md)|
 |EVID-92|按焦点区分路径、授权范围和执行资格，分别定位旁支阻塞、合法重试和历史执行|[0071](docs/adr/0071-evidence-replay.md)|
 |EVID-91|用一组图实验、签名打印任务和跨进程演练比较追溯方法|[0071](docs/adr/0071-evidence-replay.md) · [实验](docs/experiments/README.md)|
 |EVID-90|接收方与独立模拟运行时分别签名，只有契约明示的输入证明参与执行评估|[0071](docs/adr/0071-evidence-replay.md)|

@@ -113,7 +113,9 @@ export function traceLayout(
             ? "第 " +
               (e.effectiveAuthorizationVersion ?? e.authorizationVersion) +
               " 版"
-            : agentName(e.agentId)));
+            : e.delegation
+              ? "给 " + agentName(e.delegation.delegatee)
+              : agentName(e.agentId)));
     if (!detailed && decision) {
       const amount = e.lineage?.find(
         (l) => l.field === "amountMinor" && !l.sensitive,

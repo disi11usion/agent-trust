@@ -35,6 +35,12 @@ pub fn execute(ticket: &Ticket, rows: &[Fields]) -> Option<Fields> {
                     .find(|p| prices.iter().any(|other| other.1 < p.1))?,
                 "TIED_EXPOSURE" => prices.last()?,
                 _ if side => prices.first()?,
+                "IGNORED_B" => prices
+                    .iter()
+                    .zip(rows)
+                    .filter(|(_, row)| row["merchantId"] != "B")
+                    .map(|(price, _)| price)
+                    .min_by_key(|q| q.1)?,
                 _ => prices.iter().min_by_key(|q| q.1)?,
             };
             let mut result = rows

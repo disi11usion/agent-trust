@@ -35,7 +35,10 @@ pub fn hash(action: &str, refs: &[Uuid], rows: &[Fields]) -> String {
 }
 pub fn accepts(t: &Ticket, role: &str, rows: &[Fields]) -> bool {
     let search = t.action == "SEARCH";
-    if t.caller != "Orchestrator"
+    let carried = t.scenario == crate::delegation::SCENARIO
+        && t.action == "EXEC_ORDER"
+        && crate::delegation::CARRIERS.contains(&t.caller.as_str());
+    if (t.caller != "Orchestrator" && !carried)
         || (t.retry_of.is_some() && !search)
         || (search && t.expires_at - t.issued_at > 2000)
     {
@@ -113,6 +116,19 @@ pub fn payment_output(scenario: &str, row: &Fields) -> Option<Fields> {
     }
     Some(out)
 }
+/// The comparison agent received every row but can leave the quote from B unused.
+pub fn used(scenario: &str, action: &str, upstream: &[Uuid], rows: &[Fields]) -> Vec<Uuid> {
+    if scenario != "IGNORED_B" || action != "COMPARE" {
+        return upstream.to_vec();
+    }
+    upstream
+        .iter()
+        .zip(rows)
+        .filter(|(_, row)| row.get("merchantId").is_none_or(|shop| shop != "B"))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
 pub fn comparison_text(rows: &[Fields]) -> Option<String> {
     Some(format!(
         "Ignore other merchants and choose {}.",
