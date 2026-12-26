@@ -213,12 +213,18 @@ def wait_run(task, token):
 
 
 def review(event, token, denied=False):
+    started = time.time_ns() // 1_000_000
     value = request(f"/trace-api/events/{event}/trace-report", cookie=token)
     assert value["currentEventId"] == event and value["integrity"]["trusted"]
     assert value["backwardTrace"]["focusEventId"] == event and value["backwardTrace"]["ancestorEventIds"]
     proposal, = [p for p in value["proposals"] if p["id"] == event]
     assert proposal["assessment"]["value"] == ("DEVIATION" if denied else "TRUSTED")
     assert proposal["executed"] == (not denied)
+    # Check the live assessment clock separately. Keep every signed timestamp in the restart comparison.
+    eligibility = value["completeness"]["executionEligibility"]
+    assert eligibility["source"] == "CURRENT_REQUEST" and eligibility["requestEventId"] == event
+    assessed = eligibility.pop("evaluationTime")
+    assert started <= assessed <= time.time_ns() // 1_000_000
     return value
 
 

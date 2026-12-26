@@ -7,12 +7,21 @@ from rehearsal import faults, probes
 
 class RehearsalTest(TestCase):
 
+    @patch("rehearsal.probes.time.time_ns", return_value=123_000_000)
     @patch("rehearsal.probes.request")
-    def test_external_review_requires_signed_execution(self, request):
+    def test_external_review_requires_signed_execution(self, request, _clock):
+        eligibility = {"source":"CURRENT_REQUEST", "requestEventId":"pay", "historicalTime":100}
         review = {"currentEventId":"pay", "integrity":{"trusted":True},
+                  "completeness":{"executionEligibility": eligibility},
                   "backwardTrace":{"focusEventId":"pay","ancestorEventIds":["grant"]},
                   "proposals":[{"id":"pay","assessment":{"value":"TRUSTED"},"executed":True}]}
-        request.return_value = review
+        def response(at):
+            return review | {"completeness":{"executionEligibility": eligibility | {"evaluationTime": at}}}
+
+        request.return_value = response(122)
+        with self.assertRaises(AssertionError):
+            probes.review("pay", "cookie")
+        request.return_value = response(123)
         self.assertEqual(probes.review("pay", "cookie"), review)
         review["backwardTrace"]["focusEventId"] = "other"
         with self.assertRaises(AssertionError):
