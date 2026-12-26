@@ -2,23 +2,39 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
+## EVID-80 · 调用链工作台和智能体目录
+
+- 节点直接切换追溯起点，复验通过后在同一画布更新。任务历史、证据详情和辅助证据按需打开。简略图支持分段展开，虚线显示下一步，详情与字段依赖仍可独立核对。
+- 智能体目录支持搜索、查看真实自述、协议版本、动作与字段来源，沿用只读站点和原签名清单。
+- [ADR 0064](docs/adr/0064-trace-workspace.md) · [操作练习](docs/learning/49-trace-workspace.md) · [验收](docs/testing/TEST_STRATEGY.md#evid-80--调用链工作台)。
+
+## EVID-79 · 必要字段转交与历史追溯
+
+- CR-001 已修复。当前申请需要的跨事件字段漏记转交时，新评估返回证据不完整。保留已确认的偏移、历史签名结论和原执行依据。主路径可定位登记、来源和字段。
+- CR-002、CR-003 已修复。图按真实授权事件分组，按焦点版本读未引用结果，单次提供但未用的关系单列。点击完整任务图或事件图节点可切换追溯起点。同一任务内切换事件时，保留画布和已展开的旁支，复验成功后同步更新图和详情。
+- [ADR 0063](docs/adr/0063-transfer-integrity-and-historical-projection.md) · [本地验收](docs/testing/TEST_STRATEGY.md#evid-79--转交与历史追溯) · [学习资料 48](docs/learning/48-transfer-integrity-and-historical-projection.md)。不含上线或 PR。
+
 ## EVID-78 · 业务端演示首页
 
 - 首页从 486 元收款回执介绍签名证据，对照正常比价、错选高价和漏用低价。示例只在浏览器切换，进入 `/app` 后点「核对需求」才创建任务。
 - 保留旧场景链接、订单和追溯交接入口。见[演示说明](docs/DEMO_GUIDE.md)和[浏览器验收](docs/testing/TEST_STRATEGY.md)。
+
+## EVID-81 · 链头验签增量化
+
+- 已实现。每次重建读取完整历史，仅复用当前公钥表下完全匹配的链头验签结果。见 [ADR 0065](docs/adr/0065-verified-heads.md)、[回归记录](docs/testing/TEST_STRATEGY.md#evid-81--链头验签)和[学习资料 45](docs/learning/45-postgres-reconstruction.md)。
+- 设计稿原编号为 EVID-79，因历史追溯和工作台已分别使用 EVID-79 和 EVID-80，链头验签单独登记。
 
 ## EVID-77 · 业务端与追溯台独立站点
 
 - 两站各自从根路径加载。业务端 5173、追溯台 5174。交接页将只读摘要通过表单送往追溯台，校验来源后由追溯台签发自己的 Cookie。协议 60、Java 平台和迁移不变。
 - 业务端按选择核对签名声明、申请与回执。追溯台按事件重建图、按字段定位来源、查看签名者自报的清单。完整任务保留历史授权和对账。详见 [ADR 0062](docs/adr/0062-two-sites.md) 和[演示说明](docs/DEMO_GUIDE.md)。
 - [本机实测](docs/testing/TEST_STRATEGY.md)通过全量检查、原 19 个场景、135 种组合、18 项 Chrome、三项独立浏览器专项、旧任务复验和双主机 HTTPS 演练。操作练习见[学习资料 47](docs/learning/47-two-sites.md)。
-- 后续上线需先准备新子域名、证书、来源配置和配套控制文件。未对外部署。
+- 2026-12-25 已上线 [业务端](https://agenttrust.qifanwu.me/) 和 [追溯台](https://agenttrust-trace.qifanwu.me/)。发布版本 `68a0860`，随 EVID-76 完成 V23 → V24 升级。原有 6 个任务、240 条签名事件和 5 张回执均保留，历史复验、公网 Mock 采购和隔离检查通过。两个定时器已恢复，临时 SSH 规则已撤销。[正式部署记录](docs/deployment/DEMO.md#evid-77-正式部署)
 
 ## 待办
 
-- 上线双站前，按[部署说明](docs/deployment/DEMO.md)准备域名、证书和批准件，并单独决定旧数据是否迁移。
 - 接入更多真实的适配程序，验证互操作。
-- 测量大任务的复验成本。
+- 在 PostgreSQL 19 上测量当前实现的大任务复验成本。设计稿记录的参考实验使用 235 条模拟事件、4 核云主机限用 2 核、640 MB 内存和 PostgreSQL 16。信封缓存命中时，原实现 30 轮平均加载 202 ms，其中链头验签 185 ms。缓存放在 EvidenceJournal 的原型在第二次及以后加载时中位数为 14 ms。两组统计口径不同，本次未复测。
 
 真实模型、真实支付、主动发现智能体和跨机器部署不在本期范围。
 

@@ -21,6 +21,8 @@ export type Agent = {
   digest: string;
   displayName?: string;
   description?: string;
+  protocolVersions?: number[];
+  contractVersion?: number;
   softwareVersion?: string;
   expiresAt: number;
   reporter: string;
@@ -160,7 +162,14 @@ export type BackwardTrace = {
   supportingEventIds: string[];
   sideBranchEventIds: string[];
   relations: { source: string; target: string; kind: RelationKind }[];
-  gaps: { eventId: string; reason: string }[];
+  gaps: {
+    eventId: string;
+    reason: string;
+    callEventId?: string;
+    sourceEventId?: string;
+    field?: string;
+    reference?: string;
+  }[];
 };
 export type EventReport = View & {
   driftAnalysis: DriftAnalysis;

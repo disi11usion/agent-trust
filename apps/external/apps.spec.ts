@@ -62,7 +62,7 @@ for (const meeting of [false, true])
       await page.route("**/trace-api/**", (route) =>
         route.fulfill({ status: 503 }),
       );
-      await page.getByText("重新核验").click();
+      await page.getByRole("button", { name: "重新核验" }).click();
       await expect(page.getByRole("alert").first()).toContainText("不可用");
       await expect(page.locator(".binding")).toHaveCount(0);
       page = business;

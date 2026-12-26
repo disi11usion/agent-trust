@@ -27,8 +27,8 @@ final class ReportFields {
 
     ObjectNode project(ObjectNode row, Stored result) {
         var inspection = Objects.requireNonNull(h.inspections().get(result.id()));
-        var forwarded = origins.index(result, inspection);
-        graph.add(result, inspection, origins, forwarded);
+        origins.index(result, inspection);
+        graph.add(result, inspection, origins);
         var visible = obj();
         var lineage = new ArrayList<JsonNode>();
         var output = (ObjectNode) result.event().output().deepCopy();

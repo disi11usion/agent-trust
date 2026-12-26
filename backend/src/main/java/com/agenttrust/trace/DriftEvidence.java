@@ -6,6 +6,7 @@ import static com.agenttrust.trace.FieldGraph.*;
 
 import com.agenttrust.contract.Review.Finding;
 import com.agenttrust.ledger.FieldProvenance;
+import com.agenttrust.ledger.Inspection;
 import com.agenttrust.ledger.TaskHistory;
 import com.agenttrust.protocol.EvidenceEvent.Stored;
 import java.util.*;
@@ -24,14 +25,7 @@ final class DriftEvidence {
     }
 
     private String forwarded(Stored call, Node source) {
-        return sent.computeIfAbsent(call.id(), _ -> {
-                    var values = new HashMap<String, String>();
-                    for (var input : call.body().get("inputs")) {
-                        var event = id(input, "event");
-                        fields(input.get("fields")).forEach((name, value) -> values.put(event + "." + name, value));
-                    }
-                    return values;
-                })
+        return sent.computeIfAbsent(call.id(), _ -> Inspection.forwarded(call))
                 .get(source.eventId() + "." + source.field());
     }
 
@@ -41,9 +35,11 @@ final class DriftEvidence {
         boolean transferDrift = edge.transfer() == FieldProvenance.Transfer.DRIFT;
         if (!transferDrift && !resultDrift) return List.of();
         var result = h.byId().get(target.eventId());
-        var call = h.inspections().get(result.id()).call();
+        var inspection = h.inspections().get(result.id());
+        var call = inspection.call();
         String original = f.sources().get(reference(source, target, edge));
-        String forwarded = edge.transfer() == null ? null : forwarded(call, source);
+        String forwarded =
+                edge.transfer() == null ? null : inspection.forwarded().get(source.eventId() + "." + source.field());
         var outcome = classify(transferDrift, edge.kind() == Relation.COMPUTED_FROM, original, forwarded, f.actual());
         var observations = new ArrayList<Observation>();
         if (transferDrift)

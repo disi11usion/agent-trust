@@ -25,7 +25,7 @@ export const kinds: Data = {
   execute: "执行",
 };
 export const reasons: Data = {
-  VERIFIED: "证据完整、来源可查、操作在授权范围内",
+  VERIFIED: "评估时通过了证据和授权核验",
   CONFIRMATION_REQUIRED: "证据已通过，执行前需要你再确认",
   UNTRUSTED_EVIDENCE: "签名、事件链或契约没有通过核验",
   REVOKED: "授权已经撤销或过期",
@@ -36,7 +36,7 @@ export const reasons: Data = {
   UNDECLARED_UPSTREAM: "使用了契约没有声明的上游",
   LIMIT_EXCEEDED: "超出你授权的上限",
   EXECUTION_LIMIT: "超出你授权的执行次数",
-  INCOMPLETE: "还有调用没有交代清楚",
+  INCOMPLETE: "调用、字段来源或转交记录不完整",
 };
 /** Trace conclusions describe the call chain only. They are not opinions about the purchase. */
 export function conclusion({ assessment, canConfirm }: Proposal) {

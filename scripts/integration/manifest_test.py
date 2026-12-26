@@ -105,6 +105,7 @@ def verify(s):
     assert s.sql("select count(*) from evidence_rejections where kind='agent-manifest'") == "8"
     assert s.sql("select count(*) from agent_contracts") == "13"
     first = json.loads(exchange(s.api, "/api/agents"))
+    assert all(60 in agent["protocolVersions"] and agent["contractVersion"] == 1 for agent in first)
     s.restart("Platform")
     assert first == json.loads(exchange(s.api, "/api/agents"))
     exchange(s.evidence, "/api/agents", expected=404)

@@ -6,6 +6,7 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.json.JsonMapper;
 
 public record Contract(String agentId, String reporter, Map<String, Action> actions) {
+    public static final int VERSION = 1;
     public static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -78,7 +79,7 @@ public record Contract(String agentId, String reporter, Map<String, Action> acti
         try {
             var n = JSON.readTree(raw);
             keys(n, "contractVersion agentId reporter actions");
-            require(number(n, "contractVersion", 1, 1, 0) == 1);
+            require(number(n, "contractVersion", VERSION, VERSION, 0) == VERSION);
             var actions = new TreeMap<String, Action>();
             var list = n.path("actions");
             require(list.isArray() && list.size() > 0 && list.size() <= 16);

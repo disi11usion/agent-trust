@@ -34,6 +34,10 @@ def setup(stack):
                           "copies": dict(type="integer", origin="copied", **{"from": ["PRINT.copies"]}),
                           "note": dict(type="text", origin="copied", sensitive=True, **{"from": ["PRINT.note"]}),
                           "executionId": dict(type="uuid", origin="generated")})}
+    install_contracts(stack, actions)
+
+
+def install_contracts(stack, actions):
     stack.contracts = {}
     for name, action in actions.items():
         generate(stack.identities / name)

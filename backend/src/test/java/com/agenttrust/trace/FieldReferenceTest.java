@@ -7,6 +7,7 @@ import com.agenttrust.contract.Contract.Action;
 import com.agenttrust.contract.Review;
 import com.agenttrust.ledger.HistoryFixture;
 import com.agenttrust.ledger.Inspection;
+import com.agenttrust.ledger.RequiredTransfers;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,8 @@ class FieldReferenceTest extends FieldFixture {
                 Map.of("outcome", "NO_DATA"),
                 List.of(failure),
                 null);
+        assertThat(RequiredTransfers.missing(h, failure.id())).isEmpty();
+        assertThat(RequiredTransfers.missing(h, result.id())).isEmpty();
         var row = project(result);
         assertThat(str(row.get("lineage").get(0), "state")).isEqualTo("DECLARED");
         var graph = report.graph();

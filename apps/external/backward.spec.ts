@@ -1,15 +1,6 @@
-import { choose } from "./pages";
-import { expect, test, type Page } from "@playwright/test";
+import { choose, purchase } from "./pages";
+import { expect, test } from "@playwright/test";
 import { fits, shot } from "./pages";
-
-async function purchase(page: Page, condition = "正常比价") {
-  await choose(page, false, condition);
-  await page.getByText("确认授权并运行").click();
-  await page.getByRole("button", { name: "确认付款" }).click();
-  await expect(page.locator('[data-kind="EXEC_RESULT"]')).toHaveCount(2);
-  await expect(page.getByText("正在接收上报…")).toHaveCount(0);
-  await page.getByText("查看全部证据").click();
-}
 
 test("follow a signed receipt through the workbench and reopen its link", async ({
   page,
@@ -33,6 +24,8 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   const id = new URL(paid).searchParams.get("event")!;
   await expect(start).toHaveValue(id);
   await expect(page.locator(".origin")).toContainText("收款");
+  await page.getByRole("button", { name: "展开 2 步" }).click();
+  await page.getByRole("button", { name: "展开 3 步" }).click();
   await expect(page.locator(".backward")).toContainText("再次确认");
   await expect(page.locator(".backward .react-flow__node.chosen")).toHaveCount(
     1,
@@ -48,7 +41,14 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await expect(panel.locator(".digest")).toHaveText(/^[a-f0-9]{64}$/);
   const digest = await panel.locator(".digest").textContent();
   await shot(page, "trace-light");
+  const viewport = page.locator(".backward .react-flow__viewport");
+  const original = await viewport.elementHandle();
+  const paymentId = (await payment.getAttribute("data-id"))!;
   await payment.press("Enter");
+  await expect(start).toHaveValue(paymentId);
+  await expect(payment).toHaveClass(/origin/);
+  await expect(payment).toHaveClass(/current/);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
   await expect(panel.getByText(/查看引用回执/)).toBeVisible();
   await expect(panel.locator(".digest")).toHaveText(digest!);
   await page.getByText(/回到关键执行点/).click();
@@ -67,11 +67,15 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await expect(comparison).toBeVisible();
   await comparison.focus();
   await expect(comparison).toBeFocused();
+  const comparisonId = (await comparison.getAttribute("data-id"))!;
   await comparison.press("Enter");
+  await expect(start).toHaveValue(comparisonId);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
   const detail = page.locator("#trace-detail");
   await expect(detail).toContainText("已选中");
   await detail.getByText("原始事件与摘要").click();
   await expect(detail.locator("pre").first()).toContainText("eventHash");
+  await detail.getByText("相关证据与调用关系").click();
   await detail
     .getByRole("button", { name: /登记调用/ })
     .last()
@@ -103,6 +107,7 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await tab.close();
   await page.reload();
   await expect(start).toHaveValue(id);
+  await page.getByRole("button", { name: "任务历史" }).click();
   await page.getByLabel("事件编号").fill(id);
   await page.getByText("按事件追溯").click();
   await expect(page).toHaveURL(/\/\?event=/);
@@ -110,7 +115,7 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await page.route("**/trace-report", (r) =>
     r.fulfill({ status: 422, json: { integrity: { trusted: false } } }),
   );
-  await page.getByText("重新核验").click();
+  await page.getByRole("button", { name: "重新核验" }).click();
   await expect(page.getByRole("alert")).toContainText("复验失败");
   await expect(page.locator(".backward")).toHaveCount(0);
 });
@@ -135,16 +140,25 @@ test("mobile separates the unused branch from the order", async ({ page }) => {
   ).toHaveCount(1);
   await shot(page, "trace-mobile");
   await graph.locator(".react-flow__node.basis:not(.branch)").press("Enter");
+  await expect(graph.locator(".origin")).toContainText("执行依据");
+  await page.getByRole("button", { name: "证据详情", exact: true }).click();
   await page
     .locator(".binding")
     .getByText(/查看引用回执/)
     .click();
   await expect(page.locator(".binding")).toContainText("执行依据已核验");
+  await page.keyboard.press("Escape");
   await page.getByText(/回到关键执行点/).click();
   await graph.locator(".branch").filter({ hasText: "询价 B" }).click();
-  await expect(page.locator(".origin")).toContainText("询价 B");
+  await expect(graph.locator(".origin")).toContainText("询价 B");
+  await expect(page.locator("#trace-detail > b")).toContainText("询价 B");
   await page.getByText(/回到关键执行点/).click();
   await fits(page);
+  await expect(page.getByRole("button", { name: /旁支证据/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: /旁支证据/ }).click();
   await expect(graph.locator(".branch:not(.unused)")).toHaveCount(0);
 });
 
@@ -162,6 +176,7 @@ test("reject a mismatched task, invalid event and another owner", async ({
   await page.goto(url.replace(new URL(url).pathname, "/" + bad));
   await expect(page.getByRole("alert")).toContainText("不匹配");
   for (const id of ["unknown", bad]) {
+    await page.getByRole("button", { name: "任务历史" }).click();
     await page.getByLabel("事件编号").fill(id);
     await page.getByText("按事件追溯").click();
     await expect(page.getByRole("alert")).toContainText(
@@ -209,6 +224,7 @@ test("a late response cannot displace a newly verified focus", async ({
   );
   await page.locator('[data-kind="EXEC_REQ"] a').first().click();
   await waiting.promise;
+  await page.getByRole("button", { name: "任务历史" }).click();
   await page.getByLabel("事件编号").fill(payment);
   await page.getByText("按事件追溯").click();
   await expect(page.locator(".origin")).toContainText("收款");

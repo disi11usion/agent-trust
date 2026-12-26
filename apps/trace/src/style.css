@@ -7,6 +7,9 @@
 @import "./features/agents/agents.css";
 @import "../../shared/src/desk.css";
 @import "./protocol/backward.css";
+@import "./workspace.css";
+@import "./protocol/stage.css";
+@import "./protocol/inspector.css";
 .site:has(.desk60) {
   background: var(--surface);
 }
@@ -88,7 +91,7 @@
   stroke-dasharray: none;
 }
 .backward .next .react-flow__edge-path {
-  stroke-dasharray: 5 4;
+  stroke-dasharray: 6 4;
   stroke: var(--muted);
 }
 .backward .record-link {
@@ -157,5 +160,29 @@
   }
   .backward .record-link {
     font-size: 12px;
+  }
+}
+
+.trace-pending {
+  position: fixed;
+  z-index: 10;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  padding: 0.5rem 1rem;
+  background: var(--background, white);
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  animation: trace-wait 180ms step-end;
+}
+@keyframes trace-wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

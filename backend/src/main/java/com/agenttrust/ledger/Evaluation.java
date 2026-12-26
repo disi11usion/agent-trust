@@ -92,6 +92,7 @@ public record Evaluation(String value, String reasonCode) {
                 .count();
         if (taken >= h.scope.cap(request.action())) return "EXECUTION_LIMIT";
         if (missing
+                || !RequiredTransfers.missing(h, request.id()).isEmpty()
                 || others.stream().anyMatch(other -> h.execution(other) == null)
                 || h.current().stream().anyMatch(call -> unsettled(h, call, path))) return "INCOMPLETE";
         if (h.scope.reconfirm().contains(request.action()) && !reconfirmed(h, request)) return "CONFIRMATION_REQUIRED";

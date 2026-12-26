@@ -72,6 +72,8 @@ flowchart LR
 
 同一任务换一个起点，得到的调用链也不同。从接单回执往回查时，后来的付款只会出现在旁支里。
 
+点击调用图节点即可从该事件反向追溯。在同一任务的事件图里切换起点时，画布保持打开，新报告核验通过后原地更新。只想核对原件时，可在详情里选择「查看事件」。蓝色虚线显示直接下一步，点连线旁的加号可展开中间步骤。手机上从底部打开证据详情，任务历史可在右上角查看。展开旁支仍按当时的授权分组。某版授权没有引用的结果与某个调用收到却未使用的输入分别展示。详见[调用链工作台](docs/learning/49-trace-workspace.md)。
+
 ### 5. 字段来源与偏移：精确到每个值
 
 契约为输出字段注明来源，平台据此逐个核对：
@@ -85,6 +87,8 @@ flowchart LR
 
 字段之间的依赖会递归展开成一张图。发现偏移时，平台指出最早能观察到变化的位置，并列出受影响的下游字段、调用和执行申请。来源一旦中断，后面再怎么原样复制，也不会重新变成可信来源。
 
+即使上游和结果都签了 2，若登记没有记录必需字段的转交，平台仍会指出缺口。新查询按现行规则评估，历史签名结论及回执引用保持原样。见[转交与历史追溯](docs/learning/48-transfer-integrity-and-historical-projection.md)。
+
 ### 6. 签名结论：执行前可以查询
 
 执行方在动手之前，可以就一份具体申请向平台查询。平台核对证据和授权后，签发最长两秒有效的结论：
@@ -93,7 +97,7 @@ flowchart LR
 |---|---|
 |`TRUSTED`|证据完整，操作在授权范围内|
 |`NEEDS_APPROVAL`|需要用户对这份申请再次确认|
-|`INCOMPLETE`|还有调用没有结果，或来源缺失|
+|`INCOMPLETE`|调用、字段来源或必要转交记录不完整|
 |`DEVIATION`|出现偏移、越权、撤销等情况，附带原因代码|
 
 是否执行由执行方决定。执行后，它提交签名回执并注明依据的结论。以后从回执往回查时，平台沿这份绑定找到当时那份结论，不会错用同一申请的其他查询。
@@ -145,7 +149,7 @@ python3 -B scripts/local-stack.py start
 2. 在收款回执旁点「查看调用链」，追溯台 <http://127.0.0.1:5174/> 会以这张回执为起点显示调用链。
 3. 再试一次「调高付款金额」，从付款申请进入，查看首次偏移。
 
-更多场景见[演示说明](docs/DEMO_GUIDE.md)。[在线演示](https://agenttrust.qifanwu.me/)跟随 `deploy` 分支发布，可能晚于 `main`。
+更多场景见[演示说明](docs/DEMO_GUIDE.md)。[业务端](https://agenttrust.qifanwu.me/)和[追溯台](https://agenttrust-trace.qifanwu.me/)跟随 `deploy` 分支发布。请先在业务端提交模拟需求，再从申请或回执打开对应调用链。
 
 用完后停止，数据和密钥会保留：
 
@@ -173,8 +177,9 @@ python3 -B scripts/local-stack.py stop
 |`./scripts/check.sh full`|提交前运行。5 个代表场景，另有篡改、跨进程复验和 32 路同票付款|
 |`python3 -B -m scripts.integration.scenarios60`|全部 19 个场景和多版授权|
 |`python3 -B scripts/settlement-scenarios.py stress`|并发与故障恢复|
+|`python3 -B -m scripts.integration.transfer_integrity --browser`|独立签名契约、必要转交缺口和只读重启后的页面|
 
-前两条选一条即可。后两条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
+前两条选一条即可。后三条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
 
 ## 相关研究
 
