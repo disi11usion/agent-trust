@@ -1,5 +1,5 @@
 import type { EventReport, Evidence } from "../../../shared/src/model";
-import { agentName, reasonText, timingText } from "../../../shared/src/words";
+import { reasonText, timingText } from "../../../shared/src/words";
 
 export function timestamp(ms: number) {
   const date = new Date(ms);
@@ -44,6 +44,9 @@ export function ExecutionBasis({
   const c = verdict?.conclusion;
   const latest = byId(request.latestVerdictEventId);
   const proposal = view.proposals.find((p) => p.id === request.id);
+  const assessment =
+    event === request ? proposal?.currentAssessment : undefined;
+  const currentGrant = request.authorizationVersion === view.version;
   const conflict = view.backwardTrace.relations.find(
     (r) => r.kind === "CONFLICT" && r.source === request.id,
   );
@@ -53,26 +56,26 @@ export function ExecutionBasis({
     </button>
   );
   const other = events.filter(
-    (e) => e.conclusion?.requestEventId === request.id && e !== verdict,
+    (e) =>
+      e.conclusion?.requestEventId === request.id &&
+      e !== verdict &&
+      e !== latest,
   );
   return (
     <div className="binding">
-      {event === request && proposal && (
-        <p>
-          当前申请评估（只读推导） ·{" "}
-          {reasonText(proposal.currentAssessment.reasonCode)}
+      {assessment && (
+        <p className={assessment.value === "DEVIATION" ? "bad" : ""}>
+          当前评估 · {reasonText(assessment.reasonCode)}
         </p>
       )}
 
       {receipt && verdict && c ? (
         <>
-          <p>
-            <b className="good">执行依据已核验</b> ·{" "}
-            {agentName(receipt.agentId)}的回执 #{receipt.eventNo}{" "}
-            引用了平台签发的可信结论 #{verdict.eventNo}。
-          </p>
-
-          <p>执行方报告的执行时间在结论有效期内。</p>
+          <b className="good">执行依据已核验</b>
+          <small>
+            回执 #{receipt.eventNo} 引用结论 #{verdict.eventNo}
+            ，执行方报告的时间在有效期内。
+          </small>
         </>
       ) : event.conclusion ? (
         <p>目前未收到引用该结论的执行回执。</p>
@@ -88,58 +91,53 @@ export function ExecutionBasis({
         {receipt && event !== receipt && jump(receipt, "查看引用回执")}
       </div>
       {verdict && c && (
-        <>
-          <details>
-            <summary>签发与执行时间</summary>
-            <dl className="record">
-              <div>
-                <dt>签发时间</dt>
-                <dd>{timestamp(c.issuedAt)}</dd>
-              </div>
-              <div>
-                <dt>有效截止</dt>
-                <dd>{timestamp(c.expiresAt)}</dd>
-              </div>
-              {receipt?.executedAt != null && (
-                <>
-                  <div>
-                    <dt>报告执行</dt>
-                    <dd>{timestamp(receipt.executedAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>平台收件</dt>
-                    <dd>{timestamp(receipt.at)}</dd>
-                  </div>
-                </>
-              )}
-            </dl>
-          </details>
-          <details>
-            <summary>结论摘要与标识</summary>
-            <p>签名信封 SHA-256</p>
-            <code className="digest">{c.conclusionDigest}</code>
-            <dl className="record">
-              <div>
-                <dt>结论编号</dt>
-                <dd>{c.conclusionId}</dd>
-              </div>
-              <div>
-                <dt>查询随机数</dt>
-                <dd>{c.nonce}</dd>
-              </div>
-              <div>
-                <dt>执行尝试</dt>
-                <dd>{verdict.attemptId}</dd>
-              </div>
-              {receipt?.content?.executionId && (
+        <details>
+          <summary>结论摘要与标识</summary>
+          <dl className="record">
+            <div>
+              <dt>签发时间</dt>
+              <dd>{timestamp(c.issuedAt)}</dd>
+            </div>
+            <div>
+              <dt>有效截止</dt>
+              <dd>{timestamp(c.expiresAt)}</dd>
+            </div>
+            {receipt?.executedAt != null && (
+              <>
                 <div>
-                  <dt>执行编号</dt>
-                  <dd>{receipt.content.executionId}</dd>
+                  <dt>报告执行</dt>
+                  <dd>{timestamp(receipt.executedAt)}</dd>
                 </div>
-              )}
-            </dl>
-          </details>
-        </>
+                <div>
+                  <dt>平台收件</dt>
+                  <dd>{timestamp(receipt.at)}</dd>
+                </div>
+              </>
+            )}
+          </dl>
+          <p>签名信封 SHA-256</p>
+          <code className="digest">{c.conclusionDigest}</code>
+          <dl className="record">
+            <div>
+              <dt>结论编号</dt>
+              <dd>{c.conclusionId}</dd>
+            </div>
+            <div>
+              <dt>查询随机数</dt>
+              <dd>{c.nonce}</dd>
+            </div>
+            <div>
+              <dt>执行尝试</dt>
+              <dd>{verdict.attemptId}</dd>
+            </div>
+            {receipt?.content?.executionId && (
+              <div>
+                <dt>执行编号</dt>
+                <dd>{receipt.content.executionId}</dd>
+              </div>
+            )}
+          </dl>
+        </details>
       )}
       {!latest && <p>未找到已签发的执行结论。</p>}
       {receipt?.afterRevocation && (
@@ -162,7 +160,7 @@ export function ExecutionBasis({
           ))}
         </details>
       )}
-      {latest && latest !== event && (
+      {latest && latest !== event && latest !== verdict && (
         <p>
           {jump(latest, "最新查询")} · {reasonText(latest.output.reasonCode)}
         </p>
@@ -173,10 +171,10 @@ export function ExecutionBasis({
           {jump(byId(conflict.target)!, "查看冲突")}
         </p>
       )}
-      {request.authorizationVersion === view.version && view.revoked && (
+      {currentGrant && view.revoked && assessment?.reasonCode !== "REVOKED" && (
         <p className="bad">当前授权已撤销。</p>
       )}
-      {request.authorizationVersion === view.version && view.expired && (
+      {currentGrant && view.expired && assessment?.reasonCode !== "EXPIRED" && (
         <p className="bad">当前授权已过期。</p>
       )}
       {!!other.length && (

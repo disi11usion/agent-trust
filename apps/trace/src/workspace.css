@@ -154,7 +154,8 @@
   padding: 0 8px;
   appearance: none;
   border: none;
-  max-width: 235px;
+  field-sizing: content;
+  max-width: 195px;
   height: 32px;
   cursor: pointer;
   text-overflow: ellipsis;

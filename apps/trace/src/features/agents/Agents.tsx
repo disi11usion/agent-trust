@@ -1,4 +1,5 @@
-import { Box, Search, ChevronRight, CornerUpLeft, X } from "lucide-react";
+import { AgentIcon } from "./AgentIcon";
+import { Search, ChevronRight, CornerUpLeft, X } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useState, useLayoutEffect, useRef } from "react";
 import { useAgents } from "../../protocol/useTask";
@@ -102,7 +103,7 @@ export function Agents() {
                         )
                       }
                     >
-                      <Box />
+                      <AgentIcon id={a.agentId} />
                       <span>
                         <b>{a.displayName || "未填写"}</b>
                         <small>{a.agentId}</small>

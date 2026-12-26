@@ -39,10 +39,11 @@ export function GraphTools({
           const next = new URLSearchParams(params);
           if (value) next.set(key, value);
           else next.delete(key);
-          setParams(next, { replace: true, preventScrollReset: true });
-          if (key === "path" && value === "amountMinor") {
+          if (key === "path" && value) {
+            next.delete("inspect");
             showDetails();
           }
+          setParams(next, { replace: true, preventScrollReset: true });
         }}
       />
       <button
@@ -61,7 +62,7 @@ export function GraphTools({
         onClick={() => showExtra(!extra)}
       >
         <Layers />
-        <span>辅助</span> {t.supportingEventIds.length}
+        {extra && <span>辅助 {t.supportingEventIds.length}</span>}
       </button>
       <button
         aria-label={"定位起点 #" + focus.eventNo}

@@ -26,9 +26,13 @@ test("locate signed drift and keep focus", async ({ page }) => {
   await expect(page.locator(".backward .first-drift")).toHaveCount(1);
   await shot(page, "drift-desktop");
   await panel.getByRole("button", { name: /调用登记/ }).click();
-  await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "登记调用",
+  );
   await panel.getByRole("button", { name: /定位首次偏移/ }).click();
-  await expect(page.locator("#trace-detail > b")).toContainText("提出申请");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "提出申请",
+  );
   await expect(page).toHaveURL(url);
   await panel.getByRole("link", { name: "查看字段依赖" }).click();
   await expect(page.locator(".field-canvas .first-drift")).toHaveCount(1);

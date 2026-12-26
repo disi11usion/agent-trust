@@ -84,7 +84,9 @@ test("historical purchase keeps its signed grant on a phone", async ({
     "未扩大范围，仅记录",
   );
   await grant.getByRole("button", { name: /撤销记录/ }).press("Enter");
-  await expect(page.locator("#trace-detail > b")).toContainText("撤销授权");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "撤销授权",
+  );
   await expect(page).toHaveURL(url);
   await page
     .locator("#trace-detail")

@@ -12,7 +12,7 @@ import {
   ReceiptText,
 } from "lucide-react";
 import type { Evidence } from "../../../shared/src/model";
-import { caption } from "./ExecutionPoints";
+import { shortCaption } from "./ExecutionPoints";
 
 const narrow = () => matchMedia("(max-width:949px)");
 function subscribe(notify: () => void) {
@@ -23,12 +23,14 @@ function subscribe(notify: () => void) {
 type Mode = "auto" | "open" | "closed";
 export function Inspector({
   event,
+  field,
   mode,
   setMode,
   wide,
   children,
 }: {
   event: Evidence;
+  field: string;
   mode: Mode;
   setMode: (m: Mode) => void;
   wide: boolean;
@@ -49,7 +51,7 @@ export function Inspector({
   }, [open, mobile]);
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
-  }, [event.id]);
+  }, [event.id, field, open]);
   function close() {
     setMode("closed");
     requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
@@ -66,7 +68,7 @@ export function Inspector({
           {mobile ? (
             <>
               <ReceiptText />
-              <strong>{caption(event)}</strong>证据详情
+              <strong>{shortCaption(event)}</strong>证据详情
               <ChevronUp />
             </>
           ) : (
