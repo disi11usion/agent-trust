@@ -57,6 +57,37 @@ try {
   await expect(page.locator("body")).not.toContainText(
     /private-old|private-sent|private-new/,
   );
+  // This proposal was used by the executor, but the signed retry explicitly omitted it.
+  const receipt = report.events.find((e) => e.eventType === "EXEC_RESULT");
+  const source = receipt.executionBinding.requestEventId;
+  const ignored = report.events.find(
+    (e) =>
+      e.eventType === "RETURN" &&
+      !e.used.length &&
+      report.events.some(
+        (c) => c.attemptId === e.attemptId && c.provided?.includes(source),
+      ),
+  );
+  expect(report.authorizationHistory[0].unused).not.toContain(source);
+  await page.goto("/" + task + "?event=" + ignored.id);
+  const local = page.locator(
+    '.backward .react-flow__node[data-id="' + source + '"]',
+  );
+  await expect(local).toContainText("提供但未用");
+  await expect(local).not.toHaveClass(/unused/);
+  await expect(detail).toContainText("提供但未用");
+  await local.press("Enter");
+  await expect(detail).toContainText("未声明使用此结果");
+  await page.goto("/" + task + "?event=" + receipt.id);
+  await expect(local).toBeVisible();
+  await expect(local).not.toHaveClass(/unused|branch/);
+  await expect(local).not.toContainText("提供但未用");
+  console.log(
+    "Local UNUSED source, retry result and actual receipt",
+    report.events.find((e) => e.id === source).eventNo,
+    ignored.eventNo,
+    receipt.eventNo,
+  );
   console.log(
     "Two first drifts, shared proposals and redacted values verified in Chrome",
   );

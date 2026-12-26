@@ -1,3 +1,4 @@
+import { usage } from "./steps";
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { typeText } from "./Evidence";
 import { traceEdges } from "./traceEdges";
@@ -6,7 +7,7 @@ import { firstChanges } from "../../../shared/src/drift";
 import { drifted } from "./story";
 import { agentName, actionName, headline } from "../../../shared/src/words";
 
-import { groups, role, isCall } from "./traceGroups";
+import { groups, role } from "./traceGroups";
 export function traceLayout(
   v: EventReport,
   visible: Evidence[],
@@ -17,6 +18,7 @@ export function traceLayout(
 ) {
   const { nodes: groupsById, owner, bases } = groups(v, visible, detailed);
   const t = v.backwardTrace;
+  const scope = usage(v);
   const incoming = traceEdges(v, owner);
   const first = new Set(
     firstChanges(v.driftAnalysis).map((o) => owner.get(o.eventId)),
@@ -64,18 +66,31 @@ export function traceLayout(
         : bases.has(e.id)
           ? "执行依据"
           : typeText(e.eventType);
-    const unused = v.unused.includes(e.id);
+    const unused = scope.unused.has(e.id);
     const participates =
-      ["SEARCH", "LOOKUP"].includes(e.action) &&
+      e.eventType === "RETURN" &&
+      !decision &&
       t.relations.some(
-        (r) => r.source === e.id && r.kind === "DATA" && owner.has(r.target),
+        (r) =>
+          r.source === e.id &&
+          r.kind === "DATA" &&
+          owner.has(r.target) &&
+          role(v, r.target) !== "旁支",
       );
     const state = [
       bases.has(e.id) && e.output.value === "TRUSTED" && "可信",
       gap && "证据缺口",
       e.eventType === "FAILURE" && "失败",
       first.has(e.id) ? "首次偏移" : group.some(drifted) && "偏移",
-      unused ? "未引用" : side ? "旁支" : !chosen && participates ? "参与" : "",
+      unused
+        ? "未引用"
+        : scope.omitted.has(e.id)
+          ? "提供但未用"
+          : side
+            ? "旁支"
+            : !chosen && participates
+              ? "参与"
+              : "",
       retry && "重试",
       chosen && "已选中",
       decision && !chosen && !participates && "决策",
@@ -89,15 +104,15 @@ export function traceLayout(
         ? actionName(e.action)
         : (headline(e) ??
           (e.eventType === "AUTHORIZE"
-            ? "第 " + e.authorizationVersion + " 版"
+            ? "第 " +
+              (e.effectiveAuthorizationVersion ?? e.authorizationVersion) +
+              " 版"
             : agentName(e.agentId)));
     const title =
       "#" +
       e.eventNo +
       " " +
-      (group.some((x) => x.eventType === "AUTHORIZE")
-        ? "用户需求与授权"
-        : name);
+      (group.some((x) => x.eventType === "AUTHORIZE") ? "用户授权" : name);
     const subtitle = [state, value].filter(Boolean).join(" · ");
     const node: Node = {
       id: e.id,
@@ -120,10 +135,7 @@ export function traceLayout(
       data: {
         title,
         subtitle,
-        group:
-          detailed && isCall(e)
-            ? v.events.filter((x) => x.attemptId === e.attemptId)
-            : group,
+        group,
       },
     };
     nodes.push(node);

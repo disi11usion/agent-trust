@@ -90,6 +90,7 @@ for (const width of [1440, 390])
       await page.reload();
       await expect(page).toHaveURL(link);
       await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
+      await page.locator("#trace-detail .trace-link").first().click();
       await page.getByText(/回到关键执行点/).click();
       await expect(page.locator(".origin")).toContainText("收款");
       await page.getByRole("link", { name: "智能体", exact: true }).click();

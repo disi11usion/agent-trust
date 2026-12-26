@@ -83,7 +83,7 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
             return new FieldGraph(List.copyOf(nodes.values()), List.copyOf(edges), List.copyOf(issues));
         }
 
-        void add(Stored result, Inspection inspection, FieldProvenance origins, Map<String, String> forwarded) {
+        void add(Stored result, Inspection inspection, FieldProvenance origins) {
             // A signed failure has a reserved error field but no ordinary contract findings.
             if (result.type().equals("FAILURE")) {
                 var id = key(result, FAILURE, "error");
@@ -119,19 +119,13 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
                         issues.add(new Issue(target, ref.declared(), null, MISSING_RESULT));
                         continue;
                     }
-                    connect(result, inspection, f, ref, origin, ambiguous, forwarded);
+                    connect(result, inspection, f, ref, origin, ambiguous);
                 }
             }
         }
 
         private void connect(
-                Stored result,
-                Inspection inspection,
-                Finding f,
-                Reference ref,
-                String origin,
-                boolean ambiguous,
-                Map<String, String> forwarded) {
+                Stored result, Inspection inspection, Finding f, Reference ref, String origin, boolean ambiguous) {
             String target = key(result, OUTPUT, f.field());
             var parts = ref.resolved().split("\\.", 2);
             String name = parts[1];
@@ -156,8 +150,8 @@ record FieldGraph(List<Node> nodes, List<Edge> edges, List<Issue> issues) {
                 require(nodes.containsKey(source));
                 if (event != result) {
                     require(event.event().eventNo() < inspection.call().event().eventNo());
-                    transfer = FieldProvenance.transfer(forwarded, ref.resolved(), value);
-                    if (transfer != Transfer.MATCHED)
+                    transfer = inspection.transfer(f, ref.resolved());
+                    if (transfer != null && transfer != Transfer.MATCHED)
                         issues.add(new Issue(
                                 target,
                                 ref.declared(),

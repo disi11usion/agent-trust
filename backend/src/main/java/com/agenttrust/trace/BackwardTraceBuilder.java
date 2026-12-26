@@ -6,6 +6,7 @@ import static com.agenttrust.trace.BackwardTrace.*;
 import static com.agenttrust.trace.BackwardTrace.Kind.*;
 
 import com.agenttrust.ledger.Evaluation;
+import com.agenttrust.ledger.RequiredTransfers;
 import com.agenttrust.ledger.TaskHistory;
 import com.agenttrust.protocol.EvidenceEvent.Stored;
 import java.util.*;
@@ -64,6 +65,24 @@ final class BackwardTraceBuilder {
                         .anyMatch(f -> str(f, "state").equals("MISSING"))) gaps.add(new Gap(key, "MISSING"));
             } else if (support.contains(key)) supporting.add(key);
             else side.add(key);
+        }
+        // A verdict or execution registration has no output fields of its own.
+        var roots = new LinkedHashSet<UUID>();
+        if (h.inspections().containsKey(focus)) roots.add(focus);
+        else
+            for (var edge : edges) {
+                if (edge.target().equals(focus) && path.contains(edge.source())) roots.add(edge.source());
+            }
+        for (var root : roots) {
+            for (var gap : RequiredTransfers.missing(h, root)) {
+                gaps.add(new Gap(
+                        gap.eventId(),
+                        "MISSING_TRANSFER",
+                        gap.callEventId(),
+                        gap.sourceEventId(),
+                        gap.field(),
+                        gap.reference()));
+            }
         }
         return new BackwardTrace(
                 focus,

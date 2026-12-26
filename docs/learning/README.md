@@ -14,5 +14,6 @@
 |[45 · 数据库访问层](45-postgres-reconstruction.md)|重建一份报告要读哪些行|
 |[46 · 业务端签名确认](46-client-evidence.md)|用户的确认怎样成为证据|
 |[47 · 两个追溯起点](47-two-sites.md)|业务端和追溯台怎样交接|
+|[48 · 必要转交与历史追溯](48-transfer-integrity-and-historical-projection.md)|值相同为什么仍缺证据，换版后如何核对原回执|
 
 38 到 45 篇写于双站拆分之前，文中的“工作台”现在指追溯台。

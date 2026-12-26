@@ -86,6 +86,8 @@ class FieldProvenanceTest {
                 relay,
                 Map.of(candidate, "same", relay, "same", offered, "same"));
         assertThat(field(chosen).provenance()).isEqualTo(new Source(SIGNED_WITNESS, "Tool", root.id(), "original"));
+        assertThat(RequiredTransfers.missing(h, chosen.id())).isEmpty();
+        assertThat(RequiredTransfers.missing(h, candidate.id())).isEmpty();
         var call = h.inspections.get(candidate.id()).call();
         assertThat(field(candidate).provenance())
                 .isEqualTo(new Source(CALLER_SUPPLIED, "Caller", call.id(), "original"));

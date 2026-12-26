@@ -1,15 +1,12 @@
 import { Signer } from "../features/agents/Agents";
 import { evidenceText } from "../../../shared/src/authorization";
+import { TraceRelations } from "./TraceRelations";
 import { flushSync } from "react-dom";
 import { ExecutionBasis } from "./ExecutionBasis";
 import { typeText } from "./Evidence";
 import { caption, summary, TraceLink } from "./ExecutionPoints";
 import { FieldTable } from "./Fields";
-import type {
-  Evidence,
-  EventReport,
-  RelationKind,
-} from "../../../shared/src/model";
+import type { Evidence, EventReport } from "../../../shared/src/model";
 import { isCall, role } from "./traceGroups";
 import {
   actionName,
@@ -18,25 +15,6 @@ import {
   fieldName,
   valueText,
 } from "../../../shared/src/words";
-
-const labels: Record<RelationKind, string> = {
-  REQUEST_CONTEXT: "任务原文",
-  AUTHORIZATION: "声明与授权",
-  RUN: "运行凭证",
-  CONFIRMS: "直接确认的申请",
-  INVOCATION: "调用",
-  RETRY_OF: "重试前的尝试",
-  PROVIDED: "已转交",
-  UNUSED: "提供但未用",
-  DATA: "使用",
-  DECISION: "决策输入",
-  SELECTED: "已选中",
-  EXECUTION: "执行申请",
-  EXECUTION_BASIS: "执行依据",
-  QUERY: "查询的申请",
-  ACKNOWLEDGEMENT: "确认登记",
-  CONFLICT: "涉及申请",
-};
 
 export function TraceDetail({
   v,
@@ -69,14 +47,6 @@ export function TraceDetail({
     (d) => d.digest === e.declarationDigest,
   );
 
-  const links = new Map<string, string[]>();
-  for (const edge of t.relations) {
-    if (edge.target !== e.id) continue;
-    links.set(edge.source, [
-      ...(links.get(edge.source) ?? []),
-      labels[edge.kind],
-    ]);
-  }
   const jump = (x: Evidence) => (
     <button className="jump" key={x.id} onClick={() => pick(x.id)}>
       #{x.eventNo} {typeText(x.eventType)}
@@ -112,7 +82,9 @@ export function TraceDetail({
       <b>{caption(e)}</b>
       <p>{summary(v, e)}</p>
       <ExecutionBasis view={v} event={e} pick={pick} />
-      {e.id !== v.currentEventId && <TraceLink view={v} event={e} />}
+      {e.id !== v.currentEventId && (
+        <TraceLink view={v} event={e} from={v.currentEventId} />
+      )}
       {e.originalRequest && <p>{e.originalRequest}</p>}
       {declaration && <p>声明目标 · {declaration.declaration.goal}</p>}
       {e.authorization && (
@@ -167,17 +139,7 @@ export function TraceDetail({
               <dd>第 {e.effectiveAuthorizationVersion} 版</dd>
             </div>
           )}
-        {Array.from(links, ([id, names]) => {
-          const x = v.events.find((y) => y.id === id)!;
-          return (
-            <div key={id}>
-              <dt>{names.join("、")}</dt>
-              <dd>
-                {jump(x)} · {agentName(x.agentId)}
-              </dd>
-            </div>
-          );
-        })}
+        <TraceRelations view={v} event={e} jump={jump} />
         <div>
           <dt>事件摘要</dt>
           <dd>

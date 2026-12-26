@@ -75,6 +75,8 @@ test("follow the amount through self fields and witness", async ({
     .filter({ hasText: "比价" })
     .first()
     .click();
+  await expect(page.locator("#trace-detail > b")).toContainText("比价");
+  await page.locator("#trace-detail .trace-link").first().click();
   await page
     .locator('[data-field="amountMinor"]')
     .getByText("追溯字段")

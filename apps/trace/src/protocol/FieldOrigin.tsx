@@ -68,7 +68,13 @@ export function FieldOrigin({
   return (
     <div className="field-origin">
       {l.transfer === "DRIFT" && <b className="bad">转交偏移</b>}
-      {l.transfer === "MISSING" && <b>未见字段转交记录</b>}
+      {l.transfer === "MISSING" && (
+        <b className="bad">
+          {l.state === "VERIFIED"
+            ? "字段值与上游一致，但本次调用未记录该字段的转交过程。"
+            : "未见字段转交记录"}
+        </b>
+      )}
       <div>{location(l.provenance)}</div>
       {l.expectedProvenance && (
         <div className="muted">

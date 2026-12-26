@@ -76,16 +76,32 @@ export function Calls({ view }: { view: View }) {
 
 export function Gaps({ view }: { view: View }) {
   const failed = view.events.filter((e) => e.eventType === "FAILURE");
-  if (view.gaps.length)
+  const members = new Set(view.events.map((e) => e.id));
+  const outputs = new Set(
+    view.fieldGraph.nodes
+      .filter((n) => members.has(n.eventId))
+      .map((n) => n.id),
+  );
+  const missing = view.fieldGraph.issues.filter(
+    (i) => outputs.has(i.target) && i.reason === "MISSING_TRANSFER",
+  );
+  if (view.gaps.length || missing.length)
     return (
       <p>
-        <b>有 {view.gaps.length} 次调用还没有交代清楚。</b>
-        看表里状态不是“一致”的几行。
+        {!!view.gaps.length && (
+          <b>有 {view.gaps.length} 次调用还没有交代清楚。</b>
+        )}
+        {!!missing.length && (
+          <b>
+            本版有 {missing.length}{" "}
+            处字段转交记录缺失。各执行点的缺口请查看对应调用链。
+          </b>
+        )}
       </p>
     );
   return (
     <p>
-      <b>没有缺口。</b>当前授权下没有待核对的调用。
+      <b>当前授权下没有待核对的调用。</b>
       {failed.length > 0 &&
         `${[...new Set(failed.map((e) => agentName(e.agentId)))].join("、")}失败了，但自己签名承认了，所以不算缺口。`}
     </p>

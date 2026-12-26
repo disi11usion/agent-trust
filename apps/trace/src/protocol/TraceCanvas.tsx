@@ -38,8 +38,10 @@ export function TraceCanvas({
     detailed,
     highlight,
   );
+  const represented = new Set<string>();
   for (const n of nodes) {
     const records = n.data.group as Evidence[];
+    for (const record of records) represented.add(record.id);
     n.data.label = (
       <>
         <b>{String(n.data.title)}</b>
@@ -61,7 +63,7 @@ export function TraceCanvas({
       </>
     );
   }
-  const preview = following(v).filter((id) => !nodes.some((n) => n.id === id));
+  const preview = following(v).filter((id) => !represented.has(id));
   if (
     !v.revoked &&
     v.proposals.some((p) => p.id === v.currentEventId && p.canConfirm)

@@ -7,7 +7,7 @@
 |使用时机|命令|覆盖范围|
 |---|---|---|
 |日常开发|`./scripts/check.sh`|Java、应用服务端与页面单测、本地启动器，单个隔离栈跑标准采购、调高金额和正常会议|
-|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、5 个代表场景、独立重建、未知打印、篡改、故障拒付和 32 路同票付款|
+|提交前或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。沿用 CI 各子命令，覆盖登记与轮换、5 个代表场景、独立重建、未知打印、必要转交缺失、篡改、故障拒付和 32 路同票付款|
 |19 场景和多轮授权专项|`python3 -B -m scripts.integration.scenarios60`|14 组采购、5 组排期、扩权和只读重建|
 |订单和异票结算专项|`python3 -B scripts/settlement-scenarios.py core`|含迟到回执、多次结论及同票异票付款|
 |并发、补报与进程恢复|`python3 -B scripts/settlement-scenarios.py stress`|接在 full 后，只跑三轮各 32 用户及六处强退，避免重复场景与基础结算|
@@ -26,6 +26,7 @@ python3 -B scripts/settlement-scenarios.py core
 python3 -B scripts/settlement-scenarios.py stress
 python3 -B scripts/settlement-scenarios.py reconfirm
 python3 -B -m scripts.integration.unknown_task --browser
+python3 -B -m scripts.integration.transfer_integrity --browser
 python3 -B scripts/settlement-scenarios.py late-browser
 export AGENT_TRUST_BASE_PORT=31860 AGENT_TRUST_HTTP_PORT=31841 AGENT_TRUST_UI_PORT=31842
 python3 -B scripts/local-stack.py start --no-build
@@ -35,6 +36,39 @@ python3 -B scripts/local-stack.py stop
 ```
 
 已有项目集群时，先在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，再启动测试库。首次初始化见 [README](../../README.md#本地运行)。检查日志时不要复制 Cookie、令牌或私钥。
+
+## EVID-79 · 转交与历史追溯
+
+基线 `0bd90d1`。本机 Java 25、PostgreSQL 19，限 agent_trust_test，使用本地 Mock。变更依据见 [ADR 0063](../adr/0063-transfer-integrity-and-historical-projection.md)。下表中的事件序号来自特定一次运行，并发询价的编号可能不同。测试按事件 ID 和真实绑定断言。
+
+### 修复前后
+
+|检查|基线复现|新版本实测|
+|---|---|---|
+|独立 QUOTE → ORDER，2 / 缺失 / 2|只读与签发均为 TRUSTED，原因 VERIFIED。lineage 为 VERIFIED / MISSING / UNRESOLVED，字段边界已报 MISSING_TRANSFER，主路径无缺口|只读与签发均为 INCOMPLETE，原因 INCOMPLETE。lineage 保持，主路径和边界各一处 MISSING_TRANSFER，首次偏移为空，无回执，不可再次确认|
+|展开其他授权|真实 groups 函数把 grant2 的 owner 设为 grant1，第三版也归第一版|简略和详细模式保留各自授权节点。Chrome 双轮实测授权 #3 和 #51 分开，#51 连到第二轮首个结果 #55。两轮都向 A 支付 486 元，第二轮收款 #94 的运行凭证、签名结论和回执正确相连|
+|旧回执中的未引用|历史夹具中 v1 的 b1 在 v2 形成后从默认图消失。只按动作选取又会误收 other1|同一旧链接在新授权前后、刷新及展开旁支后均见 B 家 459 元（本次 #18），它没有被提供给比价，未加入祖先。打印专项中 #6 被 #12 实际使用，对 #20 则为 UNUSED|
+
+### 复现
+
+1. 保留修复前基线的独立可执行 JAR。本次在改动生产代码前执行 `(cd backend && ./mvnw -DskipTests package)`，将产物复制到已忽略的 `.local/e79/base.jar`。不要用修复后的 JAR 充当旧版本。只需验收新查询时不需要基线 JAR。
+2. 按上方命令串行构建和验收。快速定位可在 backend 跑 `./mvnw -Dtest=TransferIntegrityTest test`，在 apps 跑 `bun run vitest run trace/src/protocol/history.test.ts trace/src/protocol/DriftPanel.test.tsx`。
+3. 新签发场景运行 `python3 -B -m scripts.integration.transfer_integrity --browser`。历史场景运行 `python3 -B -m scripts.integration.transfer_integrity .local/e79/base.jar --browser`。后者先在临时 schema 用旧 JAR 签发 TRUSTED，模拟执行方提交真实签名回执。随后停止智能体，改用新 JAR、公钥、只读连接，逐项比较事件、摘要、原始结论绑定、授权历史、字段图及偏移分析，仅新报告补出主路径缺口。
+4. 在已启动的独立测试栈上运行 `(cd apps && STACK_UI_PORT=31842 bun run test:e2e external/history.spec.ts)`。确认旧回执、真实边端点和选中项。查看完整图和追溯图时，鼠标和键盘选中节点均保留页面，明确切换事件时才改变起点。
+
+### 本地验收记录
+
+|命令组|结果|
+|---|---|
+|backend 的 `./mvnw spotless:apply`、`./mvnw verify`|71 项通过，失败、错误、跳过均为 0。含 16 项 TransferIntegrityTest，走真实 Review、Evaluation、反向追溯和 DriftEvidence 比较路径|
+|apps 的冻结安装、check、test、build|Bun 16 项、Vitest 32 项，双站构建与产物隔离检查通过|
+|`./scripts/check.sh full`|Rust 12 项、启动器 7 项、部署静态测试 33 项。覆盖真实签名、未知契约、故障拒付、跨进程只读复验、篡改拒绝和并发结算。转交专项加入 backend 组|
+|`scenarios60`、结算 core / stress / reconfirm|14 项采购、5 项会议、多轮授权通过。32 路同票及异票、三轮各 32 用户、进程中断恢复、迟到回执、自然到期后再次确认通过。两次确认中仅第二张票据被使用|
+|浏览器|22 项 Chrome 通过。另跑未知打印、迟到回执、转交缺失的新旧 JAR 四项浏览器专项，均通过。覆盖 1440、390 像素、键盘、链接刷新、详情选中、显式切换、授权和凭证连线|
+
+环境记录：沙箱内 Bun 监听本地套接字返回 EPERM，在允许本地监听的环境复跑通过。原测试栈已占用默认目录和 Vite 命令锁，直接启动专项失败。本次用临时启动包装为 Vite 设置独立 cacheDir，沿用项目启动器的 start --no-build 和 stop，使用临时状态目录、临时 schema、31860 端口段、31841 业务接口和 31842 / 31843 两站。原测试栈和 PostgreSQL 保持运行。复现时可在未运行其他 Vite 实例的独立工作目录按标准命令启动。
+
+新增浏览器用例首次在交接完成前记录了地址，已改为等图可见。一次运行中本机时钟跨越数小时，出现 Chrome 超时、MANIFEST_EXPIRED 和迟到回执快照断言失败。用新任务串行复跑通过，未放宽签名时限。最后一次布局文案改动触发 Prettier 换行检查，已修正。Flyway 的 PostgreSQL 19 版本提示和 Vite 大包提示仍在。未做公网部署、真实付款或模型调用。
 
 ## EVID-78 · 业务端演示首页
 

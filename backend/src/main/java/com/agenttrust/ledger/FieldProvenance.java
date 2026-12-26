@@ -56,7 +56,7 @@ public final class FieldProvenance {
     }
 
     /** Result events arrive in verified journal order. Self references are acyclic by contract. */
-    public Map<String, String> index(Stored result, Inspection inspection) {
+    public void index(Stored result, Inspection inspection) {
         if (result.type().equals("FAILURE")) {
             var error = new Source(Kind.SIGNED_FAILURE, result.agent(), result.id(), "error");
             resolved.put(new Key(result, result.id(), "error"), new Resolution(error, null, null, false));
@@ -75,30 +75,15 @@ public final class FieldProvenance {
         }
         var fields = new HashMap<String, Finding>();
         for (var f : inspection.findings()) fields.put(f.field(), f);
-        var forwarded = new HashMap<String, String>();
-        for (var input : inspection.call().body().get("inputs")) {
-            var id = id(input, "event");
-            fields(input.get("fields")).forEach((key, value) -> forwarded.put(id + "." + key, value));
-        }
-        var step = new Step(result, inspection, fields, forwarded, protectedInputs);
+        var step = new Step(result, inspection, fields, protectedInputs);
         for (var f : inspection.findings()) resolve(step, f);
-        return forwarded;
     }
 
     private record Step(
-            Stored result,
-            Inspection inspection,
-            Map<String, Finding> findings,
-            Map<String, String> forwarded,
-            Set<String> protectedInputs) {}
+            Stored result, Inspection inspection, Map<String, Finding> findings, Set<String> protectedInputs) {}
 
     public Resolution get(Stored result, String field) {
         return resolved.get(new Key(result, result.id(), field));
-    }
-
-    public static Transfer transfer(Map<String, String> forwarded, String ref, String expected) {
-        var sent = forwarded.get(ref);
-        return sent == null ? Transfer.MISSING : sent.equals(expected) ? Transfer.MATCHED : Transfer.DRIFT;
     }
 
     private Resolution resolve(Step step, Finding f) {
@@ -163,7 +148,7 @@ public final class FieldProvenance {
                 if (upstream != null) {
                     prior = upstream.provenance();
                 }
-                transfer = transfer(step.forwarded(), ref, f.expected());
+                transfer = inspection.transfer(f, ref);
             }
             if (f.state().equals("VERIFIED") && (transfer == null || transfer == Transfer.MATCHED)) value = prior;
             else if (prior.kind() != Kind.UNRESOLVED) expected = prior;

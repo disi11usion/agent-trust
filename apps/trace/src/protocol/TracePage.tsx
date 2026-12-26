@@ -6,7 +6,7 @@ import { Button } from "@heroui/react";
 import { useTrace } from "./useTrace";
 import { useEffect, useState } from "react";
 import { FieldExplorer } from "./FieldExplorer";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { History } from "../app/History";
 import { type EventReport } from "../../../shared/src/model";
 import { BranchTools } from "./BranchTools";
@@ -59,7 +59,7 @@ export function TracePage({
             />
           ) : (
             <Trace
-              key={view.integrity.historyHash + inspect}
+              key={view.integrity.historyHash}
               v={view}
               reload={reload}
               initial={inspect}
@@ -82,7 +82,6 @@ function Trace({
   reload: () => void;
   initial: string | null;
 }) {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const detailed = params.get("detail") === "1";
   const field = params.get("path") ?? "";
@@ -91,16 +90,20 @@ function Trace({
   );
   const t = v.backwardTrace;
   const focus = v.events.find((e) => e.id === t.focusEventId)!;
-  const [picked, pick] = useState(
+  const [picked, setPicked] = useState(
     initial && v.events.some((e) => e.id === initial) ? initial : focus.id,
   );
-  const [side, showSide] = useState(false);
-  const [extra, showExtra] = useState(false);
 
   const selected = v.events.find((e) => e.id === picked)!;
   const peers = unusedPeers(
     v,
     v.events.filter((e) => e === focus || t.ancestorEventIds.includes(e.id)),
+  );
+  const [side, showSide] = useState(
+    () => t.sideBranchEventIds.includes(picked) && !peers.includes(selected),
+  );
+  const [extra, showExtra] = useState(() =>
+    t.supportingEventIds.includes(picked),
   );
   const visible = v.events.filter(
     (e) =>
@@ -116,6 +119,15 @@ function Trace({
       .querySelector<HTMLElement>(".reading h1")
       ?.focus({ preventScroll: true });
   }, [focus.id]);
+  // A node selects evidence within this snapshot. Only explicit trace links change the query key.
+  function pick(id: string, deepLink = false) {
+    setPicked(id);
+    if (!deepLink && !params.has("inspect")) return;
+    const next = new URLSearchParams(params);
+    if (id === focus.id) next.delete("inspect");
+    else next.set("inspect", id);
+    setParams(next, { replace: true, preventScrollReset: true });
+  }
   function locate(id: string) {
     // Commit the detail before focusing it so a later key press keeps its target.
     flushSync(() => pick(id));
@@ -124,17 +136,7 @@ function Trace({
       ?.focus({ preventScroll: true });
     document.getElementById("trace-detail")?.scrollIntoView({ block: "start" });
   }
-  const anchor =
-    points(v).find((e) => e.id === params.get("from")) ??
-    points(v).find((e) => e === focus) ??
-    points(v).at(-1);
-  function select(id: string) {
-    if (id === focus.id) return locate(id);
-    const dest = new URLSearchParams({ event: id });
-    if (anchor && anchor.id !== id) dest.set("from", anchor.id);
-    if (detailed) dest.set("detail", "1");
-    navigate("/" + v.taskId + "?" + dest);
-  }
+  const anchor = points(v).find((e) => e.id === params.get("from"));
   return (
     <>
       <TraceHeading v={v} focus={focus} reload={reload} />
@@ -181,7 +183,7 @@ function Trace({
             v={v}
             visible={visible}
             picked={picked}
-            select={select}
+            select={(id) => pick(id, true)}
             detailed={detailed}
             highlight={highlight}
           />

@@ -48,9 +48,20 @@ export function summary(v: View, e: Evidence) {
   return [headline(e), status].filter(Boolean).join(" · ");
 }
 
-export function TraceLink({ view, event }: { view: View; event: Evidence }) {
+export function TraceLink({
+  view,
+  event,
+  from,
+}: {
+  view: View;
+  event: Evidence;
+  from?: string;
+}) {
   return (
-    <Link className="trace-link" to={traceUrl(view, event.id)}>
+    <Link
+      className="trace-link"
+      to={traceUrl(view, event.id) + (from ? "&from=" + from : "")}
+    >
       反向追溯 #{event.eventNo}
     </Link>
   );

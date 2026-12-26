@@ -48,7 +48,13 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await expect(panel.locator(".digest")).toHaveText(/^[a-f0-9]{64}$/);
   const digest = await panel.locator(".digest").textContent();
   await shot(page, "trace-light");
+  const viewport = page.locator(".backward .react-flow__viewport");
+  const original = await viewport.elementHandle();
   await payment.press("Enter");
+  await expect(start).toHaveValue(id);
+  await expect(payment).toHaveClass(/current/);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  await page.locator("#trace-detail .trace-link").first().click();
   await expect(panel.getByText(/查看引用回执/)).toBeVisible();
   await expect(panel.locator(".digest")).toHaveText(digest!);
   await page.getByText(/回到关键执行点/).click();
@@ -68,6 +74,8 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await comparison.focus();
   await expect(comparison).toBeFocused();
   await comparison.press("Enter");
+  await expect(start).toHaveValue(id);
+  await page.locator("#trace-detail .trace-link").first().click();
   const detail = page.locator("#trace-detail");
   await expect(detail).toContainText("已选中");
   await detail.getByText("原始事件与摘要").click();
@@ -135,6 +143,8 @@ test("mobile separates the unused branch from the order", async ({ page }) => {
   ).toHaveCount(1);
   await shot(page, "trace-mobile");
   await graph.locator(".react-flow__node.basis:not(.branch)").press("Enter");
+  await expect(graph.locator(".origin")).toContainText("接单");
+  await page.locator("#trace-detail .trace-link").first().click();
   await page
     .locator(".binding")
     .getByText(/查看引用回执/)
@@ -142,6 +152,9 @@ test("mobile separates the unused branch from the order", async ({ page }) => {
   await expect(page.locator(".binding")).toContainText("执行依据已核验");
   await page.getByText(/回到关键执行点/).click();
   await graph.locator(".branch").filter({ hasText: "询价 B" }).click();
+  await expect(graph.locator(".origin")).toContainText("接单");
+  await expect(page.locator("#trace-detail > b")).toContainText("询价 B");
+  await page.locator("#trace-detail .trace-link").first().click();
   await expect(page.locator(".origin")).toContainText("询价 B");
   await page.getByText(/回到关键执行点/).click();
   await fits(page);

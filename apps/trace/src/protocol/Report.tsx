@@ -1,12 +1,12 @@
 import { Button } from "@heroui/react";
 import { useState } from "react";
-import { Link, useSearchParams, useNavigate } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { AuthorizationPanel, GrantHeading } from "./AuthorizationPanel";
 import { title, versionView } from "../../../shared/src/authorization";
 import { Audit, Calls, Gaps, Notices } from "./Completeness";
 import { Conclusions } from "../../../shared/src/Conclusions";
 import { EvidenceRecord, typeText } from "./Evidence";
-import { ExecutionPoints, TraceLink, traceUrl } from "./ExecutionPoints";
+import { ExecutionPoints, TraceLink } from "./ExecutionPoints";
 import { FieldTable } from "./Fields";
 import { Graph } from "./Graph";
 import type { Agent, View } from "../../../shared/src/model";
@@ -104,7 +104,6 @@ function VersionReport({
   raw: boolean;
   agents: Agent[];
 }) {
-  const navigate = useNavigate();
   const [audit, setAudit] = useState(false);
   const [picked, pick] = useState("");
   const events = v.events.filter((e) => e.content);
@@ -133,7 +132,7 @@ function VersionReport({
         <section className="panel">
           <h2>调用图</h2>
           <p className="muted">
-            点节点，以这一步为终点查看上游证据。灰色表示未引用。
+            点节点查看详情，选择「反向追溯」可切换起点。灰色表示未引用或失败。
           </p>
           <Graph
             view={v}
@@ -144,7 +143,7 @@ function VersionReport({
                 id === YOU
                   ? v.events.find((e) => e.eventType === "AUTHORIZE")?.id
                   : id;
-              if (event) navigate(traceUrl(v, event));
+              if (event) pick(event);
             }}
             controls
           />

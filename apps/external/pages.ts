@@ -30,3 +30,27 @@ export async function shot(page: Page, name: string) {
   await fits(page);
   await page.screenshot({ path: `test-results/${name}.png`, fullPage: true });
 }
+
+export async function deliver(
+  page: Page,
+  path: string,
+  data: object,
+  status: number,
+) {
+  const response = await page.request.post(path, {
+    data,
+    headers: {
+      Origin: new URL("http://127.0.0.1:" + process.env.STACK_UI_PORT).origin,
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  const { mandate } = await response.json();
+  const result = await page.request.post("/api/runs", {
+    headers: {
+      "Content-Type": "application/json",
+      Origin: new URL("http://127.0.0.1:" + process.env.STACK_UI_PORT).origin,
+    },
+    data: Buffer.from(mandate, "base64"),
+  });
+  expect(result.status()).toBe(status);
+}
