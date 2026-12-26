@@ -1,10 +1,27 @@
-# AgentTrust 自描述证据协议（v60）的模拟进程
+# 模拟智能体
 
-按照[本机运行](../README.md#本地运行)使用隔离库。演示包括独立编排、十个角色、商户和日历。每个进程使用自己的签名身份、AGENT_CONTRACT 和 EVIDENCE_PORT，先签原始契约，再在有效期过半时续报。平台离线时按 1、2、4、8、16、30 秒退避。任何契约字节变化都要求管理员重新批准。
+这些 Rust 进程模拟采购和会议预约中的智能体，用来产生真实签名的证据。它们包括编排方、十个角色，以及商户和日历两个执行方。启动方法见[本地运行](../README.md#本地运行)。
 
-- /v1/runs 接收平台签名的声明、运行或再次确认凭证。入口在 declaration.rs 解析固定句式，向内部端口提交 task-declaration。任务原文不进入后续登记凭证。
-- /v1/calls 接收调用凭证和输入。binding.rs 将演示侧的行转换为 parameters 及按事件区分的 inputs。搜索角色根据签名见证结果自行计算金额，比价方提交选中事件和完整字段。查询日程只使用 CalendarAgent，姓名进入参数。
-- /v1/execute 只允许对应执行方自行查询结论并核对有效期与参数。台账持久化后上报，PENDING 期间不能假设未执行。不要复用不同身份或旧格式执行方的日志、令牌或密钥。
-- protocol/v60.json 为双方验签样例，protocol/request.json 覆盖跨语言摘要。contracts 目录共 13 个独立 JSON 原件。签名不能证明最低价、最早时段或计算式正确。
+每个进程有自己的签名身份和契约，由 `AGENT_CONTRACT` 和 `EVIDENCE_PORT` 配置。启动时先签署契约原件并登记，有效期过半时续报。平台离线时，按 1、2、4、8、16、30 秒退避重试。契约只要改动一个字节，就需要管理员重新批准。
 
-[协议](../docs/SELF_DESCRIPTION.md) · [测试与强退复现](../docs/testing/TEST_STRATEGY.md)
+## 接口
+
+|接口|接收|做什么|
+|---|---|---|
+|`/v1/runs`|平台签名的声明、运行或再次确认凭证|入口在 `declaration.rs` 解析固定句式，提交 `task-declaration`。任务原文不进入后续登记凭证|
+|`/v1/calls`|调用凭证和输入|`binding.rs` 把演示数据转换为 `parameters` 和按事件区分的 `inputs`。比价方提交选中的事件和完整字段|
+|`/v1/execute`|执行凭证|只由对应执行方处理。它自行查询结论，核对有效期与参数，先写台账再上报|
+
+- 搜索角色根据签名见证结果自行计算金额。
+- 查询日程只使用 `CalendarAgent`，姓名放在参数里。
+- 结果为 `PENDING` 时，不能假设操作没有执行。
+- 不要复用不同身份或旧格式执行方的日志、令牌或密钥。
+
+## 文件
+
+- `protocol/v60.json` 是双方共用的验签样例，`protocol/request.json` 覆盖跨语言摘要。
+- `contracts/` 有 13 份独立的 JSON 契约原件。
+
+签名能证明谁提交了结果，不能证明最低价、最早时段或计算式正确。
+
+另见[协议](../docs/protocol/SELF_DESCRIPTION.md)和[测试策略](../docs/testing/TEST_STRATEGY.md)。
