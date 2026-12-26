@@ -30,6 +30,8 @@ record EvidenceAudit(TaskHistory h) {
             if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT"))
                 EvidenceJournal.validate(
                         "ORIGINAL", s.event(), () -> h.inspections.put(s.id(), CallResults.verify(h, s)));
+        Delegation.verify(h);
+        InputEvidence.verify(h);
         h.bindings.verify(h);
     }
 

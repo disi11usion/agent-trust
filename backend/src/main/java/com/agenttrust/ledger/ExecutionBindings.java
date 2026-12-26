@@ -83,6 +83,7 @@ public final class ExecutionBindings {
     void register(Stored v, Stored call, Stored request, UUID grant, String prefix) {
         var c = Envelope.JSON.treeToValue(v.reply(), Conclusion.class);
         verifyCall(c, v, call, request, grant);
+        VerdictReplay.verify(v, call, c);
         check(c.nonce().equals(id(v.body(), "nonce"))
                 && c.nonce().equals(id(v.meta(), "messageKey"))
                 && c.historyHash().equals(prefix)
@@ -90,7 +91,7 @@ public final class ExecutionBindings {
                 && c.reasonCode().equals(str(v.event().output(), "reasonCode"))
                 && c.expiresAt() > c.issuedAt()
                 && c.expiresAt() <= num(call.reply(), "expiresAt")
-                && c.expiresAt() <= c.issuedAt() + 2000);
+                && c.expiresAt() <= c.issuedAt() + SettlementWire.TTL_MILLIS);
         // Hash the exact persisted platform reply, never a serialized record or decoded payload.
         var digest = sha256(v.response());
         check(byDigest.putIfAbsent(digest, new Proof(v, c)) == null);

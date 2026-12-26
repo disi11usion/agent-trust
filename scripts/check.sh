@@ -50,6 +50,8 @@ case "$suite" in
     python3 -B -m scripts.integration.isolated_apps
     python3 -B -m scripts.integration.unknown_task
     python3 -B -m scripts.integration.transfer_integrity
+    (cd mock-agents && cargo build --release --locked --example evidence_peer)
+    python3 -B -m scripts.experiments.evidence
     python3 -B scripts/settlement-scenarios.py demo
     ;;
   frontend)

@@ -37,7 +37,11 @@ record BackwardTrace(
         EXECUTION_BASIS,
         QUERY,
         ACKNOWLEDGEMENT,
-        CONFLICT
+        CONFLICT,
+        DELEGATION_PARENT,
+        CREDENTIAL_USED,
+        INPUT_RECEIVED,
+        CONTEXT_OBSERVED
     }
 
     /** Follow dependencies once. A credential for later work does not import the confirmed proposal. */
@@ -45,9 +49,23 @@ record BackwardTrace(
         var incoming = new HashMap<UUID, List<UUID>>();
         for (var edge : relations) {
             boolean follow = switch (edge.kind) {
-                case PROVIDED, UNUSED -> false;
+                case PROVIDED, UNUSED, INPUT_RECEIVED, CONTEXT_OBSERVED -> false;
                 case CONFIRMS -> edge.target.equals(focus);
-                default -> true;
+                case REQUEST_CONTEXT,
+                        AUTHORIZATION,
+                        RUN,
+                        INVOCATION,
+                        RETRY_OF,
+                        DATA,
+                        DECISION,
+                        SELECTED,
+                        EXECUTION,
+                        EXECUTION_BASIS,
+                        QUERY,
+                        ACKNOWLEDGEMENT,
+                        CONFLICT,
+                        DELEGATION_PARENT,
+                        CREDENTIAL_USED -> true;
             };
             if (follow)
                 incoming.computeIfAbsent(edge.target, _ -> new ArrayList<>()).add(edge.source);

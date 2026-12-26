@@ -22,4 +22,6 @@
 |[53 · 授权、执行与对账状态](53-status-semantics.md)|授权到期和撤销分别记录。签名历史、当前评估、收件顺序与报告执行时间各有来源，缺少回执时执行结果未知。|
 |[54 · 教学案例与真实追溯分开](54-evidence-only-workspace.md)|首页和规则教学保留业务解释。真实订单与追溯工作台只展示签名候选、选择、引用、授权与执行证据。|
 
+建议按 [55 · 判定回放](55-verdict-replay.md) → [56 · 委派](56-delegation.md) → [57 · 输入证据](57-input-evidence.md) → [59 · 完整性](59-completeness.md) → [58 · 对照实验](58-reconstruction-experiment.md) 阅读。
+
 38 到 45 篇写于双站拆分之前，文中的“工作台”现在指追溯台。

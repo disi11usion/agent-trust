@@ -20,6 +20,8 @@ export const isCall = (e: Evidence) =>
     "EXEC_RESULT",
     "FAILURE",
     "ACK",
+    "RECEIVED",
+    "OBSERVED",
     "VERDICT",
   ].includes(e.eventType);
 

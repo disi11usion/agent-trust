@@ -51,6 +51,8 @@ public record AgentProtocol(
                 switch (kind) {
                     case "run-end", "task-declaration" -> "mandateId";
                     case "conclusion-request" -> "nonce";
+                    case "delegation-request" -> "delegationId";
+                    case "input-receipt", "context-observation" -> "messageId";
                     default -> "attemptId";
                 });
         for (var s : h.all)
@@ -66,12 +68,15 @@ public record AgentProtocol(
         boolean settlement = kind.equals("conclusion-request") || kind.equals("execution-receipt");
         var inactive = h.inactiveReason();
         if (!settlement && inactive != null) throw new Denied(410, inactive);
+        if (kind.equals("delegation-request")) return calls.delegate(key);
         if (kind.equals("call-intent")) return calls.register(key);
         if (kind.equals("run-end")) return calls.end();
         var call = h.find("ACCEPT", id(n, "attemptId"));
         guard(call != null && sha256(call.response()).equals(str(n, "ticketDigest")), 403, "TICKET");
         if (settlement) return new ExecutionSettlement(h, call, signed).process(kind.equals("execution-receipt"));
         guard(call.version(h.version) && System.currentTimeMillis() < num(call.reply(), "expiresAt"), 410, "EXPIRED");
+        if (kind.equals("input-receipt") || kind.equals("context-observation"))
+            return InputEvidence.record(h, call, signed, kind);
         return kind.equals("call-ack") ? calls.acknowledge(call) : new CallResults(h, call, signed).result();
     }
 }

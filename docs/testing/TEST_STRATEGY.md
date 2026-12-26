@@ -28,7 +28,7 @@ python3 -B -m scripts.integration.scenarios60
 python3 -B scripts/settlement-scenarios.py core
 python3 -B scripts/settlement-scenarios.py stress
 python3 -B scripts/settlement-scenarios.py reconfirm
-python3 -B -m scripts.integration.unknown_task --browser
+python3 -B -m scripts.integration.unknown_task --browser --measure
 python3 -B -m scripts.integration.transfer_integrity --browser
 python3 -B scripts/settlement-scenarios.py late-browser
 python3 -B -m scripts.integration.isolated_apps --browser
@@ -39,6 +39,26 @@ python3 -B -m scripts.integration.browser
 浏览器专项复用 full 构建的页面，各用临时身份和测试 schema。不要停止原有服务。跨版本专项另需保留对应历史版本构建的 JAR，路径见本页末尾。旧包和新包仅在临时 schema 中切换。
 
 已有项目集群时，先在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，再启动测试库。首次初始化见 [README](../../README.md#本地运行)。检查日志时不要复制 Cookie、令牌或私钥。
+
+## EVID-88 至 92 · 验收记录
+
+沿用上方命令。只有重建实验需要额外的统计步骤，完整运行后执行 `python3 -B -m scripts.experiments.evidence --browser --measure`。需要保留同一构建下的 target/reconstruction.csv 和 drift.json。日常检查不启动新增模拟栈。
+
+|本轮执行|本地结果|
+|---|---|
+|local-db.sh start，基线 clean verify，cargo build --release --locked|agent_trust_test，PostgreSQL 19.0，旧版 84 项通过。单独保留原版及首版规则 JAR|
+|spotless:apply，clean verify|86 项，0 失败、错误和跳过。图组合在 1 个测试方法内完成|
+|check.sh full|修正后通过。Rust 15 项、Bun 16 项、Vitest 48 项、部署脚本 33 项、本地启动器 7 项，含真实签名演练与 32 路同票付款|
+|scenarios60，choices|19 个场景、多轮授权，135 组签名业务组合|
+|settlement-scenarios.py core、stress、reconfirm|同票与异票并发、迟到回执、两次各 11 份不匹配回执拒绝、3 轮各 32 用户、强退恢复、确认过期及续签通过|
+|unknown_task --browser --measure，transfer_integrity --browser|打印、公钥重建、敏感字段和缺失转交通过。12 个签名定位样本见[实验](../experiments/README.md)|
+|late-browser，isolated_apps --browser，integration.browser|晚到回执、两站隔离、JVM 不可用清屏和 27 项 Chrome 验收通过|
+|experiments.evidence --browser --measure|独立签名登记、输入边界、竞争名额、两类原件损坏、停机复验和 1440 / 390 像素工作台|
+|integration.legacy_replay|分别使用保留的基线与规则升级前 JAR，在临时 schema 生成 47 条签名事件，切换到 V27 后以只读进程比对|
+
+兼容命令为 `python3 -B -m scripts.integration.legacy_replay /绝对路径/旧版.jar`。原件比较独立核对每条事件 ID、哈希、链头、答复和三类原始消息摘要，并比较授权、结论、回执依据、因果图和字段图。只使用可信的本地历史构建。60.1 为本轮中间构建，未作为正式版本发布。
+
+第一次 full 在契约切换后发现普通查询的执行资格时点随时钟变化。无适用申请时改为空，保留逐字段相等断言。初次浏览器专项读到了旧 dist，重新构建后复验。并发验收发现右分支采用左侧数据时曾把两条委派路径合并显示，改为按执行票据分别核对。手写图增加先后顺序检查。Flyway 提示 PostgreSQL 19 超出其已验证的 18，Vite 提示追溯台分块大于 500 kB。V25 保护测试预期拒绝非空旧表并回滚。
 
 ## UI-87 · 调用链摘要与字段来源
 

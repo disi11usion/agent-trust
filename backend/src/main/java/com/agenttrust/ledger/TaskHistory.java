@@ -19,6 +19,7 @@ public final class TaskHistory {
     final ExecutionBindings bindings = new ExecutionBindings();
     final String owner;
     final List<Stored> all = new ArrayList<>();
+    final Map<UUID, Delegation> delegations = new LinkedHashMap<>();
     final Map<UUID, Inspection> inspections = new HashMap<>();
     final Map<UUID, Stored> byId = new HashMap<>();
     final Map<String, Contract> frozen = new HashMap<>();
@@ -103,6 +104,21 @@ public final class TaskHistory {
         }
     }
 
+    // A read-only prefix inherits only materials already introduced by earlier events.
+    void advance(TaskHistory source, Stored s) {
+        add(s);
+        if (s.type().equals("SUBGRANT")) delegations.put(s.id(), source.delegations.get(s.id()));
+        if (s.type().equals("AUTHORIZE")) {
+            var catalog = source.catalogs.get(version);
+            catalogs.put(version, catalog);
+            for (var digest : catalog.values()) frozen.put(digest, source.frozen.get(digest));
+            scope = Scope.read(
+                    s.meta().get("grant"),
+                    catalog.values().stream().map(frozen::get).toList());
+        }
+        if (source.inspections.containsKey(s.id())) inspections.put(s.id(), source.inspections.get(s.id()));
+    }
+
     List<Stored> current() {
         return all.stream().filter(s -> s.version(version)).toList();
     }
@@ -135,7 +151,7 @@ public final class TaskHistory {
 
     /** Requests with a trusted conclusion, whether or not a receipt has arrived. */
     Set<UUID> promised(List<Stored> events) {
-        var requests = new HashSet<UUID>();
+        var requests = new LinkedHashSet<UUID>();
         for (var s : events)
             if (s.type().equals("VERDICT") && str(s.reply(), "value").equals("TRUSTED"))
                 requests.add(id(s.body(), "requestId"));
@@ -143,9 +159,13 @@ public final class TaskHistory {
     }
 
     String inactiveReason() {
+        return inactiveReason(System.currentTimeMillis());
+    }
+
+    String inactiveReason(long at) {
         if (authorization == null) return "NOT_AUTHORIZED";
         if (current().stream().anyMatch(s -> s.type().equals("REVOKE"))) return "REVOKED";
-        return num(authorization.meta(), "expiresAt") <= System.currentTimeMillis() ? "EXPIRED" : null;
+        return num(authorization.meta(), "expiresAt") <= at ? "EXPIRED" : null;
     }
 
     public boolean ended() {
@@ -178,7 +198,9 @@ public final class TaskHistory {
                 .count();
         int reserve = type.equals("REVOKE") ? 0 : 1;
         if (type.equals("EXEC_RESULT")) pending--;
-        if (type.equals("VERDICT") && str(out, "value").equals("TRUSTED")) pending++;
+        if (type.equals("VERDICT")
+                && str(out, "value").equals("TRUSTED")
+                && !promised(all).contains(parent)) pending++;
         guard(all.size() + pending + reserve < 256, 409, "CAPACITY");
         if (signed != null) meta.put("messageDigest", sha256(signed.raw()));
         // Late receipts and decisions still belong to the grant on their ticket.

@@ -5,7 +5,13 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.*;
 import tools.jackson.databind.json.JsonMapper;
 
-public record Contract(String agentId, String reporter, Map<String, Action> actions) {
+public record Contract(String agentId, String reporter, Map<String, Action> actions, InputPolicy inputEvidence) {
+    public record InputPolicy(String observer, boolean requireReceived, boolean requireObserved) {}
+
+    public Contract(String agentId, String reporter, Map<String, Action> actions) {
+        this(agentId, reporter, actions, new InputPolicy(null, false, false));
+    }
+
     public static final int VERSION = 1;
     public static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -78,7 +84,12 @@ public record Contract(String agentId, String reporter, Map<String, Action> acti
         require(raw.length <= 16384);
         try {
             var n = JSON.readTree(raw);
-            keys(n, "contractVersion agentId reporter actions");
+            keys(n, "contractVersion agentId reporter actions inputEvidence");
+            var policy = n.path("inputEvidence");
+            if (n.has("inputEvidence")) keys(policy, "observer requireReceived requireObserved");
+            var observer = policy.has("observer") ? word(policy, "observer", ID) : null;
+            require(!flag(policy, "requireObserved") || observer != null);
+            var input = new InputPolicy(observer, flag(policy, "requireReceived"), flag(policy, "requireObserved"));
             require(number(n, "contractVersion", VERSION, VERSION, 0) == VERSION);
             var actions = new TreeMap<String, Action>();
             var list = n.path("actions");
@@ -87,7 +98,8 @@ public record Contract(String agentId, String reporter, Map<String, Action> acti
                 var a = action(item);
                 require(actions.put(a.name, a) == null);
             }
-            return new Contract(word(n, "agentId", ID), word(n, "reporter", "self|adapter"), Map.copyOf(actions));
+            return new Contract(
+                    word(n, "agentId", ID), word(n, "reporter", "self|adapter"), Map.copyOf(actions), input);
         } catch (RuntimeException bad) {
             throw new IllegalArgumentException("Invalid contract", bad);
         }

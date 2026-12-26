@@ -8,6 +8,8 @@ def trace(stack, browser, view, focus):
     assert b"withheld-material" not in raw
     report = json.loads(raw)
     graph = report.pop("backwardTrace")
+    completeness = report.pop("completeness")
+    assert completeness["focusEventId"] == focus and completeness["path"]["issues"] == graph["gaps"]
     analysis=report.pop("driftAnalysis")
     assert analysis["focusEventId"] == focus
     context = report.pop("authorizationContext")
