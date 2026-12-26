@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 public final class PlatformKeys {
     private final PrivateKey privateKey;
     private final Map<String, PublicKey> trusted;
+    private final VerifiedHeads heads = new VerifiedHeads(16384);
     public final String keyId;
 
     public PlatformKeys(
@@ -97,6 +98,11 @@ public final class PlatformKeys {
 
     public boolean verify(String id, String digest, String signature) {
         return verifyBytes(id, digest.getBytes(StandardCharsets.US_ASCII), signature);
+    }
+
+    /** For heads recomputed from stored evidence. Trusted keys are fixed for the lifetime of this instance. */
+    public boolean verifyHead(String id, String head, String signature) {
+        return heads.check(id, head, signature, () -> verify(id, head, signature));
     }
 
     private boolean verifyBytes(String id, byte[] bytes, String signature) {
