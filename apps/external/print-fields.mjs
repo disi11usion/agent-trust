@@ -13,9 +13,11 @@ try {
   const page = await context.newPage();
   await page.goto("/" + task + "?event=" + event);
   const detail = page.locator("#trace-detail");
+  await page.getByRole("button", { name: "证据详情", exact: true }).click();
   await detail.getByText("原始事件与摘要").click();
   await expect(detail.locator("pre").first()).toContainText("ambiguous");
   await expect(page.locator("body")).not.toContainText("sealed-");
+  await detail.getByText(/^字段来源 ·/).click();
   await detail.locator('[data-field="mirror"]').getByText("追溯字段").click();
   const info = page.locator("#field-info");
   await expect(info).toContainText("已隐藏");

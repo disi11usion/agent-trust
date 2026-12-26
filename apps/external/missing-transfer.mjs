@@ -34,6 +34,7 @@ try {
       );
     await page.getByRole("button", { name: /登记 .*缺少来自/ }).press("Enter");
     await expect(page.getByLabel("查看事件")).toHaveValue(gap.callEventId);
+    if (width === 390) await page.keyboard.press("Escape");
     await page.getByRole("link", { name: /查看 .*value 的字段依赖/ }).click();
     await expect(page.locator("#field-info")).toContainText("来源无法确定");
     await expect(page.locator("#field-info")).toContainText("转交字段缺失");

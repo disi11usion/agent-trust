@@ -30,6 +30,7 @@ test("follow the amount through self fields and witness", async ({
   await expect(detail.locator('[data-field="currency"]')).toContainText(
     "签名回执见证",
   );
+  await page.getByText(/^字段来源 ·/).click();
   await page
     .locator('[data-field="amountMinor"]')
     .getByText("追溯字段")
@@ -76,7 +77,7 @@ test("follow the amount through self fields and witness", async ({
     .first()
     .click();
   await expect(page.locator("#trace-detail > b")).toContainText("比价");
-  await page.locator("#trace-detail .trace-link").first().click();
+  await page.getByText(/^字段来源 ·/).click();
   await page
     .locator('[data-field="amountMinor"]')
     .getByText("追溯字段")
@@ -94,6 +95,7 @@ test("calendar gathers every reported lookup and parameter", async ({
   page,
 }) => {
   await task(page, "排期", "正常排期");
+  await page.getByText(/^字段来源 ·/).click();
   await page.locator('[data-field="start"]').getByText("追溯字段").click();
   await expect(page.locator(".field-canvas .PARAMETER")).toHaveCount(3);
   await expect(page.locator(".field-canvas .generated")).toHaveCount(3);

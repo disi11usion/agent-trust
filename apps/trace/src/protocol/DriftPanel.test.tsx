@@ -72,16 +72,7 @@ test("historical basis, transfer gaps and drift boundaries tell one story", () =
   const noop = () => {};
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <BranchTools
-        v={v}
-        visible={v.events}
-        extra={false}
-        side={false}
-        locate={noop}
-        pick={noop}
-        showSide={noop}
-        showExtra={noop}
-      />
+      <BranchTools v={v} visible={v.events} extra={false} locate={noop} />
       <DriftPanel view={v} inspect={noop} />
     </MemoryRouter>,
   );

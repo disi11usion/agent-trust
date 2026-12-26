@@ -1,6 +1,12 @@
-import { Button } from "@heroui/react";
-import { Link, useNavigate } from "react-router";
-import { actionName, agentName, valueText } from "../../../shared/src/words";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  RefreshCw,
+  CornerUpLeft,
+} from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { focusGrant, status } from "../../../shared/src/authorization";
 import type { Evidence, EventReport } from "../../../shared/src/model";
 import {
   points,
@@ -9,6 +15,7 @@ import {
   traceUrl,
   CopyTraceLink,
 } from "./ExecutionPoints";
+
 export function TraceHeading({
   v,
   focus,
@@ -19,60 +26,87 @@ export function TraceHeading({
   reload: () => void;
 }) {
   const navigate = useNavigate();
-  const amount = focus.lineage?.find(
-    (l) => l.field === "amountMinor" && !l.sensitive,
-  )?.actual;
-  const title =
-    focus.eventType === "EXEC_RESULT"
-      ? agentName(focus.agentId) + actionName(focus.action)
-      : focus.eventType === "EXEC_REQ"
-        ? agentName(focus.agentId)
-        : caption(focus);
-  const choices = points(v);
-  if (!choices.includes(focus)) choices.unshift(focus);
+  const [params] = useSearchParams();
+  const grant = focusGrant(v);
+  const goal =
+    v.declarations.find(
+      (d) =>
+        d.eventId ===
+        (grant?.declarationEventId ??
+          v.authorizationContext.declarationEventId),
+    )?.declaration.goal ??
+    v.events.find((e) => e.id === v.authorizationContext.userRequestEventId)
+      ?.originalRequest ??
+    v.originalRequest;
+  const anchor = points(v).find((e) => e.id === params.get("from"));
   return (
-    <>
-      <div className="head60">
-        <h1 tabIndex={-1}>
-          {title}
-          {amount ? " " + valueText("amountMinor", amount) : ""}是怎么来的
-        </h1>
-        <div className="button-row">
-          <Link to={"/" + v.taskId}>返回完整任务</Link>
-          <CopyTraceLink />
-          <Button variant="outline" onPress={reload}>
-            重新核验
-          </Button>
+    <div className="trace-header">
+      <div className="topic">
+        <div>
+          <h1 tabIndex={-1} title={goal}>
+            {goal}
+          </h1>
+          {grant && (
+            <span className="version">
+              授权 v{grant.authorizationVersion} · {status(grant)}
+            </span>
+          )}
+        </div>
+        <div className="meta">
+          <small>任务 #{v.taskId.slice(0, 8)}</small>
+          <small className="good">
+            <CheckCircle2 />
+            已复验 {v.events.length} 条证据
+          </small>
+          <span className="sr-only">{summary(v, focus)}</span>
         </div>
       </div>
-      <div className="trace-header">
-        <label>
-          追溯起点
+      <div className="trace-actions">
+        {anchor && anchor !== focus && (
+          <Link className="back-key" to={traceUrl(v, anchor.id)}>
+            <CornerUpLeft />
+            <span>回到关键执行点 #{anchor.eventNo}</span>
+          </Link>
+        )}
+        <label className="point">
+          <span>追溯起点</span>
           <select
+            aria-label="追溯起点"
             value={focus.id}
-            onChange={(e) => navigate(traceUrl(v, e.target.value))}
+            onChange={(e) =>
+              navigate(traceUrl(v, e.target.value), {
+                preventScrollReset: true,
+              })
+            }
           >
-            {choices.map((e) => (
+            {v.events.map((e) => (
               <option key={e.id} value={e.id}>
                 {caption(e)}
               </option>
             ))}
           </select>
+          <ChevronDown />
         </label>
-        <div>
-          <strong>{summary(v, focus)}</strong>
-
-          <small>
-            任务 #{v.taskId.slice(0, 8)} · 已复验 {v.events.length} 条证据
-          </small>
-        </div>
+        <Link
+          title="返回完整任务"
+          aria-label="返回完整任务"
+          to={
+            "/" +
+            v.taskId +
+            (grant && grant.authorizationVersion !== v.version
+              ? "?version=" + grant.authorizationVersion
+              : "")
+          }
+        >
+          <ArrowLeft />
+          <span>返回完整任务</span>
+        </Link>
+        <CopyTraceLink key={focus.id} />
+        <button title="重新核验" aria-label="重新核验" onClick={reload}>
+          <RefreshCw />
+          <span className="sr-only">重新核验</span>
+        </button>
       </div>
-      <p>
-        {agentName(focus.agentId)} · {caption(focus)}。
-        {v.authorizationContext.authorizationVersion && (
-          <>依据授权第 {v.authorizationContext.authorizationVersion} 版。</>
-        )}
-      </p>
-    </>
+    </div>
   );
 }

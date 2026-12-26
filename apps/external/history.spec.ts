@@ -28,7 +28,9 @@ test("two paid rounds keep grant edges, the old quote and the selected detail", 
   await expect(full).toBeVisible();
   const taskView = page.url();
   await full.press("Enter");
-  await expect(page.getByLabel("查看结果")).toHaveValue(quote.id);
+  await expect(page.getByLabel("追溯起点")).toHaveValue(quote.id);
+  await expect(page.locator(".origin")).toContainText("询价 B");
+  await page.goBack();
   await expect(page).toHaveURL(taskView);
   await page.locator('[data-kind="EXEC_RESULT"] a').last().click();
   const graph = page.locator(".backward");
@@ -105,6 +107,7 @@ test("two paid rounds keep grant edges, the old quote and the selected detail", 
   await page.reload();
   await verifyOld();
   await page.getByLabel("追溯起点").selectOption(paid);
+  await page.getByRole("button", { name: "展开 3 步" }).click();
   const v2 = await report(paid);
   const run = v2.authorizationContext.mandateEventId!;
   const basis = byId(paid).executionBinding!.verdictEventId;
@@ -126,28 +129,34 @@ test("two paid rounds keep grant edges, the old quote and the selected detail", 
   await branch.press("Enter");
   await verifyNew();
   await expect(node(first.authorizationEventId)).toHaveClass(/branch/);
-  await node(first.authorizationEventId).press("Enter");
-  await expect(page.getByLabel("查看事件")).toHaveValue(
-    first.authorizationEventId,
-  );
-  await page.reload();
-  await verifyNew();
-  await expect(node(first.authorizationEventId)).toHaveClass(/current/);
-  await expect(page.getByLabel("查看事件")).toHaveValue(
-    first.authorizationEventId,
-  );
-  await expect(node(quote.id)).not.toHaveClass(/unused/);
   const canvas = await graph.locator(".react-flow__viewport").elementHandle();
-  await node(second.authorizationEventId).click();
-  await expect(page.locator("#trace-detail")).toContainText("第 2 版");
+  await node(first.authorizationEventId).press("Enter");
+  await expect(page.getByLabel("追溯起点")).toHaveValue(
+    first.authorizationEventId,
+  );
+  await expect(page.getByLabel("查看事件")).toHaveValue(
+    first.authorizationEventId,
+  );
+  await expect(node(first.authorizationEventId)).toHaveClass(/origin/);
   expect(await canvas!.evaluate((el) => el.isConnected)).toBe(true);
+  await page.reload();
+  await expect(node(first.authorizationEventId)).toHaveClass(/origin/);
   await expect(branch).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("追溯起点")).toHaveValue(paid);
+  await node(second.authorizationEventId).click();
+  await expect(page.getByLabel("追溯起点")).toHaveValue(
+    second.authorizationEventId,
+  );
+  await expect(page.locator("#trace-detail")).toContainText("第 2 版");
+  await expect(node(quote.id)).not.toHaveClass(/unused/);
+  await expect(branch).toHaveAttribute("aria-pressed", "true");
+  await page.getByText(/回到关键执行点/).click();
+  await verifyNew();
   for (const name of ["详细", "简略"]) {
     await page.getByRole("button", { name, exact: true }).click();
     await verifyNew();
   }
   await branch.click();
+  await page.getByRole("button", { name: "展开 3 步" }).click();
   await verifyNew();
   await fits(page);
   console.log(

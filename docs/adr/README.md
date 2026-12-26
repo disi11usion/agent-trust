@@ -7,7 +7,7 @@
 |历史锚点|[0015](0015-history-anchors.md) · [0018](0018-automatic-anchors.md)|
 |单机部署|[0035](0035-podman-rehearsal.md) · [0036](0036-podman-release.md) · [0037](0037-host-caddy.md) · [0043](0043-container-evidence.md)|
 |协议 60|[0045](0045-contract.md) · [0046](0046-manifests.md) · [0047](0047-protocol.md) · [0049](0049-retirement.md) · [0050](0050-review.md)|
-|追溯与分析|[0053](0053-backward-trace-reconstruction.md) · [0054](0054-execution-verdict-binding.md) · [0055](0055-field-provenance.md) · [0056](0056-recursive-field-dependencies.md) · [0057](0057-historical-authorization-context.md) · [0058](0058-observable-drift.md)|
+|追溯与分析|[0053](0053-backward-trace-reconstruction.md) · [0054](0054-execution-verdict-binding.md) · [0055](0055-field-provenance.md) · [0056](0056-recursive-field-dependencies.md) · [0057](0057-historical-authorization-context.md) · [0058](0058-observable-drift.md) · [0063](0063-transfer-integrity-and-historical-projection.md) · [0064](0064-trace-workspace.md)|
 |代码与测试|[0052](0052-responsibility-names.md) · [0059](0059-jdbc-boundaries.md) · [0060](0060-test-scope.md)|
 |应用拆分|[0061](0061-app-split.md) · [0062](0062-two-sites.md)|
 

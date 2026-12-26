@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { EventIcon } from "./EventIcon";
 import { Signer } from "../features/agents/Agents";
 import { evidenceText } from "../../../shared/src/authorization";
 import { TraceRelations } from "./TraceRelations";
@@ -19,11 +21,13 @@ import {
 export function TraceDetail({
   v,
   event: e,
+  authority,
   visible,
   pick,
 }: {
   v: EventReport;
   event: Evidence;
+  authority: ReactNode;
   visible: Evidence[];
   pick: (id: string) => void;
 }) {
@@ -52,9 +56,14 @@ export function TraceDetail({
       #{x.eventNo} {typeText(x.eventType)}
     </button>
   );
+  const amount = e.lineage?.find(
+    (x) => x.field === "amountMinor" && !x.sensitive,
+  )?.actual;
   return (
-    <section className="panel" id="trace-detail">
-      <h2 tabIndex={-1}>证据详情 · {role(v, e.id)}</h2>
+    <section id="trace-detail">
+      <h2 className="sr-only" tabIndex={-1}>
+        证据详情 · {role(v, e.id)}
+      </h2>
       {focus !== e && (
         <div className="button-row">
           <button className="jump" onClick={() => locate(focus.id)}>
@@ -67,20 +76,42 @@ export function TraceDetail({
           )}
         </div>
       )}
-      <label>
-        查看事件
-        <select value={e.id} onChange={(ev) => pick(ev.target.value)}>
-          {v.events
-            .filter((x) => visible.includes(x) || x === e)
-            .map((x) => (
-              <option key={x.id} value={x.id}>
-                {caption(x)}
-              </option>
-            ))}
-        </select>
-      </label>
-      <b>{caption(e)}</b>
-      <p>{summary(v, e)}</p>
+      <div className="event-title">
+        <EventIcon event={e} kind={call?.actionKind} />
+        <div>
+          <b>
+            {e.eventType === "EXEC_RESULT"
+              ? agentName(e.agentId) + actionName(e.action)
+              : e.eventType === "RETURN"
+                ? agentName(e.agentId)
+                : typeText(e.eventType)}
+          </b>
+          <small>
+            #{e.eventNo} · {role(v, e.id)} · {typeText(e.eventType)}
+          </small>
+        </div>
+        <label className="event-picker">
+          查看事件
+          <select
+            aria-label="查看事件"
+            value={e.id}
+            onChange={(ev) => pick(ev.target.value)}
+          >
+            {v.events
+              .filter((x) => visible.includes(x) || x === e)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {caption(x)}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <b className="event-caption">{caption(e)}</b>
+      {amount != null && (
+        <div className="event-price">{valueText("amountMinor", amount)}</div>
+      )}
+      {e.eventType !== "EXEC_RESULT" && <p>{summary(v, e)}</p>}
       <ExecutionBasis view={v} event={e} pick={pick} />
       {e.id !== v.currentEventId && (
         <TraceLink view={v} event={e} from={v.currentEventId} />
@@ -93,7 +124,7 @@ export function TraceDetail({
           {e.authorization.grant.actions.map(actionName).join("、") || "仅查询"}
         </p>
       )}
-      <dl className="record">
+      <dl className="record primary-facts">
         <div>
           <dt>记录时间</dt>
           <dd>{new Date(e.at).toLocaleString("zh-CN")}</dd>
@@ -118,58 +149,85 @@ export function TraceDetail({
             )}
           </dd>
         </div>
-        {call && (
-          <>
-            <div>
-              <dt>登记调用</dt>
-              <dd>
-                {agentName(call.agentId)} → {agentName(call.callee!)}
-              </dd>
-            </div>
-            <div>
-              <dt>调用核对</dt>
-              <dd>{callState(call.state).label}</dd>
-            </div>
-          </>
-        )}
-        {e.effectiveAuthorizationVersion &&
-          !["REQUEST", "DECLARE"].includes(e.eventType) && (
-            <div>
-              <dt>授权版本</dt>
-              <dd>第 {e.effectiveAuthorizationVersion} 版</dd>
-            </div>
-          )}
-        <TraceRelations view={v} event={e} jump={jump} />
-        <div>
-          <dt>事件摘要</dt>
-          <dd>
-            <code>{e.eventHash}</code>
-          </dd>
-        </div>
       </dl>
-      {call?.differences?.map((d, i) => (
-        <p key={i} className="bad">
-          转交偏移 · {fieldName(d.field)} {valueText(d.field, d.expected)} →{" "}
-          {valueText(d.field, d.actual)}
-        </p>
-      ))}
-      {group.length > 0 && (
-        <details open>
-          <summary>同次调用的证据（{group.length}）</summary>
-          <div className="button-row">{group.map(jump)}</div>
-        </details>
-      )}
       {e.lineage?.length ? (
-        <div className="scroll">
-          <FieldTable
-            view={v}
-            event={e}
-            pick={locate}
-            focus={v.currentEventId}
-          />
-        </div>
+        <details className="fact-fold">
+          <summary>字段来源 · {e.lineage.length} 项</summary>
+          <div className="scroll">
+            <FieldTable
+              view={v}
+              event={e}
+              pick={locate}
+              focus={v.currentEventId}
+            />
+          </div>
+        </details>
       ) : null}
-      <details>
+      <details className="fact-fold">
+        <summary>
+          历史授权 ·{" "}
+          {v.authorizationContext.authorizationVersion
+            ? "第 " + v.authorizationContext.authorizationVersion + " 版"
+            : "未关联"}
+        </summary>
+        {authority}
+      </details>
+      <details className="fact-fold">
+        <summary>相关证据与调用关系</summary>
+        <p>
+          当前起点有 {t.ancestorEventIds.length} 条上游证据。
+          {t.gaps.length ? "主路径存在证据缺口。" : "主路径未发现证据缺口。"}
+        </p>
+        {!v.driftAnalysis.firstDrifts.length &&
+          !v.driftAnalysis.boundaries.length &&
+          !v.driftAnalysis.unlocalizedVerdict &&
+          !v.driftAnalysis.callDifferences.length && (
+            <p>未观察到字段偏移，仅核对已声明且可比较的依据。</p>
+          )}
+        <dl className="record">
+          {call && (
+            <>
+              <div>
+                <dt>登记调用</dt>
+                <dd>
+                  {agentName(call.agentId)} → {agentName(call.callee!)}
+                </dd>
+              </div>
+              <div>
+                <dt>调用核对</dt>
+                <dd>{callState(call.state).label}</dd>
+              </div>
+            </>
+          )}
+          {e.effectiveAuthorizationVersion &&
+            !["REQUEST", "DECLARE"].includes(e.eventType) && (
+              <div>
+                <dt>授权版本</dt>
+                <dd>第 {e.effectiveAuthorizationVersion} 版</dd>
+              </div>
+            )}
+          <TraceRelations view={v} event={e} jump={jump} />
+          <div>
+            <dt>事件摘要</dt>
+            <dd>
+              <code>{e.eventHash}</code>
+            </dd>
+          </div>
+        </dl>
+        {call?.differences?.map((d, i) => (
+          <p key={i} className="bad">
+            转交偏移 · {fieldName(d.field)} {valueText(d.field, d.expected)} →{" "}
+            {valueText(d.field, d.actual)}
+          </p>
+        ))}
+        {group.length > 0 && (
+          <details open>
+            <summary>同次调用的证据（{group.length}）</summary>
+            <div className="button-row">{group.map(jump)}</div>
+          </details>
+        )}
+      </details>
+      <details className="fact-fold">
         <summary>原始事件与摘要</summary>
         <pre>{JSON.stringify(e, null, 2)}</pre>
         {declaration && <pre>{JSON.stringify(declaration, null, 2)}</pre>}

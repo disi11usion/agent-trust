@@ -136,6 +136,7 @@ export function traceLayout(
         title,
         subtitle,
         group,
+        event: e,
       },
     };
     nodes.push(node);

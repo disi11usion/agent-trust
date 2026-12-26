@@ -67,7 +67,7 @@ export function ExecutionBasis({
             proposal.assessment.reasonCode}
         </p>
       )}
-      {event !== request && jump(request, "查看申请")}
+
       {receipt && verdict && c ? (
         <>
           <p>
@@ -75,8 +75,7 @@ export function ExecutionBasis({
             {agentName(receipt.agentId)}的回执 #{receipt.eventNo}{" "}
             引用了平台签发的可信结论 #{verdict.eventNo}。
           </p>
-          {event !== verdict && jump(verdict, "查看签名结论")}{" "}
-          {event !== receipt && jump(receipt, "查看引用回执")}
+
           <p>执行方报告的执行时间在结论有效期内。</p>
         </>
       ) : event.conclusion ? (
@@ -84,30 +83,41 @@ export function ExecutionBasis({
       ) : (
         <p>目前未收到该申请的执行回执。</p>
       )}
+      <div className="basis-links">
+        {event !== request && jump(request, "查看申请")}
+        {receipt &&
+          verdict &&
+          event !== verdict &&
+          jump(verdict, "查看签名结论")}
+        {receipt && event !== receipt && jump(receipt, "查看引用回执")}
+      </div>
       {verdict && c && (
         <>
-          <dl className="record">
-            <div>
-              <dt>签发时间</dt>
-              <dd>{timestamp(c.issuedAt)}</dd>
-            </div>
-            <div>
-              <dt>有效截止</dt>
-              <dd>{timestamp(c.expiresAt)}</dd>
-            </div>
-            {receipt?.executedAt != null && (
-              <>
-                <div>
-                  <dt>报告执行</dt>
-                  <dd>{timestamp(receipt.executedAt)}</dd>
-                </div>
-                <div>
-                  <dt>平台收件</dt>
-                  <dd>{timestamp(receipt.at)}</dd>
-                </div>
-              </>
-            )}
-          </dl>
+          <details>
+            <summary>签发与执行时间</summary>
+            <dl className="record">
+              <div>
+                <dt>签发时间</dt>
+                <dd>{timestamp(c.issuedAt)}</dd>
+              </div>
+              <div>
+                <dt>有效截止</dt>
+                <dd>{timestamp(c.expiresAt)}</dd>
+              </div>
+              {receipt?.executedAt != null && (
+                <>
+                  <div>
+                    <dt>报告执行</dt>
+                    <dd>{timestamp(receipt.executedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>平台收件</dt>
+                    <dd>{timestamp(receipt.at)}</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          </details>
           <details>
             <summary>结论摘要与标识</summary>
             <p>签名信封 SHA-256</p>

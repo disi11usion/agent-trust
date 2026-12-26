@@ -21,6 +21,8 @@ export type Agent = {
   digest: string;
   displayName?: string;
   description?: string;
+  protocolVersions?: number[];
+  contractVersion?: number;
   softwareVersion?: string;
   expiresAt: number;
   reporter: string;

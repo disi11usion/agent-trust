@@ -1,0 +1,411 @@
+.path-panel,
+.site dialog.inspector {
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow);
+  overflow: hidden;
+}
+.path-panel {
+  display: flex;
+  flex-direction: column;
+}
+.graphbar {
+  min-height: 62px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px;
+  gap: 8px;
+}
+.graphbar button,
+.graphbar .field-picker {
+  height: 36px;
+  white-space: nowrap;
+  justify-content: center;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--nav-text);
+}
+.graphbar button:hover,
+.graphbar button[aria-pressed="true"],
+.field-picker:hover {
+  color: var(--trace);
+  background: var(--tint);
+}
+.modes {
+  margin-right: auto;
+  padding: 3px;
+  background: var(--surface-secondary);
+  border-radius: 9px;
+  gap: 4px;
+}
+.modes button {
+  padding: 0 15px;
+  height: 31px;
+  color: var(--muted);
+}
+.modes button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--pop-shadow);
+}
+.graphbar .field-picker {
+  position: relative;
+  display: flex;
+  margin: 0;
+  overflow: hidden;
+  max-width: 155px;
+}
+.field-picker select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.field-picker:focus-within {
+  outline: 2px solid var(--focus);
+}
+.switch {
+  display: flex;
+  align-items: center;
+  width: 28px;
+  height: 16px;
+  border-radius: 22px;
+  background: var(--nav-scroll);
+  padding: 2px;
+}
+.switch:after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+[aria-pressed="true"] .switch {
+  background: var(--accent);
+}
+[aria-pressed="true"] .switch:after {
+  transform: translateX(12px);
+}
+.graph-stage {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  background-color: var(--surface-secondary);
+  background-image: radial-gradient(var(--border) 0.75px, transparent 0.9px);
+  background-size: 18px 18px;
+}
+.graph-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.graph-stage .diagram.backward {
+  background: none;
+}
+.graph-stage .backward .react-flow__node {
+  padding: 0;
+  display: block;
+  text-align: left;
+  border: 1px solid var(--trace-node);
+  border-radius: 11px;
+  box-shadow: var(--panel-shadow);
+  background: var(--surface);
+}
+.node-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 12px;
+}
+.node-text {
+  flex: 1;
+  min-width: 0;
+}
+.node-text b {
+  font-size: 15px;
+}
+.node-line .node-text span {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.node-line small {
+  align-self: flex-start;
+  margin-top: 11px;
+  font-size: 12px;
+}
+.node-line .symbol,
+.event-title .symbol,
+.directory .symbol {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  color: var(--trace);
+  border-radius: 9px;
+  width: 35px;
+  height: 35px;
+  flex: none;
+}
+.graph-stage .react-flow__node:is(.chosen, .highlight) {
+  background: var(--trace-fill);
+  border-color: var(--trace);
+}
+.graph-stage .react-flow__node.basis {
+  border-color: var(--edge-grant);
+}
+.graph-stage .react-flow__node.branch {
+  border-style: dashed;
+  color: var(--muted);
+}
+.graph-stage .react-flow__node.unused {
+  background: var(--status-neutral-fill);
+  border: 1px solid var(--border);
+}
+.graph-stage .react-flow__node.unused .symbol {
+  color: var(--muted);
+  background: var(--icon-fill);
+}
+.graph-stage .react-flow__node.origin {
+  background: var(--trace);
+  color: var(--accent-foreground);
+  border-color: var(--trace);
+}
+.graph-stage .react-flow__node.origin :is(small, .node-text span) {
+  color: inherit;
+}
+.graph-stage .react-flow__node.next {
+  border: 1.8px dashed var(--trace);
+  background: var(--surface);
+}
+.graph-stage .react-flow__node:is(.risk-node, .first-drift) {
+  color: var(--danger);
+  border: 2px solid var(--danger);
+  background: var(--trace-bad);
+}
+.graph-stage .next .react-flow__edge-path {
+  stroke: var(--trace);
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+}
+.graph-stage .react-flow__node:hover {
+  outline: 2px solid var(--trace-border);
+  outline-offset: 2px;
+}
+.graph-stage .react-flow__controls {
+  flex-direction: row;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 3px;
+  border-radius: 9px;
+  box-shadow: var(--panel-shadow);
+}
+.graph-stage .react-flow__controls button {
+  width: 32px;
+  height: 31px;
+  border: 0;
+}
+.expand-steps,
+.collapse-steps {
+  position: absolute;
+  pointer-events: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--trace);
+  font-size: 13px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.expand-steps {
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+.collapse-steps {
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+}
+.legend {
+  flex-wrap: wrap;
+  gap: 16px;
+  min-height: 42px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 16px;
+  border-top: 1px solid var(--border);
+}
+.legend small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.legend span:before {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--trace);
+}
+.legend span:nth-child(2):before {
+  background: var(--trace-fill);
+  border: 1px solid var(--trace);
+}
+.legend span:nth-child(3):before {
+  background: var(--status-neutral-fill);
+  border: 1px solid var(--nav-scroll);
+}
+.legend span:nth-child(4):before {
+  width: 19px;
+  height: 0;
+  border-radius: 0;
+  border-top: 2px dashed var(--trace);
+  background: none;
+}
+@media (max-width: 1170px) {
+  .legend small {
+    display: none;
+  }
+  .graphbar {
+    padding: 0 8px;
+    gap: 3px;
+  }
+  .graphbar button {
+    gap: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .graphbar {
+    min-height: 48px;
+    gap: 2px;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .graphbar button,
+  .graphbar .field-picker {
+    font-size: 12px;
+    padding: 0 5px;
+    gap: 3px;
+  }
+  .graphbar .field-picker {
+    max-width: 89px;
+  }
+  .graphbar .field-picker svg:first-child,
+  .graphbar button span:not(.switch),
+  .graphbar button:has(.switch) svg {
+    display: none;
+  }
+  .modes {
+    gap: 1px;
+  }
+  .modes button {
+    height: 28px;
+    padding: 0 7px;
+  }
+  .legend {
+    font-size: 11px;
+    min-height: 33px;
+    padding-inline: 9px;
+    gap: 12px;
+  }
+  .legend span {
+    gap: 4px;
+  }
+  .node-line {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .node-line small {
+    font-size: 10px;
+    position: absolute;
+    right: 5px;
+    top: 0;
+  }
+  .node-line .node-text b {
+    font-size: 13px;
+    white-space: nowrap;
+    padding-right: 18px;
+  }
+  .node-line .node-text span {
+    font-size: 12px;
+    white-space: normal;
+  }
+  .graph-stage .react-flow__controls {
+    margin: 0;
+    bottom: 4px;
+    left: 6px;
+  }
+  .graph-stage .react-flow__controls button {
+    width: 27px;
+    height: 27px;
+  }
+  .graph-scroll {
+    bottom: 34px;
+  }
+}
+.zoom-dock {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 3;
+}
+.zoom-dock .react-flow__controls {
+  position: static;
+  margin: 0;
+  align-items: center;
+}
+.zoom-dock .react-flow__controls-zoomout {
+  order: -2;
+}
+.zoom-percent {
+  order: -1;
+  min-width: 42px;
+  text-align: center;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .zoom-dock {
+    bottom: 3px;
+    left: 5px;
+  }
+}
+.graph-stage .node-line .symbol {
+  display: grid;
+  place-items: center;
+}
+.graph-stage .react-flow__node.origin .symbol {
+  background: color-mix(in srgb, var(--surface) 16%, transparent);
+  color: inherit;
+}
+.graph-stage .backward .react-flow__edge.next .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+  stroke: var(--trace);
+}
+.graph-stage .backward .react-flow__node.next {
+  border: 1.5px dashed var(--trace);
+  color: var(--foreground);
+}
+.graph-stage .backward .react-flow__node.current {
+  outline-color: var(--trace-border);
+}
+.site:has(.desk60.trace-workspace) {
+  background: var(--background);
+}
+.trace-room .meta .good {
+  color: var(--success);
+}
+@media (min-width: 641px) {
+  .node-line small {
+    position: absolute;
+    top: 0;
+    right: 12px;
+  }
+  .node-text b {
+    padding-right: 27px;
+  }
+}

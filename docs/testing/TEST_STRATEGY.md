@@ -37,6 +37,21 @@ python3 -B scripts/local-stack.py stop
 
 已有项目集群时，先在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，再启动测试库。首次初始化见 [README](../../README.md#本地运行)。检查日志时不要复制 Cookie、令牌或私钥。
 
+## EVID-80 · 调用链工作台
+
+使用 agent_trust_test、独立 schema 与本地 Mock。运行上方完整验收时，关注以下入口。原型文件和示例数据不参与构建。
+
+- 快速验证在 apps 执行 `bun run vitest run trace/src/protocol/steps.test.ts trace/src/protocol/foldSteps.test.ts`。检查未用输入、并行后继、执行依据和回执的先后顺序，以及不能折叠的分叉、风险和选中节点。
+- 在运行中的独立栈执行 `(cd apps && STACK_UI_PORT=31842 bun run test:e2e external/workspace.spec.ts external/refocus.spec.ts)`。真实报告提供节点 ID，测试对照虚线端点和数量，检查展开后回执绑定的结论可见、末节点无预览。检查缩放、浏览器前后导航、慢响应、错误清屏、桌面侧栏、手机抽屉和专注模式。
+- 清单专项 `python3 -B -m scripts.integration.manifest_test` 核对协议与契约版本和重启后的一致性。目录从平台读取当前登记，按动作名搜索，核对字段依据，再回到原事件。
+- 对已有项目栈使用独立临时状态目录、schema 和 Vite 缓存。测试期间只复用构建产物，不向原任务写入测试样本。详见[工作台练习](../learning/49-trace-workspace.md)。
+
+### 本地实测
+
+- `./scripts/check.sh full` 通过。Java 71 项，失败、错误、跳过均为 0。Rust 14 项、Bun 16 项、Vitest 42 项、启动器 7 项、部署静态测试 33 项，双站构建和产物隔离检查通过。Flyway 仍提示 PostgreSQL 19 高于其验证版本，Vite 仍提示有大于 500 kB 的产物。
+- 业务端 31842 与追溯台 31843 的 Chrome 全套 25 项通过。授权 v1 和 v2 的归属与连线按报告的事件 ID 判断。测试同时覆盖回执、确认、历史跳转、手机操作、虚线后继、单独展开执行段和慢响应乱序。首次新增专项发现旧样式覆盖了虚线间距，统一后通过。复看手机截图发现起点下缘被裁切，调整简略图层间距后再次跑工作台与原地切换 3 项，全部通过。增加起点上下边界均在画布可视区域的断言。
+- 另用临时 schema 串行运行未知打印、迟到回执、缺失转交的新旧版本和真实 JVM 中断五项浏览器专项，全部通过。旧版使用本地保留的 `0bd90d1` JAR。核对敏感字段隐藏、当前缺口、历史可信签名与回执绑定，以及断线后旧结论清除。临时 Vite 缓存和启动目录沿用 EVID-79 的隔离方式。
+
 ## EVID-79 · 转交与历史追溯
 
 基线 `0bd90d1`。本机 Java 25、PostgreSQL 19，限 agent_trust_test，使用本地 Mock。变更依据见 [ADR 0063](../adr/0063-transfer-integrity-and-historical-projection.md)。下表中的事件序号来自特定一次运行，并发询价的编号可能不同。测试按事件 ID 和真实绑定断言。
@@ -54,7 +69,11 @@ python3 -B scripts/local-stack.py stop
 1. 保留修复前基线的独立可执行 JAR。本次在改动生产代码前执行 `(cd backend && ./mvnw -DskipTests package)`，将产物复制到已忽略的 `.local/e79/base.jar`。不要用修复后的 JAR 充当旧版本。只需验收新查询时不需要基线 JAR。
 2. 按上方命令串行构建和验收。快速定位可在 backend 跑 `./mvnw -Dtest=TransferIntegrityTest test`，在 apps 跑 `bun run vitest run trace/src/protocol/history.test.ts trace/src/protocol/DriftPanel.test.tsx`。
 3. 新签发场景运行 `python3 -B -m scripts.integration.transfer_integrity --browser`。历史场景运行 `python3 -B -m scripts.integration.transfer_integrity .local/e79/base.jar --browser`。后者先在临时 schema 用旧 JAR 签发 TRUSTED，模拟执行方提交真实签名回执。随后停止智能体，改用新 JAR、公钥、只读连接，逐项比较事件、摘要、原始结论绑定、授权历史、字段图及偏移分析，仅新报告补出主路径缺口。
-4. 在已启动的独立测试栈上运行 `(cd apps && STACK_UI_PORT=31842 bun run test:e2e external/history.spec.ts)`。确认旧回执、真实边端点和选中项。查看完整图和追溯图时，鼠标和键盘选中节点均保留页面，明确切换事件时才改变起点。
+4. 在已启动的独立测试栈上运行 `(cd apps && STACK_UI_PORT=31842 bun run test:e2e external/history.spec.ts)`。确认旧回执、真实边端点和选中项。在完整图点节点进入事件追溯，在追溯图用鼠标和键盘切换起点。用 external/refocus.spec.ts 延迟一次响应，核对画布没有卸载、页面没有回到顶部、迟到响应不会覆盖新起点、复验失败后旧证据清屏。
+
+### 节点切换追加验收
+
+后续按点击节点直接换起点的交互复跑。独立本地栈 Chrome 23 项通过，覆盖简略和详细模式、旁支跨版切换、手动缩放、画布持续挂载、迟到响应隔离、历史导航和失败清屏。另跑未知打印浏览器专项，核对调用级未用关系。应用检查通过 Bun 16 项、Vitest 32 项和双站构建。下表保留首次验收记录。
 
 ### 本地验收记录
 

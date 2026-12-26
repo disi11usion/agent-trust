@@ -44,7 +44,7 @@ test("locate signed drift and keep focus", async ({ page }) => {
   await page.route("**/trace-report*", (r) =>
     r.fulfill({ status: 422, json: { integrity: { trusted: false } } }),
   );
-  await page.getByText("重新核验").click();
+  await page.getByRole("button", { name: "重新核验" }).click();
   await expect(page.getByRole("alert")).toContainText("复验失败");
   await expect(panel).toHaveCount(0);
   await fits(page);

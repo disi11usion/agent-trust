@@ -62,18 +62,24 @@ for (const width of [1440, 390])
       await page.locator('[data-kind="EXEC_RESULT"] a').last().click();
       await expect(page.locator(".binding")).toContainText("执行依据已核验");
       await capture("simple");
+      if (width === 390)
+        await page
+          .getByRole("button", { name: "证据详情", exact: true })
+          .click();
       const signer = page.locator("#trace-detail .signer");
       await signer.press("Enter");
-      await expect(page.getByRole("dialog")).toContainText("商户");
+      await expect(
+        page.getByRole("dialog", { name: "智能体自描述" }),
+      ).toContainText("商户");
       await capture("signer");
       await page.keyboard.press("Escape");
       await expect(signer).toBeFocused();
-      await page
-        .getByRole("button", { name: "金额", exact: true })
-        .press("Enter");
+      if (width === 390) await page.keyboard.press("Escape");
+      await page.getByLabel("沿字段追溯").selectOption("amountMinor");
       await expect(page.locator(".highlight").first()).toBeVisible();
       await expect(page.locator(".money")).toContainText("486 元");
       await expect(page.locator(".money")).toContainText("运费");
+      if (width === 390) await page.keyboard.press("Escape");
       await page
         .getByRole("button", { name: "详细", exact: true })
         .press("Enter");
@@ -90,7 +96,6 @@ for (const width of [1440, 390])
       await page.reload();
       await expect(page).toHaveURL(link);
       await expect(page.locator("#trace-detail > b")).toContainText("登记调用");
-      await page.locator("#trace-detail .trace-link").first().click();
       await page.getByText(/回到关键执行点/).click();
       await expect(page.locator(".origin")).toContainText("收款");
       await page.getByRole("link", { name: "智能体", exact: true }).click();
@@ -100,8 +105,10 @@ for (const width of [1440, 390])
       const url = page.url();
       await page.reload();
       await expect(page).toHaveURL(url);
-      await expect(page.getByRole("dialog")).toContainText("编排方");
-      await page.getByRole("button", { name: "关闭", exact: true }).click();
+      if (width === 390) {
+        await expect(page.getByRole("dialog")).toContainText("编排方");
+        await page.getByRole("button", { name: "关闭", exact: true }).click();
+      } else await expect(page.locator(".profile")).toContainText("编排方");
       await expect(page.getByRole("dialog")).toHaveCount(0);
     },
   );

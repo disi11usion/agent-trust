@@ -6,21 +6,13 @@ import { caption } from "./ExecutionPoints";
 export function BranchTools({
   v,
   visible,
-  side,
   extra,
-  showSide,
-  showExtra,
   locate,
-  pick,
 }: {
   v: EventReport;
   visible: Evidence[];
-  side: boolean;
   extra: boolean;
-  showSide: (on: boolean) => void;
-  showExtra: (on: boolean) => void;
   locate: (id: string) => void;
-  pick: (id: string) => void;
 }) {
   const t = v.backwardTrace,
     focus = v.events.find((e) => e.id === v.currentEventId)!;
@@ -33,30 +25,10 @@ export function BranchTools({
         v.authorizationContext.verdictEventId ??
         focus.id),
   );
+  if (!t.gaps.length && !extra) return null;
   return (
     <>
       <div className="button-row">
-        <b>上游 {t.ancestorEventIds.length} 条</b>
-        <button
-          className="choice"
-          aria-pressed={side}
-          onClick={() => {
-            showSide(!side);
-            pick(focus.id);
-          }}
-        >
-          旁支证据 {t.sideBranchEventIds.length}
-        </button>
-        <button
-          className="choice"
-          aria-pressed={extra}
-          onClick={() => {
-            showExtra(!extra);
-            pick(focus.id);
-          }}
-        >
-          辅助证据 {t.supportingEventIds.length}
-        </button>
         {!!missing.length && (
           <strong className="bad">
             主路径存在 {missing.length} 处字段转交证据缺口。

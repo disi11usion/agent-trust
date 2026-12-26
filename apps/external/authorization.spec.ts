@@ -71,6 +71,8 @@ test("historical purchase keeps its signed grant on a phone", async ({
   await expect(grant).toContainText("授权 v1 · 声明 v1");
   await expect(grant).toContainText("当前任务 · 授权 v2");
   await expect(grant).toContainText("本次凭证直接确认了");
+  await page.getByRole("button", { name: "证据详情", exact: true }).click();
+  await page.getByText(/^历史授权 ·/).click();
   await grant.getByText("授权范围与声明计划").click();
   await expect(grant.getByText(/金额.*500 元/).first()).toBeVisible();
   await grant.getByText("凭证与执行时间").click();
@@ -89,6 +91,7 @@ test("historical purchase keeps its signed grant on a phone", async ({
     .getByText(/返回起点/)
     .click();
   await expect(page.locator(".binding")).toContainText("执行依据已核验");
+  await page.getByText(/^字段来源 ·/).click();
   await page
     .locator('[data-field="amountMinor"]')
     .getByText("追溯字段")
@@ -99,7 +102,7 @@ test("historical purchase keeps its signed grant on a phone", async ({
   await expect(page).toHaveURL(url);
   await expect(grant).toContainText("授权 v1 · 声明 v1");
   await fits(page);
-  await page.getByText("返回完整任务").click();
+  await page.getByRole("link", { name: "返回完整任务" }).click();
   await selector.selectOption("2");
   await page.getByText("去业务端管理授权").click();
   await page.getByRole("button", { name: "撤销授权", exact: true }).click();
@@ -111,7 +114,7 @@ test("historical purchase keeps its signed grant on a phone", async ({
   await page.route("**/trace-report", (r) =>
     r.fulfill({ status: 422, json: { integrity: { trusted: false } } }),
   );
-  await page.getByText("重新核验").click();
+  await page.getByRole("button", { name: "重新核验" }).click();
   await expect(page.getByRole("alert")).toContainText("复验失败");
   await expect(grant).toHaveCount(0);
 });
