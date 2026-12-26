@@ -24,7 +24,9 @@ def unavailable(payment):
         mutate('ALTER TABLE offline_messages RENAME TO client_messages')
     mutate("CREATE TABLE saved_clients AS SELECT * FROM client_messages; DELETE FROM client_messages")
     try:
-        assert b'UNTRUSTED_EVIDENCE' in exchange(s.api,path,browser=payment.user.browser,expected=422)
+        failure=json.loads(exchange(s.api,path,browser=payment.user.browser,expected=422))
+        assert failure['reason']=='UNTRUSTED_EVIDENCE'
+        assert failure['check']=='MISSING' and failure['eventNo']==1 and failure['eventId']
         answer=json.loads(exchange(payment.port,'/v1/execute',call))
         assert answer['status']=='DENIED' and ledger.read_bytes()==before
         c=verified(s.platform,'conclusion',b64decode(answer['conclusion']))

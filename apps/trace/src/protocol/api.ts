@@ -1,13 +1,14 @@
+import { verificationError } from "../../../shared/src/verificationError";
 export async function api<T>(path: string): Promise<T> {
   const response = await fetch("/trace-api/" + path, { cache: "no-store" });
+  if ([422, 503].includes(response.status))
+    throw await verificationError(response);
   if (!response.ok)
     throw Error(
       (
         {
           401: "请从业务端打开",
-          503: "证据链平台暂不可用，请稍后重试。",
           409: "声明或申请已变化，请刷新后核对。",
-          422: "证据复验失败，请勿执行。",
           403: "身份未登记或凭证已失效。",
           404: path.includes("trace-report?")
             ? "找不到该字段，请检查事件和字段名。"

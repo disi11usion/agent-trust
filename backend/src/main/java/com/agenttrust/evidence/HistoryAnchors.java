@@ -64,6 +64,8 @@ public final class HistoryAnchors {
     private Map<UUID, Pin> current() {
         try {
             return journal == null ? pins : journal.current();
+        } catch (DirectoryIteratorException | SecurityException failure) {
+            throw new UncheckedIOException(new IOException(failure));
         } catch (IOException unavailable) {
             throw new UncheckedIOException("ANCHOR_UNAVAILABLE", unavailable);
         }

@@ -91,9 +91,24 @@ public final class Registry {
     public static final class Denied extends RuntimeException {
         public final int status;
 
+        public final String check;
+        public final UUID eventId;
+        public final Long eventNo;
+
         public Denied(int status, String reason) {
+            this(status, reason, null, null);
+        }
+
+        public Denied(String check, EvidenceEvent event) {
+            this(422, "UNTRUSTED_EVIDENCE", check, event);
+        }
+
+        private Denied(int status, String reason, String check, EvidenceEvent event) {
             super(reason);
             this.status = status;
+            this.check = check;
+            this.eventId = event == null ? null : event.id();
+            this.eventNo = event == null ? null : event.eventNo();
         }
     }
 

@@ -16,7 +16,8 @@ record EvidenceAudit(TaskHistory h) {
         grants(grants);
         for (var s : h.all)
             if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT"))
-                h.inspections.put(s.id(), CallResults.verify(h, s));
+                EvidenceJournal.validate(
+                        "ORIGINAL", s.event(), () -> h.inspections.put(s.id(), CallResults.verify(h, s)));
         h.bindings.verify(h);
     }
 
@@ -35,6 +36,8 @@ record EvidenceAudit(TaskHistory h) {
 
     private void grants(List<GrantRow> rows) {
         var grants = h.all.stream().filter(s -> s.type().equals("AUTHORIZE")).toList();
+        if (rows.size() < grants.size() || h.catalogs.size() < grants.size())
+            throw new com.agenttrust.protocol.Registry.Denied("MISSING", null);
         require(rows.size() == grants.size() && h.catalogs.size() == grants.size());
         var revoked = new HashSet<Integer>();
         for (var event : h.all)

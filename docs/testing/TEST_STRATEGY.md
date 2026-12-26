@@ -156,3 +156,7 @@ python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar
 - 没有验证过正式域名、生产主机和真实付款。
 - 在 4 核 Linux 容器中，三轮各 32 用户的压力专项曾出现 `EVIDENCE_REJECTED`，降到 16 用户后通过。同一专项在开发机通过，容器内的原因尚未确定。
 - Flyway 对 PostgreSQL 19 有版本提示。Vite 提示主包超过 500 kB。
+
+## EVID-82 · B1
+
+本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。Java 80 项、Bun 16 项、Vitest 43 项。真实查询取消、超时、事务回滚和锚点两类错误通过。另用事务异常注入验证传播。隔离栈删除根事件的客户端签名后返回 MISSING 和事件 1，503 和 422 均未付款。已有 Vite 占用开发锁，独立栈改用构建产物，`python3 -B -m scripts.integration.browser external/apps.spec.ts external/workspace.spec.ts` 通过 Chrome 4 项，含 1440 和 390 像素。

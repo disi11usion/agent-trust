@@ -17,8 +17,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         org.springframework.transaction.TransactionException.class,
         java.io.UncheckedIOException.class
     })
-    public org.springframework.http.ResponseEntity<?> unavailable() {
-        return org.springframework.http.ResponseEntity.status(503).body(java.util.Map.of("reason", "UNAVAILABLE"));
+    public org.springframework.http.ResponseEntity<?> unavailable(RuntimeException failure) {
+        return org.springframework.http.ResponseEntity.status(503).body(java.util.Map.of("reason", reason(failure)));
+    }
+
+    public static String reason(RuntimeException failure) {
+        if (failure instanceof java.io.UncheckedIOException) return "ANCHOR_UNAVAILABLE";
+        if (failure instanceof org.springframework.transaction.TransactionException) return "TRANSACTION_UNAVAILABLE";
+        if (failure instanceof org.springframework.dao.QueryTimeoutException) return "QUERY_TIMEOUT_UNAVAILABLE";
+        if (failure instanceof org.springframework.dao.DataAccessException) return "DATABASE_UNAVAILABLE";
+        return "UNAVAILABLE";
     }
 
     @ExceptionHandler(Exception.class)

@@ -22,7 +22,9 @@ class BackendIntegrationTest {
         for (var route : java.util.List.of("db", "anchor")) {
             var response = get("/test/" + route);
             assertThat(response.statusCode()).isEqualTo(503);
-            assertThat(response.body()).contains("UNAVAILABLE").doesNotContain("secret");
+            assertThat(response.body())
+                    .contains(route.equals("db") ? "QUERY_TIMEOUT_UNAVAILABLE" : "ANCHOR_UNAVAILABLE")
+                    .doesNotContain("secret", "trusted");
         }
     }
 

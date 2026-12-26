@@ -199,8 +199,8 @@ CREATE INDEX client_messages_task ON client_messages (task_id, event_id);
 |情况|平台|应用给浏览器|
 |---|---|---|
 |证据核验失败|422 `UNTRUSTED_EVIDENCE`|422，原样|
-|数据库故障|503 `UNAVAILABLE`|503|
-|锚点文件无法读取|503 `UNAVAILABLE`|503|
+|数据库故障|503 `DATABASE_UNAVAILABLE` 等|503|
+|锚点文件无法读取|503 `ANCHOR_UNAVAILABLE`|503|
 |锚点存在但不匹配或回退|422|422|
 |平台连接失败、超时|无|503 `PLATFORM_UNAVAILABLE`|
 |应用令牌或密钥配置错误|401 或 403 `IDENTITY`|502，并记日志|
@@ -343,3 +343,7 @@ V24 只追加表。旧 JAR 禁用 Flyway 且只读时已实测能复验新任务
 2. 本地平台查询端口取 `base+17`，追溯台取 `base+18`。
 3. 两个应用的内存上限各先设 96 MiB。
 4. `fixture` 暂时保留在平台凭证中，以后单独移除。
+
+## EVID-82 · 核验失败与暂时不可用
+
+503 表示未完成核验。422 按检查类别定位，能确定时返回事件号和事件 ID。 详见 [ADR 0066](../adr/0066-verification-errors.md)。

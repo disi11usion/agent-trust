@@ -80,6 +80,32 @@ class JournalDatabaseTest {
     }
 
     @Test
+    void transactionFailureAbortsHistoryAndRollsBack() {
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> {
+                    var h = create();
+                    doThrow(new org.springframework.transaction.TransactionSystemException("secret"))
+                            .when(jdbc)
+                            .sql(contains("execution_events"));
+                    journal.load(h.task, owner, false);
+                }))
+                .isInstanceOf(org.springframework.transaction.TransactionSystemException.class);
+        assertThat(queries.recent(owner)).isEmpty();
+    }
+
+    @Test
+    void explicitCancellationAbortsTheTransaction() {
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> {
+                    create();
+                    jdbc.sql("SELECT pg_cancel_backend(pg_backend_pid()), pg_sleep(1)")
+                            .query()
+                            .singleRow();
+                }))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasStackTraceContaining("user request");
+        assertThat(queries.recent(owner)).isEmpty();
+    }
+
+    @Test
     void identityLockIsHeldUntilTransactionEnd() {
         var independent = new TransactionTemplate(tx.getTransactionManager());
         independent.setPropagationBehavior(PROPAGATION_REQUIRES_NEW);
