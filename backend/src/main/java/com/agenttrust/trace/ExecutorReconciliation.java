@@ -16,13 +16,15 @@ record ExecutorReconciliation(ExecutorClient client, Registry registry) {
         var entries = new ArrayList<JsonNode>();
         for (var endpoint : client.endpoints) {
             var name = endpoint.agentId();
-            var expected = new HashSet<String>();
+            var expected = new HashMap<String, Long>();
             for (var s : h.all()) {
-                if (s.type().equals("EXEC_RESULT") && name.equals(s.agent())) expected.add(sha256(s.raw()));
+                if (s.type().equals("EXEC_RESULT") && name.equals(s.agent()))
+                    expected.put(sha256(s.raw()), s.event().at());
                 if (s.body() != null
                         && s.body().hasNonNull("witness")
                         && name.equals(h.action(h.call(s)).witness()))
-                    expected.add(sha256(decode(str(s.body(), "witness"))));
+                    expected.put(
+                            sha256(decode(str(s.body(), "witness"))), s.event().at());
             }
             try {
                 var nonce = UUID.randomUUID();
@@ -36,16 +38,20 @@ record ExecutorReconciliation(ExecutorClient client, Registry registry) {
                     require(data.path(key).isArray());
                     for (var proof : data.get(key)) {
                         var raw = decode(proof.asString());
-                        var item = registry.open(key.equals("receipts") ? "tool-receipt" : "execution-receipt", raw);
+                        var kind = key.equals("receipts") ? "tool-receipt" : "execution-receipt";
+                        var collected = expected.get(sha256(raw));
+                        var item = collected == null
+                                ? registry.open(kind, raw)
+                                : registry.historical(kind, raw, collected);
                         require(name.equals(item.actor()) && h.task().equals(id(item.data(), "taskId")));
                         String digest = sha256(raw);
                         entries.add(obj(
                                 kv("agentId", name),
                                 kv("digest", digest),
-                                kv("status", expected.remove(digest) ? "MATCH" : "EXTRA")));
+                                kv("status", expected.remove(digest) != null ? "MATCH" : "EXTRA")));
                     }
                 }
-                for (var digest : expected)
+                for (var digest : expected.keySet())
                     entries.add(obj(kv("agentId", name), kv("digest", digest), kv("status", "MISSING")));
             } catch (Exception failure) {
                 if (failure instanceof InterruptedException)

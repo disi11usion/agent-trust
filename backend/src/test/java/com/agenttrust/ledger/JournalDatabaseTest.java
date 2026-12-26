@@ -144,11 +144,18 @@ class JournalDatabaseTest {
         clearInvocations(jdbc);
         var grant = new Grant(
                 UUID.randomUUID(), h.task, owner, 1, 1, hash("declaration"), List.of("REPORT"), now + 60000, "{}");
-        journal.grants().save(grant, catalog);
+        journal.grants()
+                .save(
+                        grant,
+                        catalog,
+                        catalog.keySet().stream()
+                                .collect(java.util.stream.Collectors.toMap(
+                                        name -> name, name -> encode(new byte[] {2}))));
         verify(jdbc, times(4)).sql(anyString());
-        assertThat(journal.grants().contracts(List.of(h.task)))
-                .hasSize(13)
-                .allSatisfy(r -> assertThat(r.digest()).isEqualTo(catalog.get(r.agentId())));
+        assertThat(journal.grants().contracts(List.of(h.task))).hasSize(13).allSatisfy(r -> {
+            assertThat(r.digest()).isEqualTo(catalog.get(r.agentId()));
+            assertThat(r.frozenManifest()).containsExactly(2);
+        });
         assertThat(journal.grants().grants(List.of(h.task)))
                 .singleElement()
                 .satisfies(g -> assertThat(g.actions()).containsExactly("REPORT"));

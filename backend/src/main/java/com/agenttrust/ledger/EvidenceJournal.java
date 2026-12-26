@@ -139,7 +139,7 @@ public record EvidenceJournal(
         JsonNode body = null;
         if (raw != null) {
             require(sha256(raw).equals(str(e.input(), "messageDigest")) && kind.equals(str(e.input(), "kind")));
-            var signed = registry.open(kind, raw);
+            var signed = registry.historical(kind, raw, e.at());
             require(signed.actor().equals(e.agentId()) && h.task.equals(id(signed.data(), "taskId")));
             body = signed.data();
         } else require(!e.input().has("messageDigest"));

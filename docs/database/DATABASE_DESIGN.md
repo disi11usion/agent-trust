@@ -6,6 +6,10 @@
 
 专项在 agent_trust_test 临时 schema 用两条事件实际执行 `EXPLAIN ANALYZE`。只投影事件编号和客户端原件的连接采用 Nested Loop Left Join，外侧扫描 execution_events_task_id_event_no_key，内侧按任务和事件两次查 client_messages_task，命中 5 个共享缓冲块，用时 0.030 ms。仅描述此样本，不能外推完整报告性能。复现命令为 `python3 -B -m scripts.integration.client_messages`。
 
+## V26 · 授权时保存签名清单
+
+task_contracts.frozen_manifest 为可空 bytea，存在时限制为 1 至 32768 字节。旧行保留空值，不回填当前清单。新授权在同一事务中批量保存原件，签名事件的 manifestDigest 绑定整套清单。若原件丢失，禁止退回 first_body。历史登记不再被轮换覆盖。既有任务版本和身份主键足以完成批量查询，无新增索引。每次授权增加与实际清单大小成正比的存储。升级前保留数据库、历史公钥和契约，旧版本不理解新绑定，不应继续写入。
+
 ## V25 · 删除未使用的委托结构
 
 删除 `delegations` 表、`execution_events.delegation_id` 字段及其外键和检查约束，以及没有查询使用的索引 `execution_events_agent_time_idx`。协议 60 从签名事件重建转交关系，不写这张表。迁移先锁表核对，表中有行或字段有值即中止。**V25 不可逆。** 旧程序禁用 Flyway 时仍可只读复验，但 demo 配置的定时清理会访问已删除的表，不能用旧程序继续清理。

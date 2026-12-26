@@ -5,6 +5,7 @@
 |主题|决定|
 |---|---|
 |核验失败与暂时不可用|[0066](0066-verification-errors.md)|
+|智能体公钥退役与复验|[0067](0067-key-retirement.md)|
 |链头验签|[0065](0065-verified-heads.md)|
 |历史锚点|[0015](0015-history-anchors.md) · [0018](0018-automatic-anchors.md)|
 |单机部署|[0035](0035-podman-rehearsal.md) · [0036](0036-podman-release.md) · [0037](0037-host-caddy.md) · [0043](0043-container-evidence.md)|

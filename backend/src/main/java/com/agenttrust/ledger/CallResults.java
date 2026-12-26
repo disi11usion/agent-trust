@@ -16,7 +16,8 @@ import tools.jackson.databind.JsonNode;
 
 record CallResults(TaskHistory h, Stored call, Signed signed) {
     /** Keep the verified witness identity with the findings, never a new copy of its envelope. */
-    private static Inspection inspect(TaskHistory h, Stored call, JsonNode body, Map<String, String> content) {
+    private static Inspection inspect(
+            TaskHistory h, Stored call, JsonNode body, Map<String, String> content, Long collectedAt) {
         var action = h.action(call);
         boolean execution = action.kind().equals("execute");
         var used = execution
@@ -47,7 +48,10 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
         String witnessAgent = null;
         if (action.witness() != null) {
             if (!body.path("witness").isNull() && body.has("witness")) {
-                var proof = h.store.registry().open("tool-receipt", decode(str(body, "witness")));
+                var raw = decode(str(body, "witness"));
+                var proof = collectedAt == null
+                        ? h.store.registry().open("tool-receipt", raw)
+                        : h.store.registry().historical("tool-receipt", raw, collectedAt);
                 var w = proof.data();
                 require(action.witness().equals(proof.actor())
                         && h.catalogs.get(call.event().authorizationVersion()).containsKey(proof.actor())
@@ -72,7 +76,7 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
                 && sha256(call.response()).equals(str(s.body(), "ticketDigest")));
         var content = s.content();
         require(digest(JSON.valueToTree(content)).equals(str(s.meta(), "contentDigest")));
-        var inspected = inspect(h, call, s.body(), content);
+        var inspected = inspect(h, call, s.body(), content, s.event().at());
         var sensitive = new TreeSet<String>();
         for (String k : content.keySet())
             if (!k.equals("error") && h.action(call).output().get(k).sensitive()) sensitive.add(k);
@@ -105,7 +109,7 @@ record CallResults(TaskHistory h, Stored call, Signed signed) {
         }
         var content = fields(n.path(execution ? "parameters" : "content"));
         if (execution) content.put("executionId", str(n, "executionId"));
-        var findings = inspect(h, call, n, content).findings();
+        var findings = inspect(h, call, n, content, null).findings();
         String type = execution
                 ? "EXEC_RESULT"
                 : content.containsKey("error") ? "FAILURE" : a.kind().equals("propose") ? "EXEC_REQ" : "RETURN";

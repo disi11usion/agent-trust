@@ -70,7 +70,8 @@ public record MandateService(EvidenceJournal journal, ManifestService manifests)
             return permit(h, h.authorization);
         }
         guard(h.revoked() || d.meta().get("expands").asBoolean(), 409, "ALREADY_AUTHORIZED");
-        var catalog = manifests.live();
+        var snapshot = manifests.snapshot();
+        var catalog = snapshot.catalog();
         guard(
                 catalog.containsKey(orchestrator)
                         && str(h.request.meta(), "entryContract").equals(catalog.get(d.agent())),
@@ -97,12 +98,13 @@ public record MandateService(EvidenceJournal journal, ManifestService manifests)
                 scope.actions(),
                 expires,
                 canonical(g));
-        journal.grants().save(grant, catalog);
+        journal.grants().save(grant, catalog, snapshot.originals());
         var meta = obj(
                 kv("authorizationId", auth),
                 kv("expiresAt", expires),
                 kv("grant", g),
                 kv("declarationDigest", sha256(d.raw())),
+                kv("manifestDigest", digest(JSON.valueToTree(snapshot.originals()))),
                 kv("catalogDigest", digest(JSON.valueToTree(catalog))));
         var target = obj(kv("facts", d.body().get("facts")), kv("actions", scope.actions()));
         return permit(

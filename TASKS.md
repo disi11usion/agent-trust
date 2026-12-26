@@ -2,6 +2,10 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
+## EVID-83 · B2 智能体公钥退役与复验
+
+新消息仅接受在用公钥，退役公钥只能复验平台在退役前采集的历史原件。 [ADR 0067](docs/adr/0067-key-retirement.md) · [练习](docs/learning/51-key-retirement.md) · [实测](docs/testing/TEST_STRATEGY.md)
+
 ## EVID-82 · B1 核验失败与暂时不可用
 
 503 表示未完成核验。422 按检查类别定位，能确定时返回事件号和事件 ID。 [ADR 0066](docs/adr/0066-verification-errors.md) · [练习](docs/learning/50-verification-errors.md) · [实测](docs/testing/TEST_STRATEGY.md)

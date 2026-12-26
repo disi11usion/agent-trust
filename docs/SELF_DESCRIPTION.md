@@ -192,6 +192,7 @@ sequenceDiagram
 
 ```text
 <agenttrust.agents.dir>/<agentId>/keys/<keyId>.pub
+<agenttrust.agents.dir>/<agentId>/retired/<retiredAtMillis>/<keyId>.pub
 <agenttrust.agents.dir>/<agentId>/contracts/<sha256>.json
 ```
 
@@ -481,3 +482,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 - 每种消息都有 Java 与 Rust 共用的签名样例。检查命令见[测试策略](testing/TEST_STRATEGY.md)。
 - 不提交密钥、令牌、Cookie 或数据库目录。
 - 不改已应用的 Flyway 脚本。不推送、不合并、不部署，除非用户针对该次操作明确同意。
+
+## EVID-83 · 智能体公钥退役与复验
+
+新消息仅接受在用公钥，退役公钥只能复验平台在退役前采集的历史原件。 详见 [ADR 0067](adr/0067-key-retirement.md)。

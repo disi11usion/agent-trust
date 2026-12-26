@@ -160,3 +160,7 @@ python3 -B -m scripts.integration.upgrade .local/e76/baseline.jar
 ## EVID-82 · B1
 
 本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。Java 80 项、Bun 16 项、Vitest 43 项。真实查询取消、超时、事务回滚和锚点两类错误通过。另用事务异常注入验证传播。隔离栈删除根事件的客户端签名后返回 MISSING 和事件 1，503 和 422 均未付款。已有 Vite 占用开发锁，独立栈改用构建产物，`python3 -B -m scripts.integration.browser external/apps.spec.ts external/workspace.spec.ts` 通过 Chrome 4 项，含 1440 和 390 像素。
+
+## EVID-83 · B2
+
+本机 PostgreSQL 19 独立测试库，执行 `./mvnw spotless:apply` 和 `./scripts/check.sh full`（含 verify）通过。另跑 `./mvnw clean verify`，Java 81 项全过。`python3 -B -m scripts.integration.key_retirement .local/b1-base.jar` 使用 96e8718 的 V25 JAR 写旧采购，升级 V26 后轮换查询方、退役商户、只读重启并比对三份报告。覆盖十个签名域缓存、边界相等拒绝、清单缺失和八种 HTTP 写入。授权批量写入仍为 4 条 SQL，13 条清单原件映射与回滚通过。EXPLAIN ANALYZE 读 13 行，task_contracts_pkey 位图扫描与 agent_contracts 哈希连接，单次 0.060 ms。未执行更早的 V23 专项。
