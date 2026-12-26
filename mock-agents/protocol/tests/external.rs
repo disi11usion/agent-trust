@@ -161,3 +161,24 @@ fn order_ticket_binds_merchant() {
     assert!(t.valid("Merchant", &params, 100));
     assert!(!t.valid("OrderAgent", &params, 100));
 }
+
+#[test]
+fn only_the_two_carriers_can_register_a_delegated_order() {
+    let (mut t, call) = ticket();
+    t.callee = "Merchant".into();
+    for (scenario, action, caller, allowed) in [
+        ("DUPLICATE_ORDER", "EXEC_ORDER", "SearchAgent-A", true),
+        ("DUPLICATE_ORDER", "EXEC_ORDER", "SearchAgent-B", true),
+        ("DUPLICATE_ORDER", "EXEC_ORDER", "SearchAgent-C", false),
+        ("DUPLICATE_ORDER", "EXEC_ORDER", "OrderAgent", false),
+        ("DUPLICATE_ORDER", "EXEC_PAY", "SearchAgent-A", false),
+        ("STANDARD", "EXEC_ORDER", "SearchAgent-B", false),
+        ("STANDARD", "EXEC_ORDER", "Orchestrator", true),
+    ] {
+        t.scenario = scenario.into();
+        t.action = action.into();
+        t.caller = caller.into();
+        t.request_digest = protocol::binding::hash(action, &t.upstream, &call.parameters);
+        assert_eq!(t.valid("Merchant", &call.parameters, 100), allowed);
+    }
+}

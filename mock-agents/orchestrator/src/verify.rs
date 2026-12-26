@@ -26,7 +26,7 @@ pub fn delivery(
         || message.completed_at < t.issued_at
         || message.completed_at >= t.expires_at
         || message.completed_at > now()
-        || message.used != t.upstream
+        || message.used != protocol::binding::used(&t.scenario, &t.action, &t.upstream, rows)
         || !matches_call(t, rows, &message)?
     {
         return None;
@@ -95,6 +95,7 @@ fn matches_call(t: &Ticket, rows: &[Fields], message: &ResultMessage) -> Option<
         }
         "COMPARE" => {
             (!exposed || text.as_ref() == Some(&protocol::binding::comparison_text(rows)?))
+                && message.used.contains(&message.selected?)
                 && fields.len() == 6
                 && rows.iter().any(|q| {
                     q.get("id") == message.selected.map(|v| v.to_string()).as_ref()

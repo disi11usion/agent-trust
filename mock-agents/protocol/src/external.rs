@@ -4,7 +4,17 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{BTreeMap, HashSet};
+use std::{
+    fs,
+    io::{self, Read},
+};
 use uuid::Uuid;
+
+pub fn fresh_id() -> io::Result<Uuid> {
+    let mut bytes = [0; 16];
+    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
+}
 
 pub type Fields = BTreeMap<String, String>;
 

@@ -8,7 +8,7 @@ use protocol::{
 
 // A merchant replay can refer to an earlier mandate. Validate the first ticket
 // at conclusion time, and compare immutable request facts with our new ticket.
-pub(super) fn verify(
+pub(crate) fn verify(
     service: &Service,
     call: &Call,
     current: &Ticket,
@@ -59,7 +59,7 @@ pub(super) fn verify(
                 c.value.as_str(),
                 "DEVIATION" | "NEEDS_APPROVAL" | "INCOMPLETE"
             ))
-        .then_some(ResultState::Denied);
+        .then_some(ResultState::Denied(c.reason_code));
     }
     if !current.in_scope || !first.in_scope || c.value != "TRUSTED" {
         return None;

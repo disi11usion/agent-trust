@@ -9,6 +9,7 @@
 |日常开发|`./scripts/check.sh`|Java 完整验证，应用服务端与页面单测，本地启动器。在一个隔离栈里跑标准采购、调高金额和正常会议|
 |提交前，或修改签名、授权、存储|`./scripts/check.sh full`|替代日常命令。增加登记、退役与轮换，契约版本切换，对账分类，5 个代表场景，独立重建，未知打印，必要转交缺失，篡改，故障拒付和 32 路同票付款|
 |19 个场景和多轮授权|`python3 -B -m scripts.integration.scenarios60`|14 组采购、5 组排期、扩权和只读重建|
+|全部网页选项|`python3 -B -m scripts.integration.choices`|18 种原话、153 种组合。检查比价签收与引用、两次确认先于委派、两个签名方各自的委派链、唯一付款及未确认的旁支|
 |订单和异票结算|`python3 -B scripts/settlement-scenarios.py core`|迟到回执、多次结论，以及同票和异票付款|
 |并发、补报与进程恢复|`python3 -B scripts/settlement-scenarios.py stress`|在 full 之后运行。三轮各 32 用户，以及六处强退|
 |凭证到期与再次确认|`python3 -B scripts/settlement-scenarios.py reconfirm`|等待首张凭证自然到期，约一分钟|
@@ -28,6 +29,7 @@
 |调用链折叠与分层|在 `apps` 执行 `bun run vitest run trace/src/protocol/steps.test.ts trace/src/protocol/foldSteps.test.ts`|
 |工作台交互|在运行中的独立栈执行 `(cd apps && STACK_UI_PORT=<业务端端口> bun run test:e2e external/workspace.spec.ts external/refocus.spec.ts)`|
 |历史回执与起点切换|同上，改跑 `external/history.spec.ts`|
+|采购证据演示|在 full 之后执行 `python3 -B -m scripts.integration.browser e2e/evidence.spec.ts`，分别在 1440 和 390 像素下从业务端进入两条委派链、比价签收和主路径完整但授权范围有缺口的结论|
 |契约与目录|`python3 -B -m scripts.integration.manifest_test`|
 
 ## 完整验收

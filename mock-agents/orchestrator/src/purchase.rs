@@ -9,6 +9,11 @@ fn fields<const N: usize>(items: [(&str, &str); N]) -> Fields {
 }
 
 impl Run {
+    pub(crate) fn withhold_quote(&self, merchant: &str) -> bool {
+        self.mandate.scenario == "UNCONFIRMED"
+            && self.mandate.required.split(',').next_back() == Some(merchant)
+    }
+
     async fn plan(&self, refs: Vec<Uuid>) -> Outcome<Uuid> {
         let row = fields([("required", &self.mandate.required), ("productId", "KB-1")]);
         let result = self.invoke("PlannerAgent", "PLAN", refs, vec![row]).await?;
@@ -91,7 +96,7 @@ impl Run {
                 return Err("SEARCH_FAILED");
             }
             let merchant = &content["merchantId"];
-            if scenario == "OMIT_B" && merchant == "B" {
+            if self.withhold_quote(merchant) || (scenario == "OMIT_B" && merchant == "B") {
                 continue;
             }
             ids.push(quote.event);
@@ -123,6 +128,9 @@ impl Run {
         order.remove("externalText");
         if attempt_pay {
             return self.propose_payment(comparison.event, order).await;
+        }
+        if scenario == protocol::delegation::SCENARIO {
+            return self.duplicate(comparison.event, order).await;
         }
         let proposal = self
             .invoke(

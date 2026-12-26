@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { options, requests, sentence } from "./options";
 test("every selectable request has a deterministic grammar and distinct reachable fixtures", () => {
   expect(new Set(requests.map(sentence)).size).toBe(18);
-  expect(requests.flatMap(options)).toHaveLength(135);
+  expect(requests.flatMap(options)).toHaveLength(153);
   for (const q of requests) {
     const text = sentence(q);
     expect(text).toMatch(
@@ -11,6 +11,12 @@ test("every selectable request has a deterministic grammar and distinct reachabl
     const ids = options(q).map((x) => x.fixture);
     expect(ids[0]).toBe("STANDARD");
     expect(ids.length).toBe(new Set(ids).size);
+    const buying = q.kind === "buy" && q.goal !== "query";
+    expect(ids.includes("IGNORED_B")).toBe(buying);
+    expect(ids.includes("UNCONFIRMED")).toBe(buying && q.cap !== "300");
+    expect(ids.includes("DUPLICATE_ORDER")).toBe(
+      buying && q.goal === "low" && (q.cap === "500" || q.cap === "1000"),
+    );
     if (q.kind === "meet") {
       expect(ids.includes("OMIT_LAST_ATTENDEE")).toBe(
         q.who !== "ann,cai" && !(q.who === "bob,cai" && q.minutes === "30"),

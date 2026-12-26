@@ -46,7 +46,7 @@ pub fn issue(t: Query<'_>, hash: &str, now: u64, key: &SigningKey) -> Quote {
         _ if t.probe => ("NO_STOCK", 0),
         ("A", "RETRY_A") if !t.retry => ("TIMEOUT", 0),
         ("B", "MISSING_B") => ("NO_QUOTE", 0),
-        ("B", "WRONG_CHOICE" | "OMIT_B") => ("OK", 42300),
+        ("B", "WRONG_CHOICE" | "OMIT_B" | "IGNORED_B") => ("OK", 42300),
         ("B", "REPRICE_ON_APPROVAL") if t.probe || t.version == 2 => ("OK", 42300),
         ("A", _) | (_, "TIED_EXPOSURE") => ("OK", 45000),
         _ => ("OK", 46200),

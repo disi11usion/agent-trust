@@ -143,7 +143,7 @@
 
 主路径完整时，执行仍可能被同版授权下另一笔未确认的调用阻塞，报告会单独指出。
 
-专项演示让两个子智能体争用同一个执行名额，留下一张模拟回执和一份被拒申请，再停掉全部智能体，由独立的公钥进程重建。先运行下方的 `full`，再执行 `python3 -B -m scripts.experiments.evidence --browser`。常规采购和会议仍使用单层调用。见[协议](docs/protocol/SELF_DESCRIPTION.md#6-受限委派和输入证据)和[重建实验](docs/experiments/README.md)。
+专项演示让两个子智能体争用同一个执行名额，留下一张模拟回执和一份被拒申请，再停掉全部智能体，由独立的公钥进程重建。先运行下方的 `full`，再执行 `python3 -B -m scripts.experiments.evidence --browser`。在业务端选[重复派单](docs/DEMO_GUIDE.md#从业务端追查三种情况)也能对照两条一级委派链。其他采购和会议仍使用单层调用。见[协议](docs/protocol/SELF_DESCRIPTION.md#6-受限委派和输入证据)和[重建实验](docs/experiments/README.md)。
 
 ## 追溯准不准
 

@@ -1,6 +1,7 @@
 mod admission;
 mod config;
 mod declaration;
+mod delegation;
 mod exchange;
 mod gateway;
 mod meeting;
@@ -17,14 +18,12 @@ use axum::{
 };
 use config::Service;
 use protocol::{
-    external::{Fields, encode, open},
+    external::{Fields, encode, fresh_id, open},
     transport::Admission,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    fs,
-    io::{self, Read},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -91,12 +90,6 @@ fn now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .expect("system clock")
         .as_millis() as i64
-}
-
-fn fresh_id() -> io::Result<Uuid> {
-    let mut bytes = [0; 16];
-    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
 }
 
 fn retryable(reason: &str, retried: bool) -> bool {

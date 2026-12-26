@@ -5,11 +5,11 @@ use protocol::{
     transport::post,
 };
 
-mod proofs;
+pub(crate) mod proofs;
 
 #[derive(Debug, PartialEq)]
-enum ResultState {
-    Denied,
+pub(crate) enum ResultState {
+    Denied(String),
     Pending(String),
     Executed(Acknowledgement),
 }
@@ -17,7 +17,7 @@ enum ResultState {
 impl ResultState {
     fn receipt_digest(&self) -> Option<&str> {
         match self {
-            Self::Denied => None,
+            Self::Denied(_) => None,
             Self::Pending(hash) => Some(hash),
             Self::Executed(ack) => Some(&ack.receipt_digest),
         }
@@ -109,7 +109,7 @@ impl Run {
                 return Err("CONFLICTING_RECEIPT");
             }
             match result {
-                ResultState::Denied => return Ok(None),
+                ResultState::Denied(_) => return Ok(None),
                 ResultState::Executed(ack) => return Ok(Some(ack)),
                 ResultState::Pending(hash) => {
                     pending = Some(hash);
