@@ -2,15 +2,15 @@
 
 这里只记录当前状态和待办。已完成任务的设计写在对应 ADR 中，旧的逐项记录见 Git 历史。
 
-## EVID-80 · 链头验签增量化
-
-- 已实现。每次重建读取完整历史，仅复用当前公钥表下完全匹配的链头验签结果。见 [ADR 0064](docs/adr/0064-verified-heads.md)、[回归记录](docs/testing/TEST_STRATEGY.md#evid-80--链头验签)和[学习资料 45](docs/learning/45-postgres-reconstruction.md)。
-- 设计稿原编号为 EVID-79，因必要字段转交与历史追溯已使用该编号，链头验签单独登记。
-
 ## EVID-78 · 业务端演示首页
 
 - 首页从 486 元收款回执介绍签名证据，对照正常比价、错选高价和漏用低价。示例只在浏览器切换，进入 `/app` 后点「核对需求」才创建任务。
 - 保留旧场景链接、订单和追溯交接入口。见[演示说明](docs/DEMO_GUIDE.md)和[浏览器验收](docs/testing/TEST_STRATEGY.md)。
+
+## EVID-81 · 链头验签增量化
+
+- 已实现。每次重建读取完整历史，仅复用当前公钥表下完全匹配的链头验签结果。见 [ADR 0065](docs/adr/0065-verified-heads.md)、[回归记录](docs/testing/TEST_STRATEGY.md#evid-81--链头验签)和[学习资料 45](docs/learning/45-postgres-reconstruction.md)。
+- 设计稿原编号为 EVID-79，因历史追溯和工作台已分别使用 EVID-79 和 EVID-80，链头验签单独登记。
 
 ## EVID-77 · 业务端与追溯台独立站点
 

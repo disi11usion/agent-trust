@@ -4,7 +4,7 @@
 
 |主题|决定|
 |---|---|
-|链头验签|[0064](0064-verified-heads.md)|
+|链头验签|[0065](0065-verified-heads.md)|
 |历史锚点|[0015](0015-history-anchors.md) · [0018](0018-automatic-anchors.md)|
 |单机部署|[0035](0035-podman-rehearsal.md) · [0036](0036-podman-release.md) · [0037](0037-host-caddy.md) · [0043](0043-container-evidence.md)|
 |协议 60|[0045](0045-contract.md) · [0046](0046-manifests.md) · [0047](0047-protocol.md) · [0049](0049-retirement.md) · [0050](0050-review.md)|
