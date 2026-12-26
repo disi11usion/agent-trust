@@ -1,12 +1,30 @@
-# AgentTrust
+<h1 align="center">AgentTrust</h1>
 
-**从任意关键执行点，反向重建多智能体调用链。**
+<p align="center"><strong>从任意关键执行点，反向重建多智能体调用链。</strong></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-25-0b6e6e" alt="Java 25">
+  <img src="https://img.shields.io/badge/Spring_Boot-4.2-0b6e6e" alt="Spring Boot 4.2">
+  <img src="https://img.shields.io/badge/PostgreSQL-19-0b6e6e" alt="PostgreSQL 19">
+  <img src="https://img.shields.io/badge/%E7%AD%BE%E5%90%8D-Ed25519-10263b" alt="Ed25519 签名">
+</p>
+
+<p align="center">
+  <a href="https://agenttrust.qifanwu.me/">在线演示</a> ·
+  <a href="docs/README.md">文档目录</a> ·
+  <a href="docs/architecture/SYSTEM_ARCHITECTURE.md">系统架构</a> ·
+  <a href="docs/protocol/SELF_DESCRIPTION.md">协议</a> ·
+  <a href="docs/protocol/TRACE_REPORT.md">追溯报告</a> ·
+  <a href="#本地运行">本地运行</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="从付款申请 #39 往回查到用户原文 #1 的追溯路径，收款方在 #39 第一次改变" width="100%">
+</p>
 
 多个智能体协作完成一次付款或预订后，留下来的往往只有结果。AgentTrust 是一个独立的证据平台，用 Java 和 PostgreSQL 实现。它在协作过程中收集各方签名的证据，事后给它一张收款回执，就能查出这笔钱是谁申请付的，当时依据哪一版授权。金额从哪里来，在哪一步变过，也能一路查到源头。
 
 平台只处理证据，不判断业务。它不认识“采购”或“会议”，也不评价智能体选得好不好。接入新的智能体或场景时，由管理员批准公钥和契约，平台代码不用改。
-
-[文档目录](docs/README.md) · [系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [AgentTrust 自描述证据协议（v60）](docs/protocol/SELF_DESCRIPTION.md) · [追溯报告](docs/protocol/TRACE_REPORT.md) · [测试策略](docs/testing/TEST_STRATEGY.md)
 
 ## 从一个执行点能查到什么
 
@@ -22,18 +40,11 @@
 
 ## 证据平台怎么工作
 
-```mermaid
-flowchart LR
-    S[用户操作、智能体上报、执行回执] -->|签名信封| V[验签与契约核对]
-    V --> J[追加事件并签名链头]
-    J --> D[(PostgreSQL)]
-    D -->|一致快照| R[复验完整历史]
-    R --> G[重建调用关系]
-    G --> B[反向追溯]
-    G --> F[字段依赖与偏移]
-    R --> C[签名结论]
-    C -->|执行方查询| X[执行方自行决定]
-```
+<p align="center">
+  <img src="docs/images/architecture.png" alt="业务端、追溯台、证据平台、智能体与执行方之间的签名写入和只读查询关系" width="100%">
+</p>
+
+业务端和智能体把签名消息写入平台，追溯台只能读取。平台独占数据库和平台私钥，执行方拿到结论后自行决定是否执行。业务端也凭查询令牌读取结果，并把运行凭证转交给编排智能体，图中省略了这两条线。
 
 ### 1. 采集：每一方为自己说的话签名
 
@@ -44,6 +55,10 @@ flowchart LR
 ### 2. 保存：历史改动后能被发现
 
 每条事件都接在前一条之后，平台对新的链头签名：
+
+<p align="center">
+  <img src="docs/images/hash-chain.png" alt="每个事件的链头包含前一个链头、本事件摘要和平台答复摘要" width="100%">
+</p>
 
 ```text
 链头ₙ = SHA-256( 链头ₙ₋₁ ‖ 事件摘要ₙ ‖ SHA-256(平台答复ₙ) )
@@ -60,7 +75,13 @@ flowchart LR
 
 ### 4. 反向追溯：只沿真正的依赖往回走
 
-平台用 20 种关系连接事件，例如调用、使用和执行依据。它从选中的执行点出发，按广度优先遍历找出上游。结果分成三组：
+平台用 20 种关系连接事件，例如调用、使用和执行依据。它从选中的执行点出发，按广度优先遍历找出上游。
+
+<p align="center">
+  <img src="docs/images/backward-trace.png" alt="从付款回执 #46 往回查到规划 #7，询价 B 提供了却没有被引用" width="100%">
+</p>
+
+图中从付款回执 #46 向左查找。全部事件分成三组：
 
 |分组|内容|
 |---|---|
@@ -72,7 +93,11 @@ flowchart LR
 
 同一任务换一个起点，得到的调用链也不同。从接单回执往回查时，后来的付款只会出现在旁支里。
 
-在追溯台点击调用图上的任一节点，就能从该事件重新追溯，画布会在新报告核验通过后原地更新。展开的旁支仍按当时的授权分组。页面怎样使用这份报告，见[追溯报告](docs/protocol/TRACE_REPORT.md#页面怎样使用报告)。
+在追溯台点击调用图上的任一节点，就能从该事件重新追溯。下图是一次“调高付款金额”的模拟，金额在付款申请 #39 首次偏移。画布会在新报告核验通过后原地更新，展开的旁支仍按当时的授权分组。页面怎样使用这份报告，见[追溯报告](docs/protocol/TRACE_REPORT.md#页面怎样使用报告)。
+
+<p align="center">
+  <img src="docs/images/trace-workspace.png" alt="追溯台的调用链工作台，左侧是调用图，右侧是付款申请的证据详情" width="100%">
+</p>
 
 ### 5. 字段来源与偏移：精确到每个值
 
@@ -84,6 +109,10 @@ flowchart LR
 |`witnessed`|核对工具签名回执中的对应字段|
 |`computed`|列出声明用到的输入，不复算公式|
 |`external`、`generated`|标明是外部文本或自行产生，不当作已核验|
+
+<p align="center">
+  <img src="docs/images/field-drift.png" alt="收款方从接单回执到编排登记都是 A，在付款申请 #39 变成 B" width="100%">
+</p>
 
 字段之间的依赖会递归展开成一张图。发现偏移时，平台指出最早能观察到变化的位置，并列出受影响的下游字段、调用和执行申请。来源一旦中断，后面再怎么原样复制，也不会重新变成可信来源。
 
@@ -115,6 +144,16 @@ flowchart LR
 主路径完整时，执行仍可能被同版授权下另一笔未确认的调用阻塞，报告会单独指出。
 
 专项演示让两个子智能体争用同一个执行名额，留下一张模拟回执和一份被拒申请，再停掉全部智能体，由独立的公钥进程重建。先运行下方的 `full`，再执行 `python3 -B -m scripts.experiments.evidence --browser`。常规采购和会议仍使用单层调用。见[协议](docs/protocol/SELF_DESCRIPTION.md#6-受限委派和输入证据)和[重建实验](docs/experiments/README.md)。
+
+## 追溯准不准
+
+重建实验让五种方法从同样的 1,308 个起点往回查，再与预先定好的答案比较。只有区分每种关系的语义遍历全部找对。
+
+<p align="center">
+  <img src="docs/images/methods.png" alt="五种追溯方法完全正确的比例：时间线 1.2%，父级调用 16.5%，全部关系 10.6%，模拟 Span Links 77.0%，本项目 100%" width="760">
+</p>
+
+图和答案都是为实验构造的，这个比例不能当作线上准确率。Span Links 是按它的信息条件模拟的。方法、原始数据和耗时见[重建实验](docs/experiments/README.md)。
 
 ## 平台证明不了什么
 
