@@ -55,10 +55,6 @@
   line-height: 1.3;
   margin-block: 12px;
 }
-.event-caption {
-  font-size: 13px;
-  color: var(--muted);
-}
 .inspect-body .binding {
   background: transparent;
   padding: 0;
@@ -88,11 +84,14 @@
 .desk60 .fact-fold > summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
   min-height: 51px;
   font-size: 14px;
   font-weight: 600;
   color: var(--foreground);
+}
+.fact-fold > summary svg {
+  color: var(--muted);
 }
 .fact-fold > summary:after {
   content: "";
@@ -101,6 +100,7 @@
   border-bottom: 1.5px solid var(--muted);
   border-right: 1.5px solid var(--muted);
   transform: rotate(45deg);
+  margin-left: auto;
   margin-right: 5px;
 }
 .fact-fold[open] > summary:after {
@@ -144,4 +144,60 @@
   .panel-head {
     min-height: 49px;
   }
+}
+
+.field-path {
+  margin-block: 14px;
+  padding: 14px 16px;
+  background: var(--background);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.desk60 .field-path h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.field-path ol {
+  padding: 0;
+  list-style: none;
+  margin: 0 0 8px;
+}
+.field-path li {
+  display: flex;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding-block: 7px;
+  font-size: 13px;
+}
+.field-path li + li {
+  border-top: 1px solid var(--border);
+}
+.field-path li a {
+  color: var(--trace);
+}
+.field-path li span,
+.inspect-body .field-path small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.field-path li div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-left: auto;
+  min-width: 0;
+}
+.field-path li strong {
+  font-weight: 550;
+}
+.inspect-body .binding small {
+  margin-block: 4px;
+  font-size: 13px;
+}
+.inspect-body .binding p {
+  margin-block: 6px;
+}
+.inspect-body .binding summary {
+  padding-block: 8px;
 }

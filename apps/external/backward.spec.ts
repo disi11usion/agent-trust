@@ -56,7 +56,9 @@ test("follow a signed receipt through the workbench and reopen its link", async 
   await basis.filter({ hasText: "接单" }).click();
   await expect(panel.locator(".digest")).not.toHaveText(digest!);
   await panel.getByText(/查看引用回执/).click();
-  await expect(page.locator("#trace-detail > b")).toContainText("接单");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "接单",
+  );
   const comparison = page
     .locator(".backward .react-flow__node")
     .filter({ hasText: "比价" });
@@ -151,7 +153,9 @@ test("mobile separates the unused branch from the order", async ({ page }) => {
   await page.getByText(/回到关键执行点/).click();
   await graph.locator(".branch").filter({ hasText: "询价 B" }).click();
   await expect(graph.locator(".origin")).toContainText("询价 B");
-  await expect(page.locator("#trace-detail > b")).toContainText("询价 B");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "询价 B",
+  );
   await page.getByText(/回到关键执行点/).click();
   await fits(page);
   await expect(page.getByRole("button", { name: /旁支证据/ })).toHaveAttribute(

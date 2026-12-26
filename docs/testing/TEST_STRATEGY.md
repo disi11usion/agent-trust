@@ -40,6 +40,15 @@ python3 -B -m scripts.integration.browser
 
 已有项目集群时，先在项目根设置 `AGENT_TRUST_TEST_ONLY=1` 和实际的 `AGENT_TRUST_DB_PORT`，再启动测试库。首次初始化见 [README](../../README.md#本地运行)。检查日志时不要复制 Cookie、令牌或私钥。
 
+## UI-87 · 调用链摘要与字段来源
+
+在项目根按上方步骤确认测试库后执行 `./scripts/check.sh full`，再串行执行 `python3 -B -m scripts.integration.browser`。重点核对以下行为。
+
+- 在 1440 和 390 像素下从收款回执选择金额、商户、收款方和币种。检查摘要自动打开、滚动回顶部、完整依赖链接与清除高亮。排期开始时间有并列来源，计算说明只在存在计算输入时显示。
+- 从回执查看签名结论和其他事件，核对编号、标题及当前起点。检查智能体列表、详情与移动抽屉中询价、比价图标的对应关系。页面单测另覆盖敏感字段、转交缺口、13 个已知身份及未知身份。
+- 本机 `./scripts/check.sh full` 通过。Java 84 项无失败、错误或跳过，Rust 15 项、Bun 16 项、Vitest 47 项、启动器 7 项、部署检查 33 项通过。32 路同票付款只产生一份订单和一笔付款。Flyway 仍提示 PostgreSQL 19 超出已验证版本，Vite 仍提示部分构建产物超过 500 kB。
+- 最终构建通过 27 项 Chrome 测试，另用 `scenarios60` 通过 19 个场景和多版授权。`late-browser` 验证撤销后补报的回执、原执行依据与冲突告警均可核对。
+
 ## EVID-80 · 调用链工作台
 
 使用 agent_trust_test、独立 schema 与本地 Mock。运行上方完整验收时，关注以下入口。原型文件和示例数据不参与构建。

@@ -10,6 +10,7 @@ import { focusGrant, status } from "../../../shared/src/authorization";
 import type { Evidence, EventReport } from "../../../shared/src/model";
 import {
   points,
+  shortCaption,
   caption,
   summary,
   traceUrl,
@@ -81,7 +82,7 @@ export function TraceHeading({
           >
             {v.events.map((e) => (
               <option key={e.id} value={e.id}>
-                {caption(e)}
+                {e === focus ? shortCaption(e) : caption(e)}
               </option>
             ))}
           </select>

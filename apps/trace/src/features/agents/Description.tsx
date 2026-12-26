@@ -1,4 +1,4 @@
-import { Box } from "lucide-react";
+import { AgentIcon } from "./AgentIcon";
 import type { Action, Agent } from "../../../../shared/src/model";
 import {
   actionName,
@@ -24,7 +24,7 @@ export function Description({ agent }: { agent: Agent }) {
   return (
     <section className="panel">
       <h2>
-        <Box />
+        <AgentIcon id={agent.agentId} />
         {agent.displayName || "未填写"}
         <small>{agent.agentId}</small>
       </h2>

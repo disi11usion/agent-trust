@@ -66,7 +66,9 @@ test("follow the amount through self fields and witness", async ({
   await expect(canvas.locator(".PARAMETER")).toHaveCount(1);
   await expect(canvas.locator(".WITNESS")).toHaveCount(0);
   await page.getByText("查看起点执行依据").click();
-  await expect(page.locator("#trace-detail > b")).toContainText("查询追溯结论");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "查询追溯结论",
+  );
   await page.goBack();
   await page.getByText("返回事件追溯").click();
   await expect(page).toHaveURL(focus);
@@ -76,7 +78,9 @@ test("follow the amount through self fields and witness", async ({
     .filter({ hasText: "比价" })
     .first()
     .click();
-  await expect(page.locator("#trace-detail > b")).toContainText("比价");
+  await expect(page.locator("#trace-detail .event-title > div")).toContainText(
+    "比价",
+  );
   await page.getByText(/^字段来源 ·/).click();
   await page
     .locator('[data-field="amountMinor"]')
@@ -95,6 +99,12 @@ test("calendar gathers every reported lookup and parameter", async ({
   page,
 }) => {
   await task(page, "排期", "正常排期");
+  await page.getByLabel("沿字段追溯").selectOption("start");
+  const path = page.locator(".field-path");
+  await expect(path).toContainText("开始从哪里来");
+  await expect(path).toContainText("签名调用参数");
+  await expect(path).toContainText("平台未核验计算公式");
+  await page.getByLabel("沿字段追溯").selectOption("");
   await page.getByText(/^字段来源 ·/).click();
   await page.locator('[data-field="start"]').getByText("追溯字段").click();
   await expect(page.locator(".field-canvas .PARAMETER")).toHaveCount(3);

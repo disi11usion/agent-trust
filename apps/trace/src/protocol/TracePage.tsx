@@ -1,5 +1,6 @@
 import { GraphTools } from "./GraphTools";
-import { findPath, Money } from "./PathTools";
+import { indexFields } from "../../../shared/src/fieldGraph";
+import { FieldPath } from "./FieldPath";
 import { unusedPeers } from "./steps";
 import { flushSync } from "react-dom";
 import { Button } from "@heroui/react";
@@ -82,9 +83,10 @@ function Trace({
   initial: string | null;
 }) {
   const [params, setParams] = useSearchParams();
+  const field = params.get("path") ?? "";
   const [wide, expand] = useState(false);
   const [panel, panelMode] = useState<"auto" | "open" | "closed">(
-    initial ? "open" : "auto",
+    initial || field ? "open" : "auto",
   );
   useEffect(() => {
     function escape(e: KeyboardEvent) {
@@ -95,9 +97,9 @@ function Trace({
     return () => window.removeEventListener("keydown", escape);
   }, []);
   const detailed = params.get("detail") === "1";
-  const field = params.get("path") ?? "";
+  const path = field ? indexFields(v)?.(v.currentEventId, field) : undefined;
   const highlight = new Set(
-    [...(findPath(v, field)?.items.values() ?? [])].map((n) => n.eventId),
+    [...(path?.items.values() ?? [])].map((n) => n.eventId),
   );
   const t = v.backwardTrace;
   const focus = v.events.find((e) => e.id === t.focusEventId)!;
@@ -174,6 +176,7 @@ function Trace({
               pick,
             }}
             showDetails={() => {
+              select({ focus: focus.id, id: focus.id });
               expand(false);
               panelMode("open");
             }}
@@ -198,18 +201,19 @@ function Trace({
             <span>已选中</span>
             <span>未引用</span>
             <span>下一步</span>
-            <small>
-              上游 {t.ancestorEventIds.length} 条 · 点击节点切换起点
-            </small>
+            <small>点击节点切换起点 · 拖动画布平移</small>
           </div>
         </section>
         <Inspector
           event={selected}
+          field={field}
           wide={wide}
           mode={panel}
           setMode={panelMode}
         >
-          {field === "amountMinor" && <Money v={v} />}
+          {field && selected === focus && (
+            <FieldPath view={v} field={field} graph={path} />
+          )}
           <TraceDetail
             v={v}
             event={selected}
