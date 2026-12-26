@@ -34,9 +34,12 @@ record ExecutionSettlement(TaskHistory h, Stored call, Signed signed) {
                         < 3,
                 409,
                 "NONCE_LIMIT");
-        var decision = Evaluation.assess(h, request, call);
-        long now = System.currentTimeMillis(), until = Math.min(now + 2000, num(t, "expiresAt"));
+        long now = System.currentTimeMillis(), until = Math.min(now + SettlementWire.TTL_MILLIS, num(t, "expiresAt"));
         guard(until > now, 410, "EXPIRED");
+        var checks = Evaluation.evaluate(h, request, call, now);
+        var decision = checks.outcome();
+        var meta = AgentCalls.message("conclusion-request", nonce);
+        meta.set("decision", VerdictReplay.context(h, call, request, now, checks));
         var answer = new SettlementWire.Conclusion(
                 h.task,
                 call.attempt(),
@@ -59,7 +62,7 @@ record ExecutionSettlement(TaskHistory h, Stored call, Signed signed) {
                         call.action(),
                         request.id(),
                         call.attempt(),
-                        AgentCalls.message("conclusion-request", nonce),
+                        meta,
                         JSON.valueToTree(decision),
                         signed,
                         e -> sign(h.store.keys(), "conclusion", answer))

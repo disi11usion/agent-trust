@@ -1,6 +1,7 @@
 """Exercise event-local differences on authenticated protocol-60 input and result messages."""
 import json
 import time
+import sys
 from uuid import uuid4
 
 from scripts.integration.wire60 import digest, exchange, verified
@@ -23,6 +24,7 @@ def analysis(s, browser, event, field=None):
 
 
 def signed_branches(s, browser, post, check, result):
+    calls = {}
     def send(content, inputs=None, used=None, selected=None, proposal=False):
         inputs = inputs or {}
         attempt = str(uuid4())
@@ -36,7 +38,10 @@ def signed_branches(s, browser, post, check, result):
             used=list(inputs) if used is None else used, selected=selected, completedAt=int(time.time()*1000)))
         post("Orchestrator","call-ack","acks",dict(taskId=check["taskId"], attemptId=attempt,
              ticketDigest=digest(ticket),resultDigest=digest(raw)))
-        return verified(s.platform,"result-receipt",reply)["eventId"]
+        event = verified(s.platform,"result-receipt",reply)["eventId"]
+        if "--measure" in sys.argv:
+            calls[event] = verified(s.platform,"call-ticket",ticket)["eventId"]
+        return event
 
     original = send(dict(raw="2"))
     values = []
@@ -86,6 +91,9 @@ def signed_branches(s, browser, post, check, result):
     assert not analysis(s,browser,requests[0],"copies")["firstDrifts"]
     assert report == analysis(s,browser,merged,"totalValue")
     print("Signed drift triples, parallel inputs, selection, self, aliases, privacy and two proposals passed",flush=True)
+    if "--measure" in sys.argv:
+        from scripts.experiments.drift import compare
+        compare(s,browser,calls,values,merged,renamed,chosen,unused,normal,local,changed,requests)
     return merged, report, requests, changed
 
 

@@ -1,5 +1,11 @@
 # AgentTrust 自描述证据协议（v60）的数据与迁移
 
+## V27 · 扩充签名消息类型
+
+只替换 `evidence_messages_kind_check`，保留原六种并允许 `delegation-request`、`input-receipt`、`context-observation`。无新表、索引、回填或删除。迁移需要短时表锁并校验已有行。运行旧二进制前须确认任务没有新事件，旧程序不理解受限凭证。
+
+`execution_events.attempt_id` 在委派事件存委派号，观察事件沿用调用尝试号。`evidence_messages.attempt_id` 是消息键，分别存委派号或独立消息号。任务、类型和键仍唯一。原件、签名答复、事件与链头同事务写入，沿用原留存与清理。规则快照在 VERDICT 的 input_summary 中，签名信封仍在 signed_reply。只有数据库原件、冻结契约、公钥和必要锚点参与复验，无额外查询。历史摘要的保护范围见 [ADR 0071](../adr/0071-evidence-replay.md)。
+
 ## V24 · 业务端原件
 
 `client_messages` 的消息 UUID 是幂等键，事件 UUID 唯一，任务和事件组合外键级联删除。清理仍显式先删原件。完整信封二进制上限 32768 字节。锁顺序为消息事务咨询锁、任务行锁、事件和附表、链头。新任务依靠主键约束。读取 history.sql 在同一次快照中左连接原件，不按事件加查。现有批量查询次数断言保持不变。

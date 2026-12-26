@@ -5,6 +5,7 @@ import { Signer } from "../features/agents/Agents";
 import { evidenceText } from "../../../shared/src/authorization";
 import { TraceRelations } from "./TraceRelations";
 import { flushSync } from "react-dom";
+import { ProofDetails } from "./ProofDetails";
 import { ExecutionBasis } from "./ExecutionBasis";
 import { typeText } from "./Evidence";
 import { caption, summary, TraceLink } from "./ExecutionPoints";
@@ -127,6 +128,7 @@ export function TraceDetail({
           </dd>
         </div>
       </dl>
+      <ProofDetails key={e.id} view={v} event={e} call={call} pick={locate} />
       {e.lineage?.length ? (
         <details className="fact-fold">
           <summary>

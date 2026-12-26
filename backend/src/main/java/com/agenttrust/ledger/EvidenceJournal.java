@@ -2,6 +2,7 @@ package com.agenttrust.ledger;
 
 import static com.agenttrust.contract.Contract.*;
 import static com.agenttrust.evidence.Canonical.sha256;
+import static com.agenttrust.evidence.TraceTiming.measure;
 import static com.agenttrust.protocol.Registry.*;
 import static com.agenttrust.protocol.Wire.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -36,10 +37,11 @@ public record EvidenceJournal(
     public TaskHistory load(UUID task, String owner, boolean write) {
         var header = (write
                         ? tasks.lock(task)
-                        : tasks.headers(List.of(task)).stream().findFirst())
+                        : measure("lookup", () -> tasks.headers(List.of(task))).stream()
+                                .findFirst())
                 .orElseThrow(() -> new Denied(404, "TASK"));
         guard(PROFILE.equals(header.domainId()) && (owner == null || owner.equals(header.userId())), 404, "TASK");
-        return verify(List.of(header)).get(task);
+        return measure("history", () -> verify(List.of(header)).get(task));
     }
 
     // Anchor enrollment reads bounded batches inside the same repeatable-read transaction.
@@ -56,7 +58,8 @@ public record EvidenceJournal(
         var histories = new LinkedHashMap<UUID, TaskHistory>();
         for (var header : headers) histories.put(header.id(), new TaskHistory(this, header.id(), header.userId()));
         var ids = histories.keySet();
-        for (var row : events.history(ids)) replay(histories.get(row.event().taskId()), row);
+        for (var row : measure("load", () -> events.history(ids)))
+            replay(histories.get(row.event().taskId()), row);
         for (var header : headers) {
             var h = histories.get(header.id());
             if (h.all.isEmpty()) throw new Denied("MISSING", null);
@@ -64,14 +67,16 @@ public record EvidenceJournal(
                     && header.originalRequest().equals(str(h.root().meta(), "originalRequest"))
                     && h.owner.equals(str(h.root().meta(), "owner")))) throw new Denied("HEAD", null);
         }
-        var contracts = grants.contracts(ids).stream().collect(groupingBy(AuthorizationRepository.ContractRow::taskId));
-        for (var salt : events.salts(ids))
+        var contracts = measure("load", () -> grants.contracts(ids)).stream()
+                .collect(groupingBy(AuthorizationRepository.ContractRow::taskId));
+        for (var salt : measure("load", () -> events.salts(ids)))
             histories
                     .get(salt.taskId())
                     .salts
                     .computeIfAbsent(salt.eventId(), _ -> new TreeMap<>())
                     .put(salt.field(), salt.salt());
-        var authorizations = grants.grants(ids).stream().collect(groupingBy(AuthorizationRepository.GrantRow::taskId));
+        var authorizations = measure("load", () -> grants.grants(ids)).stream()
+                .collect(groupingBy(AuthorizationRepository.GrantRow::taskId));
         for (var h : histories.values()) {
             validate(
                     "BINDING",

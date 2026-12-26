@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { ProofDetails } from "./ProofDetails";
 import { AuditResults } from "./Audit";
 import { Conclusions } from "../../../shared/src/Conclusions";
 import { timingText } from "../../../shared/src/words";
@@ -55,4 +56,26 @@ test("an empty ledger is distinct from absent, failed and unreachable endpoints"
     expect(text).not.toContain(status);
     expect(text).not.toContain("回执摘要");
   }
+});
+
+test("legacy signed decisions have no assumed policy", () => {
+  const event = {
+    id: "old",
+    decision: {
+      status: "LEGACY_UNBOUND",
+      historicalVerdict: { value: "TRUSTED", reasonCode: "VERIFIED" },
+      context: null,
+    },
+  } as unknown as Evidence;
+  const html = renderToStaticMarkup(
+    <ProofDetails
+      view={
+        { events: [event] } as import("../../../shared/src/model").EventReport
+      }
+      event={event}
+      pick={() => {}}
+    />,
+  );
+  expect(html).toContain("历史规则未绑定");
+  expect(html).not.toContain("回放一致");
 });

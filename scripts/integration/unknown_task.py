@@ -37,12 +37,12 @@ def setup(stack):
     install_contracts(stack, actions)
 
 
-def install_contracts(stack, actions):
+def install_contracts(stack, actions, policies=None):
     stack.contracts = {}
     for name, action in actions.items():
         generate(stack.identities / name)
         public = (stack.identities / name / "platform.pub").read_bytes()
-        contract = json.dumps(dict(contractVersion=1, agentId=name, reporter="adapter", actions=[action])).encode()
+        contract = json.dumps(dict(contractVersion=1, agentId=name, reporter="adapter", actions=[action], **(policies or {}).get(name, {}))).encode()
         stack.contracts[name] = b64encode(contract).decode()
         for directory, raw, ext in [("keys", public, ".pub"), ("contracts", contract, ".json")]:
             target = stack.identities / "agents" / name / directory

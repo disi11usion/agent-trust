@@ -391,6 +391,28 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 
 同一申请的多次 RECONFIRM 都是历史事实。只有经回执尝试、执行登记、票据和运行凭证核对相符的那次确认，才直接关联相应的执行依据和回执。其他确认可在申请历史中查看同一份申请的后续执行。
 
+## 受限委派和输入证据
+
+扩展现有 v60，沿用 Envelope 和 `AgentTrust/{kind}/v1` 签名域、任务事务锁、32768 字节消息上限。所有路径在 `/v1/evidence/` 下。平台先验签再解析，任务内同域同键同原件重放返回原答复，异文冲突。
+
+|POST 路径|签名域与主体|消息键|事件和答复|
+|---|---|---|---|
+|delegations|delegation-request，直接上级|delegationId|SUBGRANT 和平台 delegation-credential|
+|inputs|input-receipt，票据 callee|messageId|RECEIVED 和空对象|
+|observations|context-observation，冻结契约指定的独立身份|messageId|OBSERVED 和空对象|
+
+委派请求含 taskId、authorizationId、authorizationVersion、delegationId、delegatee、parentId、parentDigest、grant、resources、expiresAt、remainingDepth、canRedelegate。parentId 取直接上级的 mandateId 或 delegationId。parentDigest 是其完整签名凭证的 SHA-256。grant 复用用户授权语法，resources 是显式的「身份.动作」数组。根剩余深度 4，子级非负且严格递减。不能移除必要确认、延长期限、扩大范围或循环。查询和决策只需要调用资源，申请与执行还需相应申请动作权限。
+
+平台答复以 terms 绑定请求，另含 eventId、runEventId、parentEventId、authorizationEventId、delegator、audience、issuedAt、expiresAt。凭证不超过 12000 字节，给登记信封预留空间。子级以自己的密钥签署 call-intent，mandate 字段只携带本级凭证。票据沿用根运行标识，事件链精确定位本级凭证。DELEGATE 与 RETRY 仍标记发起。授权撤销、运行结束或凭证换版后不能用旧链登记新调用。迟到执行回执按其原结论处理。
+
+契约新增可选 inputEvidence 对象，包含 observer、requireReceived 和 requireObserved。布尔值默认 false，要求观察时须指定身份。观察者须在冻结目录内，且与调用双方不同。两类证据各允许一份，字段如下。
+
+- taskId、authorizationVersion、attemptId、callEventId、messageId、ticketDigest、requestDigest 绑定唯一登记和请求。observedAt 为提供证据者报告的毫秒时间，签发与平台采集之间有效，采集时票据仍须有效。
+- inputs 使用登记中的来源 event 和 fields，值改为实际收到的字段值 UTF-8 字节的 SHA-256。contextDigest 绑定整个规范化 inputs 数组。只允许登记过的来源与字段，保留有效签名之间的内容差异。原始摘要仅供库内核对，报告不返回字段摘要。
+- coverage 可取 FULL、PARTIAL。观察方还可以提交不含输入的 OUT_OF_SCOPE 或 UNAVAILABLE。缺报与未配置分别显示。仅适用于转交的 inputs，不覆盖 parameters 或隐藏推理。声明使用、选择仍取签名结果，ACK 不充当签收。
+
+原结论、票据与执行回执格式不变。新增 decision 由 VERDICT 的签名链头共同保护，含规则定义与版本、引擎、规范化摘要、评估时点、授权、申请、登记、前缀头和实际检查轨迹。原结论单独不含这些扩展。参见 [ADR 0071](adr/0071-evidence-replay.md)。
+
 ## 7. 数据库
 
 只追加迁移，不改已应用脚本。AgentTrust 自描述证据协议（v60）从 V19 开始，V22 清理旧数据，V24 保存业务端原件，V25 删除未使用的委托表，见[数据库设计](database/DATABASE_DESIGN.md)。以下各表随该协议加入。

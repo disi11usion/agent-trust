@@ -99,6 +99,18 @@ class ExecutionBindingsTest {
     final Stored proposal = stored(request, "EXEC_REQ", 2, obj(kv("content", parameters)), null, null);
     final Stored verdict = stored(UUID.randomUUID(), "VERDICT", 4, query, conclusion, envelope);
 
+    @Test
+    void unknownRulesAreDistinctFromDamagedSnapshots() {
+        var policy = obj(kv("policyVersion", "future"), kv("engineVersion", VerdictReplay.ENGINE));
+        var context = obj(kv("policy", policy), kv("policyDigest", digest(policy)));
+        assertThat(VerdictReplay.support(context)).isEqualTo("POLICY_UNAVAILABLE");
+        ((ObjectNode) context.get("policy")).put("engineVersion", "future");
+        context.put("policyDigest", digest(context.get("policy")));
+        assertThat(VerdictReplay.support(context)).isEqualTo("ENGINE_UNSUPPORTED");
+        ((ObjectNode) verdict.meta()).set("decision", context.put("policyDigest", "damaged"));
+        assertThatThrownBy(this::register).isInstanceOf(IllegalArgumentException.class);
+    }
+
     void register() {
         index.register(verdict, call, proposal, auth, "prefix");
     }

@@ -1,5 +1,6 @@
 package com.agenttrust.trace;
 
+import static com.agenttrust.evidence.TraceTiming.measure;
 import static com.agenttrust.protocol.Registry.*;
 import static com.agenttrust.protocol.Wire.*;
 import static com.agenttrust.trace.BackwardTrace.*;
@@ -35,14 +36,16 @@ final class BackwardTraceBuilder {
         var target = h.byId().get(focus);
         guard(target != null, 404, "EVENT");
         for (var s : h.all()) connect(s);
-        var path = upstream(focus, edges);
+        var path = measure("bfs", () -> upstream(focus, edges));
         var support = new HashSet<UUID>();
         // Siblings of a result can corroborate an attempt, but cannot supply its inputs.
         for (var s : h.all()) {
             var call = calls.get(s.attempt());
             if (call != null
                     && path.contains(call.id())
-                    && s.type().matches("ACK|VERDICT|RETURN|FAILURE|EXEC_REQ|EXEC_RESULT|INGEST|DECISION"))
+                    && s.type()
+                            .matches(
+                                    "ACK|VERDICT|RETURN|FAILURE|EXEC_REQ|EXEC_RESULT|INGEST|DECISION|RECEIVED|OBSERVED"))
                 support.add(s.id());
             if (s.type().equals("CONFLICT") && path.contains(s.event().parentEventId())) support.add(s.id());
         }
@@ -55,6 +58,8 @@ final class BackwardTraceBuilder {
             if (path.contains(key)) {
                 if (!focus.equals(key)) ancestors.add(key);
                 if (row.has("state")) {
+                    if (com.agenttrust.ledger.InputEvidence.missing(h, h.byId().get(key)))
+                        gaps.add(new Gap(key, "INPUT_PROOF"));
                     var state = str(row, "state");
                     if (Evaluation.unresolved(state)
                             && !(state.equals("UNKNOWN") && path.contains(silentRetries.get(key))))
@@ -112,12 +117,18 @@ final class BackwardTraceBuilder {
                 link(grant.id(), s, AUTHORIZATION);
                 link(parent, s, CONFIRMS);
             }
+            case "SUBGRANT" -> link(parent, s, DELEGATION_PARENT);
             case "DELEGATE", "RETRY", "END" -> {
-                link(parent, s, RUN);
+                link(parent, s, h.byId().get(parent).type().equals("SUBGRANT") ? CREDENTIAL_USED : RUN);
                 if (s.type().equals("RETRY")) retry(s);
             }
             case "ACCEPT" -> registration(s);
             case "ACK" -> link(parent, s, ACKNOWLEDGEMENT);
+            case "RECEIVED", "OBSERVED" -> {
+                link(parent, s, INVOCATION);
+                for (var ref : s.body().get("inputs"))
+                    link(id(ref, "event"), s, s.type().equals("RECEIVED") ? INPUT_RECEIVED : CONTEXT_OBSERVED);
+            }
             case "CONFLICT" -> link(parent, s, CONFLICT);
             case "VERDICT" -> {
                 link(parent, s, QUERY);
@@ -135,7 +146,9 @@ final class BackwardTraceBuilder {
 
     private void registration(Stored call) {
         var start = h.byId().get(call.event().parentEventId());
-        var run = h.byId().get(start.event().parentEventId());
+        var run = h.byId()
+                .get(com.agenttrust.ledger.Delegation.runId(
+                        h.byId().get(start.event().parentEventId())));
         var ticket = call.reply();
         guard(
                 start.attempt().equals(call.attempt())

@@ -8,6 +8,7 @@
 |管理本机测试库|`./scripts/local-db.sh start` 或 `stop`|
 |日常检查|`./scripts/check.sh`，标准采购、金额偏移和会议预约|
 |提交检查|`./scripts/check.sh full`，再覆盖越权付款、无共同空闲时间、签名与隔离、未知任务、只读复验、故障拒付和同票并发|
+|多级委派和独立观察|提交检查包含一次验收。另用 `python3 -B -m scripts.experiments.evidence --browser` 核对工作台。[统计复现](../docs/experiments/README.md)|
 |双站浏览器验收|`python3 -B -m scripts.integration.browser`，复用 full 构建产物、临时身份与独立 schema，不停止本机已有的开发服务|
 |双站的全部可选组合|`python3 -B -m scripts.integration.choices`，从业务端读取选项表，在独立测试栈逐项核对|
 |全部场景和多轮授权|`python3 -B -m scripts.integration.scenarios60`|

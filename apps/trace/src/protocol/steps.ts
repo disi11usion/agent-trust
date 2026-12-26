@@ -11,10 +11,20 @@ export function following(v: EventReport) {
       .map((e) => [e.attemptId, e]),
   );
   const links = v.backwardTrace.relations.filter((r) => {
-    if (["ACKNOWLEDGEMENT", "UNUSED", "CONFLICT"].includes(r.kind))
+    if (
+      [
+        "ACKNOWLEDGEMENT",
+        "UNUSED",
+        "CONFLICT",
+        "INPUT_RECEIVED",
+        "CONTEXT_OBSERVED",
+      ].includes(r.kind)
+    )
       return false;
     // Completed attempts have signed DATA edges. Merely being offered is insufficient.
     const target = rows.get(r.target);
+    if (["RECEIVED", "OBSERVED"].includes(target?.eventType ?? ""))
+      return false;
     return !(r.kind === "PROVIDED" && target && results.has(target.attemptId));
   });
   for (const { source, target } of links) {

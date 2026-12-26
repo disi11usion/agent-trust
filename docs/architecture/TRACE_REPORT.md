@@ -44,10 +44,19 @@
 |EXECUTION_BASIS|回执明确引用的 VERDICT → EXEC_RESULT。每份回执恰好有一条，反查每层回执都会沿它回到执行依据|
 |PROVIDED、UNUSED|登记转交的来源、在对应结果中未声明使用的来源。均不扩展祖先，缺少结果时不判定未用|
 |DATA、DECISION、SELECTED|签名结果声明的输入（回执取 requestId）、契约 decide 的输入、明确选中的输入。RETURN 对应的采集或决策标记共享该份结果的输入|
+|DELEGATION_PARENT、CREDENTIAL_USED|授权或上级委派 → SUBGRANT → 登记起点。只沿实际使用的凭证回溯|
+|INPUT_RECEIVED、CONTEXT_OBSERVED|来源 → 签收或观察。只供查阅，不扩展上游。由签收事件反查时沿 INVOCATION 回到登记|
 |RETRY_OF|首次已签失败或无响应的原尝试关联重试，保留原登记|
 |ACKNOWLEDGEMENT、CONFLICT|登记关联接收确认，申请关联冲突。只在从该记录回溯时沿边查源|
 
 事件关系是证据的只读投影。一次调用可以产生多个 VERDICT，回执引用的一份进入主路径，同次其他查询作为辅助事实。可信结论不证明执行，签名回执只证明执行方报告的事实。没有回执时不能断言一定没有执行。声明使用、选择也不证明内部思考过程。详见 [ADR 0053](../adr/0053-backward-trace-reconstruction.md)。
+
+## 判定、输入与完整性
+
+- `events[].decision` 只在 VERDICT 上。historicalVerdict 读取已验平台原件，context 来自同一检查点。checks 给出已查、命中、跳过规则和证据 ID。historicalReplay 使用原规则和签发前历史。仅在规则改变且可重算时附 currentPolicyOnHistoricalInputs。原签名输出、最新查询、回执绑定和 proposals.currentAssessment 各自保留。
+- `events[].delegation` 列出 SUBGRANT 的直接父级、主体、权限、时限和凭证摘要。completeness.delegationEventIds 沿焦点调用查找，数据来自另一委派时，沿数据边可独立查看提供方凭证。
+- `events[].inputEvidence` 位于 ACCEPT，列出来源、字段、签收、观察、结果、使用与选择。EXCLUDED 只来自完整覆盖，UNKNOWN 保留未知。CONFLICTING 表示已有明确矛盾。CORROBORATED 只说明该项输入内容得到佐证。执行回执直接绑定申请，不补造 used 声明。缺少必要证明在路径上产生 INPUT_PROOF。
+- 事件查询附 `completeness`。path.issues 与 backwardTrace.gaps 同源。authorizationScope.issues 按焦点授权版本列出登记、尝试、调用双方、原因和是否在路径上。BLOCKING 为实际阻塞，EXEMPT_RETRY 为路径采用成功重试，OBSERVED 为其余未解决项。executionEligibility 给出评估时间、规则摘要、来源和阻塞引用。CURRENT_TICKET 纳入具体执行登记，CURRENT_REQUEST 评估申请。无申请为 NOT_APPLICABLE，旧版本为 SUPERSEDED，不套用新授权。VERDICT 和回执另列当时的签名结论与时点。
 
 ## 精确执行依据（EVID-69）
 

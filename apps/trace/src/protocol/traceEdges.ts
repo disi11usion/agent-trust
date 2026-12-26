@@ -6,6 +6,7 @@ type Links = Map<string, Set<RelationKind>>;
 export function traceEdges(v: EventReport, owner: Map<string, string>) {
   const incoming = new Map<string, Links>();
   for (const edge of v.backwardTrace.relations) {
+    if (["INPUT_RECEIVED", "CONTEXT_OBSERVED"].includes(edge.kind)) continue;
     const source = owner.get(edge.source),
       target = owner.get(edge.target);
     if (!source || !target || source === target) continue;
@@ -39,7 +40,11 @@ export function traceEdges(v: EventReport, owner: Map<string, string>) {
     const shown = [];
     for (const [source, kinds] of links) {
       if (!reachable.has(source)) continue;
-      const grant = kinds.has("RUN") || kinds.has("AUTHORIZATION");
+      const grant =
+        kinds.has("DELEGATION_PARENT") ||
+        kinds.has("CREDENTIAL_USED") ||
+        kinds.has("RUN") ||
+        kinds.has("AUTHORIZATION");
       const basis = kinds.has("EXECUTION_BASIS");
       if (
         !basis &&

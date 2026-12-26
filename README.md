@@ -60,7 +60,7 @@ flowchart LR
 
 ### 4. 反向追溯：只沿真正的依赖往回走
 
-平台按调用、授权、数据使用和执行依据等 16 种关系连接事件，再从选中的执行点出发，用广度优先遍历找出上游。结果分成三组：
+平台按调用、授权、数据使用和执行依据等 20 种关系连接事件，再从选中的执行点出发，用广度优先遍历找出上游。结果分成三组：
 
 |分组|内容|
 |---|---|
@@ -101,6 +101,12 @@ flowchart LR
 |`DEVIATION`|出现偏移、越权、撤销等情况，附带原因代码|
 
 是否执行由执行方决定。执行后，它提交签名回执并注明依据的结论。以后从回执往回查时，平台沿这份绑定找到当时那份结论，不会错用同一申请的其他查询。
+
+### 7. 从回执核对委派、输入和判定
+
+在追溯台展开「证据详情」。委派链沿本次调用实际使用的凭证逐级回查。输入证据分别显示提供、签收、运行时可见、声明使用和选择。判定依据把原始签名结论、签发前回放和现行评估分开。主路径完整时，同版授权下另一笔未确认调用仍可能阻塞执行。
+
+专项演示让两个子智能体并发申请同一执行名额。保留一张真实模拟回执和一份被拒申请，停掉智能体后使用独立公钥进程重建。先运行下方 `full`，再执行 `python3 -B -m scripts.experiments.evidence --browser`。常规采购和会议仍使用原有单层调用。[协议扩展](docs/SELF_DESCRIPTION.md#受限委派和输入证据) · [实验报告](docs/experiments/README.md) · [五篇练习](docs/learning/README.md)
 
 ## 平台证明不了什么
 
@@ -208,7 +214,7 @@ python3 -B scripts/local-stack.py stop
 **调用者身份与委托链**
 
 - [Quire](https://www.usenix.org/conference/usenixsecurity11/quire-lightweight-provenance-smart-phone-operating-systems)（Dietz 等，USENIX Security 2011）：在 Android 上跟踪进程间调用链，应用可以选择按调用者的较低权限运行。
-- [OpenBus 2.0](https://www2.tecgraf.puc-rio.br/press/publication/Maia2015/Maia2015.pdf)（Maia、Roenick，PUC-Rio 技术报告，2015）：由总线统一签发调用链，凭证被窃听后也不能伪造或重用。本项目的远程搜索角色各自签名，由编排方逐跳登记，平台签发凭证。
+- [OpenBus 2.0](https://www2.tecgraf.puc-rio.br/press/publication/Maia2015/Maia2015.pdf)（Maia、Roenick，PUC-Rio 技术报告，2015）：由总线统一签发调用链，凭证被窃听后也不能伪造或重用。本项目的远程搜索角色各自签名，凭证接收者可在委派范围内继续登记，平台核验并签发下级凭证。
 - [Context Lineage Assurance](https://arxiv.org/abs/2509.18415)（Malkapuram 等，2025，预印本）：用只追加的 Merkle 树记录智能体的多跳来源，供外部验证。本项目使用线性摘要链，没有 Merkle 证明。
 
 **数据来源与因果追踪**

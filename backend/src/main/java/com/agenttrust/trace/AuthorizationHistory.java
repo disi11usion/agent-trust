@@ -226,7 +226,7 @@ final class AuthorizationHistory {
         var d = index.parent(g);
         var call = s.type()
                         .matches(
-                                "DELEGATE|RETRY|ACCEPT|ACK|RETURN|FAILURE|DECISION|INGEST|EXEC_REQ|VERDICT|EXEC_RESULT")
+                                "DELEGATE|RETRY|ACCEPT|ACK|RECEIVED|OBSERVED|RETURN|FAILURE|DECISION|INGEST|EXEC_REQ|VERDICT|EXEC_RESULT")
                 ? index.calls.get(s.attempt())
                 : null;
         var run = call != null
