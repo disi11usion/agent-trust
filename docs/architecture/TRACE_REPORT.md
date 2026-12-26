@@ -1,4 +1,4 @@
-# 协议 60 的 TraceReport
+# AgentTrust 自描述证据协议（v60）的 TraceReport
 
 ## 业务端签名确认
 
@@ -20,7 +20,7 @@
 |missingAgents、extraAgents|计划与实际的身份集合差异|
 |state|等待、运行、结束或中断，独立于回执和可信结论|
 
-复验区分三类事实。可信结论说明证据和授权满足条件。已执行需要有效的独立执行回执。演示判断由浏览器只读分析意图视图，无法改变前两项。平台不输出意图是否满足的字段。
+复验区分三类事实。可信结论说明证据和授权满足条件。已执行需要有效的独立执行回执。业务解释仅用于独立教学案例，实际工作台只展示候选和引用关系。平台不输出意图是否满足的字段。
 
 ## 事件级反向追溯
 
@@ -199,6 +199,9 @@
 |ACCEPT 的 ticket|mandateId、mandateEventId、issuedAt、expiresAt。登记行已有 attemptId、调用方、接收方及状态|
 |EXEC_REQ 的 application|proposalCallEventId 是提出申请的登记。executionCallEventIds、verdictEventIds、confirmationEventIds、conflictEventIds 保留各次事实，receiptEventId 与 basisEventId 只来自已核验回执。申请摘要是该行 eventHash|
 |authorizationContext|焦点的授权、声明、用户请求、登记、运行凭证与执行引用。用户原文用 userRequestEventId，执行申请用 executionRequestEventId。没有授权时只返回可确定的请求、声明和焦点引用|
+|proposals[].currentAssessment|当前授权按现行规则的只读评估，不是签名或执行凭证|
+|proposals[].latestSignedAssessment|最新签发的结论，可能为空，按 latestVerdictEventId 定位。回执依据单独看 executionBinding|
+|proposals[].executionStatus|有签名回执、冲突或结果未知，executed 仅兼容表示存在回执|
 |proposals[].assessmentSource|SIGNED_QUERY 表示沿用最近查询，CURRENT_EVALUATION 表示当前申请的只读评估。旧版申请不调用当前评估器，查看 application 中实际存在的证据|
 
 从回执进入，verdictEventId 来自 A2。以某份结论为起点时，仅明确引用它的回执才出现在上下文中；同申请的其他查询通过 application 查阅。以申请为起点时，callEventId 和 mandateEventId 解释提出申请时的调用，后续各次执行登记另列。directConfirmationEventId 只在该运行凭证直接确认当前申请时填写，其他确认记录见申请上的列表。
@@ -261,3 +264,24 @@
 outcome 区分结果单独改变 CHANGED、转交改变后沿用 REPEATED、恢复原值 RESTORED、结果又一次改变 CHANGED_AGAIN、仅有计算声明 COMPUTED 和只观察到执行登记 REGISTRATION_ONLY。三值只是原件的可披露投影，敏感比较在脱敏前完成。
 
 R8 修正了 RECONFIRM 焦点的直接执行引用。若回执的实际执行票据来自另一张凭证，当前确认的 callEventId、verdictEventId 和 receiptEventId 为空。同一申请的全部 confirmationEventIds 及其执行记录不变。
+
+## EVID-85 · 授权、执行与对账状态
+
+授权到期和撤销分别记录。签名历史、当前评估、收件顺序与报告执行时间各有来源，缺少回执时执行结果未知。 详见 [ADR 0069](../adr/0069-status-semantics.md)。
+
+## EVID-86 · 教学案例与真实追溯分开
+
+首页和规则教学保留业务解释。真实订单与追溯工作台只展示签名候选、选择、引用、授权与执行证据。 详见 [ADR 0070](../adr/0070-evidence-only-workspace.md)。
+
+### 状态读取示例
+
+从回执出发核对 executionBinding 指向的结论，再按申请查最新签名与当前评估。举例，签发时为 TRUSTED，之后撤销授权，当前评估为 REVOKED，两项同时展示。若收件前已有撤销，再比较自报时间与撤销时间。没有撤销或收件后才撤销时，回执保留 NOT_REVOKED_AT_RECEIPT。
+
+对账接口的 status 表示整次读取情况。executors 列出各方状态，entries 只包含完成核验后的逐项比对。二者覆盖整个任务，切换查看历史授权不会缩小对账范围。
+
+|字段|值|含义|
+|---|---|---|
+|status|NOT_CONFIGURED / INCOMPLETE|未配置任何执行方，或有执行方未能完成对账|
+|executors[].status|NOT_CONFIGURED / UNAVAILABLE / FAILED|该执行方没有地址、暂不可用或响应核验失败|
+|status、executors[].status|EMPTY / COMPARED|双方均无记录，或已完成比对。完成后仍需逐项核对差异|
+|entries[].status|MATCH / MISSING / EXTRA|双方一致、执行方清单未找到平台回执、平台未找到执行方回执|

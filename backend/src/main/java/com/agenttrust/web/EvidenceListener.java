@@ -146,7 +146,8 @@ final class EvidenceListener {
                                 System.Logger.Level.ERROR,
                                 "Evidence intake failure: {0}",
                                 unavailable.getClass().getName());
-                byte[] body = "{\"reason\":\"UNAVAILABLE\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                byte[] body = com.agenttrust.contract.Contract.JSON.writeValueAsBytes(
+                        java.util.Map.of("reason", com.agenttrust.shared.ApiExceptionHandler.reason(unavailable)));
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(503, body.length);
                 exchange.getResponseBody().write(body);

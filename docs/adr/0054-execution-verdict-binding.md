@@ -1,6 +1,6 @@
 # 0054 · 用签名信封的摘要绑定执行依据
 
-EVID-69 / A2，协议 60。已实施，补充 [ADR 0053](0053-backward-trace-reconstruction.md) 的执行关系。适用于采购、日历与未知契约。
+EVID-69 / A2，AgentTrust 自描述证据协议（v60）。已实施，补充 [ADR 0053](0053-backward-trace-reconstruction.md) 的执行关系。适用于采购、日历与未知契约。
 
 ## 问题
 

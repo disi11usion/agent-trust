@@ -55,53 +55,77 @@ public record EvidenceJournal(
     private Map<UUID, TaskHistory> verify(List<Header> headers) {
         var histories = new LinkedHashMap<UUID, TaskHistory>();
         for (var header : headers) histories.put(header.id(), new TaskHistory(this, header.id(), header.userId()));
-        try {
-            var ids = histories.keySet();
-            for (var row : events.history(ids)) replay(histories.get(row.event().taskId()), row);
-            for (var header : headers) {
-                var h = histories.get(header.id());
-                require(h.head().equals(header.signedHead())
-                        && header.originalRequest().equals(str(h.root().meta(), "originalRequest"))
-                        && h.owner.equals(str(h.root().meta(), "owner")));
-            }
-            var contracts =
-                    grants.contracts(ids).stream().collect(groupingBy(AuthorizationRepository.ContractRow::taskId));
-            for (var salt : events.salts(ids))
-                histories
-                        .get(salt.taskId())
-                        .salts
-                        .computeIfAbsent(salt.eventId(), _ -> new TreeMap<>())
-                        .put(salt.field(), salt.salt());
-            var authorizations =
-                    grants.grants(ids).stream().collect(groupingBy(AuthorizationRepository.GrantRow::taskId));
-            for (var h : histories.values()) {
-                new EvidenceAudit(h)
-                        .verify(
-                                contracts.getOrDefault(h.task, List.of()),
-                                authorizations.getOrDefault(h.task, List.of()));
+        var ids = histories.keySet();
+        for (var row : events.history(ids)) replay(histories.get(row.event().taskId()), row);
+        for (var header : headers) {
+            var h = histories.get(header.id());
+            if (h.all.isEmpty()) throw new Denied("MISSING", null);
+            if (!(h.head().equals(header.signedHead())
+                    && header.originalRequest().equals(str(h.root().meta(), "originalRequest"))
+                    && h.owner.equals(str(h.root().meta(), "owner")))) throw new Denied("HEAD", null);
+        }
+        var contracts = grants.contracts(ids).stream().collect(groupingBy(AuthorizationRepository.ContractRow::taskId));
+        for (var salt : events.salts(ids))
+            histories
+                    .get(salt.taskId())
+                    .salts
+                    .computeIfAbsent(salt.eventId(), _ -> new TreeMap<>())
+                    .put(salt.field(), salt.salt());
+        var authorizations = grants.grants(ids).stream().collect(groupingBy(AuthorizationRepository.GrantRow::taskId));
+        for (var h : histories.values()) {
+            validate(
+                    "BINDING",
+                    null,
+                    () -> new EvidenceAudit(h)
+                            .verify(
+                                    contracts.getOrDefault(h.task, List.of()),
+                                    authorizations.getOrDefault(h.task, List.of())));
+            try {
                 anchors.check(h.task, h.all.stream().map(Stored::historyHash).toList());
+            } catch (IllegalArgumentException | IllegalStateException mismatch) {
+                throw new Denied("ANCHOR", null);
             }
-            return histories;
-        } catch (org.springframework.dao.DataAccessException | java.io.UncheckedIOException unavailable) {
-            // Let the transaction abort. A failed read must never become a signed verdict.
-            throw unavailable;
-        } catch (RuntimeException invalid) {
-            throw new Denied(422, "UNTRUSTED_EVIDENCE");
+        }
+        return histories;
+    }
+
+    // Only classify malformed evidence. Database and transaction failures must escape the verdict path.
+    static void validate(String check, EvidenceEvent event, Runnable action) {
+        try {
+            action.run();
+        } catch (Denied invalid) {
+            if (invalid.check != null) throw invalid;
+            throw new Denied(check, event);
+        } catch (IllegalArgumentException
+                | NullPointerException
+                | ArithmeticException
+                | IndexOutOfBoundsException
+                | NoSuchElementException
+                | tools.jackson.core.JacksonException invalid) {
+            throw new Denied(check, event);
         }
     }
 
     private void replay(TaskHistory h, EventRow row) {
         var e = row.event();
+        if (e.eventNo() != h.all.size() + 1) throw new Denied("MISSING", e);
+        validate("ORIGINAL", e, () -> verifyRow(h, row));
+    }
+
+    private void verifyRow(TaskHistory h, EventRow row) {
+        var e = row.event();
         int i = h.all.size();
         var hash = e.hash();
         byte[] response = row.reply();
         var head = EvidenceEvent.head(h.head(), hash, response);
-        require(e.eventNo() == i + 1
-                && row.schema() == 4
-                && row.status().equals("RECORDED")
-                && hash.equals(row.hash())
-                && head.equals(row.head())
-                && keys.verifyHead(row.keyId(), head, row.signature()));
+        if (row.schema() != 4 || !"RECORDED".equals(row.status()) || !hash.equals(row.hash()))
+            throw new Denied("DIGEST", e);
+        if (!head.equals(row.head())) throw new Denied("HEAD", e);
+        if (!keys.verifyHead(row.keyId(), head, row.signature())) throw new Denied("SIGNATURE", e);
+        if (e.input().has("clientMessageDigest") && row.clientRaw() == null
+                || e.input().has("messageDigest") && row.raw() == null && row.declaration() == null
+                || e.eventType().matches("AUTHORIZE|RECONFIRM") && row.envelope() == null)
+            throw new Denied("MISSING", e);
         require(row.root().equals(i == 0 ? e.id() : h.all.getFirst().id()));
         var kind = row.kind();
         byte[] raw = row.raw();
@@ -115,7 +139,7 @@ public record EvidenceJournal(
         JsonNode body = null;
         if (raw != null) {
             require(sha256(raw).equals(str(e.input(), "messageDigest")) && kind.equals(str(e.input(), "kind")));
-            var signed = registry.open(kind, raw);
+            var signed = registry.historical(kind, raw, e.at());
             require(signed.actor().equals(e.agentId()) && h.task.equals(id(signed.data(), "taskId")));
             body = signed.data();
         } else require(!e.input().has("messageDigest"));

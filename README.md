@@ -6,7 +6,7 @@
 
 平台只处理证据，不判断业务。它不认识“采购”或“会议”，也不评价智能体选得好不好。接入新的智能体或场景时，由管理员批准公钥和契约，平台代码不用改。
 
-[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [协议设计](docs/SELF_DESCRIPTION.md) · [追溯报告](docs/architecture/TRACE_REPORT.md) · [测试记录](docs/testing/TEST_STRATEGY.md) · [学习路线](docs/learning/README.md)
+[系统架构](docs/architecture/SYSTEM_ARCHITECTURE.md) · [AgentTrust 自描述证据协议（v60）](docs/SELF_DESCRIPTION.md) · [追溯报告](docs/architecture/TRACE_REPORT.md) · [测试记录](docs/testing/TEST_STRATEGY.md) · [学习路线](docs/learning/README.md)
 
 ## 从一个执行点能查到什么
 
@@ -56,7 +56,7 @@ flowchart LR
 
 平台在只读的可重复读事务中取出完整任务历史，逐条核对摘要、链头和签名，再核对契约、授权与结论绑定。原来的智能体不必在线，只有公钥的独立进程也能完成复验。
 
-任何一项不通过，整份报告都会被拒绝，返回 `422 UNTRUSTED_EVIDENCE`，不会给出部分结果。数据库读取失败单独返回 `503`，不会被当成证据受损。
+任何一项不通过，整份报告都会被拒绝，返回 `422 UNTRUSTED_EVIDENCE`，不会给出部分结果。检查类别和可定位的事件随错误返回。数据库、事务或锚点读取失败单独返回 `503`，不会被当成证据受损。
 
 ### 4. 反向追溯：只沿真正的依赖往回走
 
@@ -106,7 +106,7 @@ flowchart LR
 
 签名能证明谁报告了什么，报告的内容是否属实需要另行核实。
 
-- **业务对错**　不判断是否买到最低价，也不评价时间选得好不好，只列出候选、选择和来源。
+- **业务对错**　实际订单和追溯工作台只列出候选、选择、引用和来源。首页和规则教学单独解释示例中的价差，见[练习 54](docs/learning/54-evidence-only-workspace.md)。
 - **内心过程**　`used` 和 `selected` 来自智能体的声明，无法证明它内部如何决定。
 - **没有上报的事**　双方串通隐瞒整个调用，或执行方隐瞒台账时，平台无从得知。
 - **密钥泄露**　持有平台私钥的人可以伪造历史。业务端私钥泄露后，用户确认也可以被伪造。
@@ -175,11 +175,12 @@ python3 -B scripts/local-stack.py stop
 |---|---|
 |`./scripts/check.sh`|日常检查。单元测试，加上采购、金额偏移和会议预约三个场景|
 |`./scripts/check.sh full`|提交前运行。5 个代表场景，另有篡改、跨进程复验和 32 路同票付款|
+|`python3 -B -m scripts.integration.browser`|使用独立测试身份和临时 schema，在 Chrome 验收两站构建产物|
 |`python3 -B -m scripts.integration.scenarios60`|全部 19 个场景和多版授权|
 |`python3 -B scripts/settlement-scenarios.py stress`|并发与故障恢复|
 |`python3 -B -m scripts.integration.transfer_integrity --browser`|独立签名契约、必要转交缺口和只读重启后的页面|
 
-前两条选一条即可。后三条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
+前两条选一条即可。后四条复用构建产物，需要先跑完 `full`，再逐条运行。其他专项和最近结果见[测试策略](docs/testing/TEST_STRATEGY.md)，参与开发请先读[开发约定](AGENTS.md)。
 
 ## 相关研究
 

@@ -22,8 +22,17 @@ class BackendIntegrationTest {
         for (var route : java.util.List.of("db", "anchor")) {
             var response = get("/test/" + route);
             assertThat(response.statusCode()).isEqualTo(503);
-            assertThat(response.body()).contains("UNAVAILABLE").doesNotContain("secret");
+            assertThat(response.body())
+                    .contains(route.equals("db") ? "QUERY_TIMEOUT_UNAVAILABLE" : "ANCHOR_UNAVAILABLE")
+                    .doesNotContain("secret", "trusted");
         }
+    }
+
+    @Test
+    void otherReadFailuresDoNotImplicateTheAnchor() throws Exception {
+        var response = get("/test/io");
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(response.body()).contains("UNAVAILABLE").doesNotContain("ANCHOR", "secret", "trusted");
     }
 
     @Test
@@ -75,6 +84,11 @@ class BackendIntegrationTest {
 
         @GetMapping("/test/anchor")
         void anchor() {
+            throw new com.agenttrust.evidence.HistoryAnchors.Unavailable(new java.io.IOException("secret"));
+        }
+
+        @GetMapping("/test/io")
+        void io() {
             throw new java.io.UncheckedIOException(new java.io.IOException("secret"));
         }
 

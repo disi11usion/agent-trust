@@ -38,9 +38,11 @@ export function Quotes({ v }: { v: View }) {
                 {e.content?.merchantId} 家
                 {!queryOnly && choice?.selected === e.id
                   ? "，已选"
-                  : v.unused.includes(e.id)
-                    ? "，未引用"
-                    : ""}
+                  : choice?.used?.includes(e.id)
+                    ? "，已引用"
+                    : v.unused.includes(e.id)
+                      ? "，未引用"
+                      : ""}
               </td>
               {[
                 "priceMinor",
@@ -85,5 +87,40 @@ export function Payment({ v, p, task }: { v: View; p: Proposal; task: Task }) {
       </Button>
       <small>金额、收款方或商品有任何变化，这次确认就作废。</small>
     </aside>
+  );
+}
+
+/** Show reported calendar inputs and references without recomputing availability. */
+export function Schedules({ v }: { v: View }) {
+  const calendars = v.events.filter(
+    (e) => e.action === "LOOKUP" && e.eventType === "RETURN",
+  );
+  const choice = v.events.findLast(
+    (e) => e.action === "SCHEDULE" && e.eventType === "RETURN",
+  );
+  if (!calendars.length) return null;
+  return (
+    <section className="schedules">
+      <h2>日程查询结果</h2>
+      {calendars.map((e) => (
+        <p key={e.id}>
+          {e.content?.attendee} ·{" "}
+          {e.content?.busy
+            ? "忙碌时段 " + valueText("busy", e.content.busy)
+            : "未报告忙碌时段"}
+          {choice?.used?.includes(e.id)
+            ? " · 已引用"
+            : v.unused.includes(e.id)
+              ? " · 未引用"
+              : ""}
+        </p>
+      ))}
+      {choice && (
+        <p>
+          排期选择 · {valueText("start", choice.content?.start)} –{" "}
+          {valueText("end", choice.content?.end)}
+        </p>
+      )}
+    </section>
   );
 }

@@ -61,11 +61,19 @@ public final class HistoryAnchors {
         return journal.advance(inspect);
     }
 
+    public static final class Unavailable extends UncheckedIOException {
+        public Unavailable(IOException cause) {
+            super("ANCHOR_UNAVAILABLE", cause);
+        }
+    }
+
     private Map<UUID, Pin> current() {
         try {
             return journal == null ? pins : journal.current();
+        } catch (DirectoryIteratorException | SecurityException failure) {
+            throw new Unavailable(new IOException(failure));
         } catch (IOException unavailable) {
-            throw new UncheckedIOException("ANCHOR_UNAVAILABLE", unavailable);
+            throw new Unavailable(unavailable);
         }
     }
 

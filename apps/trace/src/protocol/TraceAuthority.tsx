@@ -2,7 +2,7 @@ import { AuthorizationPanel, GrantHeading } from "./AuthorizationPanel";
 import { title, status, focusGrant } from "../../../shared/src/authorization";
 import { timestamp } from "./ExecutionBasis";
 import type { EventReport } from "../../../shared/src/model";
-import { actionName } from "../../../shared/src/words";
+import { actionName, verdictText, timingText } from "../../../shared/src/words";
 
 export function TraceAuthority({
   view: v,
@@ -92,7 +92,8 @@ export function TraceAuthority({
           {proposal.application.confirmationEventIds
             .filter((id) => id !== run?.id)
             .map((id) => jump(id, "该申请的再次确认"))}
-          {verdict && jump(verdict.id, "签名结论 " + verdict.output.value)}
+          {verdict &&
+            jump(verdict.id, "签名结论 " + verdictText(verdict.output.value))}
           {receipt && jump(receipt.id, "执行回执")}
           {focus.eventType === "RECONFIRM" && !receipt && (
             <span>
@@ -113,7 +114,7 @@ export function TraceAuthority({
         </div>
       )}
       {receipt?.afterRevocation && (
-        <p className="bad">撤销后收到回执，执行时间以执行方签名声明为准。</p>
+        <p className="bad">撤销后收到回执。{timingText(receipt)}</p>
       )}
       {run?.mandate && (
         <details>
@@ -140,7 +141,7 @@ export function TraceAuthority({
           )}
           {verdict?.conclusion && (
             <p>
-              当时签发的结论 {verdict.output.value} ·{" "}
+              当时签发的结论 {verdictText(verdict.output.value)} ·{" "}
               {timestamp(verdict.conclusion.issuedAt)} 至{" "}
               {timestamp(verdict.conclusion.expiresAt)}
             </p>

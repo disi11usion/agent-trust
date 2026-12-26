@@ -117,6 +117,15 @@ class AuthorizationHistoryTest {
     }
 
     @Test
+    void naturalExpiryIsNotARevocation() {
+        var view = new TraceReportBuilder(h).report(null);
+        assertThat(view.path("expired").asBoolean()).isTrue();
+        assertThat(view.path("revoked").asBoolean()).isFalse();
+        assertThat(com.agenttrust.ledger.Evaluation.assess(h, grant, null).reasonCode())
+                .isEqualTo("EXPIRED");
+    }
+
+    @Test
     void foreignGrantVersionCannotBePresented() {
         permit.put("authorizationVersion", 2);
         assertThatThrownBy(() -> new AuthorizationHistory(h))

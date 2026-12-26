@@ -1,4 +1,4 @@
-# 版本 60 数据与迁移
+# AgentTrust 自描述证据协议（v60）的数据与迁移
 
 ## V24 · 业务端原件
 
@@ -6,11 +6,15 @@
 
 专项在 agent_trust_test 临时 schema 用两条事件实际执行 `EXPLAIN ANALYZE`。只投影事件编号和客户端原件的连接采用 Nested Loop Left Join，外侧扫描 execution_events_task_id_event_no_key，内侧按任务和事件两次查 client_messages_task，命中 5 个共享缓冲块，用时 0.030 ms。仅描述此样本，不能外推完整报告性能。复现命令为 `python3 -B -m scripts.integration.client_messages`。
 
+## V26 · 授权时保存签名清单
+
+task_contracts.frozen_manifest 为可空 bytea，存在时限制为 1 至 32768 字节。旧行保留空值，不回填当前清单。新授权在同一事务中批量保存原件，签名事件的 manifestDigest 绑定整套清单。若原件丢失，禁止退回 first_body。历史登记不再被轮换覆盖。批量读取只在冻结清单为空时投影旧登记原件，避免传输两份清单。既有任务版本和身份主键足以完成批量查询，无新增索引。每次授权增加与实际清单大小成正比的存储。最终复测 13 条契约读取仍经 task_contracts_pkey 位图扫描和哈希连接，单次 0.067 ms，仅为本机小样本。升级前保留数据库、历史公钥和契约，旧版本不理解新绑定，不应继续写入。
+
 ## V25 · 删除未使用的委托结构
 
-删除 `delegations` 表、`execution_events.delegation_id` 字段及其外键和检查约束，以及没有查询使用的索引 `execution_events_agent_time_idx`。协议 60 从签名事件重建转交关系，不写这张表。迁移先锁表核对，表中有行或字段有值即中止。**V25 不可逆。** 旧程序禁用 Flyway 时仍可只读复验，但 demo 配置的定时清理会访问已删除的表，不能用旧程序继续清理。
+删除 `delegations` 表、`execution_events.delegation_id` 字段及其外键和检查约束，以及没有查询使用的索引 `execution_events_agent_time_idx`。AgentTrust 自描述证据协议（v60）从签名事件重建转交关系，不写这张表。迁移先锁表核对，表中有行或字段有值即中止。**V25 不可逆。** 旧程序禁用 Flyway 时仍可只读复验，但 demo 配置的定时清理会访问已删除的表，不能用旧程序继续清理。
 
-## 协议 60 迁移
+## AgentTrust 自描述证据协议（v60）的迁移
 
 **V22 不可逆。** 新程序启动时 Flyway 自动迁移，合并前请在原有版本单独检查。以下只读 SQL 与清理条件相同，适用于 V18 起的库。
 
@@ -28,7 +32,7 @@ WHERE t.domain_id <> 'agent-trust-60'
 
 - V19 加入 agent_contracts 与 agent_manifests。契约按原始字节摘要去重，身份只保留最新有效期声明。
 - V20 加入 task_contracts、task_declarations、evidence_salts。任务的 signed_head 对照最后事件链头，事件 schema 4 只允许 ROOT、REQUEST、DECLARE 在授权前写入。允许空动作授权。V21 用 task_mandates 视图过渡。
-- V22 删除旧任务在 evidence_messages、procurement_mandates、evidence_salts、task_declarations、task_contracts、execution_events、delegations、authorizations、user_intents、tasks 中的行。协议 60 的域或签名根标记任一出现均排除。标记冲突导致约束不满足时事务失败。保留契约、最新自描述和不能可靠归属任务的拒收记录。
+- V22 删除旧任务在 evidence_messages、procurement_mandates、evidence_salts、task_declarations、task_contracts、execution_events、delegations、authorizations、user_intents、tasks 中的行。AgentTrust 自描述证据协议（v60）的域或签名根标记任一出现均排除。标记冲突导致约束不满足时事务失败。保留契约、最新自描述和不能可靠归属任务的拒收记录。
 - 完整删除 14 张旧协议专用表。若发现它们含应保留任务的记录，迁移中止。表名为 review_advice、mock_payments、meeting_bookings、orders、policy_decisions、settlement_conflicts、settlement_executions、settlement_conclusions、agent_exchanges、tool_dispatches、confirmation_runs、rejected_attempts、call_starts、execution_event_dependencies。移除旧边校验函数、场景限制、旧授权 max_executions 与事件 trace_id、span_id、parent_span_id、duration_ms、error_code。次数限制已在签名 grant 内。凭证表改名 task_mandates，目标列改名 request_id。
 - V23 统一 PostgreSQL 自动保留的旧凭证主键、外键、唯一约束和非空约束名称。随约束创建的索引同步改名，不改变行。
 - V22 不操作执行方文件、归档或外部锚点。旧格式台账应离线保存，升级时不可把未核验的旧行作为新版执行事实。

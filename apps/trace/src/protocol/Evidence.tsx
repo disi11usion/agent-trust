@@ -60,7 +60,11 @@ export function EvidenceRecord({
       ["agentId", event.agentId],
       ["sourceType", event.sourceType],
     );
-  else rows.splice(2, 0, ["动作", actionName(event.action)]);
+  else
+    rows.splice(2, 0, [
+      "动作",
+      types[event.action] ?? actionName(event.action),
+    ]);
   return (
     <dl className="record">
       {rows.map(([name, value]) => (

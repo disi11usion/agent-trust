@@ -12,20 +12,47 @@ import java.util.*;
 record EvidenceAudit(TaskHistory h) {
     void verify(List<ContractRow> contracts, List<GrantRow> grants) {
         ClientAudit.verify(h);
-        for (var row : contracts) contract(row);
+        var signed = h.all.stream().filter(s -> s.type().equals("AUTHORIZE")).toList();
+        var originals = new HashMap<Integer, Map<String, String>>();
+        for (var row : contracts) {
+            var grant = signed.get(row.authorizationVersion() - 1);
+            EvidenceJournal.validate("ORIGINAL", grant.event(), () -> contract(row, grant, originals));
+        }
+        for (var grant : signed) {
+            if (!grant.meta().has("manifestDigest")) continue;
+            var bodies = originals.get(grant.event().authorizationVersion());
+            if (bodies == null) throw new com.agenttrust.protocol.Registry.Denied("MISSING", grant.event());
+            if (!digest(JSON.valueToTree(bodies)).equals(str(grant.meta(), "manifestDigest")))
+                throw new com.agenttrust.protocol.Registry.Denied("ORIGINAL", grant.event());
+        }
         grants(grants);
         for (var s : h.all)
             if (s.body() != null && s.type().matches("RETURN|EXEC_REQ|FAILURE|EXEC_RESULT"))
-                h.inspections.put(s.id(), CallResults.verify(h, s));
+                EvidenceJournal.validate(
+                        "ORIGINAL", s.event(), () -> h.inspections.put(s.id(), CallResults.verify(h, s)));
         h.bindings.verify(h);
     }
 
-    private void contract(ContractRow row) {
+    private void contract(
+            ContractRow row,
+            com.agenttrust.protocol.EvidenceEvent.Stored grant,
+            Map<Integer, Map<String, String>> originals) {
         var agent = row.agentId();
         var digest = row.digest();
-        require(digest.equals(sha256(row.contract()))
-                && h.store.registry().approved().get(digest).agentId().equals(agent));
-        var initial = h.store.registry().open("agent-manifest", row.firstBody());
+        var contract = h.store.registry().frozenContract(digest, row.contract());
+        h.frozen.put(digest, contract);
+        require(contract.agentId().equals(agent));
+        var raw = row.firstBody();
+        if (grant.meta().has("manifestDigest")) {
+            raw = row.frozenManifest();
+            if (raw == null) throw new com.agenttrust.protocol.Registry.Denied("MISSING", grant.event());
+            originals
+                    .computeIfAbsent(row.authorizationVersion(), _ -> new TreeMap<>())
+                    .put(agent, encode(raw));
+        } else require(row.frozenManifest() == null);
+        var initial = h.store
+                .registry()
+                .historical("agent-manifest", raw, grant.event().at());
         require(agent.equals(initial.actor())
                 && sha256(decode(str(initial.data(), "contract"))).equals(digest));
         h.catalogs
@@ -35,6 +62,8 @@ record EvidenceAudit(TaskHistory h) {
 
     private void grants(List<GrantRow> rows) {
         var grants = h.all.stream().filter(s -> s.type().equals("AUTHORIZE")).toList();
+        if (rows.size() < grants.size() || h.catalogs.size() < grants.size())
+            throw new com.agenttrust.protocol.Registry.Denied("MISSING", null);
         require(rows.size() == grants.size() && h.catalogs.size() == grants.size());
         var revoked = new HashSet<Integer>();
         for (var event : h.all)
@@ -59,11 +88,9 @@ record EvidenceAudit(TaskHistory h) {
             require(str(meta, "declarationDigest").equals(row.declaration())
                     && digest(JSON.valueToTree(catalog)).equals(str(meta, "catalogDigest")));
             require(canonical(g).equals(str(JSON.readTree(row.limits()), "grant")));
-            h.scope = Scope.read(
-                    g,
-                    catalog.values().stream()
-                            .map(h.store.registry().approved()::get)
-                            .toList());
+            var frozen = catalog.values().stream().map(h.frozen::get).toList();
+            compatible(frozen);
+            h.scope = Scope.read(g, frozen);
             require(h.scope.actions().equals(row.actions()));
             require(row.revoked() == revoked.contains(v));
         }

@@ -95,6 +95,8 @@ def earlier_verdict(payment, rotate=False):
     else:
         assert after["revoked"] and after["proposals"][1]["assessment"]["reasonCode"] == "REVOKED"
     row=next(e for e in after["events"] if e["id"]==receipt)
+    assert row["receivedAfterRevocation"]
+    assert row["reportedExecutionRelativeToRevocation"] in ("BEFORE","SAME_MILLISECOND")
     assert row["afterRevocation"] and row["at"] >= after["authorizationHistory"][0]["revokedAt"] >= row["executedAt"]
     assert context(user,after,row)["authorizationVersion"]==1
     assert context(user,after,v1)["receiptEventId"]==receipt

@@ -2,9 +2,9 @@
 
 ## EVID-76 · 当前请求路径
 
-浏览器将操作交给业务端。业务端生成消息编号并签名，在采集端口提交到 `/v1/client`。平台事务结束后，业务端才将凭证交给编排方。智能体仍直接向平台上报协议 60 的签名信封。平台只在读取对账清单时主动连接执行方。只读 MVC 入口 `/v1/query` 要求单独的查询令牌和用户摘要，健康检查独立。历史原件保存与报告见 [ADR 0061](../adr/0061-app-split.md)。三个应用的分工见[拆分设计](APP_SPLIT.md)。
+浏览器将操作交给业务端。业务端生成消息编号并签名，在采集端口提交到 `/v1/client`。平台事务结束后，业务端才将凭证交给编排方。智能体仍直接向平台上报 AgentTrust 自描述证据协议（v60）的签名信封。平台只在读取对账清单时主动连接执行方。只读 MVC 入口 `/v1/query` 要求单独的查询令牌和用户摘要，健康检查独立。历史原件保存与报告见 [ADR 0061](../adr/0061-app-split.md)。三个应用的分工见[拆分设计](APP_SPLIT.md)。
 
-协议 60 的实现入口见 [协议设计](../SELF_DESCRIPTION.md) 与 [ADR 0047](../adr/0047-protocol.md)。旧流程、历史生产程序与业务规则已退役。
+AgentTrust 自描述证据协议（v60）的实现入口见 [协议设计](../SELF_DESCRIPTION.md) 与 [ADR 0047](../adr/0047-protocol.md)。旧流程、历史生产程序与业务规则已退役。
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ flowchart LR
 
 ## 后端模块与事务
 
-在 `backend/src/main/java/com/agenttrust` 下按平台职责查找实现。旧 remote 包同时承载传输、写入和追溯，已拆开。智能体 API 路径和协议 60 保持兼容。
+在 `backend/src/main/java/com/agenttrust` 下按平台职责查找实现。旧 remote 包同时承载传输、写入和追溯，已拆开。智能体 API 路径和 AgentTrust 自描述证据协议（v60）保持兼容。
 
 |目录|入口与职责|
 |---|---|

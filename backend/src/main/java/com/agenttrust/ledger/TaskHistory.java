@@ -21,6 +21,7 @@ public final class TaskHistory {
     final List<Stored> all = new ArrayList<>();
     final Map<UUID, Inspection> inspections = new HashMap<>();
     final Map<UUID, Stored> byId = new HashMap<>();
+    final Map<String, Contract> frozen = new HashMap<>();
     final Map<Integer, Map<String, String>> catalogs = new TreeMap<>();
     final Map<UUID, Map<String, byte[]>> salts = new HashMap<>();
     Stored authorization, declaration, request, run;
@@ -141,10 +142,10 @@ public final class TaskHistory {
         return requests;
     }
 
-    boolean revoked() {
-        return authorization == null
-                || current().stream().anyMatch(s -> s.type().equals("REVOKE"))
-                || num(authorization.meta(), "expiresAt") <= System.currentTimeMillis();
+    String inactiveReason() {
+        if (authorization == null) return "NOT_AUTHORIZED";
+        if (current().stream().anyMatch(s -> s.type().equals("REVOKE"))) return "REVOKED";
+        return num(authorization.meta(), "expiresAt") <= System.currentTimeMillis() ? "EXPIRED" : null;
     }
 
     public boolean ended() {
@@ -152,7 +153,7 @@ public final class TaskHistory {
     }
 
     Contract contract(int v, String agent) {
-        return store.registry().approved().get(catalogs.get(v).get(agent));
+        return frozen.get(catalogs.get(v).get(agent));
     }
 
     public Action action(Stored call) {

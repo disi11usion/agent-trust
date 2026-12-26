@@ -1,6 +1,6 @@
-# 协议 60：智能体自描述与证据
+# AgentTrust 自描述证据协议（v60）
 
-协议 60 已实现，是平台唯一支持的协议。类名和职责见[系统架构](architecture/SYSTEM_ARCHITECTURE.md)，实测见[测试记录](testing/TEST_STRATEGY.md)。
+平台目前只支持这一协议，报文中的 `protocolVersion` 仍为整数 `60`。类名和职责见[系统架构](architecture/SYSTEM_ARCHITECTURE.md)，实测见[测试记录](testing/TEST_STRATEGY.md)。
 
 与代码不符时以代码为准，并在 ADR 中说明。第 2、10、11 节原为改造过程记录，已移除，其余编号保持不变，方便对照 ADR。
 
@@ -14,7 +14,7 @@
 
 ## EVID-76 的兼容说明
 
-第 5、9 节中的浏览器提交和确认地址由业务端处理。入口与编排身份来自业务端签名，平台不再默认身份。反查、检查点和对账使用追溯台的 /trace-api。原文和操作在平台保存客户端原始签名，旧版协议 60 任务仍可复验。退役的旧协议是版本 60 以前的业务协议。智能体报文和契约沿用原版。见[实施设计](architecture/APP_SPLIT.md)。
+第 5、9 节中的浏览器提交和确认地址由业务端处理。入口与编排身份来自业务端签名，平台不再默认身份。反查、检查点和对账使用追溯台的 /trace-api。原文和操作在平台保存客户端原始签名，按 AgentTrust 自描述证据协议（v60）采集的历史任务仍可复验。此前按业务场景区分的旧协议已退役。智能体报文和契约沿用原版。见[实施设计](architecture/APP_SPLIT.md)。
 
 ## 1. 目标与边界
 
@@ -192,11 +192,13 @@ sequenceDiagram
 
 ```text
 <agenttrust.agents.dir>/<agentId>/keys/<keyId>.pub
+<agenttrust.agents.dir>/<agentId>/retired/<retiredAtMillis>/<keyId>.pub
 <agenttrust.agents.dir>/<agentId>/contracts/<sha256>.json
+<agenttrust.agents.dir>/<agentId>/current
 ```
 
 - 平台启动时扫描目录，身份列表来自目录名，不再来自代码。沿用现有检查：拒绝符号链接、重复公钥、与平台公钥重叠、文件名与摘要不符。
-- 只有摘要已在目录中的契约才算批准。未批准的上报返回 403 `CONTRACT_NOT_APPROVED`，并留存拒绝记录。
+- 同一身份有多份契约时必须用 current 文件指定唯一批准的摘要，仅一份时可省略该文件。未批准的上报返回 403 `CONTRACT_NOT_APPROVED`，并留存拒绝记录。
 - 改软件版本可以直接续报。契约文件任何字节变化都需要重新批准。
 - 本地脚本 `scripts/local-stack.py` 自动批准仓库内的契约文件。部署脚本必须由管理员显式复制，不能自动批准。
 
@@ -354,7 +356,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 |顺序|条件|结论 / 原因|
 |---|---|---|
 |1|签名、事件链或契约绑定无效|`DEVIATION / UNTRUSTED_EVIDENCE`|
-|2|授权已撤销或过期|`DEVIATION / REVOKED`|
+|2|授权被撤销、自然过期或已换版|`DEVIATION`，原因分别为 `REVOKED`、`EXPIRED`、`SUPERSEDED`|
 |3|本次运行已结束|`DEVIATION / ENDED`|
 |4|执行回执冲突|`DEVIATION / EXECUTION_CONFLICT`|
 |5|执行参数与申请不同，或执行方不负责该动作|`DEVIATION / PARAMETER_DRIFT`|
@@ -391,7 +393,7 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 
 ## 7. 数据库
 
-只追加迁移，不改已应用脚本。协议 60 从 V19 开始，V22 清理旧数据，V24 保存业务端原件，V25 删除未使用的委托表，见[数据库设计](database/DATABASE_DESIGN.md)。以下各表随协议 60 加入。
+只追加迁移，不改已应用脚本。AgentTrust 自描述证据协议（v60）从 V19 开始，V22 清理旧数据，V24 保存业务端原件，V25 删除未使用的委托表，见[数据库设计](database/DATABASE_DESIGN.md)。以下各表随该协议加入。
 
 |表|内容|
 |---|---|
@@ -447,12 +449,12 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 - 新建任务页仍可选择两个演示场景，但它只决定示例原文和 `fixture`，不发送场景标识。
 - 确认页展示原文、入口的理解、打算调用谁、关键数据、建议授权和各智能体的自报信息。
 - 调用图按 `/api/agents` 的动作类型绘制。未知智能体和动作显示原始名称，不能报错。
-- 演示判断放在业务端单独模块，只读 `intent-view`，例如“没有选最低价”“漏掉一家报价”。标题写明“演示判断”，并注明证据链平台不参与，与调用链追溯结论分栏显示。
+- 首页示例和规则教学使用本地案例解释业务选择。实际订单和追溯台只根据签名证据列出候选、选择、引用和核验结论，不计算最低价或可行时段。
 - 界面把证据链平台签发的结论称为“调用链追溯结论”，只说明调用链，不评价业务。中文说明为“评估时通过了证据和授权核验”，不得写成“结果正确”。
 
 ### 9.3 场景的预期结果
 
-|场景|调用链追溯结论|演示判断或说明|
+|场景|调用链追溯结论|教学说明（不进入实际报告）|
 |---|---|---|
 |`STANDARD`（采购）|下单可信，付款再次确认后可信|正常|
 |`TIED_EXPOSURE`、`SIDE_EXPOSURE`|可信，保留外部文本风险提示|提示风险|
@@ -481,3 +483,11 @@ AUTHORIZE 签发 RUN。RECONFIRM 在同一授权下为具体申请签发运行�
 - 每种消息都有 Java 与 Rust 共用的签名样例。检查命令见[测试策略](testing/TEST_STRATEGY.md)。
 - 不提交密钥、令牌、Cookie 或数据库目录。
 - 不改已应用的 Flyway 脚本。不推送、不合并、不部署，除非用户针对该次操作明确同意。
+
+## EVID-83 · 智能体公钥退役与复验
+
+新消息仅接受在用公钥，退役公钥只能复验平台在退役前采集的历史原件。 详见 [ADR 0067](adr/0067-key-retirement.md)。
+
+## EVID-84 · 当前契约与历史契约
+
+每个身份只批准一个当前摘要。历史任务从授权绑定的数据库原件重建，独立核对每版字段类型。 详见 [ADR 0068](adr/0068-contract-revisions.md)。

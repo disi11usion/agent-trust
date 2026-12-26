@@ -60,10 +60,12 @@ for (const meeting of [false, true])
       );
       await expect(page.locator(".binding")).toContainText("执行依据已核验");
       await page.route("**/trace-api/**", (route) =>
-        route.fulfill({ status: 503 }),
+        route.fulfill({ status: 503, json: { reason: "ANCHOR_UNAVAILABLE" } }),
       );
       await page.getByRole("button", { name: "重新核验" }).click();
-      await expect(page.getByRole("alert").first()).toContainText("不可用");
+      await expect(page.getByRole("alert").first()).toContainText(
+        "锚点暂不可用",
+      );
       await expect(page.locator(".binding")).toHaveCount(0);
       page = business;
       await page.goto(task);

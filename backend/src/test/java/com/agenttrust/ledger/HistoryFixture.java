@@ -29,5 +29,7 @@ public final class HistoryFixture {
 
     public static void catalog(TaskHistory history, int version, Map<String, String> catalog) {
         history.catalogs.put(version, catalog);
+        if (history.store != null)
+            history.frozen.putAll(history.store.registry().approved());
     }
 }

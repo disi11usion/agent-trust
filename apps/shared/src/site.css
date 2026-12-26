@@ -149,9 +149,6 @@
 .site .halves {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.site .even {
-  align-items: stretch;
-}
 .site .own {
   border: 2px solid var(--trace);
 }

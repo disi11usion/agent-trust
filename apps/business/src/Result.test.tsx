@@ -38,6 +38,7 @@ test("the active grant determines the request, receipts and comparison inputs", 
       },
       {
         id: "c",
+        selected: "b",
         eventType: "RETURN",
         action: "COMPARE",
         authorizationVersion: 2,
@@ -72,6 +73,7 @@ test("the active grant determines the request, receipts and comparison inputs", 
   );
   expect(markup).toContain("第二版预算600元");
   expect(markup).toContain("510 元");
-  expect(markup).toContain("选的就是最低价");
+  expect(markup).toContain("已选");
+  expect(markup).not.toMatch(/演示判断|选的就是最低价|最早时段/);
   expect(markup).not.toMatch(/第一版预算|KB-OLD|420 元|没有选最低价/);
 });

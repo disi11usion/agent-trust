@@ -61,7 +61,9 @@ public record Evaluation(String value, String reasonCode) {
 
     /** Checks run in a fixed order of precedence. A null executor means that nobody has asked to execute yet. */
     private static String reason(TaskHistory h, Stored request, Stored executor) {
-        if (h.revoked() || !request.version(h.version)) return "REVOKED";
+        if (!request.version(h.version)) return "SUPERSEDED";
+        var inactive = h.inactiveReason();
+        if (inactive != null) return inactive;
         if (executor != null
                 && (h.ended() || !id(executor.reply(), "mandateId").equals(id(h.run.reply(), "mandateId"))))
             return "ENDED";

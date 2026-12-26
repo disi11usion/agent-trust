@@ -191,7 +191,10 @@ def burst(s):
             u.launch(u.confirm())
             view = u.wait()
             assert not view["gaps"] and len(view["proposals"]) == 2, (view["gaps"], view["events"][-1])
-            assert sum(e["action"] == "SEARCH" and e["eventType"] == "ACK" for e in view["events"]) == 3
+            searches = [e for e in view["events"] if e["action"] == "SEARCH"]
+            assert sum(e["eventType"] == "ACK" for e in searches) == 3, [
+                (e["eventNo"], e["eventType"], e["agentId"], e.get("state"), e.get("content", {}).get("error"))
+                for e in searches]
             u.launch(u.again(view["proposals"][1]))
             result = u.wait()
             assert not result["gaps"] and all(p["executed"] for p in result["proposals"])

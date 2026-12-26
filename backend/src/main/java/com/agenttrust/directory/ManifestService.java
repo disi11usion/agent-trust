@@ -83,9 +83,6 @@ public record ManifestService(Registry registry, ManifestRepository repository, 
         guard(old.isEmpty() || a.issuedAt > old.get().issued(), 409, "REPLAY");
         var contract =
                 registry.open("agent-manifest", raw).data().get("contract").asString();
-        // The stored proof of registration follows a rotated key, or new grants could not be verified.
-        var proof = repository.proof(a.digest);
-        if (proof.isPresent() && !registry.signed(proof.get())) repository.replaceProof(a.digest, raw);
         repository.save(a.agentId, a.digest, contract, raw, a.issuedAt, a.expiresAt);
     }
 
@@ -95,27 +92,38 @@ public record ManifestService(Registry registry, ManifestRepository repository, 
         return bodies;
     }
 
+    public record Snapshot(Map<String, String> catalog, Map<String, String> originals) {}
+
     public Map<String, String> live() {
+        return snapshot().catalog();
+    }
+
+    public Snapshot snapshot() {
         var catalog = new TreeMap<String, String>();
+        var originals = new TreeMap<String, String>();
         long now = System.currentTimeMillis();
-        for (var a : agents()) if (now < a.expiresAt()) catalog.put(a.agentId(), a.digest());
-        return catalog;
+        for (var row : repository.entries()) {
+            var agent = current(row);
+            if (agent != null && now < agent.expiresAt()) {
+                catalog.put(agent.agentId(), agent.digest());
+                originals.put(agent.agentId(), Base64.getEncoder().encodeToString(row.rawBody()));
+            }
+        }
+        return new Snapshot(catalog, originals);
+    }
+
+    private Agent current(ManifestRepository.Entry row) {
+        if (!registry.approved().containsKey(row.digest()) || !registry.signed(row.rawBody())) return null;
+        var a = decode(row.rawBody());
+        require(a.agentId.equals(row.agentId())
+                && row.digest().equals(a.digest)
+                && row.digest().equals(sha256(row.contract())));
+        return a;
     }
 
     public List<Agent> agents() {
         return repository.entries().stream()
-                .map(row -> {
-                    String digest = row.digest();
-                    if (!registry.approved().containsKey(digest)
-                            || !registry.signed(row.rawBody())
-                            || !registry.signed(row.firstBody())) return null;
-                    var a = decode(row.rawBody());
-                    require(a.agentId.equals(row.agentId())
-                            && digest.equals(a.digest)
-                            && digest.equals(sha256(row.contract()))
-                            && decode(row.firstBody()).digest.equals(digest));
-                    return a;
-                })
+                .map(this::current)
                 .filter(Objects::nonNull)
                 .toList();
     }

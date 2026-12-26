@@ -70,6 +70,9 @@ export type Evidence = {
   effectiveAuthorizationVersion?: number;
   parentEventId?: string | null;
   afterRevocation?: boolean;
+  receivedAfterRevocation?: boolean;
+  reportedExecutionRelativeToRevocation?:
+    "BEFORE" | "AFTER" | "SAME_MILLISECOND" | "NOT_REVOKED_AT_RECEIPT";
   authorization?: {
     grant: Grant;
     expiresAt: number;
@@ -129,6 +132,10 @@ export type Proposal = {
   canConfirm: boolean;
   id: string;
   requestHash: string;
+  currentAssessment: { value: string; reasonCode: string };
+  latestSignedAssessment: { value: string; reasonCode: string } | null;
+  executionStatus: "RECEIPTED" | "CONFLICT" | "UNKNOWN";
+  latestVerdictEventId: string | null;
   assessmentSource: "SIGNED_QUERY" | "CURRENT_EVALUATION";
   assessment: { value: string; reasonCode: string };
 };
@@ -186,6 +193,7 @@ export type View = {
   version: number;
   state: string;
   revoked: boolean;
+  expired: boolean;
   authorization?: { grant: Grant; expiresAt: number };
   integrity: { trusted: boolean; historyHash: string };
   events: Evidence[];

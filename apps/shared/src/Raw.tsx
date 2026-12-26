@@ -23,5 +23,10 @@ export function State({
   state: { tone: string; label: string };
 }) {
   const shown = useContext(Raw);
-  return <Tag tone={state.tone} label={shown && code ? code : state.label} />;
+  return (
+    <Tag
+      tone={state.tone}
+      label={shown && code ? state.label + " · " + code : state.label}
+    />
+  );
 }

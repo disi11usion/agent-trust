@@ -1,6 +1,6 @@
 # 0059 · 证据平台的 JDBC 访问边界
 
-EVID-74，已实施。补充 [0052](0052-responsibility-names.md)。沿用协议 60 和 PostgreSQL V23 数据结构。
+EVID-74，已实施。补充 [0052](0052-responsibility-names.md)。沿用 AgentTrust 自描述证据协议（v60）和 PostgreSQL V23 数据结构。
 
 ## 背景
 

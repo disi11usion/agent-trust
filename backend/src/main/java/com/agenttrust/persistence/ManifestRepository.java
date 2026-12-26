@@ -14,7 +14,7 @@ public class ManifestRepository {
 
     public record Previous(byte[] rawBody, long issued) {}
 
-    public record Entry(String agentId, String digest, byte[] rawBody, byte[] contract, byte[] firstBody) {}
+    public record Entry(String agentId, String digest, byte[] rawBody, byte[] contract) {}
 
     public record SignedBody(String agentId, byte[] rawBody) {}
 
@@ -38,20 +38,6 @@ public class ManifestRepository {
                 .param("agent", agent)
                 .query(Previous.class)
                 .optional();
-    }
-
-    public Optional<byte[]> proof(String digest) {
-        return db.sql("SELECT first_body FROM agent_contracts WHERE digest=:digest")
-                .param("digest", digest)
-                .query(byte[].class)
-                .optional();
-    }
-
-    public void replaceProof(String digest, byte[] raw) {
-        db.sql("UPDATE agent_contracts SET first_body=:raw WHERE digest=:digest")
-                .param("raw", raw)
-                .param("digest", digest)
-                .update();
     }
 
     public void save(String agent, String digest, String contract, byte[] raw, long issued, long expires) {

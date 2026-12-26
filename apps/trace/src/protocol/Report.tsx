@@ -1,9 +1,10 @@
+import { Audit } from "./Audit";
 import { Button } from "@heroui/react";
 import { useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router";
 import { AuthorizationPanel, GrantHeading } from "./AuthorizationPanel";
 import { title, versionView } from "../../../shared/src/authorization";
-import { Audit, Calls, Gaps, Notices } from "./Completeness";
+import { Calls, Gaps, Notices } from "./Completeness";
 import { Conclusions } from "../../../shared/src/Conclusions";
 import { EvidenceRecord, typeText } from "./Evidence";
 import { ExecutionPoints, TraceLink, traceUrl } from "./ExecutionPoints";

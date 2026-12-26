@@ -5,7 +5,7 @@ for (const [site, required, excluded] of [
   [
     "trace",
     /react-flow__node/,
-    /WRONG_CHOICE|REPRICE_ON_APPROVAL|选的就是最低价|演示判断|模拟智能体的表现/,
+    /WRONG_CHOICE|REPRICE_ON_APPROVAL|选的就是最低价|没有选最低价|不是最早时段|选的就是最早时段|演示判断|模拟智能体的表现/,
   ],
 ]) {
   const dir = site + "/dist/assets/";

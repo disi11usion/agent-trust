@@ -1,9 +1,4 @@
 import type { Data, Evidence, View } from "./model";
-export type Judgement = {
-  tone: "good" | "wait";
-  title: string;
-  detail: string;
-};
 type Demo = {
   tell: (e: Evidence, view: View) => string | undefined;
   names: {

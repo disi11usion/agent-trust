@@ -12,7 +12,12 @@ import { typeText } from "./Evidence";
 import { timestamp } from "./ExecutionBasis";
 import { traceUrl } from "./ExecutionPoints";
 import type { Evidence, View } from "../../../shared/src/model";
-import { actionName, agentName } from "../../../shared/src/words";
+import {
+  actionName,
+  agentName,
+  verdictText,
+  reasonText,
+} from "../../../shared/src/words";
 
 type Props = {
   view: View;
@@ -32,9 +37,9 @@ function fact(v: View, e: Evidence) {
     return (
       actionName(e.action) +
       " · " +
-      e.output.value +
+      verdictText(e.output.value) +
       " / " +
-      e.output.reasonCode
+      reasonText(e.output.reasonCode)
     );
   if (e.eventType === "RECONFIRM")
     return (

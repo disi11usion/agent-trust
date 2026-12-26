@@ -1,12 +1,11 @@
 import { Button } from "@heroui/react";
 import { Link } from "react-router";
 import { status } from "./Orders";
-import { handoff, Payment, Quotes } from "./Payment";
+import { handoff, Payment, Quotes, Schedules } from "./Payment";
 import { Conclusions } from "../../shared/src/Conclusions";
 import { actionName, valueText } from "../../shared/src/words";
 import type { View, Evidence } from "../../shared/src/model";
 import { versionView } from "../../shared/src/authorization";
-import { judge } from "./demo";
 import type { Task } from "./useTask";
 
 function description(e: Evidence) {
@@ -33,8 +32,8 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
     (e) =>
       e.eventType === "EXEC_RESULT" && e.authorizationVersion === v.version,
   );
-  const opinion = judge(v);
-  const pending = !v.revoked && v.proposals.findLast((p) => p.canConfirm);
+  const pending =
+    !v.revoked && !v.expired && v.proposals.findLast((p) => p.canConfirm);
   const failed = v.events.filter((e) => e.eventType === "FAILURE");
   return (
     <>
@@ -54,6 +53,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
       <div className="outcome">
         <div className="stack">
           <Quotes v={v} />
+          <Schedules v={v} />
           <section>
             <h2>办理进度</h2>
             {v.state === "RUNNING" && (
@@ -67,7 +67,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
                   ))}
               </ol>
             )}
-            {!receipts.length && <p>尚未收到执行回执</p>}
+            {!receipts.length && <p>尚未收到执行回执，执行结果未知。</p>}
             {v.events
               .filter(
                 (e) =>
@@ -92,7 +92,12 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
                 <div>
                   <strong>{actionName(e.action)} · 已收到回执</strong>
                   <p>{description(e)}</p>
-                  <small>{new Date(e.at).toLocaleTimeString("zh-CN")}</small>
+                  <small>
+                    平台收件 {new Date(e.at).toLocaleTimeString("zh-CN")}
+                  </small>
+                  {e.receivedAfterRevocation && (
+                    <p>撤销后收到回执，实际执行先后未知。</p>
+                  )}
                 </div>
                 <a href={handoff(v, e.id)} target="_blank" rel="noopener">
                   查看调用链
@@ -136,7 +141,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
                 {new Date(v.authorization.expiresAt).toLocaleString("zh-CN")}
               </small>
             )}
-            {!v.revoked && (
+            {!v.revoked && !v.expired && (
               <Button
                 variant="outline"
                 isDisabled={task.busy}
@@ -148,21 +153,7 @@ export function Result({ view: full, task }: { view: View; task: Task }) {
           </section>
         </div>
       </div>
-      <Conclusions
-        view={v}
-        note={
-          opinion && (
-            <aside className="notice demo-note">
-              <h2>演示判断</h2>
-              <p className="muted">
-                由业务端按演示规则判断，证据链平台不参与。
-              </p>
-              <strong>{opinion.title}</strong>
-              <p>{opinion.detail}</p>
-            </aside>
-          )
-        }
-      />
+      <Conclusions view={v} />
       <Link to="/app">再提交一条需求</Link>
     </>
   );

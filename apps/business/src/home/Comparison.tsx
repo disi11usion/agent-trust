@@ -90,7 +90,7 @@ export function Comparison() {
       </div>
       <p className="caption">
         <Info size={16} />
-        以上为模拟示例。是否买到最低价由业务端判断，证据平台只核对签名、来源和授权。
+        以上为教学示例。实际任务只展示候选、选择、引用关系和证据核验结果。
       </p>
     </section>
   );

@@ -51,6 +51,7 @@ final class ExecutorClient implements AutoCloseable {
         var pending = client.sendAsync(req, BodyHandlers.limiting(BodyHandlers.ofByteArray(), 1048576));
         try {
             var response = pending.get(2, TimeUnit.SECONDS);
+            if (response.statusCode() >= 500) throw new java.io.IOException("Executor unavailable");
             require(response.statusCode() == 200);
             return response.body();
         } finally {

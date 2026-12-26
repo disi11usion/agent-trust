@@ -51,11 +51,8 @@ final class TraceReportBuilder {
                         h.authorization() == null ? null : h.authorization().meta()),
                 kv("version", h.version()),
                 kv("authorizationHistory", versions),
-                kv(
-                        "revoked",
-                        current != null
-                                && (current.hasNonNull("revocationEventId")
-                                        || current.get("expired").asBoolean())),
+                kv("revoked", current != null && current.hasNonNull("revocationEventId")),
+                kv("expired", current != null && current.get("expired").asBoolean()),
                 kv("events", events),
                 kv("fieldGraph", graph),
                 kv("edges", edges),
@@ -121,6 +118,8 @@ final class TraceReportBuilder {
                 row.set("executionBinding", JSON.valueToTree(h.bindings().receipt(s.id())));
                 row.put("executedAt", num(s.body(), "executedAt"));
                 row.put("afterRevocation", history.afterRevocation(s));
+                row.put("receivedAfterRevocation", history.afterRevocation(s));
+                row.put("reportedExecutionRelativeToRevocation", history.executionTiming(s));
                 content(row, s);
             }
             case "RETURN", "FAILURE" -> content(row, s);
@@ -173,6 +172,16 @@ final class TraceReportBuilder {
                 kv("action", s.action()),
                 kv("content", visible),
                 kv("executed", executed),
+                kv(
+                        "executionStatus",
+                        h.find("CONFLICT", s.id()) != null ? "CONFLICT" : executed ? "RECEIPTED" : "UNKNOWN"),
+                kv("currentAssessment", assessment),
+                kv(
+                        "latestSignedAssessment",
+                        verdict == null ? null : verdict.event().output()),
+                kv("latestVerdictEventId", verdict == null ? null : verdict.id()),
+                // Preserve the legacy projection for existing protocol 60 consumers.
+
                 kv("assessmentSource", decided ? "SIGNED_QUERY" : "CURRENT_EVALUATION"),
                 kv("assessment", decided ? verdict.event().output() : assessment),
                 kv("canConfirm", !executed && assessment.value().equals("NEEDS_APPROVAL")));

@@ -174,6 +174,8 @@ def test(s):
     assert v2["conclusion"]["nonce"] == conclusion["nonce"]
     assert v2["conclusion"]["expiresAt"] < int(time.time()*1000)
     assert report["proposals"][0]["assessment"]["reasonCode"] == "EXECUTION_CONFLICT"
+    assert report["proposals"][0]["executionStatus"] == "CONFLICT"
+    assert report["proposals"][0]["currentAssessment"]["reasonCode"] == "EXECUTION_CONFLICT"
     assert any(e["eventType"] == "CONFLICT" and e["id"] in saved["supportingEventIds"] for e in report["events"])
     print("Print verdicts", [(e["eventNo"], e["output"]["reasonCode"]) for e in (v1,v2,v3)], "bound",v2["eventNo"])
     assert dict(source=request, target=execution, kind="DATA") in saved["relations"]
@@ -199,6 +201,7 @@ def tamper(s, task, browser, execution):
         ("task_declarations", "raw_body", "decode('abcd','hex')", "task_id"),
         ("authorizations", "allowed_actions", "ARRAY[]::text[]", "task_id"),
         ("execution_events", "output_summary", """'{"copies":"5"}'::jsonb""", "id"),
+        ("task_contracts", "frozen_manifest", "NULL", "agent_id"),
         ("task_contracts", "digest", "NULL", "agent_id")]:
         where = f"task_id='{task}'"
         if table == "tasks":
@@ -211,7 +214,7 @@ def tamper(s, task, browser, execution):
         save = f"create table {backup} as select * from {table} where {where};"
         update = f"update {table} set {field}={bad} where {where};"
         restore = f"update {table} a set {field}=b.{field} from {backup} b where a.{key}=b.{key};"
-        if table == "task_contracts":
+        if table == "task_contracts" and field == "digest":
             update, restore = f"delete from {table} where {where};", f"insert into {table} select * from {backup};"
         subprocess.run(cmd + ["-c", switch + save + update], check=True)
         path = f"/api/tasks/{task}/graph"

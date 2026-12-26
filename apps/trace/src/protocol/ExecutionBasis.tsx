@@ -1,5 +1,5 @@
 import type { EventReport, Evidence } from "../../../shared/src/model";
-import { agentName, reasons } from "../../../shared/src/words";
+import { agentName, reasonText, timingText } from "../../../shared/src/words";
 
 export function timestamp(ms: number) {
   const date = new Date(ms);
@@ -59,12 +59,8 @@ export function ExecutionBasis({
     <div className="binding">
       {event === request && proposal && (
         <p>
-          {proposal.assessmentSource === "SIGNED_QUERY"
-            ? "申请评估（最近签名查询）"
-            : "当前申请评估（只读推导）"}{" "}
-          ·{" "}
-          {reasons[proposal.assessment.reasonCode] ??
-            proposal.assessment.reasonCode}
+          当前申请评估（只读推导） ·{" "}
+          {reasonText(proposal.currentAssessment.reasonCode)}
         </p>
       )}
 
@@ -81,7 +77,7 @@ export function ExecutionBasis({
       ) : event.conclusion ? (
         <p>目前未收到引用该结论的执行回执。</p>
       ) : (
-        <p>目前未收到该申请的执行回执。</p>
+        <p>目前未收到该申请的执行回执，执行结果未知。</p>
       )}
       <div className="basis-links">
         {event !== request && jump(request, "查看申请")}
@@ -149,6 +145,7 @@ export function ExecutionBasis({
       {receipt?.afterRevocation && (
         <p className="bad">
           撤销后收到回执。收件顺序无法证明执行发生在撤销之后。
+          {timingText(receipt)}
         </p>
       )}
       {event === request && request.application && (
@@ -167,17 +164,20 @@ export function ExecutionBasis({
       )}
       {latest && latest !== event && (
         <p>
-          {jump(latest, "最新查询")} ·{" "}
-          {reasons[latest.output.reasonCode] ?? latest.output.reasonCode}
+          {jump(latest, "最新查询")} · {reasonText(latest.output.reasonCode)}
         </p>
       )}
       {conflict && (
         <p className="bad">
-          该申请存在回执冲突。{jump(byId(conflict.target)!, "查看冲突")}
+          该申请存在回执冲突，执行结果未知。
+          {jump(byId(conflict.target)!, "查看冲突")}
         </p>
       )}
       {request.authorizationVersion === view.version && view.revoked && (
-        <p className="bad">当前授权已撤销或过期。</p>
+        <p className="bad">当前授权已撤销。</p>
+      )}
+      {request.authorizationVersion === view.version && view.expired && (
+        <p className="bad">当前授权已过期。</p>
       )}
       {!!other.length && (
         <details>
@@ -190,7 +190,7 @@ export function ExecutionBasis({
                   ? "回执已引用"
                   : "未见回执引用",
               )}{" "}
-              · {reasons[e.output.reasonCode] ?? e.output.reasonCode}
+              · {reasonText(e.output.reasonCode)}
             </p>
           ))}
         </details>

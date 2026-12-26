@@ -196,5 +196,9 @@ def processes(stack, ui):
         env = dict(PATH=os.environ["PATH"],STACK_API_PORT=str(stack.api),STACK_TRACE_PORT=str(base+18))
         for offset, mode in enumerate(("business", "trace")):
             port = stack.ui + offset
-            yield Process("Vite-" + mode, port, ["node", "node_modules/vite/bin/vite.js", "--mode", mode,
+            # Disposable integration stacks serve the tested build without sharing dev server locks.
+            command = ["node", "node_modules/vite/bin/vite.js"]
+            if stack.test and hasattr(stack, "schema"):
+                command.append("preview")
+            yield Process("Vite-" + mode, port, [*command, "--mode", mode,
                           "--port", str(port), "--strictPort"], root / "apps", env, "/")

@@ -87,6 +87,15 @@ final class AuthorizationHistory {
                 && revocation.event().eventNo() < receipt.event().eventNo();
     }
 
+    String executionTiming(Stored receipt) {
+        var revoked = index.revocations.get(index.grant(receipt).id());
+        // Later revocations must not change the historical receipt projection.
+        if (!afterRevocation(receipt)) return "NOT_REVOKED_AT_RECEIPT";
+        long reported = num(receipt.body(), "executedAt");
+        long at = revoked.event().at();
+        return reported < at ? "BEFORE" : reported > at ? "AFTER" : "SAME_MILLISECOND";
+    }
+
     void declaration(Stored s, ObjectNode d) {
         d.put("eventId", s.id().toString());
         d.put("userRequestEventId", index.parent(s).id().toString());

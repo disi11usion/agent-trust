@@ -15,8 +15,16 @@ import tools.jackson.databind.JsonNode;
 record QueryApi(TaskQueryService queries) {
     @ExceptionHandler(Denied.class)
     ResponseEntity<?> error(Denied denied) {
-        return ResponseEntity.status(denied.status)
-                .body(obj(kv("reason", denied.getMessage()), kv("integrity", obj(kv("trusted", false)))));
+        var body = obj(kv("reason", denied.getMessage()));
+        if (denied.status == 422) {
+            body.set("integrity", obj(kv("trusted", false)));
+            body.put("check", Objects.requireNonNullElse(denied.check, "BINDING"));
+            if (denied.eventId != null) {
+                body.put("eventId", denied.eventId.toString());
+                body.put("eventNo", denied.eventNo.longValue());
+            }
+        }
+        return ResponseEntity.status(denied.status).body(body);
     }
 
     @ExceptionHandler({IllegalArgumentException.class, NullPointerException.class})

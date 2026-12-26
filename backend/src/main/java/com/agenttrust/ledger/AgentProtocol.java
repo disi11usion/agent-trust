@@ -64,7 +64,8 @@ public record AgentProtocol(
         guard(h.authorization != null, 403, "MANDATE");
         var calls = new AgentCalls(service, h, signed);
         boolean settlement = kind.equals("conclusion-request") || kind.equals("execution-receipt");
-        if (!settlement) guard(!h.revoked(), 410, "REVOKED");
+        var inactive = h.inactiveReason();
+        if (!settlement && inactive != null) throw new Denied(410, inactive);
         if (kind.equals("call-intent")) return calls.register(key);
         if (kind.equals("run-end")) return calls.end();
         var call = h.find("ACCEPT", id(n, "attemptId"));

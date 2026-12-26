@@ -80,6 +80,32 @@ class JournalDatabaseTest {
     }
 
     @Test
+    void transactionFailureAbortsHistoryAndRollsBack() {
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> {
+                    var h = create();
+                    doThrow(new org.springframework.transaction.TransactionSystemException("secret"))
+                            .when(jdbc)
+                            .sql(contains("execution_events"));
+                    journal.load(h.task, owner, false);
+                }))
+                .isInstanceOf(org.springframework.transaction.TransactionSystemException.class);
+        assertThat(queries.recent(owner)).isEmpty();
+    }
+
+    @Test
+    void explicitCancellationAbortsTheTransaction() {
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> {
+                    create();
+                    jdbc.sql("SELECT pg_cancel_backend(pg_backend_pid()), pg_sleep(1)")
+                            .query()
+                            .singleRow();
+                }))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasStackTraceContaining("user request");
+        assertThat(queries.recent(owner)).isEmpty();
+    }
+
+    @Test
     void identityLockIsHeldUntilTransactionEnd() {
         var independent = new TransactionTemplate(tx.getTransactionManager());
         independent.setPropagationBehavior(PROPAGATION_REQUIRES_NEW);
@@ -118,11 +144,19 @@ class JournalDatabaseTest {
         clearInvocations(jdbc);
         var grant = new Grant(
                 UUID.randomUUID(), h.task, owner, 1, 1, hash("declaration"), List.of("REPORT"), now + 60000, "{}");
-        journal.grants().save(grant, catalog);
+        journal.grants()
+                .save(
+                        grant,
+                        catalog,
+                        catalog.keySet().stream()
+                                .collect(java.util.stream.Collectors.toMap(
+                                        name -> name, name -> encode(new byte[] {2}))));
         verify(jdbc, times(4)).sql(anyString());
-        assertThat(journal.grants().contracts(List.of(h.task)))
-                .hasSize(13)
-                .allSatisfy(r -> assertThat(r.digest()).isEqualTo(catalog.get(r.agentId())));
+        assertThat(journal.grants().contracts(List.of(h.task))).hasSize(13).allSatisfy(r -> {
+            assertThat(r.digest()).isEqualTo(catalog.get(r.agentId()));
+            assertThat(r.frozenManifest()).containsExactly(2);
+            assertThat(r.firstBody()).isNull();
+        });
         assertThat(journal.grants().grants(List.of(h.task)))
                 .singleElement()
                 .satisfies(g -> assertThat(g.actions()).containsExactly("REPORT"));

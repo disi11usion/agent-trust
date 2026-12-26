@@ -81,6 +81,7 @@ export const actions: Record<string, string> = {
 };
 /** Listed in reading order, the fields people check first come first. */
 export const fields: Record<string, string> = {
+  error: "失败原因",
   amountMinor: "金额",
   payee: "收款方",
   start: "开始",
@@ -121,7 +122,7 @@ export function format(field: string, value: string) {
   if (field === "busy") return value.replaceAll("-", "–").replaceAll(",", "、");
   if (["attendees", "sources", "required"].includes(field))
     return value.replaceAll(",", "、");
-  if (field === "error") return errors[value] ?? value;
+  if (field === "error") return errors[value] ?? "未识别的失败原因";
   return value;
 }
 /** The one value worth showing beside a step in the call graph. */

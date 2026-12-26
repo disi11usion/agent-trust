@@ -16,7 +16,13 @@ public class AuthorizationRepository {
     }
 
     public record ContractRow(
-            UUID taskId, int authorizationVersion, String agentId, String digest, byte[] contract, byte[] firstBody) {}
+            UUID taskId,
+            int authorizationVersion,
+            String agentId,
+            String digest,
+            byte[] contract,
+            byte[] firstBody,
+            byte[] frozenManifest) {}
 
     public record GrantRow(
             UUID taskId,
@@ -65,7 +71,8 @@ public class AuthorizationRepository {
             long expires,
             String grant) {}
 
-    public void save(Grant grant, Map<String, String> catalog) {
+    public void save(Grant grant, Map<String, String> catalog, Map<String, String> originals) {
+        if (!catalog.keySet().equals(originals.keySet())) throw new IllegalArgumentException();
         db.sql(Sql.load("authorization/intent"))
                 .param("task", grant.task())
                 .param("revision", grant.revision())
@@ -87,6 +94,7 @@ public class AuthorizationRepository {
                 .param("task", grant.task())
                 .param("version", grant.version())
                 .param("catalog", JSON.writeValueAsString(catalog))
+                .param("proofs", JSON.writeValueAsString(originals))
                 .update();
         db.sql("UPDATE tasks SET status='AUTHORIZED' WHERE id=:id")
                 .param("id", grant.task())
