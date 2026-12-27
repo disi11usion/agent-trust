@@ -4,6 +4,7 @@
 
 |想做什么|看哪里|
 |---|---|
+|单独运行平台，接入智能体，修改平台代码|[平台说明](../backend/README.md)|
 |了解系统怎样划分，从哪里读源码|[系统架构](architecture/SYSTEM_ARCHITECTURE.md)|
 |了解业务端和追溯台|[业务端与追溯台](architecture/APPLICATIONS.md)|
 |知道平台能证明什么、不能证明什么|[信任模型](architecture/TRUST_MODEL.md)|

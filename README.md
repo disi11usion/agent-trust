@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://agenttrust.qifanwu.me/">在线演示</a> ·
+  <a href="backend/README.md">平台说明</a> ·
   <a href="docs/README.md">文档目录</a> ·
   <a href="docs/architecture/SYSTEM_ARCHITECTURE.md">系统架构</a> ·
   <a href="docs/protocol/SELF_DESCRIPTION.md">协议</a> ·
@@ -167,20 +168,7 @@
 
 ## 平台代码
 
-代码在 `backend/src/main/java/com/agenttrust`，使用 Java 25、Spring Boot 4.2、JdbcClient 和 Flyway。
-
-|目录|职责|
-|---|---|
-|`protocol`、`contract`|签名信封、身份目录和契约规则|
-|`evidence`|平台密钥、摘要和锚点|
-|`ledger`|写入事件，复验历史，签发凭证与结论|
-|`trace`|反向追溯、字段依赖、授权历史和偏移分析|
-|`persistence`|全部 SQL 与数据库映射|
-|`web`|签名写入和只读查询，各用一个端口|
-
-写入口只接受签名消息，查询口只读，并要求单独的令牌。主要的查询接口是 `GET /v1/query/events/{id}/trace-report`，返回以该事件为起点的完整报告。
-
-想读源码，可以从 `QueryApi.trace` 开始，沿[读取与复验](docs/architecture/SYSTEM_ARCHITECTURE.md#读取与复验)列出的路径往下看。数据库部分见[数据库设计](docs/architecture/DATABASE_DESIGN.md)。
+平台是仓库的核心，代码在 [`backend`](backend/README.md)，可以脱离演示环境单独运行。怎样启动它，接入自己的智能体，查询调用链，以及从哪里开始读源码，都写在[平台说明](backend/README.md)里。
 
 ## 本地运行
 
