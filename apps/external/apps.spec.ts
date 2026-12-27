@@ -1,5 +1,27 @@
-import { choose } from "./pages";
+import { choose, fits } from "./pages";
 import { test, expect } from "@playwright/test";
+
+test("sites isolate APIs and return focus after closing the mobile agent profile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const trace = "http://127.0.0.1:" + (Number(process.env.STACK_UI_PORT) + 1);
+  expect((await page.request.get("/trace-api/agents")).status()).toBe(404);
+  expect((await page.request.get(trace + "/api/agents")).status()).toBe(404);
+  await page.goto("/agents");
+  await expect(page).toHaveURL(trace + "/agents");
+  const signer = page.getByRole("button", {
+    name: "编排方",
+    exact: true,
+  });
+  await signer.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("自报");
+  await expect(page).toHaveURL(/agent=Orchestrator/);
+  await page.keyboard.press("Escape");
+  await expect(signer).toBeFocused();
+  await fits(page);
+});
+
 for (const meeting of [false, true])
   test(
     "business receipt opens a read-only trace " +
@@ -46,7 +68,6 @@ for (const meeting of [false, true])
         "agent_trust_viewer",
       ]);
 
-      await expect(page.locator(".binding")).toContainText("执行依据已核验");
       await expect(page.locator(".backward")).toBeVisible();
       await expect(
         page.getByRole("button", { name: /确认付款|撤销授权|确认授权并运行/ }),

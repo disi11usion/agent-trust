@@ -223,43 +223,11 @@
   background: var(--trace-fill);
   font-weight: 650;
 }
-.trail li {
-  display: grid;
-  grid-template-columns: 13em 7em minmax(0, 1fr) auto;
-  gap: 4px 14px;
-  align-items: center;
-  margin-left: 6px;
-  padding: 12px;
-  border-left: 3px solid var(--trace);
-}
-.trail li + li {
-  border-top: 1px solid var(--border);
-}
-.trail :is(small, span:not(.tag)) {
-  color: var(--muted);
-}
-.trail li.bad {
-  border-left-color: var(--danger);
-  background: var(--trace-bad);
-}
-.trail li.bad span:not(.tag) {
-  color: var(--foreground);
-}
 .site summary {
   padding-block: 6px;
   font-weight: 600;
 }
 @media (max-width: 760px) {
-  .trail li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .trail span:not(.tag) {
-    grid-column: 1/-1;
-    grid-row: 2;
-  }
-  .trail small {
-    display: none;
-  }
   .calls,
   .fields {
     font-size: 14px;

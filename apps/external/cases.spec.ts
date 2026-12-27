@@ -1,6 +1,5 @@
-import { choose } from "./pages";
+import { choose, run } from "./pages";
 import { expect, test } from "@playwright/test";
-import { run } from "./pages";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 

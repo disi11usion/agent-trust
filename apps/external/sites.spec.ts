@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { fits, choose } from "./pages";
+
 for (const width of [1440, 390])
   test(
     "navigate evidence and restore the signer at " + width,
@@ -47,6 +48,12 @@ for (const width of [1440, 390])
       await capture("review");
       await page.getByText("确认授权并运行").click();
       await page.getByText("付款前查看调用链").waitFor();
+      if (width === 390) {
+        await expect(page.locator(".quotes tbody tr").nth(1)).toContainText(
+          /B 家，未引用.*459/,
+        );
+        await expect(page.locator(".demo-note")).toHaveCount(0);
+      }
       await capture("pay");
       await page.getByRole("button", { name: "确认付款" }).click();
       await expect(page.locator(".receipt-row")).toHaveCount(2);
@@ -59,6 +66,16 @@ for (const width of [1440, 390])
       await page.locator(".orders a").first().click();
       await expect(page.locator(".receipt-row")).toHaveCount(2);
       await page.getByText("查看全部证据").click();
+      if (width === 390) {
+        await expect(page.locator(".side-node")).toHaveCount(1);
+        const node = page.locator(".react-flow__node").first();
+        expect(
+          await node.evaluate((e) => getComputedStyle(e).color),
+        ).not.toEqual(
+          await node.evaluate((e) => getComputedStyle(e).backgroundColor),
+        );
+        await fits(page);
+      }
       await page.locator('[data-kind="EXEC_RESULT"] a').last().click();
       await expect(page.locator(".binding")).toContainText("执行依据已核验");
       await capture("simple");

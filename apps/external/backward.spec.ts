@@ -1,6 +1,5 @@
-import { choose, purchase } from "./pages";
+import { choose, fits, purchase, shot } from "./pages";
 import { expect, test } from "@playwright/test";
-import { fits, shot } from "./pages";
 
 test("follow a signed receipt through the workbench and reopen its link", async ({
   page,
