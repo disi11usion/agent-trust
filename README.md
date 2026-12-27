@@ -262,3 +262,7 @@ python3 -B scripts/local-stack.py stop
 **行业协议**
 
 - [AP2](https://ap2-protocol.org/ap2/specification/)（v0.2 规范）：用相互关联的结账授权和付款授权保护智能体付款，并可作为争议证据。本项目只做模拟付款，没有接入 AP2。
+
+## 许可
+
+AgentTrust 采用 [Apache License 2.0](LICENSE)。随项目分发的 Figtree 字体采用 [SIL Open Font License 1.1](apps/shared/public/fonts/figtree/OFL.txt)。
