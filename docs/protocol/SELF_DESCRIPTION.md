@@ -239,7 +239,7 @@ sequenceDiagram
 - 平台把 `inputs` 的每个字段与来源事件的签名结果比较。不同则照常登记，标记 `PARAMETER_DRIFT`，并记下调用方、字段和前后两个值。
 - 上游不在 `accepts` 中时照常登记，标记 `UNDECLARED_UPSTREAM`。没有声明 `accepts` 则不检查。
 - 引用不存在、跨任务或跨授权版本时返回 400 `REFERENCE`。
-- 智能体不在契约清单时返回 `UNKNOWN_AGENT`，自描述过期返回 `MANIFEST_EXPIRED`，契约已更换返回 `CONTRACT_CHANGED`。三种情况都拒绝登记并留存记录。
+- 智能体不在契约清单时返回 `UNKNOWN_AGENT`，自描述过期返回 `MANIFEST_EXPIRED`，契约已更换返回 `CONTRACT_CHANGED`。三种情况都拒绝登记且不保存原件。
 - 动作超出授权时照常登记，凭证标记 `inScope=false`。
 - 每次最多 16 个 `inputs`，每项最多 32 个字段，消息总长仍不超过 32768 字节。
 
@@ -251,7 +251,7 @@ sequenceDiagram
 
 - `used` 是实际使用的上游事件，必须属于登记时提供的事件。`selected` 是选中的事件，必须属于 `used`，只在有 `selected` 来源的字段时填写。
 - 智能体上报完整输出，平台不补任何业务字段。例如比价方要报出选中商品的全部字段，搜索方要自己算出到手价。
-- 缺少必填字段、类型不符或带有未声明字段时，返回 400 `CONTRACT_VIOLATION` 并保留原文。
+- 缺少必填字段、类型不符或带有未声明字段时，返回 400 `CONTRACT_VIOLATION`，不保存原文。
 - 失败结果的 `content` 只含 `error`。契约写了 `errors` 时，错误码必须在其中。
 - `witness` 是 kind 为 `tool-receipt` 的签名回执，由契约指明的智能体签发，绑定任务、登记凭证和请求。平台逐个核对其中的 `witnessed` 字段。契约要求回执而结果没有附带时，成功结果直接拒绝，失败结果只允许 `RESULT_UNKNOWN`。
 - 只有声明了 `retry: 1` 的查询可以重试，原因限于 `TIMEOUT`、`RESULT_UNKNOWN` 或到期无响应。重试的参数和上游必须与原来相同。
@@ -354,6 +354,8 @@ sequenceDiagram
 任务域和签名 profile 固定为 `agent-trust-60`。事件 schema 4 允许首次授权前的 `ROOT`、`REQUEST` 和 `DECLARE` 不带授权版本。仅查询任务可授权零个动作。契约不随演示任务清理。见[数据库设计](../architecture/DATABASE_DESIGN.md)。
 
 写入口只收签名消息，查询口只收带令牌的 GET。除清单外还须提供 `X-Subject`。浏览器经[业务端与追溯台](../architecture/APPLICATIONS.md)访问。
+
+拒绝消息只返回状态码和固定原因，不写入共享数据库。只有通过验签和协议检查并被平台接受的原件才会持久化。
 
 |平台入口|接口|
 |---|---|

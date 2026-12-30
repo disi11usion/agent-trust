@@ -186,20 +186,17 @@ def revisions(s):
 
 if __name__ == "__main__":
     with running() as s:
-        try:
-            for case in sys.argv[1:] or PURCHASES:
-                user = scenario(s, case)
-                if case == "STANDARD":
-                    purchase = user
-            if len(sys.argv) == 1:
-                revised = revisions(s)
-                for case in MEETINGS:
-                    scenario(s, case, True)
-                baseline = preserved_state(revised)
-                snapshot = revised.api()
-                replay_purchase(purchase)
-                assert revised.api() == snapshot
-                history(revised,snapshot)
-                assert preserved_state(revised) == baseline
-        finally:
-            print(s.sql("select kind, reason from evidence_rejections order by id desc limit 5"))
+        for case in sys.argv[1:] or PURCHASES:
+            user = scenario(s, case)
+            if case == "STANDARD":
+                purchase = user
+        if len(sys.argv) == 1:
+            revised = revisions(s)
+            for case in MEETINGS:
+                scenario(s, case, True)
+            baseline = preserved_state(revised)
+            snapshot = revised.api()
+            replay_purchase(purchase)
+            assert revised.api() == snapshot
+            history(revised,snapshot)
+            assert preserved_state(revised) == baseline

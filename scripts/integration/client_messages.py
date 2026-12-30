@@ -30,7 +30,7 @@ def verify_client(s):
     exchange(s.evidence, path, sign(key, message, 'grant-revocation'), expected=403)
     exchange(s.evidence, path, sign(key, message | dict(issuedAt=0), kind), expected=403)
     exchange(s.evidence, path, sign(key, message | dict(extra=True), kind), expected=400)
-    assert s.sql("select count(*) from evidence_rejections where kind='task-request'") == '5'
+    assert s.sql("select to_regclass('evidence_rejections') is null") == 't'
     with ThreadPoolExecutor(8) as pool:
         answers = list(pool.map(lambda _: exchange(s.evidence, path, raw), range(8)))
     assert len(set(answers)) == 1 and json.loads(answers[0])['taskId'] == task

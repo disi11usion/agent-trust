@@ -40,8 +40,6 @@ public class DemoRetentionRepository {
             "DELETE FROM user_intents WHERE task_id IN (:ids)");
 
     public void remove(List<UUID> ids) {
-        jdbc.sql("DELETE FROM evidence_rejections WHERE received_at < now() - interval '24 hours'")
-                .update();
         if (ids.isEmpty()) return;
         for (var statement : DELETE_CHILDREN) {
             jdbc.sql(statement).param("ids", ids).update();

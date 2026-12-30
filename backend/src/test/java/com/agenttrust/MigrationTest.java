@@ -81,8 +81,12 @@ class MigrationTest {
                     assertTrue(rows.next());
                     assertEquals(0, rows.getInt(1));
                 }
-                try (var rows = sql.executeQuery(
-                        "select to_regclass('orders') is null and to_regclass('task_mandates') is not null and to_regclass('agent_contracts') is not null")) {
+                try (var rows = sql.executeQuery("""
+                        select to_regclass('orders') is null
+                          and to_regclass('evidence_rejections') is null
+                          and to_regclass('task_mandates') is not null
+                          and to_regclass('agent_contracts') is not null
+                        """)) {
                     assertTrue(rows.next());
                     assertTrue(rows.getBoolean(1));
                 }

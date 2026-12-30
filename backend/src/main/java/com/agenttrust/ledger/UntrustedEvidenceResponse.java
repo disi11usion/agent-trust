@@ -27,7 +27,6 @@ record UntrustedEvidenceResponse(EvidenceJournal journal) {
                 "BINDING");
         long now = System.currentTimeMillis(), end = Math.min(now + 2000, num(ticket, "expiresAt"));
         guard(end > now, 410, "EXPIRED");
-        journal.events().reject("conclusion-request", signed.raw(), "UNTRUSTED_EVIDENCE");
         return sign(
                 journal.keys(),
                 "conclusion",
