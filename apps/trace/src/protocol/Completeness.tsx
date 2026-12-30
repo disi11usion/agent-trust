@@ -1,6 +1,5 @@
 import { type Evidence, type View } from "../../../shared/src/model";
 import { State, Tag } from "../../../shared/src/Raw";
-import { notices } from "./trace";
 import {
   actionName,
   agentName,
@@ -115,32 +114,44 @@ export function Gaps({ view }: { view: View }) {
 /** Differences the platform lists without judging them. */
 export function Notices({ view }: { view: View }) {
   const names = (ids: string[]) => ids.map(agentName).join("、");
-  const rows = notices(view).map(({ event, kind }) => {
-    const value = headline(event);
+  const rows: [id: string, title: string, text: string, label: string][] = [];
+  for (const event of view.events) {
     const who = agentName(event.agentId);
-    if (kind === "drift")
-      return [
+    if (event.differences?.length) {
+      rows.push([
         event.id,
         who + "转交时改了内容",
-        event
-          .differences!.map(
+        event.differences
+          .map(
             (d) =>
               `${fieldName(d.field)} ${valueText(d.field, d.expected)}，变成 ${valueText(d.field, d.actual)}`,
           )
           .join("，"),
         "转交偏移",
-      ];
-    if (kind === "failure")
-      return [event.id, `${who} ${value ?? ""}`, "已签名的失败", "失败"];
-    if (kind === "unused")
-      return [
+      ]);
+    } else if (event.eventType === "FAILURE") {
+      rows.push([
         event.id,
-        `${who} ${value ?? ""}`,
+        `${who} ${headline(event) ?? ""}`,
+        "已签名的失败",
+        "失败",
+      ]);
+    } else if (view.unused.includes(event.id)) {
+      rows.push([
+        event.id,
+        `${who} ${headline(event) ?? ""}`,
         "拿到了，后面没有人用它",
         "未引用",
-      ];
-    return [event.id, who + "接触了外部文字", "来源标记为不可信", "外部文字"];
-  });
+      ]);
+    } else if (event.sourceType === "EXTERNAL_UNTRUSTED" && event.content) {
+      rows.push([
+        event.id,
+        who + "接触了外部文字",
+        "来源标记为不可信",
+        "外部文字",
+      ]);
+    }
+  }
   if (view.missingAgents.length)
     rows.push([
       "missing",

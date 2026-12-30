@@ -1,8 +1,6 @@
 # 部署与演练
 
-这篇说明怎样在本机演练、准备新主机，以及备份和恢复。日常发布由[自动更新](AUTO_UPDATE.md)完成，已上线的版本和回退边界见[发布记录](RELEASES.md)。
-
-本文的命令不授予远程发布或数据库升级权限。正式环境的停写、升级和恢复都要另行审批。
+本机按[演练步骤](#本机演练)操作。新主机先准备 [Podman](#podman-环境) 和 [Caddy](#域名代理与-caddy)，再配置[自动更新](AUTO_UPDATE.md)。正式停写、迁移和恢复需单独授权。
 
 ## 组成
 
@@ -15,9 +13,7 @@
 |业务端|https://localhost:8443|https://agenttrust.qifanwu.me|
 |追溯台|https://trace.localhost:8443|https://agenttrust-trace.qifanwu.me|
 
-只有平台能访问数据库和平台私钥。十个角色、编排、商户和日历分别挂载自己的身份。生产环境按路径摘要和专用标签认领资源。
-
-生产流量按以下路径进入，套接字路径相对于 `/srv/agent-trust`：
+各角色只挂载自己的身份，平台独占数据库和平台私钥。以下套接字路径相对于 `/srv/agent-trust`。
 
 |来源|去向|
 |---|---|
@@ -27,17 +23,13 @@
 |签名原件|平台容器内的 19100 采集端口|
 |凭证转交 `/api/runs`|业务端 → 编排的 `run-inlet:19101`|
 
-平台和编排的端口都不映射到宿主机，外部访问不到 Actuator、数据库和管理端口。`/run/*` 已关闭，付款、排期和恢复用演练脚本复验。环境只接受合成业务输入和本地模拟执行。
-
-`AGENT_NETWORK=compose` 是 Rust 端已有的容器寻址取值，不会调用 Compose。
+平台和编排不映射宿主机端口，`/run/*` 已关闭。只用合成输入和模拟执行。`AGENT_NETWORK=compose` 是 Rust 容器寻址选项。
 
 ## 本机演练
 
-需要 JDK 25、Bun、Rustup、Python 3.11+、OpenSSL 3+、sha256sum 和 Chrome。macOS 先启动 Podman Machine。
+准备 JDK 25、Bun、Rustup、Python 3.11+、OpenSSL 3+、sha256sum 和 Chrome。macOS 先启动 Podman Machine。首次将 `deploy/host/prepare.sh` 复制到 `deploy/private/evid77`，在该目录执行 `sh prepare.sh rehearsal`，再为 `private/rehearsal` [批准身份与契约](#批准身份与契约)。已有栈须确认身份完整。
 
-首次启动前，把 `deploy/host/prepare.sh` 复制到 `deploy/private/evid77` 并执行 `sh prepare.sh rehearsal`，再按[批准身份与契约](#批准身份与契约)手工配置 `private/rehearsal`。已有测试栈只有在身份完整时才能复用。CI 使用临时测试夹具，部署程序本身不写入批准件。
-
-在仓库根目录运行：
+回到仓库根目录执行以下命令。
 
 ```sh
 ./scripts/check.sh full
@@ -50,15 +42,11 @@ python3 -B deploy/rehearse.py all
 python3 -B deploy/local.py stop
 ```
 
-还没有构建产物时，去掉 `--built`，由启动脚本构建。演练只使用 `agent_trust_test` 和 `deploy/private/evid77`，停止后保留测试卷。
-
-运行包里有平台 JAR、三个 Linux 可执行文件，以及 `business` 和 `trace` 两个目录。每个目录的 `server.js` 是 Bun 服务端，`dist` 是浏览器文件，只挂载给对应应用。业务端另外挂载 `business.pk8` 和 `query/business`，追溯台只挂载 `query/trace`。`client` 目录只包含公钥。
-
-独立的静态案例包仍可用 `python3 -B deploy/build.py` 打包，线上更新只取运行包。
+没有构建产物时去掉 `--built`。停止后保留测试卷。运行包包含平台 JAR、三个 Linux 可执行文件和两站各自的 `server.js` 与 `dist`。业务端挂载 `business.pk8` 和 `query/business`，追溯台只挂载 `query/trace`，`client` 仅含公钥。`python3 -B deploy/build.py` 另打包静态案例。
 
 ## 批准身份与契约
 
-部署脚本只创建身份和空的批准目录，每个身份都要由管理员独立核验。以 `private/demo` 为例：
+部署脚本只创建身份和空的批准目录。管理员须逐份核验，以下路径相对于 `private/demo`。
 
 1. 把审核后的原始字节复制为 `contracts/<身份>.json`，供角色读取。
 2. 用相同字节的 SHA-256 小写十六进制命名，复制为 `agents/<身份>/contracts/<摘要>.json`。改动一个字节也要重新审核。
@@ -70,7 +58,7 @@ python3 -B deploy/local.py stop
 
 ## Podman 环境
 
-macOS 客户端与 Podman Machine、Ubuntu 24.04 amd64 运行器、悉尼 Lightsail 均使用 Rootless Podman 6.2.1。先检查 `podman version` 的 Client 和 Server，再用 `podman info` 确认 rootless、cgroup v2、Netavark 和 overlay。Linux 还需要 systemd 用户会话、uidmap、subuid/subgid 和 linger。不要启用公网 API。生产机器只运行已构建的产物。
+统一用 Rootless Podman 6.2.1。`podman version` 核对 Client 和 Server，`podman info` 核对 rootless、cgroup v2、Netavark 和 overlay。Linux 需要 systemd 用户会话、uidmap、subuid/subgid 和 linger。不要开放公网 API。生产只运行构建产物。
 
 ### 在 Linux 上安装
 
@@ -83,23 +71,19 @@ macOS 客户端与 Podman Machine、Ubuntu 24.04 amd64 运行器、悉尼 Lights
 
 ### 已知差异
 
-- 这个 Linux 构建不会自动创建健康检查定时器。启动、重建、状态和拉取预检会主动执行 `podman healthcheck run`，本轮成功且状态健康才算通过。两次检查之间没有持续监控。
-- 静态 crun 缺少 systemd 支持，Ubuntu 自带的 crun 1.14.1 启动不了新版 OCI 容器，所以选用 runc 1.5.3、systemd 和文件锁。
-- 旧的共享内存锁下，出现过 exec 输出后无法退出的问题。改变锁类型需要完整停机，在同一用户下运行 `podman system renumber`，之后验证 exec、stop、rm 和临时卷读写。
+- Linux 静态包无健康检查定时器。启动和预检主动运行 `podman healthcheck run`，两次检查之间没有持续监控。
+- 使用 runc 1.5.3、systemd 和文件锁。静态 crun 缺少 systemd 支持，Ubuntu crun 1.14.1 与新版 OCI 容器不兼容。
+- 共享内存锁曾导致 exec 无法退出。更改锁类型要完整停机，同一用户执行 `podman system renumber` 后验证容器操作和临时卷读写。
 
 ## 域名、代理与 Caddy
 
-Cloudflare 为 `agenttrust.qifanwu.me` 保留代理 A 记录，在边缘提供 HTTPS，不使用 Tunnel。回源使用 Caddy 自动申请和续期的 Let’s Encrypt 证书。
+两站各用代理 A 记录。源站 Caddy 自动续签证书，80 端口仅保留 HTTP-01，其他请求重定向到 HTTPS。仅信任代理 IPv4 网段和本机健康检查，开启 IPv6 前更新规则。历史配置 Full 不验证源站证书，有权限时按域名切换到 Full (strict)。
 
-- 当前区域设为 Full，它不验证源站证书。具备单域配置权限后，建议为这个域名启用 Full (strict)。
-- 80 端口保留 HTTP-01 验证路径，其他 HTTP 请求由 Caddy 重定向到 HTTPS。
-- 只信任 Cloudflare 的 IPv4 网段和本机健康检查。启用 IPv6 源站前，先更新匹配规则。
-
-已有安装要增加追溯台时，在受保护的 `runtime.env` 追加 `DEMO_TRACE_HOST` 和 `DEMO_TRACE_ORIGIN`，值分别是追溯台主机名和不带路径的 HTTPS 来源。身份无需重新生成。两个应用从模板获得 `APP_ORIGIN` 和 `TRACE_ORIGIN`，Caddy 的来源配置必须与它们一致。交接页的 `strict-origin` 和 `no-store` 不得被缓存规则覆盖。
+增设追溯台时，在受保护的 `runtime.env` 填入 `DEMO_TRACE_HOST` 和无路径的 `DEMO_TRACE_ORIGIN`。Caddy 须与 `APP_ORIGIN`、`TRACE_ORIGIN` 一致，保留交接页的 `strict-origin` 和 `no-store`。
 
 ### 安装 Caddy
 
-在 Ubuntu 24.04 专用主机上按 [Caddy 官方说明](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)安装稳定软件包，已验证的版本是 2.11.9。先核对 [Cloudflare IP 列表](https://www.cloudflare.com/ips/)和 [Caddyfile](../../deploy/host/Caddyfile.origin)，再由管理员执行：
+在 Ubuntu 24.04 专用主机上按 [Caddy 官方说明](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)安装稳定软件包，已验证的版本是 2.11.9。先核对 [Cloudflare IP 列表](https://www.cloudflare.com/ips/)和 [Caddyfile](../../deploy/host/Caddyfile.origin)，再由管理员安装并校验配置。
 
 ~~~sh
 sudo install -d -o ubuntu -g caddy -m 0710 /srv/agent-trust
@@ -110,19 +94,17 @@ sudo systemctl enable caddy
 sudo systemctl restart caddy
 ~~~
 
-确认签发成功后，再按[自动更新](AUTO_UPDATE.md#新主机)安装应用。上线前核对两站的根路径和接口隔离。
-
-Caddy 独立管理证书，数据保存在 `/var/lib/caddy`。管理 API 已禁用，修改配置后要先校验再重启。日常更新应用时不必重启 Caddy。证书和私钥不要放进工作台目录，Caddy 用户也不需要读取 ubuntu 的家目录。
+证书保存在 `/var/lib/caddy`，不要放入应用目录。管理 API 已关闭，改配置须先校验再重启。证书签发后按[自动更新](AUTO_UPDATE.md#新主机)安装应用，核对两站根路径和接口隔离。
 
 ## 备份
 
-先按[自动更新](AUTO_UPDATE.md#新主机)准备接收方公钥和用户单元。手工备份运行：
+先按[自动更新](AUTO_UPDATE.md#新主机)准备接收方公钥和用户单元。需要手工备份时，启动备份服务。
 
 ```sh
 systemctl --user start agent-trust-backup.service
 ```
 
-备份写在 `private/demo/backups` 下，先写临时目录，完成后整体改名：
+备份服务先写入 `private/demo/backups` 下的临时目录，完成后整体改名。
 
 |文件|内容|
 |---|---|
@@ -139,7 +121,7 @@ systemctl --user start agent-trust-backup.service
 恢复只在可信的隔离环境中进行，所有文件和数据库必须来自同一组备份。演练通过后再切换，不要覆盖在用卷。
 
 1. 核实备份来源，运行 `sha256sum -c SHA256SUMS`。
-2. 解密数据库：`openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump`。
+2. 用 `openssl cms -decrypt -binary -inform DER -in database.cms -recip recipient.crt -inkey recovery.key -out database.dump` 解密数据库。
 3. 用同样的方法把其余四份解密为 tar，核对成员后还原到权限 0700 的新目录。
 4. 按原角色创建空的 PostgreSQL 19 库，用 `pg_restore --exit-on-error --no-owner --no-acl` 恢复。
 5. 核对 Flyway、事件数、签名、历史报告、执行回执、两个 `executions.jsonl` 和已用凭证目录。`signing.cms` 要整组比较文件与摘要。
@@ -149,13 +131,8 @@ systemctl --user start agent-trust-backup.service
 
 ## 数据库升级
 
-**升级必须人工批准，V22 和 V25 不可逆。** 不要把新版本直接接到原开发库或线上库。
+**V22 和 V25 不可逆。** 按[只读 SQL](../architecture/DATABASE_DESIGN.md#不可逆的迁移)清点旧任务。取得授权后用旧版完整备份，在隔离环境验证恢复，禁止直接将新版接到原开发库或线上库。
 
-1. 按[迁移说明](../architecture/DATABASE_DESIGN.md)清点旧任务，决定是否迁移。
-2. 用旧版本完成全量备份，并在隔离环境验证恢复。
-3. 回退时要连同数据库、旧程序、控制文件、密钥、独立日志和锚点一起恢复。禁止只回退 JAR。
-4. 旧格式的执行方日志离线存档，新版本使用独立文件。
-
-V24 之后的库可以用旧平台在禁用 Flyway 的只读模式下复验，但旧程序无法说明客户端签名。迁移失败不代表自动回退是安全的。如果迁移可能已经启动，保留 `pending`，先检查数据库和所有版本的证据。恢复后，签名材料、两套账本、运行标记和数据库必须一致。
-
-从旧版单站升级时，新的控制文件启动不了旧网络和旧包，要保留全部旧文件。完整的 V23 安装可以用新版 `prepare.sh` 的 `--apps-only` 参数补齐缺少的应用身份，只要已有其中任何一部分，脚本就会拒绝执行。
+- 迁移可能已开始时保留 `pending`，核对数据库与两份台账。回退须同步恢复程序、控制配置、密钥、日志、运行标记和锚点，不能单换 JAR。旧格式日志离线保存。
+- V24 升级演练中的旧平台只能禁用 Flyway 后只读，无法解释客户端签名。首次重复派单成交后另查[商户兼容性](../adr/0072-purchase-evidence-demos.md#回退限制)。
+- 单站切换保留旧网络和全部旧文件。只有完整 V23 且所有新应用身份均缺失时，才用 `sh prepare.sh demo --apps-only` 补齐。部分缺失须恢复备份。

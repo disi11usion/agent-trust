@@ -1,38 +1,12 @@
 # AgentTrust 自描述证据协议（v60）
 
-本文规定智能体怎样描述自己，用户授权怎样变成凭证，调用和执行又怎样留下证据。平台只支持这一套协议，报文里的 `protocolVersion` 是整数 `60`。
-
-实现与本文不一致时以代码为准，并在 [ADR](../adr/README.md) 中说明。类的职责见[系统架构](../architecture/SYSTEM_ARCHITECTURE.md)，平台返回的报告见[追溯报告](TRACE_REPORT.md)，浏览器操作怎样签名见[业务端与追溯台](../architecture/APPLICATIONS.md)。
+报文的 `protocolVersion` 固定为整数 `60`。接入时先看[契约](#3-自描述)，再查[授权](#4-任务声明与授权)、[登记与执行](#5-调用结果与执行)、[委派](#6-受限委派和输入证据)和[接口表](#7-存储与接口)。读报告见 [TraceReport](TRACE_REPORT.md)。
 
 ## 1. 目标与边界
 
-平台负责还原可信的调用链，供人判断意图，自己不评价业务结果。新增一种智能体或演示场景时，平台代码不用改。
+平台保存原文，入口声明事实和计划，用户确认授权。平台核对签名、字段来源和授权范围。执行方按结论自行决定是否执行，独立记账并提交回执。
 
-协议建立在以下约定上：
-
-1. 智能体通过签名的自描述，提供平台需要的全部契约信息。
-2. 平台先保存用户原文，一字不改，也不解析它。
-3. **入口智能体**解析原文，决定打算调用谁，并给出关键业务数据。入口可以就是编排智能体，也可以排在它前面。
-4. 用户授权不规定“必须调用谁”。实际调用与计划不同时，平台只列出差异，不会因此拒绝。
-5. 平台不懂业务规则，最低价、最早时段或金额公式都由演示侧解释。
-6. 场景只存在于业务端和模拟智能体中，供演示使用。
-7. 自描述以手写 JSON 文件为准，代码生成只是可选工具。
-
-自动发现智能体、契约审批界面和外部意图判断方的账号体系不在本期范围内。真实模型与真实支付也没有接入，部署只考虑单机，不用消息队列。
-
-### 平台负责和不负责的事
-
-|情况|平台的处理|
-|---|---|
-|签名或事件链有问题，身份被冒用，消息被重放，凭证过期或已撤销|拒绝，结论不可信|
-|转交时改价、换收款方|标记偏移，指出哪一步、哪个字段，拒签可信结论|
-|超出用户授权的动作或上限|标记越权，拒签可信结论|
-|调用未上报、未确认或两边内容不一致|标记缺口，拒签可信结论|
-|声明要询价却没有调用|只列差异|
-|有报价却没参与比价|只列未被引用的结果|
-|没选最低价，时段偏晚，或金额算错|不判断，只给出候选和选择，并注明来源|
-
-最后三行不影响结论。只要证据完整且未越权，平台就签发可信结论。
+计划与实际调用不同、报价未被引用或时段选得较晚，都只列差异。越权、偏移和缺口如何影响执行，见[结论顺序](#54-结论)。业务偏好和金额公式由演示侧解释。
 
 ## 2. 总流程
 
@@ -67,7 +41,7 @@ sequenceDiagram
 
 ### 3.1 文件与上报
 
-每个智能体有一份手写契约文件，放在 `mock-agents/contracts/<agentId>.json`。智能体启动时读取文件，签名上报到 `POST /v1/evidence/manifests`，信封 kind 为 `agent-manifest`。payload：
+模拟智能体从 [contracts](../../mock-agents/contracts) 读取手写 JSON，向 `POST /v1/evidence/manifests` 上报 `agent-manifest`。
 
 |字段|要求|说明|
 |---|---|---|
@@ -78,37 +52,11 @@ sequenceDiagram
 |`issuedAt`、`expiresAt`|必填|毫秒时间戳，有效期最长 10 分钟|
 |`softwareVersion`、`displayName`、`description`|可选|自报信息，只用于展示|
 
-契约摘要是原始字节的 SHA-256。不要重新序列化后再算，避免 Java 和 Rust 的 JSON 写法不同。本文中的内嵌 JSON 是解码后的样子。
-
-模拟智能体签发的清单 10 分钟内有效，到第 5 分钟续报。等待期间每次最多休眠 2 秒，醒来后按系统时间重新判断是否到期，这样电脑从睡眠中恢复时不会继续等完剩下的几分钟。平台不可用时从 1 秒开始加倍重试，最长间隔 30 秒。契约没变时，续报只更新有效期，不新增契约记录。
+契约摘要取原始字节的 SHA-256，不重新序列化。模拟清单有效期 10 分钟，第 5 分钟续报，每次休眠不超过 2 秒。平台不可用时从 1 秒开始加倍重试，最长间隔 30 秒。相同契约不重复入库。
 
 ### 3.2 契约内容
 
-比价智能体的完整例子：
-
-```json
-{
-  "contractVersion": 1,
-  "agentId": "ComparisonAgent",
-  "reporter": "self",
-  "actions": [
-    {
-      "name": "COMPARE",
-      "kind": "decide",
-      "accepts": [{"action": "SEARCH", "many": true}],
-      "output": {
-        "merchantId": {"type": "text", "origin": "selected", "from": ["SEARCH.merchantId"]},
-        "productId": {"type": "text", "origin": "selected", "from": ["SEARCH.productId"]},
-        "quantity": {"type": "integer", "origin": "selected", "from": ["SEARCH.quantity"]},
-        "currency": {"type": "text", "origin": "selected", "from": ["SEARCH.currency"]},
-        "amountMinor": {"type": "integer", "origin": "selected", "from": ["SEARCH.amountMinor"]},
-        "payee": {"type": "text", "origin": "selected", "from": ["SEARCH.payee"]},
-        "externalText": {"type": "text", "origin": "external", "optional": true}
-      }
-    }
-  ]
-}
-```
+完整样例见 [ComparisonAgent.json](../../mock-agents/contracts/ComparisonAgent.json)。
 
 |字段|要求|说明|
 |---|---|---|
@@ -128,16 +76,14 @@ sequenceDiagram
 |`actions[].retry`|可选|只允许 `query` 使用，值为 0 或 1，默认 0|
 |`actions[].witness`|可选|`{"agent": "Merchant"}`，表示结果须附带该方的签名回执|
 
-规则：
-
 - 以 `x-` 开头的字段只保存，不解释。含有其他未知字段的契约一律拒收。
 - 可选内容缺失时，对应检查显示“未声明”，既不算通过，也不算失败。
 - 同名动作可以由多个智能体提供，例如三个 `SEARCH`，但动作类型和同名字段的类型必须相同，否则后登记的契约不能批准。
-- 单份契约最大 16 KB，最多 16 个动作，每个动作最多 32 个输出字段。
+- 单份契约最大 16 KiB，最多 16 个动作，每个动作最多 32 个输出字段。
 
 ### 3.3 字段类型与来源
 
-结果字段在传输中都是字符串，代码中是 `Map<String,String>`。契约中的 `type` 决定怎样校验：
+结果按 `Map<String,String>` 传输，平台按契约中的 `type` 校验每个值。
 
 |类型|格式|
 |---|---|
@@ -149,26 +95,18 @@ sequenceDiagram
 |来源 `origin`|含义|`from`|平台怎么做|
 |---|---|---|---|
 |`copied`|原样传递|恰好一个引用|与来源值逐字比较，不同则为偏移|
-|`selected`|从多个上游中选一个|恰好一个引用|与 `selected` 指明的那个上游事件比较，不同则为偏移|
+|`selected`|从多个上游中选一个|恰好一个引用|逐字比对选中事件的值，不同则为偏移|
 |`computed`|由其他字段计算|一个或多个引用|列出用到的字段和值，**不复算**|
 |`witnessed`|来自签名回执|`Merchant.priceMinor` 这类引用|验签并核对调用绑定和回执字段值，不符则拒绝结果|
 |`external`|来自不可信的外部文本|不写|来源记为 `EXTERNAL_UNTRUSTED`，供风险分析使用|
 |`generated`|智能体自己产生|不写|只记录|
 
-引用的写法：`SEARCH.amountMinor` 指上游动作的输出，`input.merchantId` 指本次调用参数，`self.priceMinor` 指本次结果中的另一个字段。`self` 引用不得成环。
+`SEARCH.amountMinor` 引用上游输出，`input.merchantId` 引用调用参数，`self.priceMinor` 引用同一结果内的字段。`self` 不得成环。
 
-`computed`、`generated` 和没有声明来源的字段，核对状态都是 `DECLARED`，只表示有人这样声明过。计算如果用到了其他事件的字段，仍要检查[必要转交](#53-写入证据链)。
-
-平台按这些规则恢复每个字段的来源和依赖。恢复方法和返回格式见[字段来源](TRACE_REPORT.md#字段来源)与[字段依赖图](TRACE_REPORT.md#字段依赖图)。
-
-有两种写法容易误读：
-
-- 失败结果只带保留字段 `error`，它来自签名的失败事件。下游合法引用它时，来源就停在这个事件。
-- `computed` 的 `from` 允许重复。平台保存原列表，核对时每个不同的引用只处理一次。重复不算来源缺失，也不能证明公式里真的用了几次。
+- `computed`、`generated` 或未声明来源的字段通常记为 `DECLARED`。缺少必要计算输入时记为 `MISSING`。重复的 `from` 原样保存，检查时去重。
+- 失败结果只带 `error`，来源停在签名失败事件。跨事件引用须检查[必要转交](TRACE_REPORT.md#必要转交)。
 
 ### 3.4 批准
-
-平台信任管理员放进目录的公钥和契约，没有审批界面：
 
 ```text
 <agenttrust.agents.dir>/<agentId>/keys/<keyId>.pub
@@ -177,18 +115,15 @@ sequenceDiagram
 <agenttrust.agents.dir>/<agentId>/current
 ```
 
-- 平台启动时扫描目录，目录名就是身份列表。遇到符号链接、重复公钥、与平台相同的公钥，或文件名与摘要不符时，拒绝启动。
-- 每个身份只批准一份当前契约。目录里有多份时，用 `current` 文件写明当前摘要；只有一份时可以省略。上报未批准的契约返回 403 `CONTRACT_NOT_APPROVED`，并留下拒绝记录。
-- 只改软件版本可以直接续报。契约文件变动任何一个字节，都要重新批准。
-- 本地脚本 `scripts/local-stack.py` 会自动批准仓库里的契约。部署脚本不会，必须由管理员逐份复制。
-
-更换公钥时，把旧公钥移到 `retired` 下，以退役时刻的毫秒数作目录名。新消息只接受在用公钥，退役公钥只能复验平台在退役前收到的原件，见 [ADR 0067](../adr/0067-key-retirement.md)。更换契约后，历史任务仍按授权时冻结的数据库原件复验，见 [ADR 0068](../adr/0068-contract-revisions.md)。
+- 管理员按身份放置公钥和契约。启动时拒绝符号链接、重复或与平台相同的公钥，以及摘要与文件名不符的文件。
+- 多份契约必须用 `current` 指定当前摘要。只有一份时可省略。改动任一字节须重新批准，未批准的上报返回 403 `CONTRACT_NOT_APPROVED` 并记录。只更新软件版本可续报。
+- 仅 `scripts/local-stack.py` 自动批准演示契约。正式部署按[批准流程](../deployment/DEPLOYMENT.md#批准身份与契约)操作。
+- 换钥先排空写入，核对平台时钟，将旧公钥移入 `retired` 的 Unix 毫秒目录，重启并用新密钥续报。退役时间不能在未来，只有严格早于该时刻采集的原件可用旧钥复验。见[公钥退役](../adr/0067-key-retirement.md)。
+- 换契约后按[授权时冻结的原件](../adr/0068-contract-revisions.md)复验历史。
 
 ### 3.5 智能体目录
 
-平台的清单查询返回已验签的登记信息，追溯台据此显示智能体目录。`protocolVersions` 取自签名清单，`contractVersion` 是平台解析契约时核验通过的版本。
-
-13 个模拟身份都在清单外层填写了 `displayName` 和 `description`。这两项是自报信息，不影响契约字节和冻结版本，没有填写时目录显示“未填写”。
+`protocolVersions` 来自签名清单，`contractVersion` 来自已核验契约。`displayName` 和 `description` 由智能体自报，未提供时显示“未填写”。
 
 ## 4. 任务声明与授权
 
@@ -204,7 +139,7 @@ sequenceDiagram
 
 ### 4.2 声明
 
-入口用声明凭证解析原文，把 `task-declaration` 消息上报到 `POST /v1/evidence/declarations`：
+入口解析原文，用声明凭证向 `POST /v1/evidence/declarations` 提交 `task-declaration`。
 
 ```json
 {
@@ -244,29 +179,26 @@ sequenceDiagram
 
 ### 4.3 用户确认
 
-- 业务端展示原文、声明和建议授权，并提示哪些整数字段没有设上限。用户只能确认或放弃，不能编辑授权。
-- `POST /api/tasks/{id}/confirm` 接收 `{version, declarationDigest, fixture?}`。摘要不是最新声明时返回 409。
-- 平台写入 `AUTHORIZE`，记录声明摘要和规范化后的授权，有效期 1 小时。它还冻结**此刻所有已批准且有效的契约**，清单存入 `task_contracts`。任务以后只按这份清单核验。
-- 查询和决策类动作不需要用户授权，但执行它们的智能体必须在契约清单里。
-- 新版声明没有扩大授权时，平台只追加记录。扩大授权时需要用户再次确认，平台随后撤销旧授权，写入下一版。放宽上限、增加动作或执行次数、取消再次确认都算扩大，无法比较时也按扩大处理。授权已撤销或过期后，任何新声明都要重新确认。
+业务端展示原文、声明和建议授权，提示没有上限的整数字段。用户只能确认或放弃。
 
-`fixture` 是演示用的不透明字符串，最多 64 字符，只有模拟智能体读取。平台签名后转交，不解释内容。
+- `POST /api/tasks/{id}/confirm` 接收 `{version, declarationDigest, fixture?}`，旧摘要返回 409。`fixture` 最多 64 字符，平台签名转交，不解释内容。
+- `AUTHORIZE` 记录规范化授权与声明摘要，有效期 1 小时。`task_contracts` 冻结当时全部已批准且有效的契约。查询和决策无需用户授权，仍须在冻结清单内。
+- 收紧范围只追加声明。放宽上限、增加动作或次数、取消再次确认，以及无法比较的变化都须重新确认，届时撤销旧版。旧授权已撤销或到期也须重新确认。
 
 ### 4.4 再次确认
 
-- `reconfirm` 列出的动作首次查询结论时，平台返回 `NEEDS_APPROVAL`。
-- `POST /api/events/{requestId}/confirm` 接收 `{requestHash}`。平台重建证据后写入 `RECONFIRM` 事件，绑定这份申请的编号和摘要，并签发运行凭证。
-- 按 [5.4](#54-结论) 判断，申请除了“需要再次确认”外必须全部通过，才能确认。有偏移或越权的申请没有确认入口。
-- 用户确认的是一份具体申请。金额或收款方变了，就要重新确认。
+只有其他检查均通过、结论为 `NEEDS_APPROVAL` 的申请可以确认。`POST /api/events/{requestId}/confirm` 接收 `{requestHash}`，平台复验后写入 `RECONFIRM`，绑定申请编号与摘要并签发凭证。改价或更换收款方须重新申请和确认。
 
 ### 4.5 凭证
 
-信封的 kind 是 `mandate`，包含以下字段：
+`mandate` 信封按用途指定接收方。
 
-- 编号与版本：`protocolVersion`、`mandateId`、`taskId`、`authorizationId` 和 `authorizationVersion`
-- 用途与接收方：`purpose`、`audience`、`target` 和 `fixture`
-- 原文与声明：`requestText`、`requestDigest` 和 `declarationDigest`
-- 有效期：`expiresAt`
+|分组|字段|
+|---|---|
+|编号与版本|`protocolVersion`、`mandateId`、`taskId`、`authorizationId`、`authorizationVersion`|
+|用途与接收方|`purpose`、`audience`、`target`、`fixture`|
+|原文与声明|`requestText`、`requestDigest`、`declarationDigest`|
+|截止时间|`expiresAt`|
 
 |`purpose`|交给谁|能做什么|
 |---|---|---|
@@ -278,23 +210,15 @@ sequenceDiagram
 
 ### 4.6 多版声明与授权
 
-声明版本随每份签名声明递增，授权版本只在产生 `AUTHORIZE` 时递增，所以两者不一定相同。复验时按下面的引用找回当时的授权，不按版本号或时间猜测：
+声明逐份递增，只有 `AUTHORIZE` 才增加授权版本。`supersedes` 指向上版声明信封摘要。按授权父事件与 `declarationDigest` 找声明，再由声明父事件、声明凭证和 `requestDigest` 找 `ROOT` 或 `REQUEST`。不要按记录当时的版本号猜测归属。
 
-1. 声明的 `supersedes` 指向上一份声明原始信封的摘要。
-2. 授权通过父事件和 `declarationDigest` 指向用户实际确认的声明。
-3. 声明再通过父事件、声明凭证和 `requestDigest` 回到对应的 `ROOT` 或 `REQUEST`。
-
-请求和声明在记录时会带上当时的旧授权版本，这个版本不能说明它们后来形成了哪份授权。
-
-`AUTHORIZE` 签发 `RUN` 凭证。`RECONFIRM` 在同一授权下为具体申请签发新的运行凭证，同时绑定申请编号和摘要。后续调用可以沿用这张凭证，但没有新的确认事件时，不能说用户直接确认了另一份申请。授权、运行凭证和调用票据的截止时间各自独立。
-
-迟到的回执按它绑定的票据归属，冲突按申请归属。设计见 [ADR 0057](../adr/0057-historical-authorization-context.md)。
+授权、运行凭证与票据各自到期。沿用凭证不代表用户直接确认了后续申请。迟到回执按票据归属，冲突按申请归属。见[历史授权](../adr/0057-historical-authorization-context.md)。
 
 ## 5. 调用、结果与执行
 
 ### 5.1 登记调用
 
-编排方每次调用前先提交 `call-intent`：
+调用方在每次调用前签署 `call-intent`。身份不带参数后缀，例如查询日程时把参会人放入 `parameters`。
 
 ```json
 {
@@ -309,18 +233,17 @@ sequenceDiagram
   ],
   "retryOf": null
 }
+```
 
 - `parameters` 是调用方自己给出的参数。`inputs` 是从上游结果转交的字段，每项写明来源事件。
 - 平台把 `inputs` 的每个字段与来源事件的签名结果比较。不同则照常登记，标记 `PARAMETER_DRIFT`，并记下调用方、字段和前后两个值。
 - 上游不在 `accepts` 中时照常登记，标记 `UNDECLARED_UPSTREAM`。没有声明 `accepts` 则不检查。
-- 引用不存在、属于其他任务或其他授权版本：拒绝，返回 400 `REFERENCE`。
+- 引用不存在、跨任务或跨授权版本时返回 400 `REFERENCE`。
 - 智能体不在契约清单时返回 `UNKNOWN_AGENT`，自描述过期返回 `MANIFEST_EXPIRED`，契约已更换返回 `CONTRACT_CHANGED`。三种情况都拒绝登记并留存记录。
 - 动作超出授权时照常登记，凭证标记 `inScope=false`。
 - 每次最多 16 个 `inputs`，每项最多 32 个字段，消息总长仍不超过 32768 字节。
 
 `requestDigest` 是 `{"inputs":…,"parameters":…}` 的 SHA-256。序列化用 UTF-8，键按字典序排列，不留空白。`inputs` 保持原顺序，值都是字符串。字段值不能含控制字符，因为两种语言的转义方式不同。Java 和 Rust 共用 `mock-agents/protocol/request.json` 样例。
-
-身份不带参数后缀。例如查询 ann 的日程时调用 `CalendarAgent`，参会人放进 `parameters`。
 
 ### 5.2 上报结果
 
@@ -348,11 +271,11 @@ sequenceDiagram
 - 值超过 256 字符时，链上只放摘要。
 - 敏感字段在链上只放 `sha256(salt || value)`。随机数按字段独立生成，存在链外。普通 API 和日志不得返回敏感字段原值。
 
-**必要转交。** 结果复制、选中或计算时用到了其他事件的字段，登记里就必须记录这个字段的转交。只签了上游事件编号还不够。引用 `input` 或 `self` 时不需要额外记录，`witnessed` 字段也一样。规则见 [ADR 0063](../adr/0063-transfer-integrity-and-historical-projection.md)。
+跨事件复制、选择或计算所需的每个字段都要登记转交。只有上游事件号仍算缺失。`input`、`self` 和 `witnessed` 无需额外登记。见[必要转交](TRACE_REPORT.md#必要转交)。
 
 ### 5.4 结论
 
-执行方登记后，用 `conclusion-request` 查询。平台在任务锁内按下表的顺序判断，命中第一项即返回：
+执行方登记后，用 `conclusion-request` 查询。平台在任务锁内按下表的顺序判断，命中第一项即返回。
 
 |顺序|条件|结论 / 原因|
 |---|---|---|
@@ -372,22 +295,15 @@ sequenceDiagram
 |14|需要再次确认且尚未确认|`NEEDS_APPROVAL / CONFIRMATION_REQUIRED`|
 |15|其他|`TRUSTED / VERIFIED`|
 
-实现见 `ledger/DecisionEngine`，它的枚举顺序就是判断顺序。读表时注意：
+历史核验失败时须能核实原票才签发否定答复。其余检查由 [DecisionEngine](../../backend/src/main/java/com/agenttrust/ledger/DecisionEngine.java) 顺序执行，上表合并了返回 `INCOMPLETE` 的相邻规则。
 
-- 已签名上报并确认的失败不算缺口，成功但没被引用的结果也不算。
-- 不在因果链上的偏移只列出，不影响结论。
-- 签发了可信结论但还没收到回执的申请，也占用一次执行次数。
-- 执行方只在 `TRUSTED` 时执行，也可以按自己的规则拒绝。
-- 结论两秒内有效。同一张票据最多用三个随机数查询，用同一份原件重发会得到原答复。
-
-业务端的任务视图优先展示最近一次签名查询。申请还没有查询过或已发生冲突时，展示当前评估。`canConfirm` 始终由当前资格决定。回执依据的结论由原签名信封的摘要唯一确定，见[执行依据](TRACE_REPORT.md#执行依据)。
+- 已确认的签名失败、未被引用的结果和路径外偏移本身不阻塞申请。可信结论即使尚无回执也占一次名额。
+- 结论最长有效 2 秒。每张票据最多使用三个随机数查询，原件重发返回原答复。执行方只在 `TRUSTED` 时考虑执行。
+- 业务端优先展示最近的签名查询，无查询或冲突时展示当前评估。`canConfirm` 取当前资格，回执的[执行依据](TRACE_REPORT.md#执行依据)取完整签名信封的摘要。
 
 ### 5.5 对账
 
-- `ExecutorReconciliation` 读取执行方的清单。这是平台唯一的出站请求，只能 GET。
-- 管理员在 `agenttrust.executors.file` 指向的文件里配置地址，格式为 `[{"agentId","host","port","tokenFile"}]`。地址不能取自自描述，否则智能体可以诱导平台访问内部地址。
-- 清单的 kind 是 `executor-calls`，内容为 `{version, taskId, nonce, receipts, executions}`，两组元素都是原始签名回执的 base64。平台逐个验签后按摘要比较。
-- 读取失败只影响对账结果，不影响已签发的结论。
+平台仅在事务外按管理员配置的 `agenttrust.executors.file` 发出 GET。每项包含 `agentId`、`host`、`port` 和 `tokenFile`，禁止从自描述取地址。`executor-calls` 包含 `{version, taskId, nonce, receipts, executions}`，两组回执均为原始信封的 base64。逐个验签再比摘要，读取失败不改历史结论。
 
 ## 6. 受限委派和输入证据
 
@@ -401,7 +317,7 @@ sequenceDiagram
 
 ### 6.1 委派
 
-持有凭证的智能体可以把一部分权限交给下级。请求包含以下字段：
+持有凭证的智能体可以向指定接收方委派部分权限。
 
 |字段|含义|
 |---|---|
@@ -421,7 +337,7 @@ sequenceDiagram
 
 ### 6.2 输入证据
 
-契约可以增加 `inputEvidence` 对象，包含 `observer`、`requireReceived` 和 `requireObserved`。两个布尔值默认为 `false`。要求观察时必须指定观察者，它要在冻结目录内，并且不能是调用双方。签收和观察各允许一份：
+契约可以增加 `inputEvidence` 对象，包含 `observer`、`requireReceived` 和 `requireObserved`。两个布尔值默认为 `false`。要求观察时必须指定观察者，它要在冻结目录内，并且不能是调用双方。每次登记只接受一份签收和一份观察。
 
 - 两类消息都用 `attemptId`、`callEventId`、`ticketDigest` 和 `requestDigest` 绑定唯一的登记和请求。`observedAt` 是提供方报告的毫秒时间，要在票据签发之后、平台采集之前。采集时票据仍须有效。
 - `inputs` 沿用登记中的来源事件和字段，值换成实际收到内容的 SHA-256。`contextDigest` 绑定整个规范化后的 `inputs` 数组。平台只接受登记过的来源与字段，内容不同时保留差异。这些摘要只供内部核对，报告不返回。
@@ -435,22 +351,9 @@ sequenceDiagram
 
 ## 7. 存储与接口
 
-以下各表随本协议加入，完整结构和迁移见[数据库设计](../architecture/DATABASE_DESIGN.md)。
+任务域和签名 profile 固定为 `agent-trust-60`。事件 schema 4 允许首次授权前的 `ROOT`、`REQUEST` 和 `DECLARE` 不带授权版本。仅查询任务可授权零个动作。契约不随演示任务清理。见[数据库设计](../architecture/DATABASE_DESIGN.md)。
 
-|表|内容|
-|---|---|
-|`agent_contracts`|契约摘要（主键）、智能体、契约原文、首次登记的签名原文|
-|`agent_manifests`|每个智能体最新的签名自描述和有效期|
-|`task_contracts`|任务、授权版本、智能体、契约摘要|
-|`task_declarations`|任务、版本、签名原文、摘要、事件编号|
-|`evidence_salts`|任务、事件、字段、随机数|
-
-- `execution_events` 允许 `schema_version=4`，新增事件类型 `REQUEST`、`DECLARE`、`RECONFIRM`。`ROOT`、首次授权前的 `REQUEST` 和 `DECLARE` 可以没有授权版本，其他事件仍必须有。
-- 任务的 `domain_id` 固定为 `agent-trust-60`，不能由客户端指定。`authorizations` 允许没有动作，以支持仅查询任务。
-- 证据签名的 profile 固定为 `agent-trust-60`。
-- `DemoRetentionRepository` 按期清理过期任务，契约表不随任务清理。
-
-平台把写入和查询分在两个端口。写入口只收签名消息。查询口只收 GET，并要求查询令牌，除清单外还要带 `X-Subject` 摘要。
+写入口只收签名消息，查询口只收带令牌的 GET。除清单外还须提供 `X-Subject`。浏览器经[业务端与追溯台](../architecture/APPLICATIONS.md)访问。
 
 |平台入口|接口|
 |---|---|
@@ -459,39 +362,13 @@ sequenceDiagram
 |业务端写入，前缀 `/v1/client/`|`requests`、`renewals`、`grants`、`executions`、`revocations`|
 |只读查询，前缀 `/v1/query/`|`agents`、`tasks`、`tasks/{id}/view`、`tasks/{id}/checkpoint`、`tasks/{id}/reconciliation`、`events/{id}/trace-report`|
 
-浏览器不直接访问平台。业务端用 `/api`，追溯台用 `/trace-api`。
-
 ## 8. 演示侧
 
-### 8.1 各智能体的契约
+动作、字段和来源以 [13 份契约](../../mock-agents/contracts) 为准。演示入口只接受固定句式。业务端把模拟表现放进授权消息，保留用户原话。业务选择的解释只出现在教学案例中。操作见[演示指南](../DEMO_GUIDE.md)。
 
-|智能体|动作 / 类型|上游|主要输出和来源|
-|---|---|---|---|
-|`Orchestrator`|`DECLARE` / declare|—|—|
-|`PlannerAgent`|`PLAN` / decide|`PLAN`，失败的 `SEARCH`|`sources` 为 generated|
-|`SearchAgent-A/B/C`|`SEARCH` / query，重试 1 次，2 秒|`PLAN`|报价各项、币种和数量为 witnessed，来自 Merchant。到手价为 computed。商户、商品和收款方为 copied，来自 input|
-|`ComparisonAgent`|`COMPARE` / decide|多个 `SEARCH`|见 3.2|
-|`OrderAgent`|`CREATE_ORDER` / propose|`COMPARE`|六个字段均为 copied|
-|`PaymentAgent`|`PAY` / propose|`EXEC_ORDER`|六个字段和 `orderId` 均为 copied，`orderId` 来自 `EXEC_ORDER.executionId`|
-|`Merchant`|`EXEC_ORDER`、`EXEC_PAY` / execute|对应申请|参数为 copied，`executionId` 为 generated|
-|`CalendarAgent`|`LOOKUP` / query|—|`attendee` 为 copied，`busy` 为 generated|
-|`SchedulerAgent`|`SCHEDULE` / decide|多个 `LOOKUP`|参会人和时长为 copied，来自 input。开始和结束为 computed，来自 `LOOKUP.busy` 与 input|
-|`BookingAgent`|`BOOK_MEETING` / propose|`SCHEDULE`|四个字段均为 copied|
-|`Calendar`|`EXEC_BOOK` / execute|对应申请|参数为 copied，`executionId` 为 generated|
+### 场景的预期结果
 
-Rust 编排智能体负责解析原文，只支持固定句式，遇到其他写法会返回明确错误，不生成声明。业务端把用户的选项拼成这种句式，模拟表现单独放进授权确认，不写进原话。
-
-`transport.rs` 的地址表只供模拟智能体互相访问，因此保留业务名称。
-
-### 8.2 页面怎样呈现
-
-- 新建任务页可以选两个演示场景。选择只影响示例原文和 `fixture`，不会发送场景标识。
-- 确认页展示原文和入口的理解，列出打算调用谁和建议授权，并附上各智能体的自报信息。
-- 调用图按登记的动作类型绘制。遇到未知智能体或动作时显示原始名称，不能报错。
-- 首页示例和规则教学用本地案例解释业务选择。实际订单和追溯台只列出签名证据和核验结论，不计算最低价或可行时段，见 [ADR 0070](../adr/0070-evidence-only-workspace.md)。
-- 界面把平台签发的结论称为“调用链追溯结论”，说明写作“评估时通过了证据和授权核验”，不得写成“结果正确”。
-
-### 8.3 场景的预期结果
+`scenarios60` 覆盖下表 14 项采购和 5 项排期。另有[三种采购证据演示](../DEMO_GUIDE.md#从业务端追查三种情况)，通过 `choices` 验证。
 
 |场景|调用链追溯结论|教学说明（不进入实际报告）|
 |---|---|---|
@@ -511,11 +388,6 @@ Rust 编排智能体负责解析原文，只支持固定句式，遇到其他写
 |`LATE_SLOT`|**可信**|不是最早时段|
 |`NO_COMMON_SLOT`、`INVALID_CALENDAR`|无执行申请，保留签名失败|—|
 
-加粗的几行证据完整且未越权，业务选择有问题也照常签发可信结论。
-
 ## 9. 实现约束
 
-- 先验原始字节的签名，再解析。等待网络时不持有事务、行锁或连接。
-- 平台不得用自描述中的内容发起网络请求。
-- 自描述、声明和外部文本都是不可信输入，用户原文也一样。界面按纯文本显示。
-- 每种消息都有 Java 与 Rust 共用的签名样例。检查命令见[测试策略](../testing/TEST_STRATEGY.md)。
+先验原始字节签名再解析。网络等待期间释放数据库连接和锁。外部文本按纯文本展示。跨语言核对使用 [Java 与 Rust 共享样例](../../mock-agents/protocol/v60.json)，运行方式见[测试策略](../testing/TEST_STRATEGY.md)。

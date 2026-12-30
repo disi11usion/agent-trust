@@ -58,7 +58,7 @@ case "$suite" in
     cd apps
     bun install --frozen-lockfile
     bun run check
-    bun run prettier --check business/src shared/src trace/src business/*.ts shared/*.ts trace/*.ts e2e external
+    bun run prettier --check playwright.config.ts business/src shared/src trace/src business/*.ts shared/*.ts trace/*.ts e2e external
     bun run build
     bun run test
     ;;
