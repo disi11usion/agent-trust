@@ -5,19 +5,16 @@ import static com.agenttrust.evidence.Canonical.sha256;
 import static com.agenttrust.protocol.Registry.*;
 import static com.agenttrust.protocol.Wire.*;
 
-import com.agenttrust.persistence.EventRepository;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 
 @Service
-public record AgentProtocol(
-        MandateService service, TaskDeclarations declarations, EventRepository events, TransactionTemplate tx) {
+public record AgentProtocol(MandateService service, TaskDeclarations declarations, TransactionTemplate tx) {
     public record Response(int status, byte[] body) {}
 
-    public Response reject(String kind, byte[] raw, int status, String reason) {
-        events.reject(kind, Arrays.copyOf(raw, Math.min(32768, raw.length)), reason);
+    public Response reject(int status, String reason) {
         return new Response(status, JSON.writeValueAsBytes(Map.of("reason", reason)));
     }
 
@@ -27,12 +24,12 @@ public record AgentProtocol(
                 return new Response(200, service.manifests().receive(raw));
             var signed = service.journal().registry().open(kind, raw);
             var response = tx.execute(_ -> process(kind, signed));
-            if (response == null) return reject(kind, raw, 409, "EXECUTION_CONFLICT");
+            if (response == null) return reject(409, "EXECUTION_CONFLICT");
             return new AgentProtocol.Response(200, response);
         } catch (Denied d) {
-            return reject(kind, raw, d.status, d.getMessage());
+            return reject(d.status, d.getMessage());
         } catch (IllegalArgumentException | NullPointerException | JacksonException | ArithmeticException ex) {
-            return reject(kind, raw, 400, "CONTRACT_VIOLATION");
+            return reject(400, "CONTRACT_VIOLATION");
         }
     }
 

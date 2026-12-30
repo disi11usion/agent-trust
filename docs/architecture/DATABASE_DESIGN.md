@@ -29,7 +29,7 @@
 
 ### 不可逆的迁移
 
-**V22 会删除旧协议的任务，V25 会删除未使用的委托结构，两者都不能撤回。** 升级前在原版本上运行这条只读 SQL，统计 V22 将删除的任务数，适用于 V18 起的库。
+**V22 会删除旧协议的任务，V25 会删除未使用的委托结构，V28 会删除历史拒收原件，三者都不能撤回。** 升级前在原版本上运行下面的只读 SQL，分别统计 V22 和 V28 将删除的数据，适用于 V18 起的库。
 
 ```sql
 SELECT count(*) AS tasks_to_delete
@@ -41,6 +41,10 @@ WHERE t.domain_id <> 'agent-trust-60'
       AND e.schema_version = 4
       AND e.input_summary->>'protocolVersion' = '60'
   );
+
+SELECT count(*) AS rejection_rows_to_delete,
+       coalesce(sum(octet_length(raw_body)), 0) AS rejection_bytes_to_delete
+FROM evidence_rejections;
 ```
 
 V22 不操作执行方文件、归档或外部锚点。旧格式台账应离线保存，不能把未核验的旧行当作新版的执行事实。清理的理由见 [ADR 0049](../adr/0049-retirement.md)。
@@ -56,13 +60,15 @@ V22 不操作执行方文件、归档或外部锚点。旧格式台账应离线�
 |[V25](../../backend/src/main/resources/db/migration/V25__drop_unused_delegations.sql)|删除 `delegations`、`execution_events.delegation_id`、相关约束和 `execution_events_agent_time_idx`。锁表后发现旧行或非空字段即中止|
 |V26|`task_contracts.frozen_manifest` 保存 1 至 32768 字节的原件。新授权用 `manifestDigest` 绑定整套清单，旧行不回填|
 |V27|只更新 `evidence_messages_kind_check`，增加 `delegation-request`、`input-receipt` 和 `context-observation`。短时锁表校验已有行|
+|V28|删除拒绝请求共用的 `evidence_rejections` 表。拒绝响应保留状态码和原因，不再占用证据数据库|
 
 ### 保留和回退
 
-- V22 中任务域或签名根任一标记为 v60 就保留。标记冲突违反约束，或旧专用表仍引用应保留的任务时，迁移整体失败。契约、最新登记和无法确定归属的拒收记录保留。
+- V22 中任务域或签名根任一标记为 v60 就保留。标记冲突违反约束，或旧专用表仍引用应保留的任务时，迁移整体失败。契约和最新登记保留。
 - V25 后旧版清理程序会访问已删除的表。旧程序只用于禁用 Flyway 的只读复验，不能执行清理。
 - V26 的 `first_body` 只存首次登记，只有旧授权才可使用。新授权丢失冻结原件必须拒绝。保留历史公钥和契约。
 - V27 旧程序不识别新事件。回退前核实数据和执行方台账均兼容，见[升级步骤](../deployment/DEPLOYMENT.md#数据库升级)。
+- V28 后旧程序会尝试写入已删除的拒收表，只能用于禁用 Flyway 的只读复验，不能接收写入。
 
 ## 访问数据库
 

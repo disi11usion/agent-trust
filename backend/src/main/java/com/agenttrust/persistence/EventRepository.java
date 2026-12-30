@@ -118,14 +118,6 @@ public class EventRepository {
                 .optional();
     }
 
-    public void reject(String kind, byte[] raw, String reason) {
-        db.sql("INSERT INTO evidence_rejections (kind, raw_body, reason) VALUES (:kind, :raw, :reason)")
-                .param("kind", kind)
-                .param("raw", raw)
-                .param("reason", reason)
-                .update();
-    }
-
     public void append(Stored s, UUID root, String key, String signature) {
         var e = s.event();
         db.sql(Sql.load("evidence/append"))

@@ -125,7 +125,6 @@ final class EvidenceListener {
             try {
                 byte[] raw = exchange.getRequestBody().readNBytes(32769);
                 if (raw.length > 32768) {
-                    protocol.reject(kind, raw, 413, "TOO_LARGE");
                     exchange.sendResponseHeaders(413, -1);
                     return;
                 }

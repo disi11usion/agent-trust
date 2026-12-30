@@ -58,7 +58,7 @@ def running(before=False, setup=None, configure=None):
                 break
             time.sleep(.1)
         else:
-            raise AssertionError(s.sql("select reason,count(*) from evidence_rejections group by reason"))
+            raise AssertionError("Agent manifests did not become ready")
         yield s
 
 
@@ -102,7 +102,7 @@ def verify(s):
     raw["payload"] = "e30="
     exchange(s.evidence, path, raw, expected=400)
     exchange(s.evidence, path, b"*" * 32769, expected=413)
-    assert s.sql("select count(*) from evidence_rejections where kind='agent-manifest'") == "8"
+    assert s.sql("select to_regclass('evidence_rejections') is null") == "t"
     assert s.sql("select count(*) from agent_contracts") == "13"
     first = json.loads(exchange(s.api, "/api/agents"))
     assert all(60 in agent["protocolVersions"] and agent["contractVersion"] == 1 for agent in first)
@@ -111,7 +111,7 @@ def verify(s):
     exchange(s.evidence, "/api/agents", expected=404)
     assert all("token" not in a and "address" not in a for a in first)
     rotate(s, role, value)
-    print("13 agents, 8 rejections, idempotent renewal and restart verified", flush=True)
+    print("13 agents, 8 rejection responses, idempotent renewal and restart verified", flush=True)
 
 
 if __name__ == "__main__":

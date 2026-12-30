@@ -38,11 +38,11 @@ public record ClientProtocol(
             var response = tx.execute(_ -> process(m));
             return new AgentProtocol.Response(200, JSON.writeValueAsBytes(response));
         } catch (Denied d) {
-            return errors.reject(kind, raw, d.status, d.getMessage());
+            return errors.reject(d.status, d.getMessage());
         } catch (DuplicateKeyException duplicate) {
-            return errors.reject(kind, raw, 409, "CONFLICT");
+            return errors.reject(409, "CONFLICT");
         } catch (IllegalArgumentException | NullPointerException | JacksonException | ArithmeticException invalid) {
-            return errors.reject(kind, raw, 400, "CONTRACT_VIOLATION");
+            return errors.reject(400, "CONTRACT_VIOLATION");
         }
     }
 
