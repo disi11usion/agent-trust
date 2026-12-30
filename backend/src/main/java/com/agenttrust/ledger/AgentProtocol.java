@@ -11,8 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 
 @Service
-public record AgentProtocol(
-        MandateService service, TaskDeclarations declarations, TransactionTemplate tx) {
+public record AgentProtocol(MandateService service, TaskDeclarations declarations, TransactionTemplate tx) {
     public record Response(int status, byte[] body) {}
 
     public Response reject(int status, String reason) {
